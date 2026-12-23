@@ -701,7 +701,12 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const prepareRecord = (row: unknown, section: string): Record<string, unknown> | undefined => {
     let record = row as Record<string, unknown>;
     if (selectedIndices && !selectedIndices.has(record.stream_index as number)) return;
-    const payload = section === "packet" ? probe.packetData?.get(`${record.stream_index}:${record.pos}:${record.size}`)
+    const dataOffset = record.dataOffset;
+    if (dataOffset !== undefined) {
+      record = { ...record };
+      delete record.dataOffset;
+    }
+    const payload = section === "packet" ? probe.packetData?.get(`${record.stream_index}:${dataOffset ?? record.pos}:${record.size}`)
       ?? probe.packetData?.get(`${record.pos}:${record.size}`) : undefined;
     if (section === "packet" && record.data_hash === undefined && opts.showDataHash && (!entryFilter.has("packet") || entryFilter.get("packet") === null || entryFilter.get("packet")!.has("data_hash"))) {
       if (!payload && !probe.packetSource) throw new Error("Packet data is unavailable for this input format");
@@ -2026,7 +2031,7 @@ export function evalSyncFfprobe(
     }
     if ((showData || showDataHash) && !raw && !probeResult.packetData && !["wav", "w64", "mp3", "flac", "mp4", "mov", "caf", "voc", "ircam", "nistsphere", "amr"].includes(plugin!.id)) return undefined;
     const packets = showData || showDataHash ? probeResult.packets?.map(packet => {
-      if (probeResult.packetData?.has(`${packet.stream_index}:${packet.pos}:${packet.size}`)
+      if (probeResult.packetData?.has(`${packet.stream_index}:${packet.dataOffset ?? packet.pos}:${packet.size}`)
         || probeResult.packetData?.has(`${packet.pos}:${packet.size}`)) return packet;
       const offset = Number(packet.pos), size = Number(packet.size);
       if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) || size < 0 || offset + size > bytes.length)

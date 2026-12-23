@@ -30,6 +30,9 @@ for(const writer of ['json','csv','compact','flat','default'])for(const fragment
   const args=[...(route==='explicit'?['-f','mp4']:[]),...['-show_streams','-show_format','-show_chapters','-count_frames','-count_packets','-show_packets','-show_frames'],'-of',writer,route==='stdin'?'-':'/input.mp4'];
   const result=await createFfprobeCommand().execute({command:'ffprobe',...createCommandArguments(args),cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){try{yield bytes;}finally{closed++;}}},stdout:{async write(chunk){expect(closed).toBe(1);output+=new TextDecoder().decode(chunk);}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}});
   expect(result.exitCode,diagnostic).toBe(0);
-  expect(output).toBe(formatFfprobeResult(probeMp4(bytes,{filename:route==='stdin'?'-':'/input.mp4',showPackets:true,showFrames:true}),{printFormat:writer,showPackets:true,showFrames:true,showStreams:true,showFormat:true,showChapters:true,showPrograms:false,countFrames:true,countPackets:true}));
+  const expected = {...probeMp4(bytes,{filename:route==='stdin'?'-':'/input.mp4',showPackets:true,showFrames:true})};
+  // Source readers emit physical demux order; resident probes group by track.
+  expected.packets = [...expected.packets!].sort((a,b)=>Number(a.pos)-Number(b.pos));
+  expect(output).toBe(formatFfprobeResult(expected,{printFormat:writer,showPackets:true,showFrames:true,showStreams:true,showFormat:true,showChapters:true,showPrograms:false,countFrames:true,countPackets:true}));
   expect(closed).toBe(1);expect((await readFuseDirectory(base, '/')).map(e=>new TextDecoder().decode(e.name))).toEqual(['input.mp4']);
 });

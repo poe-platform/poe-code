@@ -37,7 +37,9 @@ for (const channels of [1, 2]) for (const route of ['file', 'stdin', 'stream']) 
 });
 
 for(const fragmented of [false,true])for(const route of ['explicit','automatic','stdin','stream'])for(const selected of [false,true])for(const mixed of [false,true])it(`native MP4 frame source ${route}, fragmented=${fragmented},selected=${selected},mixed=${mixed}`,async()=>{
-  const bytes=createSyntheticMp4({frameCount:4,includeAudio:true,channels:1,fragmented}),expected=probeMp4(bytes,{showFrames:true,showPackets:mixed}),base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.mp4',bytes);
+  const bytes=createSyntheticMp4({frameCount:4,includeAudio:true,channels:1,fragmented}),expected={...probeMp4(bytes,{showFrames:true,showPackets:mixed})},base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.mp4',bytes);
+  // Source readers emit physical demux order; resident probes group by track.
+  if (expected.packets) expected.packets = [...expected.packets].sort((a,b)=>Number(a.pos)-Number(b.pos));
   let closed=0,output='',diagnostic='';
   const core = base;
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();

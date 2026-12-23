@@ -5,7 +5,7 @@ import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, formatFfprobeResult } from './media.js';
 
 for(const writer of ['json','default','default=nw=1:nk=1','csv=p=0','compact','flat'])for(const selection of [false,true])for(const fragmented of [false,true])for(const route of ['explicit','automatic','stdin','stream'])it(`reads MP4 packet-only ${writer}, selection=${selection} through caller sources: ${route}, fragmented=${fragmented}`,async()=>{
-  const bytes=createSyntheticMp4({frameCount:8,includeAudio:true,fragmented}),expected=probeMp4(bytes,{showPackets:true}).packets,base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.mp4',bytes);
+  const bytes=createSyntheticMp4({frameCount:8,includeAudio:true,fragmented}),expected=[...probeMp4(bytes,{showPackets:true}).packets!].sort((a,b)=>Number(a.pos)-Number(b.pos)),base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.mp4',bytes);
   let closed=0,output='',diagnostic='';
   const core = base;
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
@@ -36,6 +36,6 @@ for(const writer of ['json','default','default=nw=1:nk=1','csv=p=0','compact','f
     if(writer==='default')expect(output).toContain('[PACKET]\n');
     if(writer==='flat')expect(output).toContain('packets.packet.0.stream_index=0\n');
     if(selection)expect(output).not.toContain('duration');
-    expect(output).toBe(formatFfprobeResult(probeMp4(bytes,{showPackets:true}),{printFormat:writer,showPackets:!selection,showFrames:false,showStreams:false,showFormat:false,showChapters:false,showPrograms:false,...(selection?{showEntries:'packet=stream_index,pts,size'}:{})}));
+    expect(output).toBe(formatFfprobeResult({...probeMp4(bytes,{showPackets:true}),packets:expected},{printFormat:writer,showPackets:!selection,showFrames:false,showStreams:false,showFormat:false,showChapters:false,showPrograms:false,...(selection?{showEntries:'packet=stream_index,pts,size'}:{})}));
   }expect(closed).toBe(1);expect((await readFuseDirectory(base, '/')).map(e=>new TextDecoder().decode(e.name))).toEqual(['input.mp4']);
 });

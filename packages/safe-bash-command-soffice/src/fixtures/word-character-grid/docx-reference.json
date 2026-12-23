@@ -1,0 +1,135 @@
+{
+  "oracle": "Matbee LibreOffice WASM 2.7.2",
+  "cases": [
+    {
+      "name": "plain",
+      "inputSHA256": "3000b3728136d06b2900f334a38261381f562a9b6bfa71323393bdcb9fa3e510",
+      "referenceSHA256": "0fcd25d1acfa285b7e2763e0ffdac6c6f47f147cc3887f2213c266ff71505051",
+      "grid": {
+        "type": "default",
+        "linePitch": "100",
+        "charSpace": "0"
+      }
+    },
+    {
+      "name": "lines",
+      "inputSHA256": "583863de765e9072c9f15fedca10cff1ba241f7054952b1998a11e92d68f0d87",
+      "referenceSHA256": "46f36ec4f2c6ba36d47c877c1e19ecfdf9f4c7a5a06514a762a69ec3d72d8885",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "chars-zero",
+      "inputSHA256": "73cdc0c71bfc745b46ce88336cc84a140d347a56c0c9a07a7ff3ce29a94051d9",
+      "referenceSHA256": "6eead40bae399d87f1214b606f52d6edb6379666b6665125860dc6cd1a330ec5",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480",
+        "charSpace": "0"
+      }
+    },
+    {
+      "name": "chars4",
+      "inputSHA256": "b97e18ecbf79f2f40cd5e38bc2d7e81f0b705495a121e7d6a3cd0b40eb4dec88",
+      "referenceSHA256": "ccb554d8b6b4b138e1589989addeb64cf1f4f3c9fe28e8c50580b18fe7b27560",
+      "grid": {
+        "type": "linesAndChars",
+        "linePitch": "480",
+        "charSpace": "16384"
+      }
+    },
+    {
+      "name": "chars8",
+      "inputSHA256": "379f8f7b577c74339bdcaa97b7827ff28ff4b5d7ae70e6916caa2b3d37c393eb",
+      "referenceSHA256": "fcb52d505adb738fecadd5451b3ba2d17404010834fb6636467ece39579820a5",
+      "grid": {
+        "type": "linesAndChars",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "snap4",
+      "inputSHA256": "dc3534961f28e105723d1ca9d577f2bd9cc60772454d0ede7610230263148bab",
+      "referenceSHA256": "987b99433c76382aabd58d4b81cb5edf6fff6fcba9e75ba9cd93c480b860805d",
+      "grid": {
+        "type": "snapToChars",
+        "linePitch": "480",
+        "charSpace": "16384"
+      }
+    },
+    {
+      "name": "snap8",
+      "inputSHA256": "9778e1de1ddc9aef35fae2dea532d10c1b71062bd40b4fab02f5de8d3183b796",
+      "referenceSHA256": "7bc09152a95aefad58c2a7d54abdd7ce2675740e378570552073468b576eef79",
+      "grid": {
+        "type": "snapToChars",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "snap8-off",
+      "inputSHA256": "9adccc57688b1c8b81b3aaaa13b549c20b6d9ebae68be177ee6fd924f30c3a00",
+      "referenceSHA256": "3130d9b5dd274b4cb1ed8873372b9b6c3bc84917cc969d904c3be545469b7086",
+      "grid": {
+        "type": "snapToChars",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "disabled",
+      "inputSHA256": "6451042c63cd8f88c3093bd896ec60ea72743d9e62f8ada85183a2b9db684e2d",
+      "referenceSHA256": "22d5808bcd70774903beb0a1de1b35712a7ad2f86047b2501364bfcbbbe1ba61",
+      "grid": {
+        "type": "default",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "snap-fraction",
+      "inputSHA256": "8759e92ab0c80270952d05be0ef2b8c3419249e817369dea75b035dda0724d21",
+      "referenceSHA256": "0ef8f8368300238f0dbb34db68f81f85a2123b0b84ef998d00433cb5bda4e657",
+      "grid": {
+        "type": "snapToChars",
+        "linePitch": "480",
+        "charSpace": "18431"
+      }
+    },
+    {
+      "name": "lines-narrow",
+      "inputSHA256": "9eaf8e61094e50f46fdce721256d0ec5f4e2b33f049f7af9e91bcb0b025cde38",
+      "referenceSHA256": "36cb4e1f06a95226b3e4dcfe3018506985171ef7534503895ffe301955c21454",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "chars8-narrow",
+      "inputSHA256": "aee4382bae03893a4b9bd1358bf074bd7e0db61199592cb19c455c080945d282",
+      "referenceSHA256": "0c9ebbdff41feee5ad7b63d0c121b4324dc197366eb49af276fd6a6b1f5ffc9c",
+      "grid": {
+        "type": "linesAndChars",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    },
+    {
+      "name": "snap8-narrow",
+      "inputSHA256": "d89d9289772b70a466038ef7709ac58102ff59cbe65b770ad543f86ab23d1f88",
+      "referenceSHA256": "7880922379aff3e21b6dec3bb9d6d4bd5bf62f0139a10d689ff932dd1c5becea",
+      "grid": {
+        "type": "snapToChars",
+        "linePitch": "480",
+        "charSpace": "32768"
+      }
+    }
+  ]
+}

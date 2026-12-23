@@ -346,7 +346,21 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         section += `<w:pgBorders w:display="allPages" w:offsetFrom="${fromPage ? "page" : "text"}">${edges.map(({edge, border, textDistance}) =>
           `<w:${edge} w:val="single" w:sz="${Math.round(border.width * 8)}" w:color="${border.color.toUpperCase()}" w:space="${Math.round(fromPage ? border.space : textDistance)}"/>`).join("")}</w:pgBorders>`;
       }
-      if (page.pageSize.lineGrid) sectionGrid = `<w:docGrid w:type="lines" w:linePitch="${Math.round(page.pageSize.lineGrid.pitch * 20)}"/>`;
+      if (page.pageSize.lineGrid) {
+        const grid = page.pageSize.lineGrid;
+        let characterSpacing = "";
+        if (grid.character) {
+          // This writer emits no default font-size style: the output's Asian
+          // default stays 12pt, independently of source run font sizes.
+          const width = Math.round(grid.character.width * 20) - 240;
+          // Writer uses 0xFFF for the fractional part, not 0x1000. Thus a
+          // 4.5pt delta exports as 18431, including its unsigned negative form.
+          const fraction = Math.trunc(((width % 20) + (width < 0 ? 20 : 0)) * 4095 / 20);
+          const whole = Math.trunc(width / 20) - (width < 0 ? 1 : 0);
+          characterSpacing = ` w:charSpace="${(whole * 4096 + fraction) >>> 0}"`;
+        }
+        sectionGrid = `<w:docGrid w:type="${grid.character ? grid.character.snap ? "snapToChars" : "linesAndChars" : "lines"}" w:linePitch="${Math.round(grid.pitch * 20)}"${characterSpacing}/>`;
+      }
       if (page.stories?.columnCount) sectionColumns = `<w:cols w:num="${page.stories.columnCount}" w:space="${Math.round((page.stories.columnGap ?? 0) * 20)}" w:equalWidth="true" w:sep="false"/>`;
     }
     let fieldValues: IntegerTable | undefined;

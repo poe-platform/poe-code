@@ -9682,7 +9682,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
                     tiled.data.set(pattern.data.subarray(source, source + 4), (y * tiled.width + x) * 4);
                 }
             }
-            return { ...tiled, hasAlpha: pattern.hasAlpha };
+            return { ...tiled, hasAlpha: pattern.hasAlpha, [magickInput]: { inputFormat: "TILE" } };
         })));
     }
     if (lower.startsWith("mvg:")) {
@@ -24621,7 +24621,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
    }
    await backend.storage.write(position+start*4,bytes);
   }
-  return {position,width,height,format:"png",channels:4,depth:"uchar",space:"srgb",density:72,hasAlpha:pattern.hasAlpha};
+  return {position,width,height,format:"png",channels:4,depth:"uchar",space:"srgb",density:72,hasAlpha:pattern.hasAlpha,[magickInput]:{inputFormat:"TILE"}};
 
  }
  async function finish(image:StoredRgbaImage):Promise<StoredRgbaImage>{

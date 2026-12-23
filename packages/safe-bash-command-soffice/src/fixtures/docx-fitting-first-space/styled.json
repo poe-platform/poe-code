@@ -248,7 +248,11 @@
         ]
       }
     ],
-    "authoredBlankFits": false
+    "authoredBlankFits": false,
+    "qualifiedTaggedOutputSHA256": {
+      "command": "3e28771a781c05788c7a5ff2789e05a64896f404421377663457a91e9be4f110",
+      "sync": "f7faa78fb8dcf5de6d24c894e99d4f769ca0e57c6a53d0fa117bb82450b13911"
+    }
   },
   {
     "id": "width227-scale100-tracking40-valid-opc",

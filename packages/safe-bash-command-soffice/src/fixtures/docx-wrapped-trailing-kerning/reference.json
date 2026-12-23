@@ -486,6 +486,10 @@
     "qualifiedFittingOutputSHA256": {
       "command": "7abc23bc4d47cd6cf9dab572cddf6306966960d052f8ab68d5897cb0799bf10a",
       "sync": "3f0fbce3bcb1c01337898126b1e483f8788d5c83e6c16576c4018ed88049772c"
+    },
+    "qualifiedTaggedOutputSHA256": {
+      "command": "b4891278071cf3a03c2c37a2e585eeaa1f0903322cfd8b619cac96eb053ab500",
+      "sync": "90f5bcffb8daa37bca3017023645d51cb6bfff18ff458edf3c4c59beb5fe5da4"
     }
   },
   {
@@ -975,6 +979,10 @@
     "qualifiedFittingOutputSHA256": {
       "command": "120f1594ec1a9c77bec4d62592f762111dd12dc56f6cbb5e7d097790cb2863f4",
       "sync": "807ba2ab6084d51397cbed9307e5f1103d34ea5f6fa06f1d249b7b91eb01a281"
+    },
+    "qualifiedTaggedOutputSHA256": {
+      "command": "aa7adb43604ae86882cf38fe7eae42876d7fb0175a3d11d89e9d687d1ab42301",
+      "sync": "40de2d3d4f0884618ceedbaee620a67a50e80c05dcaa353452a71ab70af12f33"
     }
   },
   {

@@ -33,7 +33,8 @@ it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async 
     // Qualified fitting outputs are separate from the historical before arrays.
     if (sample.width === 227 || sample.kern === "0") {
       assert.equal(createHash("sha256").update(output).digest("hex"),
-        sample.width === 227 ? sample.qualifiedFittingOutputSHA256![route] : before.outputSHA256);
+        "qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route]
+          : sample.width === 227 ? sample.qualifiedFittingOutputSHA256![route] : before.outputSHA256);
       return;
     }
     const pdf = PdfDocument.load(output);

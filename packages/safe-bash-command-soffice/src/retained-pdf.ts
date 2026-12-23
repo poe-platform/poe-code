@@ -4413,8 +4413,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       // Retained body spaces belong to the preceding line's decoration at a soft
       // wrap, without adding justification spacing or width to either line.
+      let taggedSpaceX: number | undefined;
       if (!shaped && end > first && end < count && !manualBreak && await words.get(BigInt(end * 9 + 5))) {
         let offset = Number(await words.get(BigInt(end * 9 + 6)));
+        const gapStart = offset;
         const limit = retainGaps && !frame ? Number(await words.get(BigInt(end * 9))) : offset + 1;
         const encodedGap = Number(await words.get(BigInt(end * 9 + 5)));
         const gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
@@ -4463,6 +4465,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               * paintedSize * (paintedStyle?.horizontalScale ?? 100) / 100 : 0;
           const portionWidth = Math.max(0, fitWidth + Math.min(0, docxFitSpacing(active?.characterSpacing, paintSize)) * (next - offset - 1));
           if (!emitSpaces) fitX = Math.round((fitX + kern) * 20) / 20;
+          if (offset === gapStart && pdf.tags && text instanceof RetainedOfficeBlocks && !odtBodyPaint
+            && !alignment && bodyPaint && !frame && !emitSpaces && !omitGap) taggedSpaceX = fitX;
           const paintEnd = omitGap ? offset : emitSpaces ? next : !alignment && bodyPaint && !frame && retainGaps
             && (!sameDocxRunProperties(paintedStyle, active) || paintedStyle?.uri?.position !== active?.uri?.position)
             ? fitX + portionWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine) ? next
@@ -4494,9 +4498,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!emitSpaces) {
               paintedStyle = active;
               fitX += paintEnd === next ? portionWidth : fitWidth / (next - offset);
+              if (taggedSpaceX !== undefined) taggedSpaceX = fitX;
             }
           }
           if (!emitSpaces && paintEnd < next) omitGap = true;
+          if (paintEnd === limit) taggedSpaceX = undefined;
           if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {
             const portionSize = active.escapementSize ?? active.size ?? size;
             const rise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;
@@ -4565,6 +4571,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // An owned empty break selects the current line box without painting text.
       if (emptyLinkUri) link = {uri: emptyLinkUri, left: columnLeft(), right: columnLeft() + contentWidth, bottom: y - descent, top: y + ascent};
       await finishLink();
+      if (taggedSpaceX !== undefined) {
+        // Complete the retained physical portion; the synthetic blank must not
+        // extend the source-owned annotation or inherit the omitted gap's paint.
+        const active = paintedStyle;
+        const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
+        const spaceX = Math.round((taggedSpaceX - Math.min(0, docxFitSpacing(active?.characterSpacing, script.size))) * 20) / 20 + textOriginOffset;
+        const color = active?.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
+        await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${spaceX} ${y + (active?.baselineRise ?? script.baselineRise)} Tm\n${color} rg\n`);
+        await pdf.text(" ", active?.bold ?? heading, script.size, active?.italic, active?.fontFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint);
+      }
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n");
       if (hasRevision) {

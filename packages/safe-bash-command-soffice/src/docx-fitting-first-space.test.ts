@@ -26,8 +26,8 @@ function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: 
 }
 
 // The raw references retain the tagged-only extra blank and all origin residuals.
-// This regression qualifies only the first fitting authored space; it preserves
-// the existing source tag paths, not the reference exporter’s tag hierarchy.
+// Tagged expectations include the qualified synthetic blank. Existing source
+// tag paths remain distinct from the reference exporter’s tag hierarchy.
 for (const [group, cases] of [["primary", primary], ["threshold", threshold], ["prefix", prefix], ["single-run", singleRun], ["styled", styled], ["styled-boundary", styledBoundary], ["styled-complete", styledComplete]] as const)
 for (const sample of cases) for (const route of ["command", "sync"] as const)
 it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, async () => {
@@ -52,10 +52,11 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(inputPath) : await readFuseFile(fs, inputPath), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    // Wide gaps and qualified no-fit boundaries stay byte-exact. Tagged
-    // synthetic blanks remain a separate residual, never authored red paint.
+    // Preserve historical byte guards; tagged no-fit outputs have a separate
+    // qualified hash for the synthetic blank, never authored red paint.
     if (sample.width === 385 || sample.width === 226 && sample.kern === "0" || "authoredBlankFits" in sample && !sample.authoredBlankFits) {
-      assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      assert.equal(createHash("sha256").update(output).digest("hex"),
+        "qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route] : before.outputSHA256);
       return;
     }
     const pdf = PdfDocument.load(output);
@@ -64,7 +65,7 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
       bbox: glyph.bbox, baselineY: glyph.baselineY, advanceWidth: glyph.advanceWidth, matrix: glyph.matrix,
       fontSize: glyph.fontSize, fontName: glyph.fontName, color: glyph.color}));
-    assert.deepEqual(glyphs.map(glyph => glyph.unicode), (group === "prefix" || group === "styled-complete") ? sample.reference.map(glyph => glyph.unicode) : ["A", " ", "A"],
+    assert.deepEqual(glyphs.map(glyph => glyph.unicode), (sample.taggedPDF || group === "prefix" || group === "styled-complete") ? sample.reference.map(glyph => glyph.unicode) : ["A", " ", "A"],
       "fitting authored portions precede the unchanged next line");
     assert.deepEqual(glyphs.filter(glyph => glyph.unicode !== " "), before.pages[0]!.glyphs);
     const blank = glyphs[1]!, expected = sample.reference.find(glyph => glyph.unicode === " ")!;

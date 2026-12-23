@@ -3122,6 +3122,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           referencePages?.set(mark.name, doc.pageCount + pageNumberOffset);
         }
         const contentStart = tags ? page.getContentAst().length : 0;
+        let taggedSpaceX: number | undefined, taggedSpaceStyle: typeof bidiStyles[number] | typeof styles[number] | undefined;
         let layoutLoss = 0, commentLayoutLoss = 0, odtFontLoss = 0;
         const emitComments = (offset: number, x: number) => {
           while (comments[commentIndex] && comments[commentIndex]!.offset <= offset) {
@@ -3230,9 +3231,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     fitWidth += portionWidth;
                     fitEnd = portionEnd;
                   } else {
-                    if (fitWidth + width <= lineWidth(lineIndex === 0)) fitEnd++;
+                    if (fitWidth + width <= lineWidth(lineIndex === 0)) { fitEnd++; fitWidth += width; }
                     break;
                   }
+                }
+                if (tagged && writerPageGeometry && !odtFonts && !rtf && fitEnd < gapEnd && text[gapEnd] !== "\u2060" && text[gapEnd] !== "\ufeff") {
+                  taggedSpaceX = lineLeft + fitWidth;
+                  taggedSpaceStyle = bidi!.fontAt(byteOffsets[fitEnd - 1]!)?.style;
                 }
                 gapEnd = fitEnd;
                 gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
@@ -4314,6 +4319,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const emitSpaces = !alignment && bodyPaint
               && x + layoutLoss + gapWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0);
+            const taggedGap = tagged && writerPageGeometry && !odtFonts && !rtf && !alignment && bodyPaint && !emitSpaces
+              && gapEnd > gapStart && text[gapEnd] !== "\u2060" && text[gapEnd] !== "\ufeff";
+            if (taggedGap) { taggedSpaceX = fitX; taggedSpaceStyle = styles[paintStyleIndex]; }
             // Consume the source blank, but omit its PDF text and decorations
             // when the following no-break portion turns it into a Writer hole.
             if (emitSpaces && (text[gapEnd] === "\u2060" || text[gapEnd] === "\ufeff")) offset = gapEnd;
@@ -4377,6 +4385,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100);
                 }
                 spaceX += font.widthOfTextAtSize(" ", paintSize) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(active?.characterSpacing, paintSize);
+                if (taggedGap) { taggedSpaceX = fitX; taggedSpaceStyle = active; }
                 if (link) link.right = bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset;
               }
               if (active?.highlight && !active.math && !active.image) {
@@ -4418,6 +4427,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               backgroundX += physicalWidth;
               offset++;
             }
+            if (paintEnd === gapEnd) taggedSpaceX = undefined;
           }
           emitComments(end, x);
           finishRunBorder();
@@ -4435,6 +4445,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             Math.round(left() * 20) / 20 - 0.007, Math.round((top - advance + (lineIndex ? 0 : leading)) * 20) / 20,
             Math.round((left() + contentWidth()) * 20) / 20 + 0.057, Math.round(top * 20) / 20
           ]});
+        }
+        if (taggedSpaceX !== undefined) {
+          // The tag-only hole follows the retained physical portion, excluding
+          // terminal negative tracking. It owns no authored link or decoration.
+          const active = taggedSpaceStyle;
+          const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
+          const x = Math.round((taggedSpaceX - Math.min(0, docxFitSpacing(active?.characterSpacing, script.size))) * 20) / 20 + glyphOriginOffset;
+          const paint = active?.color, scale = (active?.horizontalScale ?? 100) / 100;
+          page.drawText(" ", {x, y: y + (active?.baselineRise ?? script.baselineRise), size: script.size,
+            font: runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, " ", bodyFit),
+            color: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+          if (scale !== 1) {
+            const content = page.getContentAst(), drawing = content.pop()!;
+            content.push({kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, x * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+            ]});
+            page.setContentAst(content);
+          }
         }
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);
         if (border) {

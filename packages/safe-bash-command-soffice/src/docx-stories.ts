@@ -108,7 +108,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -415,7 +415,7 @@ export function docxStoryTarget(kind: string, type: string | undefined, target: 
 export class DocxStoryLines<Image = never> {
   readonly lines: DocxStoryLine<Image>[] = [];
   direction: "ltr" | "rtl" = "ltr";
-  alignment: "left" | "center" | "right" | "both" = "left";
+  alignment: "left" | "center" | "right" | "both" | "distribute" = "left";
   doNotExpandShiftReturn = false;
   roundFootnotePortions = false;
   lineSpacing: DocxLineSpacing | undefined;
@@ -791,7 +791,8 @@ export class DocxStoryLines<Image = never> {
         });
       });
     }
-    if (justify && this.alignment === "both" && !this.hasTab) {
+    const expand = this.alignment === "distribute" || justify && this.alignment === "both";
+    if (expand && !this.hasTab) {
       // Boundary blanks do not belong to the stretched line, including blanks
       // left in an earlier run when the next styled word is moved to a new line.
       for (let index = this.runs.length - 1; index >= 0; index--) {
@@ -944,7 +945,7 @@ export class DocxStoryLines<Image = never> {
       height = docxLineAdvance(height, this.lineSpacing);
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
-    if ((this.twipAlignment && !this.hasTab || this.roundFootnotePortions) && !(justify && this.alignment === "both") && this.runs.every(run => "text" in run)) {
+    if ((this.twipAlignment && !this.hasTab || this.roundFootnotePortions) && !expand && this.runs.every(run => "text" in run)) {
       // Writer advances whole formatting portions on its twip device. Keep
       // glyph widths and line fitting independent; identical XML runs have
       // already joined into one portion. Tabs retain their explicit anchors.
@@ -1279,7 +1280,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
           const before = docxParagraphSpacing(spacing[0]), after = docxParagraphSpacing(spacing[1]);
           const resolvedIndent = indent ? docxIndent(...indent) : undefined;
-          content.parts.push({leftIndent: resolvedIndent?.left ?? 0, rightIndent: resolvedIndent?.right ?? 0, firstLineIndent: resolvedIndent?.firstLine ?? 0, direction, alignment: alignment === "center" || alignment === "right" || alignment === "both" ? alignment : "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
+          content.parts.push({leftIndent: resolvedIndent?.left ?? 0, rightIndent: resolvedIndent?.right ?? 0, firstLineIndent: resolvedIndent?.firstLine ?? 0, direction, alignment: alignment === "center" || alignment === "right" || alignment === "both" || alignment === "distribute" ? alignment : "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
             sourceFontFamily: fonts.resolve(element, element).fontFamily
           }});

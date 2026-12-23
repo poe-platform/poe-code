@@ -1563,23 +1563,24 @@ export function probeMkv(
   budget.checkStreams(doc.tracks.length + doc.attachments.length);
   const coverFrames: MediaProbeFrame[] = [];
   const coverPackets: MediaProbePacket[] = [];
-  const packetData = new Map<string | MediaProbePacket, Uint8Array>();
+  const packetData = new Map<string, Uint8Array>();
   const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.mkv", {
     ...options,
     budget,
     formatName: "matroska,webm",
     formatLongName: "Matroska / WebM"
   });
-  if (probe.packets) {
-    const samples = doc.tracks.map(track => track.samples.values());
-    for (const packet of probe.packets) {
-      budget.checkCpu();
-      budget.allocateMemory(64);
-      // Block positions are presentation metadata, not payload byte offsets.
-      // Laces can share both position and size, so retain each packet's identity.
-      packetData.set(packet, samples[packet.stream_index]!.next().value!.data);
-    }
-  }
+  const samples = probe.packets && doc.tracks.map(track => track.samples.values());
+  const packets = probe.packets?.map(packet => {
+    budget.checkCpu();
+    budget.allocateMemory(64);
+    // Laces share block positions. Keep the actual payload offset separately,
+    // so record serialization and interval replay preserve their distinct bytes.
+    const data = samples![packet.stream_index]!.next().value!.data;
+    const dataOffset = data.byteOffset - bytes.byteOffset;
+    packetData.set(`${packet.stream_index}:${dataOffset}:${packet.size}`, data);
+    return { ...packet, dataOffset };
+  });
   // Container FieldOrder describes presentation; frame flags describe coded pictures.
   // VP8 only codes progressive pictures. AVC uses SPS and per-picture SEI timing.
   const frameTracks = probe.frames && doc.tracks.map(track => {
@@ -1723,7 +1724,7 @@ export function probeMkv(
   })];
   return { ...probe, streams,
     ...(options.showFrames ? { frames: [...coverFrames, ...frames ?? []] } : {}),
-    packets: probe.packets && [...coverPackets, ...probe.packets],
+    packets: packets && [...coverPackets, ...packets],
     packetData: packetData.size ? packetData : undefined,
     format: { ...probe.format, tags: formatTags, nb_streams: streams.length } };
 }

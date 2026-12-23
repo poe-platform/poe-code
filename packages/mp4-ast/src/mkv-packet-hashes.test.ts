@@ -10,7 +10,8 @@ for (const sample of [{ name: "native video and audio", ...fixture }, ...laces])
     const bytes = Buffer.concat([Buffer.alloc(7), Buffer.from(sample.hex, "hex")]).subarray(7);
     const probe = probeMkv(bytes, { showPackets: true });
     assert.deepEqual(probe.packets!.map(packet => {
-      const data = probe.packetData!.get(packet)!;
+      const replayed = JSON.parse(JSON.stringify(packet)) as typeof packet;
+      const data = probe.packetData!.get(`${replayed.stream_index}:${replayed.dataOffset}:${replayed.size}`)!;
       assert.equal(data.buffer, bytes.buffer);
       assert.ok(data.byteOffset >= bytes.byteOffset);
       assert.ok(data.byteOffset + data.byteLength <= bytes.byteOffset + bytes.byteLength);

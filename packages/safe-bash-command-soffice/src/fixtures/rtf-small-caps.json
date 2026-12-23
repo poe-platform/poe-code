@@ -1,0 +1,168 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; archive SHA256 6d9f25021ecc4eb5e8cf8edb3192f039740e3bca9312abe7ab8edbe4fe4c3ebf",
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before MiXeD words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before MiXeD words after.",
+          "smallCaps": null
+        },
+        {
+          "text": "Second reset.",
+          "smallCaps": null
+        }
+      ]
+    },
+    {
+      "name": "small",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\scaps MiXeD words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before MiXeD words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "smallCaps": null
+        },
+        {
+          "text": "MiXeD words",
+          "smallCaps": true
+        },
+        {
+          "text": " after.",
+          "smallCaps": null
+        },
+        {
+          "text": "Second reset.",
+          "smallCaps": null
+        }
+      ]
+    },
+    {
+      "name": "small-nested-off",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\scaps MiXeD {\\scaps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD {\\scaps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD {\\scaps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD {\\scaps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before MiXeD KeepCase words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "smallCaps": null
+        },
+        {
+          "text": "MiXeD ",
+          "smallCaps": true
+        },
+        {
+          "text": "KeepCase",
+          "smallCaps": false
+        },
+        {
+          "text": " words",
+          "smallCaps": true
+        },
+        {
+          "text": " after.",
+          "smallCaps": null
+        },
+        {
+          "text": "Second reset.",
+          "smallCaps": null
+        }
+      ]
+    },
+    {
+      "name": "small-plain",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\scaps MiXeD {\\plain\\f0\\fs22\\kerning1 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD {\\plain\\f0\\fs24\\kerning0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD {\\plain\\f0\\fs24\\kerning0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\scaps MiXeD {\\plain\\f0\\fs24\\kerning0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before MiXeD KeepCase words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "smallCaps": null
+        },
+        {
+          "text": "MiXeD ",
+          "smallCaps": true
+        },
+        {
+          "text": "KeepCase",
+          "smallCaps": null
+        },
+        {
+          "text": " words",
+          "smallCaps": true
+        },
+        {
+          "text": " after.",
+          "smallCaps": null
+        },
+        {
+          "text": "Second reset.",
+          "smallCaps": null
+        }
+      ]
+    },
+    {
+      "name": "explicit-off",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before MiXeD words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "smallCaps": null
+        },
+        {
+          "text": "MiXeD words",
+          "smallCaps": false
+        },
+        {
+          "text": " after.",
+          "smallCaps": null
+        },
+        {
+          "text": "Second reset.",
+          "smallCaps": null
+        }
+      ]
+    }
+  ]
+}

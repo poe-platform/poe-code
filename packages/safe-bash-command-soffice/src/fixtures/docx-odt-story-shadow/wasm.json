@@ -1,0 +1,123 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0), LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "source": "LibreOffice/core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 xmloff/source/text/txtprmap.cxx: CharShadowed maps to FO TEXT_SHADOW. Expected properties resolved from nested reference spans in styles.xml and font-face declarations.",
+  "archiveSha256": "7625eeacfc91e6a35c73a4d476977cc43f4e2c53197f05036efbe3c0bf7f9e7c",
+  "cases": [
+    {
+      "name": "header-on",
+      "region": "header",
+      "sha256": "95174551d3e0424ce8a518bcb988cdca7a85c3ba4b11f939884e65e5b84b62d6",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "1pt 1pt",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": false,
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "sha256": "d538bf62035b602a57e5545bd438e4f618aac90c2dea104adbbe5d8362126c3a",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": true,
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "sha256": "5c034a5401ca552c6ce0e6cdbdeb475b028a6ca8bbee1a466636b2eb6d96b727",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "1pt 1pt",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": false,
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "sha256": "10fee3a0bb88a1c99bb5a662d91fe242868f51f58bf3f3eef3a38a29f2315868",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": true,
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "sha256": "8b5b709316ca5d487fa7f48e8252d95fc9cacd812ecfa9a83fdbe00b6622ec7c",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "1pt 1pt",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": false,
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "sha256": "dff90fbc06888b4782520b9dc85ff70392b7d2c8ec4eb8684eb62caa8bb9e8b6",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": true,
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "sha256": "f582d717b1b8a73340b723f5c761354302036a0517077b99cec27b4f13f6f0ba",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "1pt 1pt",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": false,
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "sha256": "9800971061dbb6d3aae84fdd64f860655296fe88691df28f453fc6e45733c3b8",
+      "expected": {
+        "text": "Mixed Case",
+        "shadow": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "beforeFullPageMatch": true,
+      "referenceRoundtripMatch": true
+    }
+  ]
+}

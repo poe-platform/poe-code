@@ -823,6 +823,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           ` style:text-scale="${part.horizontalScale ?? 100}%"` +
           (part.smallCaps ? ' fo:font-variant="small-caps"' : "") +
           (part.caps ? ' fo:text-transform="uppercase"' : "") +
+          (part.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
           (part.outline ? ' style:text-outline="true"' : "") +
           (part.imprint ? ' style:font-relief="engraved"' : part.emboss ? ' style:font-relief="embossed"' : "") +
           (size && (!part.inheritedSize || part.ruby) ? ` fo:font-size="${size}pt"` : "") +

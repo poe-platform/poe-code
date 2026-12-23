@@ -1,0 +1,115 @@
+{
+  "reference": "LibreOfficeDev 24.8.8.0.0 Emscripten, @matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "external-header-element",
+      "inputSHA256": "b057cf39db0816de0bfa47b76eb174bfb9e67c4d27a953f5cc2d5b99ead6cb34",
+      "pages": [
+        {
+          "text": "Before Open guide after.\nBody page one.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                36.0,
+                190.807,
+                49.8
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before Open guide after.\nBefore target Destination after target.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                36.0,
+                190.807,
+                49.8
+              ]
+            }
+          ]
+        }
+      ],
+      "outputSHA256": "1e8c61926593f03d42411d1d0e0a3ed4e422c141243153dd356136fe14336510"
+    },
+    {
+      "name": "external-footer-element",
+      "inputSHA256": "45b1e429fa2beb23ec5a6da5e7232e41859c00f0f44cb0e2b26a915cc575ffff",
+      "pages": [
+        {
+          "text": "Before Open guide after.\nBody page one.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                730.15,
+                190.807,
+                743.95
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before Open guide after.\nBefore target Destination after target.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                730.15,
+                190.807,
+                743.95
+              ]
+            }
+          ]
+        }
+      ],
+      "outputSHA256": "872289e4c5907152c15681ffa7919be96d59386731ba929f4fbb7eca9642111c"
+    },
+    {
+      "name": "external-body-element",
+      "inputSHA256": "f9ef0c5a0a07ad582e0e59424446a6dadf367e54de7f9a5120dcf1e9f3b1cdd0",
+      "pages": [
+        {
+          "text": "Before Open guide after.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                72.0,
+                190.807,
+                85.8
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before target Destination after target.\n",
+          "links": []
+        }
+      ],
+      "outputSHA256": "2d5a20c2c7f0be340080e890dbfa923390b505d1d2af62bc64768633de9b9549"
+    },
+    {
+      "name": "plain-body-plain",
+      "inputSHA256": "16338654c51de4c585dc2b75b87054cb008546ad434b231c073ac897652634b1",
+      "pages": [
+        {
+          "text": "Before Open guide after.\n",
+          "links": []
+        },
+        {
+          "text": "Before target Destination after target.\n",
+          "links": []
+        }
+      ],
+      "outputSHA256": "a4c70f375ec8107903861fb99fbfd9a11a3f932e48d3b94ff76ba28106d59932"
+    }
+  ]
+}

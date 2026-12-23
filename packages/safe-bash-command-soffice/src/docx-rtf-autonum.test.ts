@@ -134,7 +134,7 @@ for (const format of ["ROMAN", "ARABIC", "arabic"])
 for (const complex of [false, true]) it(`scopes empty AUTONUM character properties independently of adjacent text (${format}, ${complex})`, async () => {
   const surrounding = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
   const styled = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="37"/><w:b/><w:i/><w:u w:val="double" w:color="0000FF"/><w:strike/><w:smallCaps/><w:color w:val="FF0000"/><w:highlight w:val="yellow"/><w:vertAlign w:val="superscript"/><w:kern w:val="2"/>';
-  const control = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="19"/>';
+  const control = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="19"/><w:kern w:val="0"/>';
   const output = await convert(run("Before", surrounding)
     + field(`AUTONUM \\* ${format}`, run("91", styled), complex)
     + field('AUTONUM \\* Arabic', run("92", control), complex)

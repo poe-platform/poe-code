@@ -2855,7 +2855,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       ...(name === "fldSimple" ? {simple: element} : {})};
                     if (field.simple) {
                       const parsed = docxPageInstruction(field.instruction);
-                      if (parsed?.field !== "PAGE") throw new Error(`Unsupported DOCX ${kind} field`);
+                      if (!parsed) throw new Error(`Unsupported DOCX ${kind} field`);
                       if (element.open === element.end) {pageField = parsed; field = undefined;}
                     }
                   } else if (type === "instruction" && field && !field.result) {
@@ -2864,11 +2864,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     field.instruction += new TextDecoder().decode(await storage.read(instruction.position, instruction.size));
                     if (field.instruction.length > 256) throw new Error(`Invalid DOCX ${kind} field instruction`);
                   } else if (type === "separate" && field && !field.result) {
-                    if (docxPageInstruction(field.instruction)?.field !== "PAGE") throw new Error(`Unsupported DOCX ${kind} field`);
+                    if (!docxPageInstruction(field.instruction)) throw new Error(`Unsupported DOCX ${kind} field`);
                     field.result = true;
                   } else if (type === "end" && field) {
                     const parsed = docxPageInstruction(field.instruction);
-                    if (parsed?.field !== "PAGE") throw new Error(`Unsupported DOCX ${kind} field`);
+                    if (!parsed) throw new Error(`Unsupported DOCX ${kind} field`);
                     if (!field.emitted) pageField = parsed;
                     field = undefined;
                   } else throw new Error(`Invalid or nested DOCX ${kind} field`);
@@ -3079,7 +3079,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
                   // Note runs share the body field representation and ODT writer.
-                  if (pageField) bytes[91] = 1 | ((pageField.numberFormat ? docxPageNumberFormats.indexOf(pageField.numberFormat) + 1 : 0) << 2);
+                  if (pageField) bytes[91] = (pageField.field === "NUMPAGES" ? 2 : 1) | ((pageField.numberFormat ? docxPageNumberFormats.indexOf(pageField.numberFormat) + 1 : 0) << 2);
                   view.setFloat64(32, noteHref?.position ?? 0); view.setFloat64(40, noteHref?.size ?? 0);
                   const underline = await noteRuns?.underlines.get(BigInt(element.name.start)) ?? 0n;
                   view.setUint32(92, Number(underline & 33554431n));

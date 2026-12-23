@@ -11,10 +11,14 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
-function source(kind: string, encoding = "complex") {
-  return new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-page-fields/${kind}-${encoding}.docx`, import.meta.url)));
+function source(kind: string, encoding = "complex", field = "PAGE") {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-page-fields/${kind}-${encoding}.docx`, import.meta.url)));
+  if (field === "PAGE") return input;
+  const parts = readZipArchiveEntries(input), name = `word/${kind}s.xml`;
+  parts.set(name, encode(decode(parts.get(name)).replaceAll("PAGE", field)));
+  return createStoredZipArchive(Object.fromEntries(parts));
 }
-function inspect(output: Uint8Array, kind: string) {
+function inspect(output: Uint8Array, kind: string, field = "PAGE") {
   const parts = readZipArchiveEntries(output);
   const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
   const notes = nodes.filter(node => node.localName === "note");
@@ -25,9 +29,10 @@ function inspect(output: Uint8Array, kind: string) {
   assert.equal(note.children[0]!.localName, "note-citation");
   assert.equal(note.children[0]!.text, "1");
   const body = note.children.find(node => node.localName === "note-body")!;
-  const fields = [...elements(body)].filter(node => node.localName === "page-number");
-  assert.equal(fields.length, 1, "PAGE must remain live inside its owning note");
-  assert.equal(attr(fields[0]!, "select-page"), "current");
+  const fields = [...elements(body)].filter(node => node.localName === "page-number" || node.localName === "page-count");
+  assert.equal(fields.length, 1, `${field} must remain live inside its owning note`);
+  assert.equal(fields[0]!.localName, field === "PAGE" ? "page-number" : "page-count");
+  assert.equal(attr(fields[0]!, "select-page"), field === "PAGE" ? "current" : undefined);
   assert.equal(attr(fields[0]!, "fixed"), undefined);
   assert.equal(text(body), " Note before 1 Note after");
   assert.ok(![...elements(body)].some(node => node.text.includes("99")), "discard stale field result");
@@ -45,19 +50,20 @@ function noteSource(kind: string, content: string) {
 
 // Reduced from the supplied three-page documents; unused styles/parts removed.
 // LibreOffice WASM 2.7.2 exports a live current-page field for all four inputs.
-// Its note page values change from 2/3 to 3/4 after inserting a first page.
-for (const kind of ["footnote", "endnote"]) for (const encoding of ["simple", "complex"]) {
-  it(`exports a live ${encoding} PAGE in its ${kind}`, async () => {
-    const input = source(kind, encoding), saved = input.slice(), files = new Map([["/source.docx", input]]);
+// Its note PAGE values change from 2/3 to 3/4 after inserting a first page;
+// NUMPAGES changes from 3 to 4 in either kind, independently of note placement.
+for (const kind of ["footnote", "endnote"]) for (const encoding of ["simple", "complex"]) for (const field of ["PAGE", "NUMPAGES"]) {
+  it(`exports a live ${encoding} ${field} in its ${kind}`, async () => {
+    const input = source(kind, encoding, field), saved = input.slice(), files = new Map([["/source.docx", input]]);
     const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    inspect(files.get("/source.odt")!, kind);
+    inspect(files.get("/source.odt")!, kind, field);
     assert.deepEqual(files.get("/source.docx"), saved);
   });
 }
 
-for (const route of ["file", "command"] as const) it(`exports note PAGE through the ${route} route`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = source("footnote");
+for (const route of ["file", "command"] as const) it(`exports note NUMPAGES through the ${route} route`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = source("footnote", "complex", "NUMPAGES");
   try {
     await writeFuseFile(fs, "/source.docx", input);
     let diagnostic = "";
@@ -66,15 +72,15 @@ for (const route of ["file", "command"] as const) it(`exports note PAGE through 
     const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, diagnostic);
-    inspect(await readFuseFile(fs, "/source.odt"), "footnote");
+    inspect(await readFuseFile(fs, "/source.odt"), "footnote", "NUMPAGES");
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
   } finally {await fs.destroy();}
 });
 
-for (const complex of [false, true]) it(`keeps note field styles, order and static text (${complex ? "complex" : "simple"})`, async () => {
+for (const instruction of ["PAGE", "NUMPAGES"]) for (const complex of [false, true]) it(`keeps note ${instruction} field styles, order and static text (${complex ? "complex" : "simple"})`, async () => {
   const run = (value: string, styled = false) => `<w:r>${styled ? '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="28"/><w:b/><w:i/><w:color w:val="123456"/></w:rPr>' : ""}${value}</w:r>`;
-  const field = complex ? run('<w:fldChar w:fldCharType="begin"/>') + run('<w:instrText> PA</w:instrText>') + run('<w:instrText>GE \\* ROMAN </w:instrText>') + run('<w:fldChar w:fldCharType="separate"/>') + run('<w:t>9</w:t>', true) + run('<w:t>9</w:t>') + run('<w:fldChar w:fldCharType="end"/>')
-    : `<w:fldSimple w:instr="PAGE \\* ROMAN">${run('<w:t>9</w:t>', true)}${run('<w:t>9</w:t>')}</w:fldSimple>`;
+  const field = complex ? run('<w:fldChar w:fldCharType="begin"/>') + run(`<w:instrText> ${instruction.slice(0, 2)}</w:instrText>`) + run(`<w:instrText>${instruction.slice(2)} \\* ROMAN </w:instrText>`) + run('<w:fldChar w:fldCharType="separate"/>') + run('<w:t>9</w:t>', true) + run('<w:t>9</w:t>') + run('<w:fldChar w:fldCharType="end"/>')
+    : `<w:fldSimple w:instr="${instruction} \\* ROMAN">${run('<w:t>9</w:t>', true)}${run('<w:t>9</w:t>')}</w:fldSimple>`;
   const input = noteSource("footnote", run('<w:t>Before</w:t>') + field + run('<w:t>After Literal 99</w:t>'));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -82,7 +88,7 @@ for (const complex of [false, true]) it(`keeps note field styles, order and stat
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true}))];
   const body = nodes.find(node => node.localName === "note-body")!;
   assert.equal(text(body), "Before1After Literal 99");
-  const fields = [...elements(body)].filter(node => node.localName === "page-number");
+  const fields = [...elements(body)].filter(node => node.localName === (instruction === "PAGE" ? "page-number" : "page-count"));
   assert.equal(fields.length, 1);
   assert.equal(attr(fields[0]!, "num-format"), "I");
   const span = nodes.find(node => node.children.includes(fields[0]!))!;
@@ -94,19 +100,19 @@ for (const complex of [false, true]) it(`keeps note field styles, order and stat
   assert.equal(attr(properties, "font-family"), "Arial");
 });
 
-it("retains adjacent PAGE fields without cached results", async () => {
-  const input = noteSource("endnote", '<w:fldSimple w:instr="PAGE"/><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>');
+it("retains adjacent PAGE and NUMPAGES fields without cached results", async () => {
+  const input = noteSource("endnote", '<w:fldSimple w:instr="PAGE"/><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>NUMPAGES</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:fldSimple w:instr="NUMPAGES"/>');
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml"))))];
   const body = nodes.find(node => node.localName === "note-body")!;
-  assert.equal([...elements(body)].filter(node => node.localName === "page-number").length, 2);
+  assert.deepEqual([...elements(body)].filter(node => node.localName === "page-number" || node.localName === "page-count").map(node => node.localName), ["page-number", "page-count", "page-count"]);
 });
 
 for (const content of [
-  '<w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple>',
-  '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>NUMPAGES</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>99</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>',
+  '<w:fldSimple w:instr="DATE"><w:r><w:t>99</w:t></w:r></w:fldSimple>',
+  '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>DATE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>99</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>',
   '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>',
   `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${"P".repeat(257)}</w:instrText></w:r>`,
   '<w:fldSimple w:instr="PAGE"><w:fldSimple w:instr="PAGE"/></w:fldSimple>'
@@ -119,14 +125,14 @@ for (const content of [
   assert.deepEqual(files.get("/source.odt"), saved);
 });
 
-for (const mode of ["storage", "input limit", "output limit", "cancel publication"] as const) it(`keeps note PAGE output atomic on ${mode}`, async t => {
+for (const mode of ["storage", "input limit", "output limit", "cancel publication"] as const) it(`keeps note NUMPAGES output atomic on ${mode}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), scratch = new Set<unknown>();
-  const input = source("footnote"), saved = encode("previous ODT");
+  const input = source("footnote", "complex", "NUMPAGES"), saved = encode("previous ODT");
   let diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
-    if (decode(bytes).includes('<text:page-number text:select-page="current"')) {
+    if (decode(bytes).includes('<text:page-count>')) {
       reached = true;
       if (mode === "storage") throw failure;
     }

@@ -179,7 +179,7 @@ whether compressed spacing also shrinks the first line: explicit true and absent
 settings enable it, while explicit false or omission in an imported configuration
 disable it. Applying a
 valid paragraph master-page style starts a new page, including inherited and repeated assignments, without a leading blank page.
-PAGE and NUMPAGES fields reflect the resulting pagination. Previous-page ODT fields recalculate in body PDF/TXT exports and PDF headers and footers, including page adjustments and empty Roman zero. Use the asynchronous API for these fields; the synchronous API rejects their PDF/TXT conversion.
+PAGE and NUMPAGES fields reflect the resulting pagination. DOCX-to-ODT keeps PAGE and NUMPAGES fields live inside footnotes and endnotes, preserving their formatting and updating their values when reopened after pagination changes. Previous-page ODT fields recalculate in body PDF/TXT exports and PDF headers and footers, including page adjustments and empty Roman zero. Use the asynchronous API for these fields; the synchronous API rejects their PDF/TXT conversion.
 Ordinary ODT PDF export aligns solid paragraph background edges to Writer’s PDF paint grid.
 Wrapped and multiline paragraphs use a continuous fill within each page and column,
 without internal seams; borders, padding, highlights, images, and text keep their layering.

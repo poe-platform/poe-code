@@ -1,0 +1,110 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten; exported graphic properties and decoded PNG RGBA",
+  "cases": [
+    {
+      "name": "plain",
+      "effects": "",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "bright",
+      "effects": "<a:lum bright=\"20000\"/>",
+      "luminance": "20%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "contrast",
+      "effects": "<a:lum contrast=\"30000\"/>",
+      "luminance": "0%",
+      "contrast": "30%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "both",
+      "effects": "<a:lum bright=\"20000\" contrast=\"30000\"/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "01083d0d435da2905c9d414e924f2a6d526b2b5a2237a21d947829d674d34b5f"
+    },
+    {
+      "name": "bright-negative",
+      "effects": "<a:lum bright=\"-20000\"/>",
+      "luminance": "-20%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "both-negative",
+      "effects": "<a:lum bright=\"-20000\" contrast=\"-30000\"/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "1e331ff99626f2ea4114d7f45a8a602dc7d88d4c3f87636f706bb987606f3450"
+    },
+    {
+      "name": "bright-contrast",
+      "effects": "<a:lum bright=\"20000\"/><a:lum contrast=\"30000\"/>",
+      "luminance": "0%",
+      "contrast": "30%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "contrast-bright",
+      "effects": "<a:lum contrast=\"30000\"/><a:lum bright=\"20000\"/>",
+      "luminance": "20%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "both-empty",
+      "effects": "<a:lum bright=\"20000\" contrast=\"30000\"/><a:lum/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "both-zero-bright",
+      "effects": "<a:lum bright=\"20000\" contrast=\"30000\"/><a:lum bright=\"0\"/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "both-zero-contrast",
+      "effects": "<a:lum bright=\"20000\" contrast=\"30000\"/><a:lum contrast=\"0\"/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "bright-negative-last",
+      "effects": "<a:lum bright=\"20000\"/><a:lum bright=\"-20000\"/>",
+      "luminance": "-20%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "both-negative-last",
+      "effects": "<a:lum bright=\"20000\" contrast=\"30000\"/><a:lum bright=\"-20000\" contrast=\"-30000\"/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "1e331ff99626f2ea4114d7f45a8a602dc7d88d4c3f87636f706bb987606f3450"
+    },
+    {
+      "name": "both-zero-both",
+      "effects": "<a:lum bright=\"20000\" contrast=\"30000\"/><a:lum bright=\"0\" contrast=\"0\"/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    },
+    {
+      "name": "lum-empty",
+      "effects": "<a:lum/>",
+      "luminance": "0%",
+      "contrast": "0%",
+      "rgbaSha256": "9294deefdbb5d229725e28ec57eb09776aa2fedab17f1b9366551d02bc519223"
+    }
+  ]
+}

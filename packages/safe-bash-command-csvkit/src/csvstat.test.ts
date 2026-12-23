@@ -43,6 +43,45 @@ test("csvstat original regression computes a scalar sample mean", async () => {
   assert.deepEqual(await invokeStat("x\n2\n4\n", ["-y0", "--mean"], { locale: { profile: "C", timezone: "UTC", formatNumber: () => "3.000" } }), { stdout: "3\n", stderr: "", status: 0 });
 });
 
+// Recorded csvkit 2.2.0 / CPython 3.14.0, LC_ALL=C.
+test.each([
+  ["9007199254740993", "%d", "9007199254740993\n"],
+  ["-9007199254740993.9", "%i", "-9007199254740993\n"],
+  ["12.9999999999999999", "%d", "12\n"],
+])("csvstat truncates exact Decimal %s with %s", async (value, format, stdout) => {
+  assert.deepEqual(await invokeStat(`x\n${value}\n`, ["-y0", "--max", "--decimal-format", format], {
+    locale: portableLocale
+  }), { status: 0, stdout, stderr: "" });
+});
+
+test("csvstat SDK preserves exact integer formatting", async () => {
+  assert.deepEqual(await invokeStat("x\n9007199254740993\n", [], { locale: portableLocale }, {
+    sniff_limit: 0, max_only: true, decimal_format: "%i"
+  }), { status: 0, stdout: "9007199254740993\n", stderr: "" });
+});
+
+test.each([
+  { maxWork: 1 }, { maxRetainedBytes: 1 }, { maxDecimalDigits: 8 },
+  { maxDecimalExponent: 8 }, { maxOutputBytes: 8 }
+])("csvstat integer formatting preserves finite limits %j", async limits => {
+  const result = await invokeStat("x\n1e23\n", ["-y0", "--max", "--decimal-format", "%d"], {
+    locale: portableLocale, limits: { ...defaultLimits, ...limits }
+  });
+  assert.equal(result.status, 78);
+  assert.equal(result.stdout, "");
+});
+
+test("csvstat integer output accounts for the final newline", async () => {
+  for (const maxOutputBytes of [16, 17]) {
+    const result = await invokeStat("x\n9007199254740993\n", ["-y0", "--max", "--decimal-format", "%i"], {
+      locale: portableLocale, limits: { ...defaultLimits, maxOutputBytes }
+    });
+    assert.equal(result.status, maxOutputBytes === 17 ? 0 : 78);
+    assert.equal(result.stdout, maxOutputBytes === 17 ? "9007199254740993\n" : "");
+    assert.ok(new TextEncoder().encode(result.stdout + result.stderr).length <= maxOutputBytes);
+  }
+});
+
 test("csvstat median preserves failures from all Agate percentile boundaries", async () => {
   assert.deepEqual(await invokeStat("x\n-Infinity\n-Infinity\n-Infinity\nInfinity\nInfinity\n", ["-y0", "--median"]), {
     stdout: "None\n", stderr: "", status: 0

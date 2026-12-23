@@ -43,11 +43,29 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
     if (locale === "C" || locale === "POSIX" || locale.startsWith("C.")) grouping = false;
     if (format === "%s") return value;
     if (format.startsWith("%,")) format = "%" + format.slice(2);
-    const number = Number(value);
     if (format === "%d" || format === "%i") {
-      if (!Number.isFinite(number)) throw new CsvkitBlocked("non-finite integer formatting");
-      return groupInteger(BigInt(Math.trunc(number)).toString(), grouping);
+      // Admit parsing and coefficient conversion before creating BigInts/text.
+      budget?.step(value.length * value.length);
+      budget?.retain(value.length * 8);
+      const decimal = Decimal.parse(value);
+      if (decimal.special) throw new CsvkitBlocked("non-finite integer formatting");
+      const digits = decimal.coefficient.toString();
+      const point = decimal.coefficient === 0n ? 0 : digits.length + decimal.exponent;
+      const integerDigits = Math.max(1, point);
+      const sign = decimal.negative && point > 0 ? "-" : "";
+      const characters = sign.length + integerDigits + (grouping ? Math.floor((integerDigits - 1) / 3) : 0);
+      if (!Number.isSafeInteger(characters) ||
+          Math.max(digits.length, integerDigits) > (budget?.limits.maxDecimalDigits ?? Infinity) ||
+          Math.abs(decimal.exponent) > (budget?.limits.maxDecimalExponent ?? Infinity))
+        throw new CsvkitBlocked("Decimal formatting budget exceeded");
+      if (characters > (budget?.limits.maxOutputBytes ?? Infinity)) throw new CsvkitOutputBudgetError();
+      // Truncate decimal digits directly; only positive exponents expand output.
+      budget?.step(characters * 3);
+      budget?.retain(characters * 8);
+      const whole = point <= 0 ? "0" : decimal.exponent < 0 ? digits.slice(0, point) : digits + "0".repeat(decimal.exponent);
+      return sign + groupInteger(whole, grouping);
     }
+    const number = Number(value);
     if (format === "%f" || format === "%e") format = "%.6" + format.slice(-1);
     const scientific = format.endsWith("e");
     const precisionText = format.slice(2, -1);

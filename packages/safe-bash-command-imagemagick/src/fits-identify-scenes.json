@@ -1,0 +1,74 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16 HDRI",
+  "cards": [
+    "SIMPLE  =                    T",
+    "BITPIX  =                    8",
+    "NAXIS   =                    3",
+    "NAXIS1  =                    3",
+    "NAXIS2  =                    2",
+    "NAXIS3  =                    3",
+    "END"
+  ],
+  "pixels": [
+    0,
+    5,
+    12,
+    15,
+    19,
+    20,
+    65,
+    70,
+    79,
+    80,
+    90,
+    94,
+    145,
+    160,
+    180,
+    220,
+    240,
+    255
+  ],
+  "cases": [
+    {
+      "args": [
+        "+ping",
+        "/cube.fits[0-1]"
+      ],
+      "summaries": [
+        "cube.fits[0-1]=>cube.fits[0] FITS 3x2 3x2+0+0 8-bit Grayscale Gray",
+        "cube.fits[0-1]=>cube.fits[1] FITS 3x2 3x2+0+0 8-bit Grayscale Gray 5760B"
+      ]
+    },
+    {
+      "args": [
+        "+ping",
+        "/cube.fits[2,0]"
+      ],
+      "summaries": [
+        "cube.fits[2,0]=>cube.fits[2] FITS 3x2 3x2+0+0 8-bit Grayscale Gray 5760B",
+        "cube.fits[2,0]=>cube.fits[0] FITS 3x2 3x2+0+0 8-bit Grayscale Gray"
+      ]
+    },
+    {
+      "args": [
+        "+ping",
+        "/cube.fits[0]"
+      ],
+      "summaries": [
+        "cube.fits[0]=>cube.fits FITS 3x2 3x2+0+0 8-bit Grayscale Gray 5760B"
+      ]
+    },
+    {
+      "args": [
+        "+ping",
+        "/cube.fits"
+      ],
+      "summaries": [
+        "cube.fits[0] FITS 3x2 3x2+0+0 8-bit Grayscale Gray",
+        "cube.fits[1] FITS 3x2 3x2+0+0 8-bit Grayscale Gray",
+        "cube.fits[2] FITS 3x2 3x2+0+0 8-bit Grayscale Gray 5760B"
+      ]
+    }
+  ]
+}

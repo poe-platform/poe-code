@@ -10738,7 +10738,13 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const originalGeometry = originalWidth !== meta.width || originalHeight !== meta.height ? `${originalWidth}x${originalHeight}=>` : "";
                 // FITS retains the blob on the last plane read, before selection reorders it.
                 const blobSize = meta.format !== "fits" || (pageIdx ?? 0) === (target.summaryBlobScene ?? (meta.pages ?? 1) - 1) ? ` ${size}B` : "";
-                outParts.push(`${inPath} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${summarySpace}${colors}${blobSize} 0.000u 0:00.000\n`);
+                let summaryFilename = inPath;
+                if (meta.format === "fits" && parseInputToken(target.originalInput).pageSpec !== undefined) {
+                    const scene = target.outputScene ?? pageIdx ?? 0;
+                    const suffix = (sceneCount ?? 1) > 1 || scene > 0 ? `[${scene}]` : "";
+                    summaryFilename = `${target.originalInput}=>${baseInPath}${suffix}`;
+                }
+                outParts.push(`${summaryFilename} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${summarySpace}${colors}${blobSize} 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;

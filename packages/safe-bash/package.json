@@ -2668,7 +2668,7 @@
           "portable": true
         },
         "safe-bash-command-zstd": {
-          "version": "0.0.18",
+          "version": "0.0.32",
           "dependencies": {
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.59",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
@@ -4972,7 +4972,7 @@
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.19",
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.78",
     "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.30",
-    "safe-bash-command-zstd": "npm:@poe-platform/safe-bash-command-zstd@0.0.18",
+    "safe-bash-command-zstd": "npm:@poe-platform/safe-bash-command-zstd@0.0.32",
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.38",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.29",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.50",

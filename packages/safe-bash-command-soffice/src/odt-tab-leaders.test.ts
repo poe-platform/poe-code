@@ -19,9 +19,8 @@ const texts = ["First\t12.34", "Reset\t5.67", "Again\t890.12"];
 
 // Exact ODT inputs and compact expectations recorded with
 // @matbee/libreoffice-converter 2.7.2 WASM. Custom fills normalize away in
-// editable exports; their direct PDF rendering belongs to a separate feature.
+// editable exports but remain visible in direct PDF output.
 for (const sample of recorded) for (const format of ["docx", "pdf", "rtf"] as const) {
-  if (format === "pdf" && !sample.pdf) continue;
   it(`retains tab leaders in ${format}: ${sample.file}`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-tab-leaders/${sample.file}`, import.meta.url)));
     assert.equal(createHash("sha256").update(input).digest("hex"), sample.sha256);
@@ -59,9 +58,11 @@ for (const sample of recorded) for (const format of ["docx", "pdf", "rtf"] as co
           // Existing PDF font substitution can change glyph counts. Verify the
           // recorded fill and reset without changing unrelated font metrics.
           assert.deepEqual([...new Set(fill)], [...new Set(referenceFill)]);
+          if (sample.leader === "none") assert.equal(fill, referenceFill);
         }
         assert.ok(glyphs.every(glyph => glyph.fontSize === 18));
-        if (sample.leader !== "none") {
+        for (const glyph of glyphs) assert.deepEqual(Object.values(glyph.color).map(channel => Math.round(channel * 255)), [52, 102, 163]);
+        if (sample.pdf[0] !== "First12.34") {
           const parts = sample.file.split("-");
           const plainFile = sample.file.startsWith("odt-docx-") ? [...parts.slice(0, -1), "none.odt"].join("-") : `odt-tab-leader-rules-${parts[4]}-none.odt`;
           const plain = new Uint8Array(await readFile(new URL(`./fixtures/odt-tab-leaders/${plainFile}`, import.meta.url)));
@@ -75,8 +76,8 @@ for (const sample of recorded) for (const format of ["docx", "pdf", "rtf"] as co
             const [label, value] = texts[row]!.split("\t") as [string, string];
             return index - rowStart < label.length || index - rowStart >= actual[row]!.length - value.length;
           });
-          assert.deepEqual(anchors.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, ...glyph.matrix]),
-            plainGlyphs.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, ...glyph.matrix]));
+          assert.deepEqual(anchors.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color, ...glyph.matrix]),
+            plainGlyphs.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color, ...glyph.matrix]));
         }
       } else {
         const paragraphs: {leader: string; alignment: string; position: number; tabs: number}[] = [];
@@ -103,7 +104,7 @@ for (const sample of recorded) for (const format of ["docx", "pdf", "rtf"] as co
 
 for (const format of ["docx", "pdf", "rtf"] as const) for (const failure of ["output limit", "cancel publication"] as const) {
   it(`preserves tabbed input and previous ${format} on ${failure}`, async () => {
-    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-tab-leaders/odt-docx-tab-leader-clean-arial-direct-right-dot.odt", import.meta.url)));
+    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-tab-leaders/odt-docx-tab-leader-clean-arial-direct-right-custom.odt", import.meta.url)));
     const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
     const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
       if (failure === "cancel publication") controller.abort();

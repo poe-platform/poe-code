@@ -42,7 +42,9 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
           const text = style && style !== "none" ? await small(owner, stop, "leader-text") : undefined;
           const character = !style || style === "none" ? "" : text?.[0] ?? (style === "dotted" ? "." : "_");
           const leader = character === "." ? "dot" : character === "-" ? "hyphen" : character === "_" ? "underscore" : character === "·" ? "middleDot" : undefined;
-          result.stops.push({position, alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left", ...(leader ? {leader} : {})});
+          // Custom ODT fills are PDF paint only, not Word/RTF leader enums.
+          result.stops.push({position, alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left",
+            ...(leader ? {leader} : character && character !== " " ? {leaderCharacter: character} : {})});
         }
       }
     }

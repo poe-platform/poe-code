@@ -1,5 +1,5 @@
 export const docxTabAlignments = ["left", "right", "center", "decimal"] as const;
-export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined }
+export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined; leaderCharacter?: string }
 
 /** Explicit stops are measured in points from the text area's left margin. */
 export function addDocxTabStop(stops: DocxTabStop[], alignment: string | undefined, position: string | undefined, leader?: string): void {
@@ -35,7 +35,7 @@ export function nextDocxTab(stops: readonly DocxTabStop[], position: number, rig
 export function docxTabLeader(stops: readonly DocxTabStop[], position: number, end: number, glyphWidth: (character: string) => number): string {
   let next: DocxTabStop | undefined;
   for (const stop of stops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
-  const character = next?.leader === "dot" ? "." : next?.leader === "hyphen" ? "-" : next?.leader === "middleDot" ? "·" : next?.leader === "underscore" ? "_" : "";
+  const character = next?.leaderCharacter ?? (next?.leader === "dot" ? "." : next?.leader === "hyphen" ? "-" : next?.leader === "middleDot" ? "·" : next?.leader === "underscore" ? "_" : "");
   if (!character) return "";
   const width = glyphWidth(character);
   // Writer's GetTextSize reads rounded logical advances from KernArray (twips),

@@ -114,7 +114,11 @@
     "sha256": "71a39faaad3b31c6f0f4fddcfad41f6e5c65d1bce5197d9e2c63022162d84d5e",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First###############12.34",
+      "Reset5.67",
+      "Again#############890.12"
+    ]
   },
   {
     "file": "odt-docx-tab-leader-clean-arial-direct-left-none.odt",
@@ -297,7 +301,11 @@
     "sha256": "fc4f62fcbf24b59bd8e8fd5c77b6f9246cc695700fb09b633d253673ab7d7949",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First##################12.34",
+      "Reset5.67",
+      "Again################890.12"
+    ]
   },
   {
     "file": "odt-docx-tab-leader-clean-times-direct-left-none.odt",
@@ -480,7 +488,11 @@
     "sha256": "7aaf34d677e1197504b0647381a2df8e218d12b24c2cc07323b9395d3d0013eb",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First############12.34",
+      "Reset5.67",
+      "Again###########890.12"
+    ]
   },
   {
     "file": "odt-docx-tab-leader-clean-courier-direct-left-none.odt",
@@ -619,7 +631,11 @@
     "sha256": "f73f9c4305e1aa2db5545ae09281c1c0e49de9e2e779acd509d2c5748868aa05",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "FirstAAAAAAAAAAAAA12.34",
+      "Reset5.67",
+      "AgainAAAAAAAAAAA890.12"
+    ]
   },
   {
     "file": "odt-tab-leader-rules-direct-space.odt",
@@ -637,7 +653,11 @@
     "sha256": "e77e2214ce729a994a0830b32b086db5aed09863c8eceba8337e92c1491ac2db",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First===============12.34",
+      "Reset5.67",
+      "Again=============890.12"
+    ]
   },
   {
     "file": "odt-tab-leader-rules-direct-solid-empty.odt",
@@ -666,7 +686,11 @@
     "sha256": "b3c2040dc19b071689b528593f1a672e0f03fac1a55bf3cb6853644315fc8d0b",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First###############12.34",
+      "Reset5.67",
+      "Again#############890.12"
+    ]
   },
   {
     "file": "odt-tab-leader-rules-inherited-none.odt",
@@ -739,7 +763,11 @@
     "sha256": "d553b2e5cfeebd925e39c7f6806e11a1353f29ed35147359684ab008740995dc",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "FirstAAAAAAAAAAAAA12.34",
+      "Reset5.67",
+      "AgainAAAAAAAAAAA890.12"
+    ]
   },
   {
     "file": "odt-tab-leader-rules-inherited-space.odt",
@@ -757,7 +785,11 @@
     "sha256": "f79e7dd176a25f33180bfa5fe5945853b98adda4afeafb9a53a3b82184d9b5b0",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First===============12.34",
+      "Reset5.67",
+      "Again=============890.12"
+    ]
   },
   {
     "file": "odt-tab-leader-rules-inherited-solid-empty.odt",
@@ -786,6 +818,10 @@
     "sha256": "8791ea20239728da8e2b443f1802944ff09e1684e29908dc5bde7dd677cea5b0",
     "alignment": "right",
     "leader": "none",
-    "pdf": null
+    "pdf": [
+      "First###############12.34",
+      "Reset5.67",
+      "Again#############890.12"
+    ]
   }
 ]

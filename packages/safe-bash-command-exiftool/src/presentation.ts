@@ -17,7 +17,7 @@ export function sortTags(tags: MetadataTag[], invocation: Invocation, resources:
   // before allocation. Comparisons charge the lengths of the selected keys.
   resources.admit("retained", tags.length * 192);
   const groups = new Map<string, number>();
-  const byName = invocation.style !== "description" || invocation.json || invocation.xml || invocation.csv;
+  const byName = (invocation.style !== "description" && invocation.style !== "long") || invocation.json || invocation.xml || invocation.csv;
   const entries = tags.map(tag => {
     resources.admit("work", tag.group.length + tag.name.length + 1);
     if (grouped && !groups.has(tag.group)) groups.set(tag.group, groups.size);
@@ -224,6 +224,14 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
     if (unconverted !== tag.value) fields.push('"num": ' + encodeJsonScalar(unconverted, options));
   }
   return "{" + fields.join(", ") + "}";
+}
+
+/** Shared plain-text labels for present and missing tags in both execution paths. */
+export function textTagLabel(name: string, invocation: Invocation, resources: Resources, group?: string): string {
+  if (invocation.style === "values") return "";
+  if (invocation.style === "compact") return name + ": ";
+  const label = invocation.style === "short" ? name : tagDescription(name, resources, group, invocation.language);
+  return invocation.style === "long" ? label + "\n      " : label.padEnd(32) + ": ";
 }
 
 export function textTagId(tag: MetadataTag, invocation: Invocation, resources: Resources): string {

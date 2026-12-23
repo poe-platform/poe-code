@@ -50,7 +50,7 @@ export interface ExiftoolInvocationOptions {
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;
   readonly missing?: boolean;
-  /** Add format descriptions to listings, or descriptions and raw values to JSON extraction. */
+  /** Print text values below their descriptions; add descriptions to format listings and JSON values. */
   readonly long?: boolean;
   readonly numeric?: boolean;
   readonly tagIds?: "decimal" | "hex";

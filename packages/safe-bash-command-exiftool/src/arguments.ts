@@ -30,7 +30,7 @@ export interface Invocation {
   fileOrder?: "FileName" | "-FileName";
   numeric: boolean; readonly valueConvTags: number[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
-  style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
+  style: "description" | "long" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
   readonly sources: MetadataSource[];
@@ -197,7 +197,8 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
   if (result.files.length > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
-  if (result.long && !result.listFormats && (!result.json || writing)) throw new Error("Long output currently requires JSON extraction");
+  if (result.long && !result.listFormats && (writing || result.csv || result.binary || result.html || result.argFormat || result.xml || result.tab || result.tabular || result.template !== undefined)) throw new Error("Long output requires plain text or JSON extraction");
+  if (result.long && shortLevel < 2) result.style = shortLevel ? "description" : "long";
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");

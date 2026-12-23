@@ -35,7 +35,7 @@ import { expandArgfiles } from "./argfiles.js";
 import { virtualPath, outputPath } from "./paths.js";
 import { sortFiles } from "./file-order.js";
 import { filterExtensions } from "./extension-filter.js";
-import { encodeJsonTagValue, renderPresentation, sortTags, tagDescription, textTagId, xmlHeader } from "./presentation.js";
+import { encodeJsonTagValue, renderPresentation, sortTags, textTagId, textTagLabel, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
 function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = []): MetadataTag[] {
@@ -615,12 +615,12 @@ Limits:
               else {
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
                 const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
-                const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-                await output(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group, invocation.language) : tag.name).padEnd(32) + ": ") + value + "\n"));
+                const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(invocation.style === "long" ? 0 : 16) + (invocation.style === "long" ? " " : "") : "";
+                await output(group + textTagId(tag, invocation, resources) + textTagLabel(tag.name, invocation, resources, tag.group) + value + "\n");
               }
             }
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
-              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources, undefined, invocation.language) : name).padEnd(32) + ": ") + "-\n");
+              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(textTagLabel(name, invocation, resources) + "-\n");
             }
             if (!invocation.binary) textRead++;
           }
@@ -639,6 +639,7 @@ Limits:
           if (!invocation.quiet && invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
         if (!invocation.quiet && textRead && invocation.files.length > 1) await output(String(textRead).padStart(5) + " image files read\n");
+        if (invocation.long && !invocation.json && !invocation.quiet && invocation.files.length > 1 && errors) await output(String(errors).padStart(5) + " files could not be read\n");
         if (!invocation.quiet && directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
         if (!invocation.quiet && created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
         if (!invocation.quiet && copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
@@ -831,12 +832,12 @@ export function evalSyncExiftool(
         if (!invocation.quiet && invocation.files.length > 1) emit("======== " + file + "\n");
         for (const tag of chosen) {
           const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
-          const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-          emit(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group, invocation.language) : tag.name).padEnd(32) + ": ") + value + "\n"));
+          const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(invocation.style === "long" ? 0 : 16) + (invocation.style === "long" ? " " : "") : "";
+          emit(group + textTagId(tag, invocation, resources) + textTagLabel(tag.name, invocation, resources, tag.group) + value + "\n");
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {
-            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources, undefined, invocation.language) : name).padEnd(32) + ": ") + "-\n");
+            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(textTagLabel(name, invocation, resources) + "-\n");
           }
         }
         textRead++;

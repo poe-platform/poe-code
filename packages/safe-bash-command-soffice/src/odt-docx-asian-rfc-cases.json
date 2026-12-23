@@ -1,0 +1,214 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, direct WASM conversion; Western and East Asian language channels.",
+  "cases": [
+    {
+      "name": "plain",
+      "sourceSha256": "807d2b98e449886191573f1661a29aed1d29b7548b3fd849c80a1ddf548cc4a6",
+      "docxSha256": "6f50384cc99c60e32f72ca0113d4cbacab6d8f5f7343a58369dc8e74e4f82ad7",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-pair-only",
+      "sourceSha256": "489eb7b73c343bdbb5011a01572802946e79747c8516602580278f32cb7941a9",
+      "docxSha256": "bc51d742827cb22f20911e2eca9b747c3aae1295d85196ed38668bbd208588fd",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-rfc-only",
+      "sourceSha256": "79db509ca65f2346f27180c6f97bdb12b550969d14fd6a002a01b09149548e8c",
+      "docxSha256": "a6b2e325e5072afb2fc49c1b923d796548a2478409b7d5e7e1125ce615554d54",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-rfc-conflict",
+      "sourceSha256": "63d458faf08a78614156398859871a110a5bd934bf58a1331459e34877e88e05",
+      "docxSha256": "a6b2e325e5072afb2fc49c1b923d796548a2478409b7d5e7e1125ce615554d54",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-rfc-reversed",
+      "sourceSha256": "91be0be3257058bef2c9105d5f91089c700567e5723476d8788fc6c0968e76f6",
+      "docxSha256": "a6b2e325e5072afb2fc49c1b923d796548a2478409b7d5e7e1125ce615554d54",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-inherited",
+      "sourceSha256": "07faf7563a7e3535dd6973a7ce9e9b2f914e4f90de5086b652d74cba8ca47cca",
+      "docxSha256": "6e0e30c07b0fa05b2d47b0d05405628df9760f4529384de473626ec25f627cb9",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-nested",
+      "sourceSha256": "50abfff528965a4dc58e74c9701ebd5c9bbcb0cc9884db69856d3e45c91475ee",
+      "docxSha256": "42073d1d61c4f26fc53a8d6a483d677213bd4a5bc7d1d6ce5a11547d699519f1",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "zh-Latn-pinyin"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-Latn-wadegile"
+          ],
+          [
+            " after.",
+            "en-US",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-reset",
+      "sourceSha256": "c3f160ab17430b6439b1445511955c8bf65ff0582d6e9aa186d87beffa7bfe1c",
+      "docxSha256": "3c262dddae2227f70d886e833a4088d8fab7ff3aee58c449b2327693d92f3b95",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "zh-Latn-pinyin"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "combined",
+      "sourceSha256": "45419816f373d7b147f36cf73b09380a08fb026fee069c8c567c457047c9734c",
+      "docxSha256": "b70a072722ecb37c87c130b3b6ff8c198ff96024b921b9f007c1122281281917",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia",
+            "zh-Latn-pinyin"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

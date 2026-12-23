@@ -77,20 +77,19 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const asianName = await key(owner, properties, "font-name-asian");
       const asianFamily = (asianName ? await (owner === content ? contentFaces : styleFaces).get(asianName) : undefined) ?? await face(owner, properties, "font-family-asian");
       if (asianFamily) result.asianFace = asianFamily;
-      const rfcLanguage = await value(owner, properties, "rfc-language-tag");
-      const westernTag = rfcLanguage && rfcLanguage !== "none" ? rfcLanguage : undefined;
-      const language = westernTag ?? await value(owner, properties, "language");
-      if (language !== undefined) result.turkishCase = language.split("-", 1)[0]!.toLowerCase() === "tr";
       // An authored language without a country is regionless, not the parent region.
-      for (const [languageAttribute, countryAttribute, languageProperty, countryProperty] of [
-        ["language", "country", "westernLanguage", "westernCountry"],
-        ["language-asian", "country-asian", "asianLanguage", "asianCountry"],
-        ["language-complex", "country-complex", "complexLanguage", "complexCountry"]
+      for (const [languageAttribute, countryAttribute, languageProperty, countryProperty, rfcAttribute] of [
+        ["language", "country", "westernLanguage", "westernCountry", "rfc-language-tag"],
+        ["language-asian", "country-asian", "asianLanguage", "asianCountry", "rfc-language-tag-asian"],
+        ["language-complex", "country-complex", "complexLanguage", "complexCountry", undefined]
       ] as const) {
-        const languageValue = languageAttribute === "language" ? language : await value(owner, properties, languageAttribute);
-        // A full Western tag occupies the existing language span; it must not
-        // acquire the authored or inherited pair's country suffix.
-        const country = languageAttribute === "language" && westernTag ? "none" : await value(owner, properties, countryAttribute) ?? (languageValue ? "none" : undefined);
+        const rfcLanguage = rfcAttribute && await value(owner, properties, rfcAttribute);
+        const tag = rfcLanguage && rfcLanguage !== "none" ? rfcLanguage : undefined;
+        const languageValue = tag ?? await value(owner, properties, languageAttribute);
+        if (languageProperty === "westernLanguage" && languageValue !== undefined) result.turkishCase = languageValue.split("-", 1)[0]!.toLowerCase() === "tr";
+        // A full tag occupies the existing language span; it must not acquire
+        // the authored or inherited pair's country suffix.
+        const country = tag ? "none" : await value(owner, properties, countryAttribute) ?? (languageValue ? "none" : undefined);
         for (const [property, text] of [[languageProperty, languageValue], [countryProperty, country]] as const) if (text) {
           const bytes = new TextEncoder().encode(text);
           result[property] = {position: await storage.append(bytes), size: bytes.length};

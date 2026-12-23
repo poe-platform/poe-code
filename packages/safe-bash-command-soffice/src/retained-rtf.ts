@@ -1,3 +1,4 @@
+import {RetainedDocxBookmarks} from "./retained-docx-bookmarks.js";
 import {rtfLanguages} from "./rtf-languages.js";
 import {docxDisplayUppercase} from "./docx-small-caps.js";
 import {docxRunWidth} from "./docx-run-size.js";
@@ -35,6 +36,7 @@ export class RetainedRtfText {
   private readonly pdfNotes: IntegerTable;
   private readonly endnoteBlocks: IntegerTable;
   private readonly commentRecords: RetainedDocxComments;
+  private readonly bookmarkRecords: RetainedDocxBookmarks;
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly keptLines: IntegerTable;
@@ -77,6 +79,7 @@ export class RetainedRtfText {
     this.pdfNotes = new IntegerTable(storage);
     this.endnoteBlocks = new IntegerTable(storage);
     this.commentRecords = new RetainedDocxComments(storage, signal);
+    this.bookmarkRecords = new RetainedDocxBookmarks(storage, signal);
     this.spacing = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
@@ -125,6 +128,8 @@ export class RetainedRtfText {
     const noteSpans = {footnote: new RetainedSpans(storage, signal), endnote: new RetainedSpans(storage, signal)};
     let noteKind: "footnote" | "endnote" = "footnote";
     let firstUriSpan = 0, runUri = 0;
+    const bookmarkNames = new RetainedSpans(storage, signal), bookmarkPoints = new RetainedSpans(storage, signal);
+    let firstBookmarkName = 0, firstBookmarkPoint = 0;
     const firstPage = this.page, firstBlock = this.count;
     let pageNumberStart: number | undefined;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
@@ -250,6 +255,10 @@ export class RetainedRtfText {
         await this.spacing.set(BigInt(this.count * 2), BigInt(before));
         await this.spacing.set(BigInt(this.count * 2 + 1), BigInt(after));
       }
+      if (bookmarkPoints.count > firstBookmarkPoint) {
+        await this.bookmarkRecords.attach(this.count, await bookmarkPoints.finish(firstBookmarkPoint), 0);
+        firstBookmarkPoint = bookmarkPoints.count;
+      }
       const row = BigInt((inRow ? this.cellCount++ : this.count++) * 6);
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
@@ -272,7 +281,21 @@ export class RetainedRtfText {
       }
       if (++work % 16384 === 0) await yieldTurn(signal);
       const step = next.value;
-      if (step.kind === "comment-destination" || step.kind === "comment-text" || step.kind === "comment-date" || step.kind === "comment-paragraph") {
+      if (step.kind === "bookmark-text") {
+        const bytes = encoder.encode(step.value);
+        await bookmarkNames.add({position: await storage.append(bytes), size: bytes.length});
+        next = steps.next();
+      } else if (step.kind === "bookmark-end") {
+        if (inRow) throw new Error("Unsupported RTF bookmark in a table");
+        const name = await bookmarkNames.finish(firstBookmarkName); firstBookmarkName = bookmarkNames.count;
+        if (name.size) {
+          start ??= length; end = length;
+          const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+          [length - start, name.position, name.size, step.start ? 1 : 2].forEach((value, index) => view.setFloat64(index * 8, value));
+          await bookmarkPoints.add({position: await storage.append(bytes), size: bytes.length});
+        }
+        next = steps.next();
+      } else if (step.kind === "comment-destination" || step.kind === "comment-text" || step.kind === "comment-date" || step.kind === "comment-paragraph") {
         start ??= length; end = length;
         await comments.step(step, this.count, length - start); next = steps.next();
       } else if (step.kind === "read") {
@@ -680,6 +703,9 @@ export class RetainedRtfText {
       json += decoder.decode(await this.storage.read(position + offset, Math.min(4096, size - offset)), {stream: true});
     }
     return JSON.parse(json + decoder.decode());
+  }
+  bookmarkRanges(snapshot: RetainedTextSnapshot, index: number) {
+    return this.bookmarkRecords.read(snapshot.firstBlock + index);
   }
   commentMarks(snapshot: RetainedTextSnapshot, index: number) {
     return this.commentRecords.marks(snapshot.firstBlock + index);

@@ -17,6 +17,8 @@ export interface RtfNoteStyle {
 export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
 
 export type RtfTextStep =
+  | {readonly kind: "bookmark-text"; readonly value: string}
+  | {readonly kind: "bookmark-end"; readonly start: boolean}
   | {readonly kind: "comment-destination"; readonly destination: RtfCommentDestination; readonly active: boolean}
   | {readonly kind: "comment-text"; readonly value: string}
   | {readonly kind: "comment-paragraph"}
@@ -61,6 +63,7 @@ const digit = (byte: number | undefined): boolean => byte !== undefined && byte 
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
 export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false, html = false): Generator<RtfTextStep, void, number | undefined> {
+  let bookmarkDepth = 0, bookmarkStart = false, bookmarkText = "";
   let annotationDepth = 0, commentDepth = 0, commentDestination: RtfCommentDestination = "annotation", commentText = "";
   function* flushComment(): Generator<RtfTextStep, void, number | undefined> {
     if (commentText) {yield {kind: "comment-text", value: commentText}; commentText = "";}
@@ -199,6 +202,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number, ruby?: DocxRuby): Generator<RtfTextStep, void, number | undefined> {
+    if (bookmarkDepth) {
+      bookmarkText += value;
+      const unit = bookmarkText.charCodeAt(bookmarkText.length - 1);
+      if (bookmarkText.length >= 1024 && !(unit >= 0xd800 && unit <= 0xdbff)) {
+        yield {kind: "bookmark-text", value: bookmarkText}; bookmarkText = "";
+      }
+      return;
+    }
     if (legacyAffixDepth) {
       // Share the bounded list-level label record, including its numeric placeholder.
       if (legacyBefore.length + (legacyAfter?.length ?? 0) + value.length + 1 > 255) throw new RangeError("RTF list label exceeds 255 characters");
@@ -375,6 +386,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "list-write", index: depth * 4096 + 7, value: legacySelected};
       depth++;
     } else if (byte === 125) {
+      if (bookmarkDepth && bookmarkDepth === depth) {
+        if (bookmarkText) yield {kind: "bookmark-text", value: bookmarkText};
+        yield {kind: "bookmark-end", start: bookmarkStart};
+        bookmarkDepth = 0; bookmarkText = "";
+      }
       if (legacyAffixDepth === depth) legacyAffixDepth = 0;
       if (levelTextDepth && depth === levelTextDepth) {
         const label = levelText.slice(1, -1);
@@ -605,6 +621,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (skip) {
           skip--;
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
+          continue;
+        }
+        if (editable && !storyDepth && !noteDepth && !annotationDepth && !commentDepth && !bookmarkDepth && depth &&
+            (word === "bkmkstart" || word === "bkmkend") && !(yield {kind: "group-read", index: (depth - 1) * groupSize})) {
+          if (pending) {yield pending; pending = undefined;}
+          bookmarkDepth = depth; bookmarkStart = word === "bkmkstart"; hidden = false;
           continue;
         }
         if ((pdf || editable) && !storyDepth && !noteDepth && depth &&
@@ -973,6 +995,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   yield* finishSpace();
+  if (bookmarkDepth) throw new Error("Truncated RTF bookmark");
   if (annotationDepth || commentDepth) throw new Error("Truncated RTF annotation");
   if (noteDepth) throw new Error("Truncated RTF footnote group");
   if (picture?.format) throw new Error("Truncated RTF picture group");

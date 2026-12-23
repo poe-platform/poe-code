@@ -29,6 +29,7 @@ import { formatCounter } from "./retained-docx-numbering.js";
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
+  bookmarks?: {offset: number; name: string; start: boolean}[];
   list?: import("./rtf-lists.js").RtfList | undefined;
   textFrame?: import("./docx-text-frame.js").DocxTextFrame & {first: boolean; position?: {x: number; y: number}};
   comments?: {offset: number; contents: string; author: string; date: string}[];

@@ -5702,6 +5702,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let keepLines = false, keepNext = false, widowControl = false, outlineLevel = 0;
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
+  let bookmarks: NonNullable<DocBlock["bookmarks"]> = [], bookmarkName = "";
   let spaceBefore = 0, spaceAfter = 0;
   let direction: "ltr" | "rtl" = "ltr";
   let alignment: "left" | "center" | "right" | "both" | undefined;
@@ -5736,7 +5737,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
@@ -5745,7 +5746,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
     labelOffset = 0;
-    text = ""; styles = []; paragraphTabs = undefined; paragraphStyle = undefined; cellParagraphStart = cellStyleStart = 0;
+    text = ""; styles = []; bookmarks = []; paragraphTabs = undefined; paragraphStyle = undefined; cellParagraphStart = cellStyleStart = 0;
   };
   let next = steps.next();
   while (!next.done || endnoteCursor < endnoteText.length) {
@@ -5812,7 +5813,12 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
-      if (step.kind === "comment-destination" || step.kind === "comment-text" || step.kind === "comment-date" || step.kind === "comment-paragraph") {
+      if (step.kind === "bookmark-text") bookmarkName += step.value;
+      else if (step.kind === "bookmark-end") {
+        if (inRow) throw new Error("Unsupported RTF bookmark in a table");
+        if (bookmarkName) bookmarks.push({offset: text.length, name: bookmarkName, start: step.start});
+        bookmarkName = "";
+      } else if (step.kind === "comment-destination" || step.kind === "comment-text" || step.kind === "comment-date" || step.kind === "comment-paragraph") {
         comments.step(step, blocks.length, text.length);
       } else if (step.kind === "footnote-start" || step.kind === "footnote-text" || step.kind === "footnote-paragraph" || step.kind === "footnote-end") {
         if (pdf) {
@@ -5931,13 +5937,13 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "text" && !emptyParagraph && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
         table = undefined;
         if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
-          blocks.push({kind: "paragraph", text, pageSize, lineSpacing, keepLines, keepNext, widowControl,
+          blocks.push({kind: "paragraph", text, ...(bookmarks.length ? {bookmarks} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl,
             indent: {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20}, alignment, spaceBefore, spaceAfter,
             ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}),
             styles: [...styles, {languageCs: rtfLanguages[step.languageCsId], language: rtfLanguages[step.languageId], languageAsian: rtfLanguages[step.languageAsianId], start: text.length, end: text.length, ...(step.outline === undefined ? {} : {outline: step.outline}), bold: step.bold, italic: step.italic, ...(step.caps === undefined ? {} : {caps: step.caps}), size: step.size, sizeCs: step.sizeCs,
               autoKerning: step.autoKerning, smallCaps: step.smallCaps, underline: step.underline, strike: step.strike, imprint: step.imprint, emboss: step.imprint === false ? false : undefined, color: step.autoColor ? undefined : step.color.toString(16).padStart(6, "0"),
               fontFamilyCs: fontNames.get(step.fontCs) ?? "Noto Sans", fontFamily: docxFontFamilies[fonts.get(step.font) ?? 0]!, sourceFontFamily: fontNames.get(step.font)}]});
-          text = ""; styles = [];
+          text = ""; styles = []; bookmarks = [];
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
@@ -5982,10 +5988,27 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
+  const bookmarkIds = new Map<string, number>();
   let relationships = "", linkCount = 0, imageCount = 0;
   const media: Record<string, Uint8Array> = {};
   for (let block = 0; block < blocks.length; block++) {
     const b = blocks[block]!;
+    let bookmarkIndex = 0;
+    const markedText = (value: string, offset: number, opening: string): string => {
+      const body = (value: string, offset: number) => comments ? comments.text(block, value, offset, opening)
+        : esc(value).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t");
+      let result = "", start = 0;
+      while (b.bookmarks && bookmarkIndex < b.bookmarks.length && b.bookmarks[bookmarkIndex]!.offset <= offset + value.length) {
+        const mark = b.bookmarks[bookmarkIndex++]!, end = Math.max(start, mark.offset - offset);
+        let id = bookmarkIds.get(mark.name);
+        if (mark.start) {id = bookmarkIds.size; bookmarkIds.set(mark.name, id);}
+        if (id === undefined) continue;
+        result += body(value.slice(start, end), offset + start) + '</w:t></w:r>'
+          + (mark.start ? `<w:bookmarkStart w:id="${id}" w:name="${escapeHtmlText(mark.name).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"/>` : `<w:bookmarkEnd w:id="${id}"/>`) + opening;
+        start = end;
+      }
+      return result + body(value.slice(start), offset + start);
+    };
     if (rtf && b.kind === "pageBreak") {
       bodyParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       continue;
@@ -6099,14 +6122,14 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += '</w:t>' + docxInlinePicture(id, style.image.width, style.image.height) + '<w:t xml:space="preserve">';
             continue;
           }
-          runs += comments ? comments.text(block, text.slice(style.start, style.end), style.start, runOpening) : esc(text.slice(style.start, style.end)).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">');
+          runs += markedText(text.slice(style.start, style.end), style.start, runOpening);
         }
         if (bold !== undefined) runs += "</w:t></w:r>";
         runs += docxRubyMarkup(ruby, undefined);
         if (pageField) runs += "</w:fldSimple>";
         if (uri) runs += "</w:hyperlink>";
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-      } else runs = `<w:r><w:t>${comments ? comments.text(block, text, 0, runOpening) : esc(text).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r>`;
+      } else runs = `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:t></w:r>`;
       if (rtf && blocks[block + 1]?.kind === "pageBreak") {
         runs += '<w:r><w:br w:type="page"/></w:r>';
         block++;

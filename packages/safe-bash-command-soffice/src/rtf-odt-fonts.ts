@@ -1,3 +1,4 @@
+import {rtfOdtBookmarks} from "./rtf-odt-bookmarks.js";
 import {rtfOdtComments} from "./rtf-odt-comments.js";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
@@ -70,6 +71,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     ? inline.c[0][2].every(([name, value]) => name === "data-rtf-color" ? value === "auto" || value === "#000000"
       : !["data-rtf-underline", "data-rtf-strike", "data-rtf-position", "data-rtf-highlight", "data-rtf-shadow", "data-rtf-imprint", "data-rtf-character-spacing", "data-rtf-horizontal-scale"].includes(name)) && unstyled(inline.c[1])
     : inline.t === "Str" || inline.t === "Space" || inline.t === "SoftBreak" || inline.t === "LineBreak" || inline.t === "Code" && inline.c[1].replaceAll(" ", "") === "");
+  const bookmarkParagraphs = new Map<XmlElement, NonNullable<DocBlock["bookmarks"]>>();
   const outlineLevels = new Map<XmlElement, number>();
   const tag = (node: XmlElement, content: string) => `<${outlineLevels.has(node) ? "text:h" : node.name}${outlineLevels.has(node) ? ` text:outline-level="${outlineLevels.get(node)}"${!paragraphStyles.has(node) && !node.attributes.some(a => a.name === "text:style-name") ? ' text:style-name="Standard"' : ""}` : ""}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${markerStyles.has(node) ? ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:marker-style-name="${markerStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${outlineLevels.has(node) ? "text:h" : node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
@@ -103,7 +105,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const listStyles = new Map<number, string>();
   const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
   let blankPageStyle: string | undefined;
-  if (blocks.some(block => block.kind === "pageBreak" || block.list || block.outline)) {
+  if (blocks.some(block => block.kind === "pageBreak" || block.list || block.outline || block.bookmarks?.length)) {
     let index = 0, pendingBreak = false;
     for (const [blockIndex, block] of blocks.entries()) {
       signal.throwIfAborted();
@@ -119,6 +121,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           while (paragraph.name === "text:section" && paragraph.children.length === 1) paragraph = paragraph.children[0]!;
           if (pendingBreak) pageBreaks.add(paragraph);
           if (block.outline) outlineLevels.set(paragraph, block.outline.level);
+          if (block.bookmarks?.length) bookmarkParagraphs.set(paragraph, block.bookmarks);
           if (block.list) {
             paragraphLists.set(node, block.list);
             if (!listStyles.has(block.list.id)) {
@@ -601,6 +604,10 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
   if (!tables.next().done) throw new Error("RTF ODT table mismatch");
+  for (const [paragraph, marks] of bookmarkParagraphs) {
+    const parsed = parseXml(tag(root, serialize(paragraph)), {retainContent: true}).children[0]!;
+    replacements.set(paragraph, rtfOdtBookmarks(parsed, marks, signal));
+  }
   if (bodyParts.length) {
     let content = "", active = 0, depth = 0, serial = 0;
     const previous = new Map<number, number>();
@@ -629,7 +636,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
-  const formatted = outlineLevels.size || listStyles.size || notes.length || rubyStyles.size || formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
+  const formatted = bookmarkParagraphs.size || outlineLevels.size || listStyles.size || notes.length || rubyStyles.size || formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
   const storyXml = {header: "", footer: ""}, storyStyles = new Map<string, string>();

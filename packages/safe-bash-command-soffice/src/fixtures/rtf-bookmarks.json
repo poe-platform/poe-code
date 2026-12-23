@@ -1,0 +1,111 @@
+{
+  "reference": "Recorded @matbee/libreoffice-converter 2.7.2 WASM, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0; nested bookmark renaming is a reference quirk, not the name preservation contract.",
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before target after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second paragraph.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before target after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second paragraph.\\par}"
+      },
+      "paragraphs": [
+        "Before target after.",
+        "Second paragraph."
+      ],
+      "bookmarks": []
+    },
+    {
+      "name": "point",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}{\\*\\bkmkend Target}target after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second paragraph.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}{\\*\\bkmkend Target}target after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second paragraph.\\par}"
+      },
+      "paragraphs": [
+        "Before target after.",
+        "Second paragraph."
+      ],
+      "bookmarks": [
+        {
+          "name": "Target",
+          "start": 7,
+          "end": 7,
+          "rangeText": ""
+        }
+      ]
+    },
+    {
+      "name": "range",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second paragraph.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second paragraph.\\par}"
+      },
+      "paragraphs": [
+        "Before target after.",
+        "Second paragraph."
+      ],
+      "bookmarks": [
+        {
+          "name": "Target",
+          "start": 7,
+          "end": 13,
+          "rangeText": "target"
+        }
+      ]
+    },
+    {
+      "name": "cross-paragraph",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}first.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second{\\*\\bkmkend Target} after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}first.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second{\\*\\bkmkend Target} after.\\par}"
+      },
+      "paragraphs": [
+        "Before first.",
+        "Second after."
+      ],
+      "bookmarks": [
+        {
+          "name": "Target",
+          "start": 7,
+          "end": 20,
+          "rangeText": "first.\nSecond"
+        }
+      ]
+    },
+    {
+      "name": "disjoint",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart First}first{\\*\\bkmkend First} and {\\*\\bkmkstart Second}second{\\*\\bkmkend Second} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second paragraph.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart First}first{\\*\\bkmkend First} and {\\*\\bkmkstart Second}second{\\*\\bkmkend Second} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second paragraph.\\par}"
+      },
+      "paragraphs": [
+        "Before first and second after.",
+        "Second paragraph."
+      ],
+      "bookmarks": [
+        {
+          "name": "First",
+          "start": 7,
+          "end": 12,
+          "rangeText": "first"
+        },
+        {
+          "name": "Second",
+          "start": 17,
+          "end": 23,
+          "rangeText": "second"
+        }
+      ]
+    },
+    {
+      "name": "external",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Read {\\field{\\*\\fldinst HYPERLINK \"https://example.com/reference\"}{\\fldrslt External reference}} now.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second paragraph.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Read {\\field{\\*\\fldinst HYPERLINK \"https://example.com/reference\"}{\\fldrslt External reference}} now.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second paragraph.\\par}"
+      },
+      "paragraphs": [
+        "Read External reference now.",
+        "Second paragraph."
+      ],
+      "bookmarks": []
+    }
+  ]
+}

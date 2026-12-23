@@ -1,3 +1,4 @@
+import {SpanMap} from "./retained-office-xml.js";
 import {rtfListDefinition, rtfListMetadata} from "./rtf-lists.js";
 import {docxCommentMark} from "./rtf-docx-comments.js";
 import {retainDocxCommentPart} from "./retained-docx-comment-part.js";
@@ -34,6 +35,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>')
       .replace("</Relationships>", '<Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>');
   }
+  const bookmarkIds = new SpanMap(storage, signal);
+  let bookmarkCount = 0;
   const lists = new IntegerTable(storage);
   let hasLists = false;
   if (text.list) for (let block = 0; block < snapshot.count && !hasLists; block++) {
@@ -125,15 +128,41 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
 
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       const marks = text.commentMarks?.(snapshot, block)[Symbol.asyncIterator]();
+      const bookmarks = text.bookmarkRanges?.(snapshot, block)[Symbol.asyncIterator]();
+      let bookmark = await bookmarks?.next();
       let comment = await marks?.next(), textOffset = 0, runOpening = '<w:r><w:t xml:space="preserve">';
       const encodedText = (value: string) => encoder.encode(escape(value).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       async function* markedText(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
         let start = 0;
-        while (comment && !comment.done && comment.value.offset <= textOffset + bytes.length) {
-          const end = Math.max(start, comment.value.offset - textOffset);
+        while (true) {
+          const commentOffset = comment && !comment.done ? comment.value.offset : Infinity;
+          const bookmarkOffset = bookmark && !bookmark.done ? bookmark.value.offset : Infinity;
+          const offset = Math.min(commentOffset, bookmarkOffset);
+          if (offset > textOffset + bytes.length) break;
+          const end = Math.max(start, offset - textOffset);
           yield encodedText(decoder.decode(bytes.subarray(start, end), {stream: true}) + decoder.decode());
-          yield encoder.encode('</w:t></w:r>' + docxCommentMark(comment.value) + runOpening);
-          start = end; comment = await marks!.next();
+          yield encoder.encode('</w:t></w:r>');
+          if (commentOffset <= bookmarkOffset) {
+            yield encoder.encode(docxCommentMark(comment!.value!)); comment = await marks!.next();
+          } else {
+            const mark = bookmark!.value!;
+            let id = (await bookmarkIds.get(mark.name))?.position;
+            if (mark.kind !== "bookmark-end") {
+              id = bookmarkCount++;
+              await bookmarkIds.set(mark.name, {position: id, size: 0});
+              yield encoder.encode(`<w:bookmarkStart w:id="${id}" w:name="`);
+              const name = new TextDecoder("utf-8", {ignoreBOM: true});
+              const escaped = (value: string) => escape(value).replaceAll('"', "&quot;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;");
+              for (let at = 0; at < mark.name.size; at += 4096) {
+                signal.throwIfAborted();
+                yield encoder.encode(escaped(name.decode(await storage.read(mark.name.position + at, Math.min(4096, mark.name.size - at)), {stream: true})));
+              }
+              yield encoder.encode(escaped(name.decode()) + '"/>');
+            }
+            if (mark.kind !== "bookmark-start" && id !== undefined) yield encoder.encode(`<w:bookmarkEnd w:id="${id}"/>`);
+            bookmark = await bookmarks!.next();
+          }
+          yield encoder.encode(runOpening); start = end;
         }
         yield encodedText(decoder.decode(bytes.subarray(start), {stream: true}));
         textOffset += bytes.length;
@@ -246,7 +275,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield* markedText(new Uint8Array());
       }
       if (!hasStyle) {
-        yield encoder.encode("<w:r><w:t>");
+        yield encoder.encode(bookmark && !bookmark.done ? '<w:r><w:t xml:space="preserve">' : "<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield* markedText(bytes);
         yield* markedText(new Uint8Array());
       }

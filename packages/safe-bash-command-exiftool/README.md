@@ -2,7 +2,7 @@
 
 Build a useful catalog from image and document metadata before deciding which files to process. `exiftool` reports supported tags as JSON or CSV and can edit selected tags, so a pipeline can inspect dimensions, organize assets, and apply supported metadata corrections in place.
 
-The read and write capabilities depend on the file format; a tag being visible does not automatically make it editable. Office metadata decodes OOXML text escapes such as `_x0041_` to `A`, including list items; escaped underscores remain literal.
+The read and write capabilities depend on the file format; a tag being visible does not automatically make it editable. Office metadata decodes OOXML text escapes such as `_x0041_` to `A`, including list items; escaped underscores remain literal. Use `-scanForXMP -s3 -Subject image.jpg` (SDK: `scanForXMP: true`) to find an appended XMP packet when ordinary extraction finds no XMP. Supported inputs are scanned incrementally, with work charged for examined bytes and memory admitted before decoding a complete packet.
 
 ```mermaid
 flowchart LR
@@ -13,6 +13,7 @@ flowchart LR
 | Task                | Use                                      |
 | ------------------- | ---------------------------------------- |
 | List supported formats | `exiftool -listf -l` |
+| List writable formats | `exiftool -listwf` |
 | Plot numeric metadata | `exiftool -plot -w chart.svg -ISO -Artist image.jpg other.jpg` |
 | Compare selected metadata | `exiftool -diff other.jpg -LensModel -ISO -Artist image.jpg` |
 | Sort selected tags | `exiftool -s -sort -Title -Author /image.png` |
@@ -43,6 +44,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`-listwf` lists only this package’s writable file extensions without opening files or stdin. Add `-l` for format descriptions. Read-only formats remain available through `-listf`; the SDK selects writable formats with `listFormats: "writable"`.
 
 Combine `-W %t.%s` with `-b` to extract JPEG thumbnails as `ThumbnailImage.jpg` and text such as `Artist` as `Artist.txt`, without adding newlines. `%s` follows the extracted data: JPEG bytes use `jpg`, ICC profiles `icc`, XMP packets `xmp`, and other values use `txt` or `dat` when they contain NUL. The SDK uses `tagOut: { format: "%t.%s" }, format: "binary"`. Binary exports retain the existing file collision, append, overwrite, resource limit, and cancellation behavior.
 

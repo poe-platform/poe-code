@@ -23,7 +23,7 @@ import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { parseArguments, parseTemplate, type EchoMessage, type Invocation } from "./arguments.js";
 import { inspectPng, editPng, type MetadataTag } from "./png.js";
-import { inspectXmpFile, editXmp, xmpWriteTags, structureXmpTags } from "./xmp.js";
+import { inspectXmpFile, editXmp, xmpWriteTags, structureXmpTags, scanXmp } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
 import { inspectJpeg, editJpeg, createExv, jpegWriteTags } from "./jpeg.js";
 import { renderHtmlDump } from "./html-dump.js";
@@ -296,6 +296,7 @@ Options:
   -w[+][!] EXT/FMT  Write text reports; + appends, ! replaces, +! truncates once
   -@ FILE        Read arguments from a virtual UTF-8 file
   -listf         List supported extensions without files; -l adds descriptions
+  -listwf        List writable extensions without files; -l adds descriptions
   -ver, --version  Report the reference ExifTool version
 
 Limits:
@@ -361,7 +362,7 @@ Limits:
           return await finish(1);
         }
         if (invocation.listFormats) {
-          for (const line of listFormats(invocation.long, resources)) await output(line);
+          for (const line of listFormats(invocation.listFormats, invocation.long, resources)) await output(line);
           return await finish(0);
         }
         filterExtensions(invocation, resources);
@@ -491,7 +492,8 @@ Limits:
               const other = await acquire(comparisonFile);
               const compared: (readonly MetadataTag[])[] = [];
               for (const [name, input] of [[file, bytes], [comparisonFile, other.bytes]] as const) {
-                const metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast);
+                let metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast);
+                if (invocation.scanForXMP) metadata = scanXmp(input, metadata, resources);
                 resources.admit("work", metadata.length);
                 resources.admit("retained", metadata.length * 32 + 256);
                 const all = [...systemTags(name, input.length, metadata, invocation, resources), ...metadata];
@@ -625,6 +627,7 @@ Limits:
               await output(inspected.verbose);
             } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
+            if (invocation.scanForXMP) tags = scanXmp(bytes, tags, resources);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
             for (const source of invocation.alternateFiles) {
               const alternateFile = outputPath(source.file, file, 0, resources).path;
@@ -635,7 +638,8 @@ Limits:
                 if (error instanceof FsError && error.code === "ENOENT") continue;
                 throw error;
               }
-              const metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast);
+              let metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast);
+              if (invocation.scanForXMP) metadata = scanXmp(alternate.bytes, metadata, resources);
               const system = systemTags(alternateFile, alternate.bytes.length, metadata, invocation, resources);
               resources.admit("work", metadata.length + system.length);
               resources.admit("retained", (metadata.length + system.length) * 544 + tags.length * 8);
@@ -947,8 +951,8 @@ export function evalSyncExiftool(
     sortFiles(invocation, resources, isoOrder);
     if (invocation.listFormats) {
       let output = "";
-      for (const line of listFormats(invocation.long, resources)) {
-        resources.admit("output", line.length * 3);
+      for (const line of listFormats(invocation.listFormats, invocation.long, resources)) {
+        resources.admit("output", line.length);
         output += line;
       }
       return output;
@@ -1040,7 +1044,8 @@ export function evalSyncExiftool(
       if (invocation.verbose && !jpeg) return undefined;
       const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined) : undefined;
       if (invocation.verbose) emit(inspected!.verbose);
-      const metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
+      let metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
+      if (invocation.scanForXMP) metadata = scanXmp(bytes, metadata, resources);
       if (invocation.htmlDump !== undefined) emit(renderHtmlDump(bytes, file, invocation.htmlDump, resources));
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
       const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);

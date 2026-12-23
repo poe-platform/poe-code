@@ -39,10 +39,12 @@ export interface ExiftoolInvocationOptions {
   readonly echo?: readonly EchoMessage[];
   /** JPEG header extraction (-fast/-fast2); PNG stops at IDAT at level 2. Ignored when writing. */
   readonly fast?: 1 | 2;
+  /** Scan supported inputs for XMP packets when ordinary extraction finds none (-scanForXMP). */
+  readonly scanForXMP?: boolean;
   /** JPEG traversal before selected text tags (-v0/-v1). */
   readonly verbose?: 0 | 1;
-  /** List admitted file extensions without opening operands (-listf). */
-  readonly listFormats?: boolean;
+  /** List admitted extensions (-listf), or only writable ones (-listwf), without opening operands. */
+  readonly listFormats?: boolean | "writable";
   /** 1 suppresses informational messages; 2 also suppresses warnings. */
   readonly quiet?: 0 | 1 | 2;
   /** Add one-based file numbers and the operand count to text headings (-progress). */
@@ -102,7 +104,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["struct", "plot", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -144,6 +146,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.diff !== undefined) { append("-diff"); append(options.diff); }
   if (options.struct) append("-struct");
   if (options.plot) append("-plot");
+  if (options.scanForXMP) append("-scanForXMP");
   if (options.verbose !== undefined) {
     if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");
     append("-v", String(options.verbose));
@@ -213,7 +216,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (options.tagIds !== "decimal" && options.tagIds !== "hex") throw new TypeError("Unsupported ExifTool tag ID format");
     append(options.tagIds === "decimal" ? "-D" : "-H");
   }
-  if (options.listFormats) append("-listf");
+  if (options.listFormats) append(options.listFormats === "writable" ? "-listwf" : "-listf");
   if (options.latin) append("-L");
   if (options.progress) append("-progress");
   if (options.long) append("-l");

@@ -180,6 +180,41 @@ export function inspectXmp(xmlStreams: readonly string[], resources: Resources):
   return xmp;
 }
 
+/** Search bytes without decoding the whole file or retaining incomplete packets. */
+export function scanXmp(input: Uint8Array, tags: readonly MetadataTag[], resources: Resources): readonly MetadataTag[] {
+  resources.admit("work", tags.length);
+  if (tags.some(tag => tag.group.startsWith("XMP"))) return tags;
+  let start = -1, ending = false;
+  const matches = (offset: number, text: string): boolean => {
+    resources.admit("work", Math.min(text.length, input.length - offset));
+    for (let i = 0; i < text.length; i++) if (input[offset + i] !== text.charCodeAt(i)) return false;
+    return true;
+  };
+  // Each bounded block is admitted before examining it, including empty searches.
+  for (let block = 0; block < input.length; block += 4096) {
+    const end = Math.min(block + 4096, input.length);
+    resources.admit("work", end - block);
+    for (let position = block; position < end; position++) {
+      if (input[position] === 60) {
+        if (matches(position, "<?xpacket begin=")) { start = position; ending = false; }
+        else if (start >= 0 && matches(position, "<?xpacket end=")) ending = true;
+      }
+      if (!ending || input[position] !== 63 || !matches(position, "?>")) continue;
+      const length = position + 2 - start;
+      resources.admit("decoded", length * 2);
+      resources.admit("retained", length * 6);
+      const xml = new TextDecoder().decode(input.subarray(start, position + 2));
+      const found = inspectXmp([xml], resources);
+      if (found.length) {
+        resources.admit("retained", (tags.length + found.length) * 8);
+        return [...tags, ...found];
+      }
+      start = -1; ending = false;
+    }
+  }
+  return tags;
+}
+
 export function inspectXmpFile(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
   const { root } = parse(input, resources);

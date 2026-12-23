@@ -33,10 +33,11 @@ export interface Invocation {
   diff?: string;
   preserve?: boolean;
   fast?: 1 | 2;
+  scanForXMP?: boolean;
   verbose?: 0 | 1;
   quiet: number;
   progress?: boolean;
-  listFormats?: boolean;
+  listFormats?: true | "writable";
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
@@ -119,8 +120,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (option === "-diff") { result.diff = value(); continue; }
     if (option === "-progress") { result.progress = true; continue; }
+    if (option === "-scanforxmp") { result.scanForXMP = true; continue; }
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
+    if (option === "-listwf") { result.listFormats = "writable"; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
     if (option === "-lang") {
       const language = value();

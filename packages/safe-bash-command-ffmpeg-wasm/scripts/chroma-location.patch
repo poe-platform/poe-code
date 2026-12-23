@@ -1,0 +1,32 @@
+--- a/fftools/ffmpeg.h
++++ b/fftools/ffmpeg.h
+@@ -590,6 +590,7 @@
+     const AVClass          *class;
+ 
+     AVCodecContext         *enc_ctx;
++    int                     chroma_location_set;
+ 
+     // Preset ar is applied at encoder open, after filter negotiation.
+     int                     preset_sample_rate;
+--- a/fftools/ffmpeg_mux_init.c
++++ b/fftools/ffmpeg_mux_init.c
+@@ -1411,6 +1411,7 @@
+         }
+ 
+         threads_manual = !!av_dict_get(encoder_opts, "threads", NULL, 0);
++        ost->enc->chroma_location_set = !!av_dict_get(encoder_opts, "chroma_sample_location", NULL, 0);
+         preset_sample_rate = type == AVMEDIA_TYPE_AUDIO &&
+                             !!av_dict_get(encoder_opts, "ar", NULL, 0);
+ 
+--- a/fftools/ffmpeg_enc.c
++++ b/fftools/ffmpeg_enc.c
+@@ -271,7 +271,8 @@
+         enc_ctx->color_primaries        = frame->color_primaries;
+         enc_ctx->color_trc              = frame->color_trc;
+         enc_ctx->colorspace             = frame->colorspace;
+-        enc_ctx->chroma_sample_location = frame->chroma_location;
++        if (!e->chroma_location_set)
++            enc_ctx->chroma_sample_location = frame->chroma_location;
+ 
+         if (enc_ctx->flags & (AV_CODEC_FLAG_INTERLACED_DCT | AV_CODEC_FLAG_INTERLACED_ME) ||
+             (frame->flags & AV_FRAME_FLAG_INTERLACED)

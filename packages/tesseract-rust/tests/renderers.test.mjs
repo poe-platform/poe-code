@@ -30,3 +30,27 @@ test('renderer configs share output limits and never enable native file access',
   await assert.rejects(recognize(image, { config: ['pdf', 'txt'].map(name => tesseractConfigs[name]), limits: { maxOutputBytes: 100 } }), /output byte limit/);
   await assert.rejects(recognize(image, { config: ['debug_file /denied'] }), /configuration/);
 });
+
+test('standalone and combined PAGE output identifies the active engine without changing text or geometry', async () => {
+  const version = parseTesseract(['--version']).trim().slice('tesseract '.length);
+  // Creator format: Tesseract 5.5.2 src/api/pagerenderer.cpp:650–651.
+  // Text and geometry recorded from english.png at 300 DPI.
+  for (const configs of [['page'], ['alto', 'page', 'txt', 'tsv']]) {
+    const result = await recognize(image, { dpi: 300, config: configs.map(name => tesseractConfigs[name]) });
+    const artifacts = Object.fromEntries(result.artifacts.map(item => [item.extension, new TextDecoder().decode(item.data)]));
+    const page = artifacts['page.xml'];
+    assert.equal(page.split('<Creator>')[1].split('</Creator>')[0], `Tesseract - ${version}`);
+    assert.equal(result.text, 'HELLO WORLD 12345\n');
+    assert.deepEqual(page.split('<Unicode>').slice(1).map(text => text.split('</Unicode>')[0]), [
+      'HELLO WORLD 12345', 'HELLO WORLD 12345',
+    ]);
+    assert.deepEqual(page.split('<Coords points="').slice(1).map(coords => coords.split('"')[0]), [
+      '195,79 1005,79 1005,137 195,137',
+      '195,80 378,79 431,79 591,79 911,79 1005,80 1005,137 911,137 591,137 431,137 378,137 195,136',
+    ]);
+    assert.ok(page.includes('<Baseline points="195,136 1005,136"/>'));
+    assert.ok(page.includes('imageWidth="1200" imageHeight="220"'));
+    if (configs.includes('txt')) assert.equal(artifacts.txt, result.text);
+    if (configs.includes('tsv')) assert.equal(artifacts.tsv, result.tsv);
+  }
+});

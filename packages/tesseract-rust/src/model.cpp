@@ -133,7 +133,9 @@ extern "C" char *PoeTesseractRender(void *handle, int format, int page) try {
         std::tm utc;
         char timestamp[32];
         if (!gmtime_r(&now, &utc) || !std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%SZ", &utc)) return nullptr;
-        output = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PcGts xmlns=\"http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15\"><Metadata><Creator>Tesseract</Creator><Created>";
+        output = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PcGts xmlns=\"http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15\"><Metadata><Creator>Tesseract - ";
+        output += tesseract::TessBaseAPI::Version();
+        output += "</Creator><Created>";
         output += timestamp;
         output += "</Created><LastChange>";
         output += timestamp;

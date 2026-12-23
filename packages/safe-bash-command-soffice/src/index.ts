@@ -5708,7 +5708,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         paragraphStyle = undefined;
       }
     }
-    if (step.kind === "text" && !story) { list = step.list; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
+    if (step.kind === "text" && !story) { list = step.list;
+      if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
+      keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "list-read") next = steps.next(listState.get(step.index));
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);

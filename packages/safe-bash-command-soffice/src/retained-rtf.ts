@@ -193,6 +193,10 @@ export class RetainedRtfText {
           const key = BigInt(list.id) * 2n;
           let position = await listDefinitions.get(key), size = await listDefinitions.get(key + 1n);
           if (position === undefined) {
+            for (const level of list.levels) if (level.font !== undefined) {
+              const position = Number(await fontNames.get(BigInt(level.font * 2)) ?? 0n), size = Number(await fontNames.get(BigInt(level.font * 2 + 1)) ?? 0n);
+              if (size) level.sourceFontFamily = new TextDecoder().decode(await storage.read(position, size));
+            }
             const bytes = encoder.encode(JSON.stringify(list.levels));
             position = BigInt(storage.allocate(bytes.length)); size = BigInt(bytes.length);
             for (let offset = 0; offset < bytes.length; offset += 4096) {

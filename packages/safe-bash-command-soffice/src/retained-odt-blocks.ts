@@ -454,13 +454,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const bytes = new TextEncoder().encode(list.label);
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
-      if (endnotesStarted) {
-        // The story label uses its paragraph font, independently of the body reference.
+      if (endnotesStarted || !presentation && list.numbering?.font !== undefined) {
+        // Authored list fonts apply only to the label; story labels otherwise use the paragraph font.
         const style = new Uint8Array(120), view = new DataView(style.buffer);
         view.setFloat64(8, bytes.length);
         view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? bodyFontSize);
-        style[89] = Number(await families.get(BigInt(element.open)) ?? 0n);
+        style[89] = list.numbering?.font !== undefined ? docxFontFamilies.indexOf(odtFontFamily(list.numbering.font) ?? "Helvetica") + 1 : Number(await families.get(BigInt(element.open)) ?? 0n);
         await formats.add({position: await storage.append(style), size: style.length});
       }
     }

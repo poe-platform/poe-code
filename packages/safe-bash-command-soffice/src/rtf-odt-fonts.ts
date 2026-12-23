@@ -129,7 +129,13 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
                 const prefix = first === undefined ? "" : level.text.slice(0, level.text.indexOf(first));
                 const suffix = last === undefined ? "" : level.text.slice(level.text.lastIndexOf(last) + 1);
                 const properties = level.format === 23 ? `text:bullet-char="${escape(level.text)}"` : `style:num-format="${level.format === 1 ? "I" : level.format === 4 ? "a" : "1"}"${level.format === 4 ? ' style:num-letter-sync="true"' : ""} style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}" text:start-value="${level.start}" text:display-levels="${placeholders.length}"`;
-                return `<${tag} text:level="${index + 1}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}>`;
+                const family = level.sourceFontFamily;
+                if (family && !families.has(family)) {
+                  let serial = families.size, name: string;
+                  do {name = `RtfFont${++serial}`;} while (names.has(name));
+                  names.add(name); families.set(family, name);
+                }
+                return `<${tag} text:level="${index + 1}"${family ? ` text:style-name="${families.get(family)}"` : ""} ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}>`;
               }).join("");
               listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}">${levels}</text:list-style>`);
             }

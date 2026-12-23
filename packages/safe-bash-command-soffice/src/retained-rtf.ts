@@ -215,7 +215,7 @@ export class RetainedRtfText {
     let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let outlineLevel = 0;
-    let before = 0, after = 0, keepLines = false, keepNext = false, widowControl = false;
+    let before = 0, after = 0, pageBreakBefore = false, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let direction: "ltr" | "rtl" = "ltr";
     let alignment: "left" | "center" | "right" | "both" | undefined;
@@ -402,7 +402,7 @@ export class RetainedRtfText {
       const row = BigInt((inRow ? this.cellCount++ : this.count++) * 6);
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
-      await target.set(row + 4n, pageBreak === "column" ? 4n : pageBreak === "before" ? 3n : pageBreak ? 1n : 0n);
+      await target.set(row + 4n, pageBreak === "column" ? 4n : pageBreak === "before" ? 3n : pageBreak ? 1n : pageBreakBefore && !inRow ? 5n : 0n);
       await target.set(row + 5n, (alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
       labelOffset = 0;
       firstRun = this.runCount; start = undefined;
@@ -815,7 +815,7 @@ export class RetainedRtfText {
         paragraphBorderSpaces = step.paragraphBorderSpaces ?? [];
         paragraphBorderColors = step.paragraphBorderColors ?? [];
         paragraphFill = step.paragraphFill ?? 0;
-        lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
+        pageBreakBefore = step.pageBreakBefore; lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         direction = step.direction; alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
         const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
@@ -1017,6 +1017,9 @@ export class RetainedRtfText {
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined> {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4));
     return kind === 1n ? "always" : kind === 3n ? "before" : kind === 4n ? "column" : undefined;
+  }
+  async pageBreakBefore(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 5n;
   }
   async keepNext(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptNext.get(BigInt(snapshot.firstBlock + index)) === 1n;

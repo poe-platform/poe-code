@@ -68,6 +68,7 @@ export interface DocBlock {
   addExternalLeading?: boolean;
   suppressLineNumbers?: boolean;
   keepLines?: boolean | undefined;
+  pageBreakBefore?: boolean;
   keepNext?: boolean;
   widowControl?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";

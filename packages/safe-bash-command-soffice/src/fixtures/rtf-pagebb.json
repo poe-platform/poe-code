@@ -1,0 +1,163 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded RTF imports and DOCX/PDF exports",
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "ebb4c245eee33a8a1b3ba79680883c248fcb6a67b7386dd3f332d6dc42f163d6",
+      "pdfSHA256": "3f4134c6f04e63a2d66623d3e653b7674033b7a0f39eb2e632822ea78c385071",
+      "pages": [
+        [
+          "First",
+          "Second",
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "before-second",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\pard\\plain\\f0\\fs22\\kerning1\\pagebb Second\\par\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "25152588e3dec5d62ce7f2bc61e7688090d400c765a032bd0f72533d5e2364cb",
+      "pdfSHA256": "973015d7aba99f361aef0f50a8dd986c062d4f07679dfca2d5a7e83c9983cf40",
+      "pages": [
+        [
+          "First"
+        ],
+        [
+          "Second",
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "name": "explicit-page",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "a1974d2c0b4cf63ed4c588e2e7c2dccb3c55c8258185da4d2981c4aef0508bda",
+      "pdfSHA256": "d34095171c9ffb907775be62847a9f51cf9854b1d9d6c76538187ad4943b59e0",
+      "pages": [
+        [
+          "First"
+        ],
+        [
+          "Second",
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "name": "before-first",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\pagebb First\\par\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "021de35e35430ff368be6d0c76e93bfaea962e399acb53e3ad28063902dcff0d",
+      "pdfSHA256": "cbe96c90b200660c9f2d56927869caf74b8bd82b4634edd345d05dbd273b00cd",
+      "pages": [
+        [
+          "First",
+          "Second",
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\pagebb\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "a546e41f716aa3d1ea4149488fc2f3ec2350baceeffb8547067ef4bd59b15c53",
+      "pdfSHA256": "2ce57f4f6b3f67875e049e6b1388d9b99b533ad4e492601c2dcad3cbf3461fa1",
+      "pages": [
+        [
+          "First",
+          "Second",
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "inherited",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\pard\\plain\\f0\\fs22\\kerning1\\pagebb Second\\par Third\\par}",
+      "inputSHA256": "f15f8ed2e67488b427dc3c06f5dc03abdf2bf2770b85fc34edbfeb7b502343a4",
+      "pdfSHA256": "87263efb8fa127ba27b809df9802f50621545cc624b632942caf851dea265331",
+      "pages": [
+        [
+          "First"
+        ],
+        [
+          "Second"
+        ],
+        [
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\pard\\plain\\f0\\fs22\\kerning1\\pagebb0 Second\\par\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "6da806cac960c4e006911f8267dab86ae37519738a2a2d8b326691943a67f40f",
+      "pdfSHA256": "b8ae4fd7bb6d351b0d3f1545478d410eae6941c65d0a70a510b7cf7e816dee65",
+      "pages": [
+        [
+          "First"
+        ],
+        [
+          "Second",
+          "Third"
+        ]
+      ],
+      "breaks": [
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "name": "exported",
+      "rtf": "{\\rtf1\\ansi\\deff3\\adeflang1025\n{\\fonttbl{\\f0\\froman\\fprq2\\fcharset0 Times New Roman;}{\\f1\\froman\\fprq2\\fcharset2 Symbol;}{\\f2\\fswiss\\fprq2\\fcharset0 Arial;}{\\f3\\froman\\fprq2\\fcharset0 Liberation Serif{\\*\\falt Times New Roman};}{\\f4\\fswiss\\fprq2\\fcharset0 Liberation Sans{\\*\\falt Arial};}{\\f5\\froman\\fprq2\\fcharset0 Calibri;}{\\f6\\fnil\\fprq2\\fcharset0 Noto Sans;}}\n{\\colortbl;\\red0\\green0\\blue0;\\red0\\green0\\blue255;\\red0\\green255\\blue255;\\red0\\green255\\blue0;\\red255\\green0\\blue255;\\red255\\green0\\blue0;\\red255\\green255\\blue0;\\red255\\green255\\blue255;\\red0\\green0\\blue128;\\red0\\green128\\blue128;\\red0\\green128\\blue0;\\red128\\green0\\blue128;\\red128\\green0\\blue0;\\red128\\green128\\blue0;\\red128\\green128\\blue128;\\red192\\green192\\blue192;}\n{\\stylesheet{\\s0\\snext0\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052 Normal;}\n{\\s15\\sbasedon0\\snext16\\rtlch\\af6\\afs28\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af4\\loch\\ql\\nowidctlpar\\hyphpar0\\sb240\\sa120\\keepn\\ltrpar\\cf0\\f4\\fs28\\lang1033\\kerning1\\dbch\\af6\\langfe2052 Heading;}\n{\\s16\\sbasedon0\\snext16\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl276\\slmult1\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa140\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052 Body Text;}\n{\\s17\\sbasedon16\\snext17\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl276\\slmult1\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa140\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052 List;}\n{\\s18\\sbasedon0\\snext18\\rtlch\\af6\\afs24\\alang1081\\ai \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\ql\\nowidctlpar\\hyphpar0\\sb120\\sa120\\noline\\ltrpar\\cf0\\f3\\fs24\\lang1033\\i\\kerning1\\dbch\\af6\\langfe2052 caption;}\n{\\s19\\sbasedon0\\snext19\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa0\\noline\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052 Index;}\n}{\\*\\generator LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1}{\\info{\\creatim\\yr0\\mo0\\dy0\\hr0\\min0}{\\revtim\\yr0\\mo0\\dy0\\hr0\\min0}{\\printim\\yr0\\mo0\\dy0\\hr0\\min0}}{\\*\\userprops{\\propname AppVersion}\\proptype30{\\staticval 15.0000}}\\deftab720\n\\hyphauto1\\viewscale100\\formshade{\\*\\pgdscno0}\\paperh15840\\paperw12240\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbknone\\sftnnar\\saftnnrlc\\sectunlocked1\\pgwsxn12240\\pghsxn15840\\marglsxn1440\\margrsxn1440\\margtsxn1440\\margbsxn1440\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgndec\\pard\\plain \\s0\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052\\ql\\ltrpar{\\hich\\af5\\loch\\fs22\\kerning1\\f5\\loch\nFirst page }{\\hich\\af5\\af5\\loch\\fs22\\kerning1\\f5\\f5\\loch\n{\\field{\\*\\fldinst  PAGE }{\\fldrslt 5}}}{\\hich\\af5\\loch\\fs22\\kerning1\\f5\\loch\n of }{\\hich\\af5\\af5\\loch\\fs22\\kerning1\\f5\\f5\\loch\n{\\field{\\*\\fldinst  NUMPAGES }{\\fldrslt 3}}}\n\\par \\pard\\plain \\s0\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052\\pagebb\\ql\\sb0\\sa0\\ltrpar{\\hich\\af5\\loch\\fs22\\kerning1\\f5\\loch\nSecond page }{\\hich\\af5\\af5\\loch\\fs22\\kerning1\\f5\\f5\\loch\n{\\field{\\*\\fldinst  PAGE }{\\fldrslt 6}}}{\\hich\\af5\\loch\\fs22\\kerning1\\f5\\loch\n of }{\\hich\\af5\\af5\\loch\\fs22\\kerning1\\f5\\f5\\loch\n{\\field{\\*\\fldinst  NUMPAGES }{\\fldrslt 3}}}\n\\par \\pard\\plain \\s0\\rtlch\\af6\\afs24\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\ql\\nowidctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning1\\dbch\\af6\\langfe2052\\pagebb\\ql\\sb0\\sa0\\ltrpar{\\hich\\af5\\loch\\fs22\\kerning1\\f5\\loch\nThird page }{\\hich\\af5\\af5\\loch\\fs22\\kerning1\\f5\\f5\\loch\n{\\field{\\*\\fldinst  PAGE }{\\fldrslt 7}}}{\\hich\\af5\\loch\\fs22\\kerning1\\f5\\loch\n of }{\\hich\\af5\\af5\\loch\\fs22\\kerning1\\f5\\f5\\loch\n{\\field{\\*\\fldinst  NUMPAGES }{\\fldrslt 3}}}\n\\par }",
+      "inputSHA256": "2f62273d62eaad6d8654e22fb2c642f325535f1bb1bec0286536c1f9e109fc06",
+      "pdfSHA256": "db9d75dcd3c2c56b00af44290d1ec9edf60ed78e9995a569af3e4cf6eb74b246",
+      "pages": [
+        [
+          "First page 1 of 3"
+        ],
+        [
+          "Second page 2 of 3"
+        ],
+        [
+          "Third page 3 of 3"
+        ]
+      ],
+      "breaks": [
+        false,
+        true,
+        true
+      ]
+    }
+  ]
+}

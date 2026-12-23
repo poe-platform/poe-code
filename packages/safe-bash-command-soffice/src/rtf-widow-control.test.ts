@@ -63,7 +63,8 @@ for (const route of ["sync", "file"] as const) {
     ["absent flag leaves existing pagination", "", false]
   ] as const) it(`resolves ${name} before pagination (${route})`, async () => {
     const fixture = fixtures.find(fixture => fixture.name === "15-3-1")!;
-    const source = fixture.input.replace(String.raw`\widctlpar Target`, `${control} Target`);
+    // A newline delimits controls without inserting visible text after a group.
+    const source = fixture.input.replace(String.raw`\widctlpar Target`, `${control}\nTarget`);
     assert.deepEqual(await convert(source, route), fixtures.find(fixture => fixture.name === (protectedParagraph ? "15-3-1" : "15-3-0"))!.pages);
   });
 }

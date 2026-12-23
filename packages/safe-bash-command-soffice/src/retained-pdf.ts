@@ -488,7 +488,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (preceding && dimensions && preceding.sectionIndex !== dimensions.sectionIndex && (pageBreak && pageBreak !== "column" || !sameDocxPageSize(preceding, dimensions)))
         await balanceDisabled.set(BigInt(preceding.sectionIndex ?? 0), 1n);
     }
-    if (pageBreak && !measuring) {
+    if (!measuring && (pageBreak || await text.pageBreakBefore?.(snapshot, block))) {
       if (pageBreak === "column") await nextColumn();
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }

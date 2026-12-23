@@ -104,6 +104,7 @@ export interface RetainedTextBlocks {
   pageNumberStartAt?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   readonly hasAlignedTextFrames?: boolean;
   readonly hasKeepNext?: boolean;
+  pageBreakBefore?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTextFrame | undefined>;
   paragraphBox?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined>;

@@ -116,7 +116,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const columnSections = new Map<XmlElement, NonNullable<DocBlock["pageSize"]>>(), sectionColumnStyles = new Map<NonNullable<DocBlock["pageSize"]>, string>();
   const breaks = new Map<XmlElement, "page" | "column">(), bodyParts: (XmlElement | false | "page" | "column")[] = [];
   const blankBreakStyles = new Map<"page" | "column", string>();
-  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "columnBreak" || block.kind === "pageBreakBefore" || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || (block.pageSize?.columnCount ?? 1) > 1)) {
+  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "columnBreak" || block.kind === "pageBreakBefore" || block.pageBreakBefore || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || (block.pageSize?.columnCount ?? 1) > 1)) {
     let index = 0, pendingBreak: false | "page" | "column" = false, pendingSection: string | undefined;
     for (const [blockIndex, block] of blocks.entries()) {
       signal.throwIfAborted();
@@ -140,7 +140,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           while (paragraph.name === "text:section" && paragraph.children.length === 1) paragraph = paragraph.children[0]!;
           if (pendingSection) {sectionParagraphs.set(paragraph, pendingSection); pendingSection = undefined;}
           if (block.paragraphStyle) namedParagraphs.set(paragraph, block.paragraphStyle);
-          if (pendingBreak) breaks.set(paragraph, pendingBreak);
+          if (pendingBreak || block.pageBreakBefore) breaks.set(paragraph, pendingBreak || "page");
           if (block.outline) outlineLevels.set(paragraph, block.outline.level);
           if (block.bookmarks?.length) bookmarkParagraphs.set(paragraph, block.bookmarks);
           if (block.list) {

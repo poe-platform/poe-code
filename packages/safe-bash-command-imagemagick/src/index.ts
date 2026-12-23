@@ -758,7 +758,7 @@ interface MagickState {
   tiffRowsPerStrip?: number;
   inputEndian?: string;
   rawInterlace?: "line" | "plane" | "partition" | undefined;
-  background: RgbaColor;
+  background: RgbaColor & { depth?: number };
   backgroundExplicit?: boolean;
   tileOffset?: { x: number; y: number };
   virtualPixel?: VirtualPixelMethod;
@@ -769,8 +769,8 @@ interface MagickState {
   strokeWidth: number;
   antialias?: boolean;
   render?: boolean;
-  borderColor: RgbaColor;
-  matteColor: RgbaColor;
+  borderColor: RgbaColor & { depth?: number };
+  matteColor: RgbaColor & { depth?: number };
   direction?: TextDirection;
   kerning: number;
   interwordSpacing: number;
@@ -887,12 +887,12 @@ function createDefaultState(): MagickState {
     sizeWidth: 1,
     sizeHeight: 1,
     hasSize: false,
-    background: { r: 255, g: 255, b: 255, a: 255 },
+    background: { r: 255, g: 255, b: 255, a: 255, depth: 16 },
     fill: { r: 0, g: 0, b: 0, a: 255 },
     stroke: { r: 0, g: 0, b: 0, a: 0 },
     strokeWidth: 1,
-    borderColor: { r: 223, g: 223, b: 223, a: 255 },
-    matteColor: { r: 189, g: 189, b: 189, a: 255 },
+    borderColor: { r: 223, g: 223, b: 223, a: 255, depth: 16 },
+    matteColor: { r: 189, g: 189, b: 189, a: 255, depth: 16 },
     kerning: 0,
     interwordSpacing: 0,
     interlineSpacing: 0,
@@ -18643,7 +18643,11 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                             ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
                         } };
                         if (state.scene !== undefined) (image as MagickImage)[magickInput] = { ...(image as MagickImage)[magickInput], outputScene: state.scene };
-                        stack.push(state.backgroundExplicit ? { ...image, backgroundColor: state.background } : image);
+                        stack.push({ ...image,
+                            ...(state.backgroundExplicit ? { backgroundColor: state.background } : {}),
+                            matteColor: image.matteColor ?? state.matteColor,
+                            [magickInput]: { ...image[magickInput], borderColor: image[magickInput]?.borderColor ?? state.borderColor }
+                        });
                     }
                     if (state.page) syncedPages.add(state.page);
                 }
@@ -23187,7 +23191,12 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                                 if (input.stderr) await writeIdentifyText(input.stderr, progress, signal);
                                 else analysis.progress += progress;
                             }
-                            await stack.push(captured.backgroundExplicit ? { ...image, backgroundColor: captured.background } : image);
+                            image = { ...image,
+                                ...(captured.backgroundExplicit ? { backgroundColor: captured.background } : {}),
+                                matteColor: image.matteColor ?? captured.matteColor,
+                                [magickInput]: { ...image[magickInput], borderColor: image[magickInput]?.borderColor ?? captured.borderColor }
+                            };
+                            await stack.push(image);
                         } });
                         if (!loaded) throw new Error(`unable to open image '${name}': No such file or directory`);
                         analysis.debug.coder("Read", name);

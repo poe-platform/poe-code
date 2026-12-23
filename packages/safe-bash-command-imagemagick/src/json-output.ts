@@ -1,10 +1,10 @@
 import { stringify } from "yaml";
-import type { RgbaImage } from "@poe-code/image-ast/portable";
+import type { RgbaColor, RgbaImage } from "@poe-code/image-ast/portable";
 import { imageFormatDescriptions, imageCompression, imageInterlace } from "./identify-verbose.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -18,6 +18,13 @@ export function imageDescriptionOutput(spec: string): ImageDescriptionOutput | u
         if (!spec.includes(":") && lower.endsWith(`.${format}`)) return { path: spec, format };
     }
     return undefined;
+}
+
+function descriptionColor(color: RgbaColor & { depth?: number }): string {
+    const channels = [color.r, color.g, color.b];
+    if (color.a < 255) channels.push(color.a);
+    const highDepth = color.depth === 16 || channels.some(value => !Number.isInteger(value));
+    return `#${channels.map(value => Math.round(Math.max(0, Math.min(255, value)) * (highDepth ? 257 : 1)).toString(16).toUpperCase().padStart(highDepth ? 4 : 2, "0")).join("")}`;
 }
 
 export function imageDescription(image: DescriptionImage, properties: Record<string, string>, statistics: Record<string, Record<string, Record<string, number>>>, depth?: number, format: ImageDescriptionOutput["format"] = "json"): string {
@@ -51,6 +58,10 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             compression: imageCompression(image, source?.compression),
             interlace: imageInterlace(image, source?.interlace),
             ...statistics,
+
+            backgroundColor: descriptionColor(image.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255, depth: 16 }),
+            borderColor: descriptionColor(source?.borderColor ?? { r: 223, g: 223, b: 223, a: 255, depth: 16 }),
+            matteColor: descriptionColor(image.matteColor ?? { r: 189, g: 189, b: 189, a: 255, depth: 16 }),
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),
             pageGeometry: image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 },
             compose: image.properties?.compose ?? "Over",

@@ -720,7 +720,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           { ...nullOptions, ...output.options },
           { ...limits, maxWorkSamples: limits.maxWorkSamples - effectWork },
           inputOptions,
-          { ...processing, signal: context.signal, checkBudget, memory: processingMemory }
+          { ...processing, signal: context.signal, checkBudget, memory: processingMemory,
+            noClobber: noClobber && output.name !== "-" && output.name !== "-n" }
         );
         inputs.length = 0;
         processing.noiseProfiles?.clear();
@@ -757,6 +758,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             );
           }
         }
+        if (result.exitCode === 2) result.stderr += `sox: Output file '${output.name}' already exists\n`;
         if (result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(result.stderr), context.signal);
         return { exitCode: result.exitCode };
       } catch (error) {

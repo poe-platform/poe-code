@@ -58,6 +58,7 @@ export interface ProcessingOptions {
   signal?: AbortSignal;
   checkBudget?: () => void;
   combine?: CombineMode;
+  noClobber?: boolean;
   guard?: boolean;
   norm?: number;
   repeatable?: boolean;
@@ -888,10 +889,15 @@ export function processAudio(
   const multiple = chains.some((chain) => chain[0] === "newfile");
   let outputSamples = 0;
   let outputFrames = 0;
+  let exitCode = 0;
   for (const stream of streams) {
     const trimLengths = chains.map(() => [] as number[]);
     // A format change in sequence mode reopens a normal output file.
     if (!multiple) {
+      if (options.noClobber && rendered.length) {
+        exitCode = 2;
+        break;
+      }
       rendered.length = 0;
       outputClips.length = 0;
       outputSamples = 0;
@@ -1055,5 +1061,5 @@ export function processAudio(
     return bytes;
   });
   memory.retain([...outputs, ...profiles.map(profile => profile.bytes)]);
-  return { outputs, outputClips, profiles, stderr, exitCode: 0 };
+  return { outputs, outputClips, profiles, stderr, exitCode };
 }

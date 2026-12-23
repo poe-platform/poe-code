@@ -108,7 +108,7 @@ it("counts across chunk, run, paragraph and table-cell boundaries", async () => 
   assert.deepEqual(fields.map(text), ["4"]);
 });
 it("leaves unknown, oversized and unsupported statistic instructions opaque", async () => {
-  const instructions = ["NUMCHARS", "NUMWORDS EXTRA", "NUMWORDS \\* ROMAN", "NUMWORDS".padEnd(257), "UNKNOWN"];
+  const instructions = ["NUMCHARS EXTRA", "NUMWORDS EXTRA", "NUMWORDS \\* ROMAN", "NUMWORDS".padEnd(257), "UNKNOWN"];
   const {nodes, fields} = await convert(`<w:p>${instructions.flatMap(instruction => [false, true].map(complex => field(instruction, run("77"), complex))).join("")}</w:p>`);
   assert.equal(fields.length, 0);
   assert.equal(text(nodes.find(node => node.name === "text:p")!), "77".repeat(10));

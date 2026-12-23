@@ -1,0 +1,24 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "name": "simple",
+      "inputSHA256": "d5629b81d03e393d784da4e7f3ad7caa2bd48a17c0d17fc17164404fdf3fff5f",
+      "display": "22",
+      "characterCount": 22
+    },
+    {
+      "name": "complex",
+      "inputSHA256": "a6d4e381147fdd5df6acbbd54f94e631f1e43bfd6f619b771cb307f007ae4570",
+      "display": "22",
+      "characterCount": 22
+    },
+    {
+      "name": "metadata",
+      "inputSHA256": "433ad5df1a2d30a82eab6c31cf6ba3820eb32c46e6f359a420e3b108ca67309a",
+      "display": "22",
+      "characterCount": 22
+    }
+  ],
+  "metadataOnlyReread": 29
+}

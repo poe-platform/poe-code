@@ -536,6 +536,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       let text = "";
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;
       const destination = placement && attribute(placement, "val") === "sectEnd" ? sectionEndnotes : endnotes;
+      const firstEndnote = destination.length;
+      let labelStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
       let styles: NonNullable<DocBlock["styles"]> = [];
       let noteLineSpacing: DocBlock["lineSpacing"];
       let paragraphFont: Pick<NonNullable<DocBlock["paragraphFont"]>, "size" | "bold" | "italic" | "fontFamily"> | undefined;
@@ -598,8 +600,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({noteLabel: true, start: text.length, end: text.length + marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, size: direct ? size : inherited.noteLabelFonts[kind].size ?? size, ...runMetrics});
-                text += marker; continue;
+                labelStyle = {noteLabel: true, start: 0, end: marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, size: direct ? size : inherited.noteLabelFonts[kind].size ?? size, ...runMetrics};
+                continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
               if (node.localName === "br" || node.localName === "cr") {
@@ -643,7 +645,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (kind === "endnote") throw error;
         throw new Error("Unsupported DOCX footnote: note does not fit on the page", {cause: error});
       }
-      if (kind === "endnote") flush();
+      if (kind === "endnote") {
+        flush();
+        for (let index = firstEndnote; index < destination.length; index++) {
+          const block = destination[index]!;
+          if (block.kind !== "paragraph") continue;
+          block.text = marker + (block.text ?? "");
+          for (const style of block.styles ?? []) { style.start += marker.length; style.end += marker.length; }
+          if (block.portionBoundaries) block.portionBoundaries = block.portionBoundaries.map(offset => offset + marker.length);
+          block.styles!.unshift(labelStyle!);
+          break;
+        }
+      }
       const first = pendingFootnotes[noteStart];
       if (eachPage && first && typeof first !== "string") first.numbering = {source, value: number, start: startNumber};
       return marker;

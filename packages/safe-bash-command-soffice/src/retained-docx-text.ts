@@ -2648,9 +2648,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
             let generatedMarker = -1, runPosition: number | undefined, fontFamilyCs: string | undefined;
             let rubyRun: {family: number; runPosition: number | undefined; fontFamilyCs: string | undefined} | undefined;
+            const paragraph = (await noteXml.elements(note.open + 1, note.end, ["p"], true).next()).value;
+            if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
+            // The internal reference supplies label formatting, not its text position.
+            // Insert after first-paragraph properties, before any authored note text.
+            generatedMarker = paragraph.open === paragraph.end ? paragraph.first : paragraph.end;
+            for await (const element of noteXml.elements(paragraph.open + 1, paragraph.end, ["t", "tab", "cr", "br", "noBreakHyphen", "softHyphen", `${kind}Ref`], true)) {
+              if (await noteXml.name(element.name) === "br" && await value(noteXml, element, "type") === "page") continue;
+              generatedMarker = element.first; break;
+            }
             if ((await noteXml.elements(note.open + 1, note.end, [`${kind}Ref`], true).next()).done) {
-              const paragraph = (await noteXml.elements(note.open + 1, note.end, ["p"], true).next()).value;
-              if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
               labelRun = await noteRuns?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
               if (dedicatedColor) labelRun = (labelRun & ~(33554431n << 17n)) | dedicatedColor;
               if (dedicatedSize) labelRun = (labelRun & ~(2047n << 5n)) | dedicatedSize;
@@ -2665,9 +2672,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const fontLength = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 2)) ?? 0n);
               if (fontLength) labelFamily = docxFontFamilies.indexOf(docxRunFont(new TextDecoder().decode(await storage.read(fontPosition, fontLength)))!) + 1;
               labelFamily = Number(await noteFonts?.noteLabels.get(BigInt(paragraph.first)) ?? labelFamily);
-              // Insert after paragraph properties (including pageBreakBefore), before any text.
-              const run = (await noteXml.elements(paragraph.open + 1, paragraph.end, ["r"], true).next()).value;
-              generatedMarker = run?.first ?? (paragraph.open === paragraph.end ? paragraph.first : paragraph.end);
             }
             for (let index = note.open + 1; index < note.end; index++) {
               if (index > hyperlinkEnd) noteHref = undefined;
@@ -2730,9 +2734,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for (let field = 0; field < 4; field++) view.setFloat64(field * 8, Number(await noteProperties.spacing.get(BigInt(element.first * 4 + field))));
                   await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 }
-                // XML cannot contain these control bytes: retain authored breaks and the marker in bounded storage.
-                if (kind === "endnote" && (name === "endnoteRef" || name === "br" && setting === "page" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
-                  await content.add(await literal(name === "endnoteRef" ? "\0" : name === "br" ? "\f" : "\v")); length++;
+                // XML cannot contain these control bytes: retain authored breaks in bounded storage.
+                if (kind === "endnote" && (name === "br" && setting === "page" || name === "pageBreakBefore" && [undefined, "1", "true", "on"].includes(setting))) {
+                  await content.add(await literal(name === "br" ? "\f" : "\v")); length++;
                 }
                 if (name === "r") {
                   family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n);

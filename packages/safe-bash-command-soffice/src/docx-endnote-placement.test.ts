@@ -82,7 +82,7 @@ for (const mode of ["sync", "command"] as const) {
   });
 
   for (const [size, expected] of [[12, 110.85], [18, 117.75]] as const) it(`uses the ${size}pt default paragraph font for endnote separation (${mode})`, async () => {
-    const styles = `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/></w:rPr></w:style>`;
+    const styles = `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/></w:rPr></w:style>`;
     const properties = '<w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr>';
     const pdf = await convert(document(paragraph(properties + reference(1), '<w:spacing w:after="0"/>') + '<w:sectPr><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>', note(1, properties + '<w:endnoteRef/><w:t>Note 1.</w:t>'), "", styles));
     const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;

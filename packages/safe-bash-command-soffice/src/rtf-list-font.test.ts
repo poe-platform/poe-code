@@ -8,6 +8,7 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./fixtures/rtf-list-font.json" with {type: "json"};
+import legacyCases from "./fixtures/rtf-legacy-font.json" with {type: "json"};
 
 // Exact RTF inputs and label families recorded with LibreOffice WASM 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Body runs are identical
@@ -52,8 +53,9 @@ function pdfFonts(output: Uint8Array, label: string, body: string) {
   const family = (name: string) => name === "Courier New" ? "LiberationMono" : name === "Calibri" ? "Carlito-Regular" : name === "Arial" ? "LiberationSans" : "LiberationSerif";
   for (const [index, glyph] of glyphs.entries()) assert.equal(glyph.fontName === "Times-Roman" ? "LiberationSerif" : glyph.fontName, family(index < 2 || index === 12 || index === 13 ? label : body), `glyph ${index}: ${glyph.unicode}`);
 }
-for (const sample of cases) for (const route of sample.target === "odt" ? ["file"] as const : ["file", "sync"] as const)
-it(`retains recorded list font: ${sample.target}/${sample.variant} (${route})`, async () => {
+for (const [kind, samples] of [["modern", cases], ["legacy", legacyCases]] as const) {
+for (const sample of samples) for (const route of sample.target === "odt" ? ["file"] as const : ["file", "sync"] as const)
+it(`retains recorded ${kind} list font: ${sample.target}/${sample.variant} (${route})`, async () => {
   assert.equal(createHash("sha256").update(sample.rtf).digest("hex"), sample.sha256);
   const output = await convert(encode(sample.rtf), "rtf", sample.target, route);
   if (sample.target === "pdf") pdfFonts(output, sample.labelFont, sample.bodyFont);
@@ -62,25 +64,29 @@ it(`retains recorded list font: ${sample.target}/${sample.variant} (${route})`, 
     pdfFonts(await convert(output, sample.target, "pdf"), sample.labelFont, sample.bodyFont);
     const other = sample.target === "docx" ? "odt" : "docx";
     assert.equal(labelFont(await convert(output, sample.target, other), other), sample.labelFont);
-    const control = cases.find(c => c.target === sample.target && c.variant === "default")!;
-    if (sample.target === "docx") assert.deepEqual(readZipArchiveEntries(output).get("word/document.xml"), readZipArchiveEntries(await convert(encode(control.rtf), "rtf", "docx", route)).get("word/document.xml"), "label selection leaves all body runs and reset paragraph unchanged");
+    const control = samples.find(c => c.target === sample.target && c.variant === "default")!;
+    if (sample.target === "docx") {
+      const parts = readZipArchiveEntries(output), baseline = readZipArchiveEntries(await convert(encode(control.rtf), "rtf", "docx", route));
+      assert.deepEqual(parts.get("word/document.xml"), baseline.get("word/document.xml"), "label selection leaves all body runs and reset paragraph unchanged");
+      if (sample.variant !== "font") assert.deepEqual(parts.get("word/numbering.xml"), baseline.get("word/numbering.xml"), "ignored legacy properties leave all label formatting unchanged");
+    }
   }
 });
-for (const route of ["async", "command"] as const) it(`resolves another list font through ${route}`, async () => {
-  const sample = cases.find(c => c.target === "pdf" && c.variant === "font")!;
+for (const route of ["async", "command"] as const) it(`resolves another ${kind} list font through ${route}`, async () => {
+  const sample = samples.find(c => c.target === "pdf" && c.variant === "font")!;
   const input = sample.rtf.replace("Courier New", "Arial");
   pdfFonts(await convert(encode(input), "rtf", "pdf", route), "Arial", sample.bodyFont);
 });
 
-for (const route of ["file", "sync"] as const) it(`retains escaped font names and ignores absent label selection (${route})`, async () => {
-  const sample = cases.find(c => c.target === "docx" && c.variant === "font")!;
+for (const route of ["file", "sync"] as const) it(`retains escaped ${kind} font names and ignores absent label selection (${route})`, async () => {
+  const sample = samples.find(c => c.target === "docx" && c.variant === "font")!;
   assert.equal(labelFont(await convert(encode(sample.rtf.replace("Courier New", "Custom & Font")), "rtf", "docx", route), "docx"), "Custom & Font");
-  const absent = sample.rtf.replace(String.raw`\f0\f1\fi-360`, String.raw`\fi-360`);
+  const absent = kind === "legacy" ? sample.rtf.replaceAll(String.raw`\pnf1`, "") : sample.rtf.replace(String.raw`\f0\f1\fi-360`, String.raw`\fi-360`);
   assert.equal(labelFont(await convert(encode(absent), "rtf", "docx", route), "docx"), undefined);
 });
 
-it("keeps list font storage bounded and output atomic when cancelled", async t => {
-  const input = encode(cases.find(c => c.target === "docx" && c.variant === "font")!.rtf);
+it(`keeps ${kind} list font storage bounded and output atomic when cancelled`, async t => {
+  const input = encode(samples.find(c => c.target === "docx" && c.variant === "font")!.rtf);
   const previous = encode("previous document"), fs = createMemoryFuseFileSystem(), controller = new AbortController(), cancelled = new Error("cancelled");
   const handles = new Set<unknown>(), write = PagedStorage.prototype.write;
   const filesystem = {...fs,
@@ -102,3 +108,4 @@ it("keeps list font storage bounded and output atomic when cancelled", async t =
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
   } finally {await fs.destroy();}
 });
+}

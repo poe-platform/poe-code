@@ -160,6 +160,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let legacyDepth = 0, legacyBody = false, legacyDecimal = false, legacyBullet = false, legacySelected = 0;
   let bulletId = 1, bulletText = "", bulletFont: number | undefined;
+  let legacyFont: number | undefined;
   let legacyStart = 1;
   let legacyAffixDepth = 0, legacySuffix = false, legacyBefore = "";
   let legacyAfter: string | undefined;
@@ -401,7 +402,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             yield {kind: "list-write", index: row + 8, value: legacyBullet ? 1 : legacyStart};
             yield {kind: "list-write", index: row + 9, value: legacyBullet ? 23 : 0};
             yield {kind: "list-write", index: row + 11, value: label.length};
-            if (legacyBullet) yield {kind: "list-write", index: row + 8 + 259, value: (listFont ?? font) + 1};
+            yield {kind: "list-write", index: row + 8 + 259, value: legacyBullet ? (listFont ?? font) + 1 : legacyFont === undefined ? 0 : legacyFont + 1};
             for (let char = 0; char < label.length; char++)
               yield {kind: "list-write", index: row + 12 + char, value: label.charCodeAt(char)};
           }
@@ -590,12 +591,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           legacyDepth = depth; legacyBody = legacyDecimal = legacyBullet = false; legacyStart = 1; hidden = true;
           listText = ""; listFont = font;
           legacyBefore = ""; legacyAfter = undefined;
+          legacyFont = undefined;
         }
         if (legacyDepth) {
           if (depth === legacyDepth && word === "pnlvlbody") legacyBody = true;
           if (depth === legacyDepth && word === "pndec") legacyDecimal = true;
           if (depth === legacyDepth && word === "pnlvlblt") legacyBullet = true;
-          if (depth === legacyDepth && word === "pnf" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = parameter;
+          if (depth === legacyDepth && word === "pnf" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = legacyFont = parameter;
           if (legacyBullet && word === "pntxtb" && depth === legacyDepth + 1) {levelTextDepth = depth; levelText = "";}
           if (depth === legacyDepth && word === "pnstart") {
             if (!hasParameter || !Number.isInteger(parameter) || parameter < 0 || parameter > 2147483647)

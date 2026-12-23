@@ -1,0 +1,90 @@
+[
+  {
+    "target": "docx",
+    "variant": "default",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "217b66fea1e9cad57ac082936af3191e5f38efa8e3712c73ae019b324e8d58dc",
+    "labelFont": "Calibri",
+    "bodyFont": "Calibri"
+  },
+  {
+    "target": "docx",
+    "variant": "font",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf1\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf1\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "37b47198961d266e197d25a0cc98d9783eba8a5ff42924b060d45eeb3475123c",
+    "labelFont": "Courier New",
+    "bodyFont": "Calibri"
+  },
+  {
+    "target": "odt",
+    "variant": "default",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "01f11be29333dcdc373a66f29d110156c66e0dd5b4a9ad1299318753f93d958a",
+    "labelFont": "Times New Roman",
+    "bodyFont": "Times New Roman"
+  },
+  {
+    "target": "odt",
+    "variant": "font",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf1\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf1\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "b0f7b9b49379233534550c56d4de64b74a58888102048329d6fe1d3eb543db36",
+    "labelFont": "Courier New",
+    "bodyFont": "Times New Roman"
+  },
+  {
+    "target": "pdf",
+    "variant": "default",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "6b3cd7c2a78ec6908f1b26b74c632af6851bfcaca1bd11b7b592ba4b8e5982f9",
+    "labelFont": "Times New Roman",
+    "bodyFont": "Times New Roman"
+  },
+  {
+    "target": "pdf",
+    "variant": "font",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf1\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf1\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "f1c7a3e79c4222251dfa02cb46ac8c247bf28b1f82d0ed6a00287aebd294c8f1",
+    "labelFont": "Courier New",
+    "bodyFont": "Times New Roman"
+  },
+  {
+    "target": "docx",
+    "variant": "size",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnfs48{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnfs48{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "9e40eabaa75233b4d98f52036538a7ffa73bba3c4e2357d0be87fc42ecee0c64",
+    "labelFont": "Calibri",
+    "bodyFont": "Calibri"
+  },
+  {
+    "target": "docx",
+    "variant": "bold",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnb{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnb{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "54ac994ad35ddfe7d88abbebfe3a41feaee7c70090841e5d59dd0c4cf0b25967",
+    "labelFont": "Calibri",
+    "bodyFont": "Calibri"
+  },
+  {
+    "target": "docx",
+    "variant": "italic",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pni{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pni{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "cf9ff9aae2993a54923ecdaaba54cbbd8f35c50b82ec5027fbc9d3cee4f5a751",
+    "labelFont": "Calibri",
+    "bodyFont": "Calibri"
+  },
+  {
+    "target": "docx",
+    "variant": "decimal-lower-alpha",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnlcltr{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnlcltr{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "d24276c17dab87018c1867e18968d99f38a57823d6915c7adb40003e42097e57",
+    "labelFont": "Calibri",
+    "bodyFont": "Calibri"
+  },
+  {
+    "target": "docx",
+    "variant": "decimal-upper-roman",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnucrm{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1\\pnucrm{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "fac66a436c20498574329f9f77b8a5850f9b08380d19430df0f4b6ca38759a1a",
+    "labelFont": "Calibri",
+    "bodyFont": "Calibri"
+  }
+]

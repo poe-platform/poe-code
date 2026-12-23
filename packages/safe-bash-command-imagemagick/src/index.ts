@@ -9819,6 +9819,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "boolean") {
                 return { exitCode: 0, stdout: "False\nTrue\n0\n1\n", stderr: "" };
             }
+            if (listType === "decoration") {
+                return { exitCode: 0, stdout: "LineThrough\nNone\nOverline\nUnderline\n", stderr: "" };
+            }
             if (listType === "compliance") {
                 return { exitCode: 0, stdout: "CSS\nMVG\nNo\nSVG\nX11\nXPM\n", stderr: "" };
             }

@@ -1,0 +1,109 @@
+{
+  "reference": "Recorded @matbee/libreoffice-converter 2.7.2 WASM, Times New Roman 12pt, default one-inch margins. Baselines measured from the page top.",
+  "cases": [
+    {
+      "name": "blank",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par Beta\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        },
+        {
+          "text": "Beta",
+          "baseline": 110.8
+        }
+      ]
+    },
+    {
+      "name": "one",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        }
+      ]
+    },
+    {
+      "name": "soft",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\line Beta\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        },
+        {
+          "text": "Beta",
+          "baseline": 97
+        }
+      ]
+    },
+    {
+      "name": "three",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par Gamma\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        },
+        {
+          "text": "Beta",
+          "baseline": 97
+        },
+        {
+          "text": "Gamma",
+          "baseline": 110.8
+        }
+      ]
+    },
+    {
+      "name": "trailing-blank",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        }
+      ]
+    },
+    {
+      "name": "two",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        },
+        {
+          "text": "Beta",
+          "baseline": 97
+        }
+      ]
+    },
+    {
+      "name": "leading-blank",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 \\par Alpha\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 97
+        }
+      ]
+    },
+    {
+      "name": "two-blanks",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par\\par Beta\\par}",
+      "lines": [
+        {
+          "text": "Alpha",
+          "baseline": 83.2
+        },
+        {
+          "text": "Beta",
+          "baseline": 124.6
+        }
+      ]
+    }
+  ]
+}

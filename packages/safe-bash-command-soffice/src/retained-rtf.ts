@@ -445,7 +445,7 @@ export class RetainedRtfText {
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
-        const emptyParagraph = docx && !inRow && start === undefined && step.paragraphEnd;
+        const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
         if (step.value === "\n" && !inRow && !emptyParagraph && (!(pdf || html || docx) || step.paragraphEnd)) {
           await paragraph();
         }

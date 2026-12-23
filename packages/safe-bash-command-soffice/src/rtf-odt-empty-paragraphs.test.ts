@@ -69,8 +69,10 @@ it(`retains only qualified real ODT body PARs and marker styles: ${sample.id}`, 
   for (const section of actual.sections) assert.ok(section.children.some(n => n.name === "text:p" || n.name === "text:h"));
 });
 
-for (const sample of recorded.records) it(`preserves non-ODT bytes for empty-PAR control: ${sample.id}`, async () => {
-  for (const expected of sample.nonODT) {
+// PDF, DOCX and TXT now have their own paragraph regressions. Their old bytes
+// recorded here include dropped paragraphs and the missing default TXT signature.
+for (const sample of recorded.records) it(`preserves HTML/Markdown bytes for empty-PAR control: ${sample.id}`, async () => {
+  for (const expected of sample.nonODT.filter(output => output.format === "html" || output.format === "md")) {
     const input = encode(sample.rtf), path = `/${sample.inputName}`, output = path.slice(0, -4) + "." + expected.format, files = new Map([[path, input], [output, encode("previous output")]]);
     const args = ["--headless", "--convert-to", expected.format, path];
     const result = expected.route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
@@ -162,8 +164,8 @@ for (const sample of recorded.pageIntersections) {
     for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml") assert.equal(hash(parts.get(name)!), digest, name);
     assert.deepEqual(files.get(path), input);
   });
-  it(`preserves PAGE intersection non-ODT bytes: ${sample.id}`, async () => {
-    for (const expected of sample.nonODT) {
+  it(`preserves PAGE intersection HTML/Markdown bytes: ${sample.id}`, async () => {
+    for (const expected of sample.nonODT.filter(output => output.format === "html" || output.format === "md")) {
       const input = encode(sample.rtf), path = `/${sample.inputName}`, output = path.slice(0, -4) + "." + expected.format, files = new Map([[path, input], [output, encode("previous output")]]);
       const args = ["--headless", "--convert-to", expected.format, path];
       const result = expected.route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
@@ -198,9 +200,9 @@ it("additive PAGE marker owner: later real PAR sets both 10pt markers", async ()
   assert.deepEqual(files.get(path), input);
 });
 
-it("additive PAGE marker owner: non-ODT bytes and atomic sync rejection", async () => {
+it("additive PAGE marker owner: HTML/Markdown bytes and atomic sync rejection", async () => {
   const sample = recorded.markerOwner, input = encode(sample.rtf), path = `/${sample.inputName}`;
-  for (const expected of sample.nonODT) {
+  for (const expected of sample.nonODT.filter(output => output.format === "html" || output.format === "md")) {
     const output = path.slice(0, -4) + "." + expected.format, files = new Map([[path, input], [output, encode("previous output")]]);
     const args = ["--headless", "--convert-to", expected.format, path];
     const result = expected.route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);

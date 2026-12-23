@@ -5605,7 +5605,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
-      styles: styles.filter(style => empty && editable === "docx" || style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
+      styles: styles.filter(style => empty && (pdf || editable === "docx") || style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
       ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
@@ -5623,7 +5623,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       next = {done: false, value: endnoteText[endnoteCursor++]!};
     }
     let step = next.value;
-    const emptyParagraph = editable === "docx" && !story && !inRow && !text && step.kind === "text" && step.paragraphEnd;
+    const emptyParagraph = (pdf || editable === "docx") && !story && !inRow && !text && step.kind === "text" && step.paragraphEnd;
     if (pdf && step.kind === "text" && step.dropdown) {
       const dropdown = dropdownFields.get(step.dropdown);
       if (dropdown) step = {...step, value: dropdown.choices[dropdown.selection]!};

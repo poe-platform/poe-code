@@ -9877,6 +9877,13 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "function") {
                 return { exitCode: 0, stdout: "Polynomial\nSinusoid\nArcSin\nArcTan\n", stderr: "" };
             }
+            if (listType === "filter") {
+                return {
+                    exitCode: 0,
+                    stdout: "Bartlett\nBlackman\nBohman\nBox\nCatrom\nCosine\nCubic\nGaussian\nHamming\nHann\nHermite\nJinc\nKaiser\nLagrange\nLanczos\nLanczos2\nLanczos2Sharp\nLanczosRadius\nLanczosSharp\nMagicKernelSharp2013\nMagicKernelSharp2021\nMitchell\nParzen\nPoint\nQuadratic\nRobidoux\nRobidouxSharp\nSinc\nSincFast\nSpline\nCubicSpline\nTriangle\nWelch\n",
+                    stderr: ""
+                };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

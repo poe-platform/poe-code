@@ -2383,7 +2383,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical
                       ? await docxImageEffects(story, drawing, 0) : undefined;
                     const shadow = effects?.shadow;
-                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius);
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

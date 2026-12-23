@@ -14,7 +14,7 @@ for (const { name, args, streams, packets, subtitles } of fixture.cases) {
     volume.writeFileSync("/in.mkv", input);
     let stderr = "";
     const context = {
-      args, cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "ffmpeg", args, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     };
@@ -59,7 +59,7 @@ for (const sync of [false, true]) {
       } else {
         let stderr = "";
         const result = await executeWithVolume(createFfmpegCommand(), {
-          args, cwd: "/", env: {}, signal: new AbortController().signal,
+          command: "ffmpeg", args, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
         }, volume);

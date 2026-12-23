@@ -13,6 +13,7 @@ async function run(inputHex: string, before: string[] = [], after: string[] = []
   const volume = Volume.fromJSON({ "/in.mp4": input });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(options), {
+    command: "ffmpeg",
     args: ["-v", "error", "-y", ...before, "-i", "/in.mp4", ...after,
       ...(output.endsWith(".png") ? ["-frames:v", "1", "-c:v", "png", "-pix_fmt", "gray"] : []), output],
     cwd: "/", env: {}, signal: new AbortController().signal,

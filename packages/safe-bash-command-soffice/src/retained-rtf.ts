@@ -1,4 +1,4 @@
-import {rtfDocxStyle, rtfDocxStylesPrefix, type RtfParagraphStyle} from "./rtf-paragraph-styles.js";
+import {rtfDocxStyle, rtfDocxStylesPrefix, type RtfStyle} from "./rtf-styles.js";
 import {RetainedRtfReferences} from "./retained-rtf-references.js";
 import {noRunBorder, unpackRunBorder} from "./docx-run-border.js";
 import {rtfRevisionDate} from "./rtf-revisions.js";
@@ -44,6 +44,7 @@ export class RetainedRtfText {
   defaultTabStop?: number;
   private readonly tabDefinitions: IntegerTable;
   private readonly paragraphTabs: IntegerTable;
+  private readonly namedCharacters: IntegerTable;
   private readonly namedParagraphs: IntegerTable;
   private tabCount = 0;
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
@@ -97,6 +98,7 @@ export class RetainedRtfText {
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.tabDefinitions = new IntegerTable(storage);
     this.paragraphTabs = new IntegerTable(storage);
+    this.namedCharacters = new IntegerTable(storage);
     this.namedParagraphs = new IntegerTable(storage);
     this.pdfNotes = new IntegerTable(storage);
     this.endnoteBlocks = new IntegerTable(storage);
@@ -182,6 +184,7 @@ export class RetainedRtfText {
     let lineSpacing: DocxLineSpacing | undefined;
     let direction: "ltr" | "rtl" = "ltr";
     let alignment: "left" | "center" | "right" | "both" | undefined;
+    let runCharacterStyle: number | undefined, runCharacterBoldReset: boolean | undefined;
     let runBoldReset: boolean | undefined;
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runSizeCs = 12, runRise = 0, runPosition = 0, runBold = false, runItalicCs = false, runBoldCs = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0, runShading = 0;
     let runCharacterSpacing: number | undefined;
@@ -236,9 +239,14 @@ export class RetainedRtfText {
         await this.revisionRuns.set(row + 3n, BigInt(runRevision.date));
       }
       if (runBorder) await this.borderRuns.set(BigInt(this.runCount), BigInt(runBorder));
+      if (docx && runCharacterStyle !== undefined) {
+        const key = BigInt(runCharacterStyle) * 4n + 2n, at = BigInt(this.runCount * 2);
+        await this.namedCharacters.set(at, await styleDefinitions.get(key) ?? 0n);
+        await this.namedCharacters.set(at + 1n, await styleDefinitions.get(key + 1n) ?? 0n);
+      }
       const row = BigInt(this.runCount++ * 24);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
-      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runBoldReset ? 16777216n : 0n) | (runHidden === undefined ? 0n : runHidden ? 65536n : 131072n) | (runOutline === undefined ? 0n : runOutline ? 4096n : 2048n) | (runItalicCs ? 8388608n : 0n) | (runBoldCs ? 4194304n : 0n) | (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (BigInt(runScript) << 4n) | (runImprint === true ? 16384n : runImprint === false ? 32768n : 0n) | (runSmallCaps === undefined ? 0n : runSmallCaps ? 1024n : 512n) | (runCaps === undefined ? 0n : runCaps ? 192n : 64n) | (runShadow === true ? 1048576n : runShadow === false ? 2097152n : 0n));
+      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runCharacterBoldReset ? 33554432n : 0n) | (runBoldReset ? 16777216n : 0n) | (runHidden === undefined ? 0n : runHidden ? 65536n : 131072n) | (runOutline === undefined ? 0n : runOutline ? 4096n : 2048n) | (runItalicCs ? 8388608n : 0n) | (runBoldCs ? 4194304n : 0n) | (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (BigInt(runScript) << 4n) | (runImprint === true ? 16384n : runImprint === false ? 32768n : 0n) | (runSmallCaps === undefined ? 0n : runSmallCaps ? 1024n : 512n) | (runCaps === undefined ? 0n : runCaps ? 192n : 64n) | (runShadow === true ? 1048576n : runShadow === false ? 2097152n : 0n));
       await runs.set(row + 4n, BigInt(runFont));
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
@@ -316,7 +324,7 @@ export class RetainedRtfText {
           await this.lists.set(BigInt(this.count * 5 + 4), size!);
         }
         if (docx) {
-          const key = BigInt(paragraphStyle ?? selectedStyle) * 2n;
+          const key = BigInt(paragraphStyle ?? selectedStyle) * 4n;
           const position = await styleDefinitions.get(key), size = await styleDefinitions.get(key + 1n);
           if (position !== undefined && size !== undefined) {
             await this.namedParagraphs.set(BigInt(this.count * 2), position);
@@ -577,8 +585,8 @@ export class RetainedRtfText {
         if ((pdf || docx) && !story && !inRow) {paragraphTabHead ??= tabHead; paragraphStyle ??= selectedStyle;}
         next = steps.next();
       }
-      else if (step.kind === "paragraph-style") {
-        if (pdf || docx) {
+      else if (step.kind === "style-definition") {
+        if ((pdf || docx) && step.family === "paragraph") {
           const key = BigInt(step.index) * 2n;
           await styleProperties.set(key, step.basedOn === undefined ? 0n : BigInt(step.basedOn) + 1n);
           await styleProperties.set(key + 1n, step.bold === undefined ? 0n : step.bold ? 2n : 1n);
@@ -586,10 +594,10 @@ export class RetainedRtfText {
         if (docx) {
           const fontPosition = step.font === undefined ? 0 : Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n);
           const fontSize = step.font === undefined ? 0 : Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n);
-          const style: RtfParagraphStyle = {...step,
+          const style: RtfStyle = {...step,
             sourceFontFamily: fontSize ? new TextDecoder().decode(await storage.read(fontPosition, fontSize)) : undefined,
             textColor: step.color === undefined ? undefined : step.color === 0 ? "auto" : Number(await colors.get(BigInt(step.color)) ?? 0n).toString(16).padStart(6, "0")};
-          const bytes = encoder.encode(JSON.stringify(style)), key = BigInt(step.index) * 2n;
+          const bytes = encoder.encode(JSON.stringify(style)), key = BigInt(step.index) * 4n + (step.family === "character" ? 2n : 0n);
           await styleDefinitions.set(key, BigInt(await storage.append(bytes)));
           await styleDefinitions.set(key + 1n, BigInt(bytes.length));
           const xml = encoder.encode((styleSpans.count ? "" : rtfDocxStylesPrefix) + rtfDocxStyle(style));
@@ -776,8 +784,8 @@ export class RetainedRtfText {
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
             const highlight = step.highlight || (pdf && step.shading > 1 ? step.shading - 1 : 0);
-            if (runBoldReset !== step.boldReset || runShading !== step.shading || runBorder !== step.border || runRevision?.id !== step.trackedChange?.id || runReference?.id !== step.pageReference?.id || runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runSequence?.id !== step.sequenceField?.id || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runHidden !== step.hidden || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runDocumentField !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== highlight) {
-              await finishRun(); runBoldReset = step.boldReset; runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runBorder = step.border; runRevision = step.trackedChange; runReference = step.pageReference; runSequence = step.sequenceField; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runHidden = step.hidden; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runDocumentField = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = highlight; runShading = step.shading;
+            if (runCharacterStyle !== step.characterStyle || runCharacterBoldReset !== step.characterBoldReset || runBoldReset !== step.boldReset || runShading !== step.shading || runBorder !== step.border || runRevision?.id !== step.trackedChange?.id || runReference?.id !== step.pageReference?.id || runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runSequence?.id !== step.sequenceField?.id || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runHidden !== step.hidden || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runDocumentField !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== highlight) {
+              await finishRun(); runCharacterStyle = step.characterStyle; runCharacterBoldReset = step.characterBoldReset; runBoldReset = step.boldReset; runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runBorder = step.border; runRevision = step.trackedChange; runReference = step.pageReference; runSequence = step.sequenceField; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runHidden = step.hidden; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runDocumentField = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = highlight; runShading = step.shading;
             }
             if (pdf && dropdown) {
               const row = BigInt(dropdown * 5);
@@ -820,15 +828,15 @@ export class RetainedRtfText {
     await this.storySections.set(BigInt(firstBlock * 2 + 1), BigInt(storyBytes.length));
     if (pageNumberStart !== undefined) await this.margins.set(BigInt(firstBlock * 7 + 6), BigInt(pageNumberStart));
     await comments.finish();
-    let paragraphStyles;
+    let namedStyles;
     if (styleSpans.count) {
       const suffix = encoder.encode("</w:styles>");
       await styleSpans.add({position: await storage.append(suffix), size: suffix.length});
-      paragraphStyles = await styleSpans.finish();
+      namedStyles = await styleSpans.finish();
     }
-    return {firstPage, firstBlock, count: this.count - firstBlock, trackRevisions, ...(paragraphStyles ? {paragraphStyles} : {})};
+    return {firstPage, firstBlock, count: this.count - firstBlock, trackRevisions, ...(namedStyles ? {namedStyles} : {})};
   }
-  async paragraphStyle(snapshot: RetainedTextSnapshot, index: number): Promise<RtfParagraphStyle | undefined> {
+  async paragraphStyle(snapshot: RetainedTextSnapshot, index: number): Promise<RtfStyle | undefined> {
     const key = BigInt((snapshot.firstBlock + index) * 2), size = Number(await this.namedParagraphs.get(key + 1n) ?? 0n);
     if (!size) return;
     return JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.namedParagraphs.get(key)), size)));
@@ -1023,6 +1031,8 @@ export class RetainedRtfText {
       const at = BigInt(run * 24), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
       const flags = (await this.runs.get(at + 3n))!;
+      const characterSize = Number(await this.namedCharacters.get(BigInt(run * 2 + 1)) ?? 0n);
+      const rtfCharacterStyle: RtfStyle | undefined = characterSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.namedCharacters.get(BigInt(run * 2))), characterSize))) : undefined;
       const spacing = Number(await this.runs.get(at + 15n));
       const characterSpacing = spacing ? Math.floor((spacing - 1) / 2) * (spacing % 2 ? 1 : -1) : undefined;
       const border = (await this.borderRuns.get(BigInt(run))) ?? 0n;
@@ -1091,7 +1101,8 @@ export class RetainedRtfText {
         color: color === 0x1000000 ? undefined : color.toString(16).padStart(6, "0"),
         spaceExpansion: Number(await this.runs.get(at + 3n)) & 4 ? Number(await this.runs.get(at + 2n)) / 120 : 0,
         rtfNoLigatures: ligatures ? !!characterSpacing : undefined,
-        size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), ...(flags & 16777216n ? {boldReset: true} : {}), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
+        rtfCharacterStyle,
+        characterBoldReset: !!(flags & 33554432n), size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), ...(flags & 16777216n ? {boldReset: true} : {}), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {

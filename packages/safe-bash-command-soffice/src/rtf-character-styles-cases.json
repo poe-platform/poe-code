@@ -1,0 +1,470 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before named after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "e465c13d6e95226f45e74d64b77e4919d86af0078f80710f63809cfe192720c2",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-named",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs1 named} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "15d9377048b2ad412af601c99d0b6ecd4cbafa431acdb5270a6d0ae722d97b88",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Char", "Audit Char", "Audit Char", "Audit Char", "Audit Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-style",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs2 named} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "ed2a6c8e4d4a32a1cedce0bc90c00073625703275b2a2eb81280c5d00c803983",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-explicit",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs2\\b named} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "9359bc11bc754beaf80b2de718c67bea3f5a5f0ab6cb9d35a2a15d91e04b5437",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-child",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs3 named} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "3811eb27d55727339477666990c8754323d5e4802674c4ab39d995150ac48206",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs2\\b na\\plain\\f0\\fs22\\kerning1 med} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "7ba71bed1c58d9347a58f863376e9a76975bf3808c99cdf81317853bef1c0395",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Strong", "Audit Strong", null, null, null, null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before named after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "7f3bce5a50299ecaddd65ef9f9d10570504c8afec53621e2b5a8d1860dd8aecd",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-named",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs1 named} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "5bf8720758d7762360a5eb0c5043eb762289b2fae1289ce420c247145f642f96",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Char", "Audit Char", "Audit Char", "Audit Char", "Audit Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-style",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs2 named} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "55270355c3ba97cfcd36df76e642da06df0331f2e8c29ec978f3485b8cfdd089",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-explicit",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs2\\b named} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "9dbab459e59fcab2f02b1270669cde317b4ee7bf8d04dcb7a71e96378b844f8e",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", "Audit Strong", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-child",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs3 named} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "9e48f288a6e61e39522bbc30af89905a22e86c795bcab2cd7dfebf99d9042829",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs2\\b na\\plain\\f0\\fs24\\kerning0 med} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "e4ea043c9966ea8abfe76a6fb96e063d92a3a8364cbc8b08f9410339683ec3b2",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Strong", "Audit Strong", null, null, null, null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-child-parent-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon1 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs3 named} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "eb13309dcce3913c02d52f50154647a76f50be20c045158104ed805991c82456",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Char"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "docx-child-direct-off",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\cs3\\b0 named} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "e7fde6261896f529548104df687863f283be7e1436184244c2a32424edf419f5",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-child-parent-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon1 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs3 named} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "d6b31b70a323fd10ce484d33fe27330e88f7545654660bf5f5535c71e8e7ef52",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Char"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "odt-child-direct-off",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\*\\cs1\\additive Audit Char;}{\\*\\cs2\\additive\\b Audit Strong;}{\\*\\cs3\\additive\\sbasedon2 Audit Child Char;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\cs3\\b0 named} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "67604e731a8dd25ac50dc1350e2ec39d44fc38c14a04ef249a893ec5ac830bbc",
+      "definitions": [
+        {
+          "name": "Audit Char"
+        },
+        {
+          "name": "Audit Strong",
+          "bold": true
+        },
+        {
+          "name": "Audit Child Char",
+          "basedOn": "Audit Strong"
+        }
+      ],
+      "paragraphs": [
+        {
+          "text": "Before named after.",
+          "styles": [null, null, null, null, null, null, null, "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", "Audit Child Char", null, null, null, null, null, null, null]
+        },
+        {
+          "text": "Second visible.",
+          "styles": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+        }
+      ]
+    }
+  ]
+}

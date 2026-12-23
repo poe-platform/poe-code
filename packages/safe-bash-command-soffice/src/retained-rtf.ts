@@ -1,4 +1,5 @@
 import {SpanMap} from "./retained-office-xml.js";
+import type {DocxDocumentField} from "./docx-body-fields.js";
 import {RetainedDocxBookmarks} from "./retained-docx-bookmarks.js";
 import {rtfLanguages} from "./rtf-languages.js";
 import {docxDisplayUppercase} from "./docx-small-caps.js";
@@ -70,6 +71,7 @@ export class RetainedRtfText {
   private readonly citations: IntegerTable;
   private readonly citationRuns: IntegerTable;
   private readonly rubyRuns: IntegerTable;
+  private readonly sequenceRuns: IntegerTable;
   private readonly noteReferences: IntegerTable;
   private readonly noteParts: IntegerTable;
   private citationCount = 0;
@@ -103,6 +105,7 @@ export class RetainedRtfText {
     this.citations = new IntegerTable(storage);
     this.citationRuns = new IntegerTable(storage);
     this.rubyRuns = new IntegerTable(storage);
+    this.sequenceRuns = new IntegerTable(storage);
     this.noteReferences = new IntegerTable(storage);
     this.noteParts = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
@@ -159,6 +162,7 @@ export class RetainedRtfText {
     let runCaps: boolean | undefined;
     let runReference: {id: number; target: string} | undefined;
     let runShadow: boolean | undefined;
+    let runSequence: Extract<DocxDocumentField, {name: "sequence"}> | undefined;
     let runFormField = 0;
     let runRuby: DocxRuby | undefined;
     let runField: "PAGE" | "NUMPAGES" | undefined;
@@ -175,6 +179,14 @@ export class RetainedRtfText {
       }
       if (runDropdown) await this.dropdownRuns.set(BigInt(this.runCount), BigInt(runDropdown));
       if (runCitation) await this.citationRuns.set(BigInt(this.runCount), BigInt(runCitation));
+      if (runSequence) {
+        const bytes = encoder.encode(runSequence.sequence), position = storage.allocate(bytes.length);
+        await storage.write(position, bytes);
+        const row = BigInt(this.runCount * 3);
+        await this.sequenceRuns.set(row, BigInt(runSequence.id));
+        await this.sequenceRuns.set(row + 1n, BigInt(position));
+        await this.sequenceRuns.set(row + 2n, BigInt(bytes.length));
+      }
       if (runRuby) {
         const row = BigInt(this.runCount * 4);
         await this.rubyRuns.set(row, BigInt(runRuby.id));
@@ -213,6 +225,7 @@ export class RetainedRtfText {
       await pages.set(BigInt(this.page++), BigInt(at)); used = 0;
     };
     let inRow = false, tableBlock: number | undefined, rowFirst = 0, columnCount = 0, edge = 0;
+    const sequenceCounters = new SpanMap(storage, signal);
     const listState = new IntegerTable(storage);
     const listDefinitions = new IntegerTable(storage);
     let list: RtfList | undefined;
@@ -402,6 +415,17 @@ export class RetainedRtfText {
           await dropdownIds.set(BigInt(step.index), BigInt(id));
         }
         firstEntrySpan = entrySpans.count; entryCount = 0; next = steps.next();
+      } else if (step.kind === "sequence") {
+        const bytes = encoder.encode(step.name), position = storage.allocate(bytes.length);
+        await storage.write(position, bytes);
+        const key = {position, size: bytes.length}, previous = await sequenceCounters.get(key);
+        const bytesRead = previous ? await storage.read(previous.position, 8) : undefined;
+        const value = bytesRead ? new DataView(bytesRead.buffer, bytesRead.byteOffset, 8).getFloat64(0) + 1 : 1;
+        const counter = new Uint8Array(8), at = previous?.position ?? storage.allocate(8);
+        new DataView(counter.buffer).setFloat64(0, value);
+        await storage.write(at, counter);
+        if (!previous) await sequenceCounters.set(key, {position: at, size: 8});
+        next = steps.next(value);
       } else if (step.kind === "citation") {
         const bytes = encoder.encode(step.instruction), id = ++this.citationCount;
         await this.citations.set(BigInt(id * 2), BigInt(await storage.append(bytes)));
@@ -616,7 +640,7 @@ export class RetainedRtfText {
         }
         else {
           const whitespace = step.value.trim().length === 0;
-          if (txt || step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " " || pdf && !inRow && step.value === " ") {
+          if (txt || step.sequenceField || step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " " || pdf && !inRow && step.value === " ") {
             start ??= length;
             const dropdown = step.dropdown ? Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n) : 0;
             const citation = step.uri ? Number(await citationIds.get(BigInt(step.uri)) ?? 0n) : 0;
@@ -633,8 +657,8 @@ export class RetainedRtfText {
             const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runReference?.id !== step.pageReference?.id || runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runReference = step.pageReference; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runReference?.id !== step.pageReference?.id || runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runSequence?.id !== step.sequenceField?.id || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runReference = step.pageReference; runSequence = step.sequenceField; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             if (pdf && dropdown) {
               const row = BigInt(dropdown * 5);
@@ -649,8 +673,8 @@ export class RetainedRtfText {
               for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
             }
             // A zero-length run retains the paragraph mark or empty editable result.
-            if (emptyParagraph || step.formField && !step.value) await finishRun(true);
-            if (txt || step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " ") end = length;
+            if (emptyParagraph || (step.sequenceField || step.formField) && !step.value) await finishRun(true);
+            if (txt || step.sequenceField || step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " ") end = length;
             if (emptyParagraph) await paragraph();
           }
         }
@@ -874,7 +898,9 @@ export class RetainedRtfText {
       const referenceSize = Number(await this.referenceRuns.get(BigInt(run * 3 + 1)) ?? 0n);
       const reference: {id: number; target: string} | undefined = referenceSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.referenceRuns.get(BigInt(run * 3))), referenceSize))) : undefined;
       const referenceUri = Number(await this.referenceRuns.get(BigInt(run * 3 + 2)) ?? 0n);
-      const documentField = reference ? {name: "bookmark-page" as const, fixed: false, ...reference} : field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
+      const sequenceId = Number(await this.sequenceRuns.get(BigInt(run * 3)) ?? 0n);
+      const documentField: DocxDocumentField | undefined = sequenceId ? {name: "sequence", id: sequenceId, fixed: false,
+        sequence: new TextDecoder().decode(await this.storage.read(Number(await this.sequenceRuns.get(BigInt(run * 3 + 1))), Number(await this.sequenceRuns.get(BigInt(run * 3 + 2)))))} : reference ? {name: "bookmark-page" as const, fixed: false, ...reference} : field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
         identifier: new TextDecoder().decode(await this.storage.read(Number(await this.citations.get(BigInt(citationId * 2))), Number(await this.citations.get(BigInt(citationId * 2 + 1)))))} : undefined;
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
@@ -887,7 +913,7 @@ export class RetainedRtfText {
       }
       const noteReference = Number(await this.noteReferences.get(BigInt(run)) ?? 0n);
       const noteId = Math.floor(noteReference / 2), noteKind = noteReference % 2 ? "endnote" as const : "footnote" as const;
-      if (to > from || field > 2 || start === end) yield {...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, fontFamilyCs, sizeCs: Number(await this.runs.get(at + 20n)) / 2, italicCs: !!(flags & 8388608n), boldCs: !!(flags & 4194304n), pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from || sequenceId || field > 2 || start === end) yield {...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, fontFamilyCs, sizeCs: Number(await this.runs.get(at + 20n)) / 2, italicCs: !!(flags & 8388608n), boldCs: !!(flags & 4194304n), pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(reference && referenceUri ? {uri: {position: referenceUri, size: new TextEncoder().encode(`#${reference.target}`).length}} : uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

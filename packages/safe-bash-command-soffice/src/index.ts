@@ -5533,12 +5533,12 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
           offset = style.end;
           continue;
         }
-        const field = authoredFonts && (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
+        const field = authoredFonts && (style.documentField?.name === "bookmark-page" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
         if (!field && !style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
-        if (uri && (style.start > offset || (field ? field.name === "form-text" ? citation?.name !== field.name || citation.id !== field.id : field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }
+        if (uri && (style.start > offset || (field ? (field.name === "form-text" || field.name === "sequence") ? citation?.name !== field.name || citation.id !== field.id : field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }
         text += escapeText(value.slice(offset, style.start), offset);
         if ((field || style.uri) && !uri) {
-          citation = field; uri = field ? `rtf-${field.name === "form-text" ? "formtext" : "citation"}:${blockIndex}:${styleIndex}${row === undefined ? "" : `:${row}:${column}`}` : style.uri!;
+          citation = field; uri = field ? `rtf-${field.name === "sequence" ? "sequence" : field.name === "form-text" ? "formtext" : "citation"}:${blockIndex}:${styleIndex}${row === undefined ? "" : `:${row}:${column}`}` : style.uri!;
           endLink = "</a>";
           let appearance = field?.name === "bibliography-mark" && b.kind === "paragraph" ? b.paragraphFont : undefined;
           if (field?.name === "bibliography-mark" && paragraphs) {
@@ -5556,8 +5556,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
             text += `<span${appearance.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(appearance.sourceFontFamily)}"` : ""}${appearance.size !== undefined ? ` data-rtf-font-size="${appearance.size}pt"` : ""}${appearance.color ? ` data-rtf-color="${appearance.color === "auto" ? "auto" : `#${appearance.color}`}"` : ""}${appearance.autoKerning !== undefined ? ` data-rtf-auto-kerning="${appearance.autoKerning}"` : ""}>${appearance.bold ? "<b>" : ""}${appearance.italic ? "<i>" : ""}`;
             endLink += `${appearance.italic ? "</i>" : ""}${appearance.bold ? "</b>" : ""}</span>`;
           }
-          text += `<a href="${escapeHtmlText(uri)}"${field ? ` data-rtf-${field.name === "form-text" ? "formtext" : "citation"}="true"` : ""}>`;
-          if (field?.name === "form-text") {
+          text += `<a href="${escapeHtmlText(uri)}"${field ? ` data-rtf-${field.name === "sequence" ? "sequence" : field.name === "form-text" ? "formtext" : "citation"}="true"` : ""}>`;
+          if (field?.name === "form-text" || field?.name === "sequence") {
             let end = style.end;
             for (let at = styleIndex + 1; at < styles!.length && styles![at]!.documentField?.name === field.name && styles![at]!.documentField?.id === field.id && styles![at]!.start === end; at++) end = styles![at]!.end;
             // Keep empty fields through HTML normalization. The ODT writer
@@ -5582,7 +5582,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         }
         const css = [style.caps === undefined ? "" : `text-transform:${style.caps ? "uppercase" : "none"}`, style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
         text += (css ? `<span${authoredFonts && style.pageField ? ` data-rtf-page-field="${style.pageField}"` : ""}${authoredFonts && style.italicCs !== undefined ? ` data-rtf-italic-cs="${style.italicCs}"` : ""}${authoredFonts && style.boldCs ? ` data-rtf-bold-cs="true"` : ""}${authoredFonts && style.sizeCs !== undefined ? ` data-rtf-font-size-cs="${style.sizeCs}pt"` : ""}${authoredFonts && style.fontFamilyCs ? ` data-rtf-font-family-cs="${escapeHtmlText(style.fontFamilyCs)}"` : ""}${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.position ? ` data-rtf-position="${style.position * 50 / (style.size ?? 12)}% 100%"` : ""}${authoredFonts && style.outline !== undefined ? ` data-rtf-outline="${style.outline}"` : ""}${authoredFonts && style.highlight ? ` data-rtf-highlight="#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "ffff00"}"` : ""}${authoredFonts && style.smallCaps !== undefined ? ` data-rtf-small-caps="${style.smallCaps}"` : ""}${authoredFonts && style.languageCs ? ` data-rtf-language-cs="${escapeHtmlText(style.languageCs)}"` : ""}${authoredFonts && style.languageAsian ? ` data-rtf-language-asian="${escapeHtmlText(style.languageAsian)}"` : ""}${authoredFonts && style.language ? ` data-rtf-language="${escapeHtmlText(style.language)}"` : ""}${authoredFonts && style.caps !== undefined ? ` data-rtf-caps="${style.caps}"` : ""}${authoredFonts && style.horizontalScale !== undefined ? ` data-rtf-horizontal-scale="${style.horizontalScale}"` : ""}${authoredFonts && style.characterSpacing !== undefined ? ` data-rtf-character-spacing="${style.characterSpacing}"` : ""}${authoredFonts && style.imprint !== undefined ? ` data-rtf-imprint="${style.imprint}"` : ""}${authoredFonts && style.shadow !== undefined ? ` data-rtf-shadow="${style.shadow}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""}${authoredFonts && b.kind !== "table" && (style.underline === 2 || style.underline === 3 || style.underline === 4 || style.start === style.end && style.underline !== undefined) ? ` data-rtf-underline="${style.underline}"` : ""}${authoredFonts && b.kind !== "table" && (style.strike === "double" || style.start === style.end && style.strike === true) ? ` data-rtf-strike="${style.strike === true ? "single" : "double"}"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
-          escapeText(value.slice(style.start, style.end), style.start, field?.name === "form-text") +
+          escapeText(value.slice(style.start, style.end), style.start, field?.name === "form-text" || field?.name === "sequence") +
           (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
         offset = style.end;
       }
@@ -5704,6 +5704,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let uriText = "";
   const dropdownFields = new Map<number, {selection: number; choices: string[]}>();
   let choices: string[] = [], choice = "";
+  const sequenceCounters = new Map<string, number>();
   const listState = new Map<number, number>();
   let list: RtfList | undefined;
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt, html), blocks: DocBlock[] = [];
@@ -5753,11 +5754,11 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
-      styles: styles.filter(style => empty && (pdf || editable === "docx") || style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
+      styles: styles.filter(style => empty && (pdf || editable === "docx") || style.start < value.length || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
       ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
@@ -5824,7 +5825,11 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     if (step.kind === "text" && !story) { list = step.list;
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
       outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
-    if (step.kind === "page-reference") {pageReferences = true; next = steps.next(referencePages ? referencePages.get(step.target) ?? 0 : undefined);}
+    if (step.kind === "sequence") {
+      const value = (sequenceCounters.get(step.name) ?? 0) + 1;
+      sequenceCounters.set(step.name, value); next = steps.next(value);
+    }
+    else if (step.kind === "page-reference") {pageReferences = true; next = steps.next(referencePages ? referencePages.get(step.target) ?? 0 : undefined);}
     else if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "list-read") next = steps.next(listState.get(step.index));
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
@@ -5953,7 +5958,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       }
       else if (step.kind === "text" && !emptyParagraph && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
         table = undefined;
-        if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
+        if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
           blocks.push({kind: "paragraph", text, ...(bookmarks.length ? {bookmarks} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl,
             indent: {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20}, alignment, spaceBefore, spaceAfter,
             ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}),
@@ -5964,7 +5969,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
-      else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || (pdf || editable) && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
+      else if (step.kind === "text" && (txt || step.sequenceField || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || (pdf || editable) && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
         const sourceFontFamily = fontNames.get(step.font);
@@ -5976,7 +5981,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const spaceExpansion = pdf && step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const language = rtfLanguages[step.languageId], languageAsian = rtfLanguages[step.languageAsianId];
-        const previous = styles.at(-1), uri = pdf && step.pageReference ? `#${step.pageReference.target}` : uris.get(step.uri), documentField: DocxDocumentField | undefined = step.pageReference ? {name: "bookmark-page", fixed: false, ...step.pageReference} : step.formField ?? citations.get(step.uri);
+        const previous = styles.at(-1), uri = pdf && step.pageReference ? `#${step.pageReference.target}` : uris.get(step.uri), documentField: DocxDocumentField | undefined = step.pageReference ? {name: "bookmark-page", fixed: false, ...step.pageReference} : step.sequenceField ?? step.formField ?? citations.get(step.uri);
         if (pdf && step.listLabel && list?.levels[list.level]?.alignment)
           labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, fontFamily, step.autoKerning) * (list.levels[list.level]!.alignment === 1 ? 10 : 20));
         const rtfNoLigatures = pdf && !inRow ? !!step.characterSpacing : undefined;
@@ -6055,7 +6060,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "", runOpening = '<w:r><w:t xml:space="preserve">';
-      if (rtf && b.styles?.some(style => style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
@@ -6087,7 +6092,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(choices[selection]!)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
             continue;
           }
-          const field = (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
+          const field = (style.documentField?.name === "bookmark-page" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontCs = style.fontFamilyCs;
           const fontSize = !style.position && !style.ruby && style.size === 11 ? undefined : style.size;
@@ -6100,7 +6105,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += docxRubyMarkup(ruby, ruby?.id === style.ruby?.id ? style.ruby : undefined);
             if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
               if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? esc(` SEQ ${field.sequence} \\* ARABIC `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
               documentField = field;
             }
             if (uri !== style.uri) {

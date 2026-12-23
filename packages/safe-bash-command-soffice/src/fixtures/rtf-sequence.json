@@ -1,0 +1,188 @@
+[
+  {
+    "name": "docx-explicit-arabic",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "sha256": "58d61bd90527117d137ee434730226319eb7d9758fabfc06c116a2a2d52ffe32",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Figure",
+      "Figure"
+    ]
+  },
+  {
+    "name": "docx-explicit-next",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\n}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\n}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\n}{\\fldrslt 99}}: caption.\\par}",
+    "sha256": "ebf75c440699b55c8584fe4b24e6ef3c63c624d7026baf0b7348d6967a838779",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Figure",
+      "Figure"
+    ]
+  },
+  {
+    "name": "docx-explicit-independent",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Table {\\field{\\*\\fldinst SEQ Table \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Table {\\field{\\*\\fldinst SEQ Table \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "sha256": "503c03220e328c7d3f59ed7c646de33755965d76c31497370b2d93c9846aa960",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Table 99: caption.",
+      "Figure 99: caption.",
+      "Table 99: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nTable 1: caption.\nFigure 2: caption.\nTable 2: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Table",
+      "Figure",
+      "Table"
+    ]
+  },
+  {
+    "name": "docx-explicit-current",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 1}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 2}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 3}}: caption.\\par}",
+    "sha256": "fbf5165dfb0a306869e8a564860459904fe21e170c8e62b436046f6cc3a55929",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Figure",
+      "Figure"
+    ]
+  },
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure 1: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure 2: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure 3: caption.\\par}",
+    "sha256": "dc8ac495386186e8f0e4e0f9a6eb3eaf61cbabc1adf919dda7d716ebdb34036b",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": []
+  },
+  {
+    "name": "odt-explicit-arabic",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "sha256": "cd600073f988d8d9b85b6eb25f13ca21ab2de97fe155e9cdb80fe07b03ef7119",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Figure",
+      "Figure"
+    ]
+  },
+  {
+    "name": "odt-explicit-next",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\n}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\n}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\n}{\\fldrslt 99}}: caption.\\par}",
+    "sha256": "8d25d1d610581ef8128e3d328df24108d3c66b2b7d2048872640345e2578a96f",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Figure",
+      "Figure"
+    ]
+  },
+  {
+    "name": "odt-explicit-independent",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Table {\\field{\\*\\fldinst SEQ Table \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Table {\\field{\\*\\fldinst SEQ Table \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "sha256": "3900946614f402429d3a2d6e36683e3ecf3e260613a2bc72c022e49e5324babc",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Table 99: caption.",
+      "Figure 99: caption.",
+      "Table 99: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nTable 1: caption.\nFigure 2: caption.\nTable 2: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Table",
+      "Figure",
+      "Table"
+    ]
+  },
+  {
+    "name": "odt-explicit-current",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 1}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 2}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 3}}: caption.\\par}",
+    "sha256": "5cd3637c78bcaec98ff4cd175a993ddfb00a517bb744b37211a025cc4873cb49",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": [
+      "Figure",
+      "Figure",
+      "Figure"
+    ]
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure 1: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure 2: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure 3: caption.\\par}",
+    "sha256": "91fd3c1ed548e0b501908a8b78802d45d7d112435871b7d4a30e97f6544afeb5",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "pdf": [
+      "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n"
+    ],
+    "names": []
+  }
+]

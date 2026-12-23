@@ -134,6 +134,25 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
     if (started) await append("}");
   }
+  if (document.docxVariables) {
+    const {values, count} = document.docxVariables;
+    for (let index = 0; index < count; index++) {
+      await yieldTurn(signal);
+      await append("{\\*\\docvar ");
+      for (const field of [0, 2]) {
+        const position = Number(await values.get(BigInt(index * 4 + field)));
+        const size = Number(await values.get(BigInt(index * 4 + field + 1)));
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        await append("{");
+        for (let offset = 0; offset < size; offset += 16384) {
+          await yieldTurn(signal);
+          await append(escape(decoder.decode(await storage.read(position + offset, Math.min(16384, size - offset)), {stream: true})));
+        }
+        await append(escape(decoder.decode()) + "}");
+      }
+      await append("}");
+    }
+  }
   // RGB keys and palette indices live in paged storage, including explicit black.
   const colors = new IntegerTable(storage);
   let colorCount = 0;

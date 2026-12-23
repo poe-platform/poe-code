@@ -101,6 +101,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   documentCustomProperties?: SofficeSnapshot | undefined;
   documentVariableDeclarations?: SofficeSnapshot | undefined;
   docxCustomProperties?: SofficeSnapshot | undefined;
+  docxVariables?: {values: IntegerTable; count: number};
   documentKeywords?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
   documentDescription?: SofficeSnapshot | undefined;

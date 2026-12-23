@@ -3494,6 +3494,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = (documentBlocks || html) && fontTheme ? await open(fontTheme) : undefined;
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
+      if (settings && documentBlocks) for await (const declarations of settings.elements(0, settings.count, ["docVars"]))
+        for await (const variable of settings.elements(declarations.open + 1, declarations.end, ["docVar"], true)) {
+          const name = await settings.attribute(variable, "name"), value = await settings.attribute(variable, "val");
+          if (!name || !value) continue;
+          const variables = documentBlocks.docxVariables ??= {values: new IntegerTable(storage), count: 0};
+          for (const [field, range] of [name, value].entries()) {
+            const span = await retain((async function* () {
+              // The XML decoder strips a literal leading BOM; here it belongs to the value.
+              if (range.length >= 3) for await (const bytes of settings.xml.read({start: range.start, length: 3}))
+                if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) yield bytes;
+              yield* settings.xml.value(range, true);
+            })());
+            await variables.values.set(BigInt(variables.count * 4 + field * 2), BigInt(span.position));
+            await variables.values.set(BigInt(variables.count * 4 + field * 2 + 1), BigInt(span.size));
+          }
+          variables.count++;
+        }
       if (settings && documentBlocks) documentBlocks.documentVariableDeclarations = await retainDocxVariables(settings, storage, signal);
       if (settings) for await (const option of settings.elements(0, settings.count, ["autoHyphenation"], true)) {
         const val = await settings.attribute(option, "val");

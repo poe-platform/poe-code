@@ -149,6 +149,23 @@ it("keeps different destination alpha per picture sharing one header bitmap", as
     assert.deepEqual(pdf.getPage(page).evaluateDisplayList().images.map(image => image.decodedRgba![3]), [127, 0, 255]);
 });
 
+it("keeps destination-alpha replacement scoped to PNG after JPEG replacement support", async () => {
+  const jpegParts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-jpeg-colors/body.docx", import.meta.url))));
+  const jpeg = [...jpegParts].find(([path]) => path.startsWith("word/media/"))![1];
+  const images = [];
+  for (const replaced of [false, true]) {
+    const parts = readZipArchiveEntries(document("body", replaced ? "404040" : undefined, "B03050", false, 0));
+    parts.set("word/media/image1.png", jpeg);
+    const input = createStoredZipArchive(Object.fromEntries(parts)), files = new Map([["/input.docx", input]]);
+    const pdf = (await convert(input))!;
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    images.push([pdf.getPage(0).evaluateDisplayList().images[0]!.decodedRgba,
+      PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().images[0]!.decodedRgba]);
+  }
+  assert.deepEqual(images[1], images[0]);
+});
+
 for (const story of ["body", "header", "footer"])
 it(`replaces explicit PNG colors with recorded tolerance and alpha (${story})`, async () => {
   const plain = document(story), baseline = (await convert(plain))!;

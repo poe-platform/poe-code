@@ -234,8 +234,9 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       if (value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();
       const enabled = property === "font-weight" ? "bold" : "italic";
-      if (name !== enabled && name !== "normal" && !(enabled === "italic" && name === "oblique")) return;
-      result[enabled] = name !== "normal";
+      // Writer treats relative weight keywords as absolute bold/normal values.
+      if (name !== enabled && name !== "normal" && !(enabled === "italic" ? name === "oblique" : name === "bolder" || name === "lighter")) return;
+      result[enabled] = name !== "normal" && name !== "lighter";
     } else if (property === "font-size") {
       if (value?.type !== "Dimension") return;
       const unit = ident.decode(value.unit).toLowerCase();

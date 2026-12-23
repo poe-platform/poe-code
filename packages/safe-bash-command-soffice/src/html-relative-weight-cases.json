@@ -1,0 +1,202 @@
+[
+  {
+    "name": "bolder-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bolder\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "6f40689a4f532c037c5807be42b45d18a67d0d818fdd984f2ea1b268e11769bf",
+    "referencePdfSHA256": "3a3a09f3ea1372aacb9753513d9e4d8fed0ad46d235a041a2388e9ed6e296ebe",
+    "referenceOdtRereadPdfSHA256": "aaada28fdf9a325b0e29e942c8cfced553e786bb6cbe5491680e8b7478f66050",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false,
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "bold": true,
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "bold": false,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "bolder-normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:normal\">Before <span style=\"font-weight:bolder\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:normal\">Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "add82b0d1bf6e1ee9b71f716287d0aba0f04d0e128159f74ebd148b811815797",
+    "referencePdfSHA256": "2a51c17668e8979492b4c443dd730781f3e9488bf5a7ab2e24e16497cf04b440",
+    "referenceOdtRereadPdfSHA256": "e0df34f7d1b61bcefbe604f5aaf6a054d3fbce27b3297ed3ff8bcd7d5f5c457d",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false,
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "bold": true,
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "bold": false,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "bolder-bold",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:bolder\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "37077d706ab0ae27eb9f44d3c5f724fc05cd7607cb1e0ebb0a583829fbf988b7",
+    "referencePdfSHA256": "4b7e8359d4d452eea6b20408c901d42483e813369a1ae2631ac96621377c3fbb",
+    "referenceOdtRereadPdfSHA256": "a1149daebf7a8ff46b5e087491577a684970a13314a272c5bfd1a663f6ec8eb7",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": true,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "lighter-bold",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:lighter\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "3d4e57ca41f1cf50d668ae2afb107d2604b2f071cbe28cc2a221ddaa830ec993",
+    "referencePdfSHA256": "020ccea33cb1ec6212910eb6fc12bcd513ba546e48cbbd6a34cdd3d8239f650d",
+    "referenceOdtRereadPdfSHA256": "d7b9e9186327446abd6f097723b7838b245e4272fb5fd9f58324c16030368013",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": true,
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "bold": false,
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "bold": true,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "lighter-plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:lighter\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "c1d23d14c2a1c57d702f5264e355d984c48a02cba6f7909075b31914b3e5e4d5",
+    "referencePdfSHA256": "7db9e7f225d1e12599b4688f8c5de74cc7a99ca02a266d2d6111b37066fc03d9",
+    "referenceOdtRereadPdfSHA256": "8d210e538acaeb2b8f5da7e134898eb533feb81cb316c78a3c11efbcd3e2332a",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "lighter-container",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div style=\"font-weight:bold\"><p style=\"font-weight:lighter\">Before Target After.</p></div></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div style=\"font-weight:bold\"><p style=\"font-weight:normal\">Before Target After.</p></div></body></html>",
+    "inputSHA256": "efb2c19ba542b21d7725b85155990228ed23f2ec338ada643387ec73fb689f8d",
+    "referencePdfSHA256": "66665c9d6aac469a6cb16ffe9824031c8735f749c7a544b09c2d706b744559cf",
+    "referenceOdtRereadPdfSHA256": "f36fc3b7768521bf9903a4c769dbf097135d1d3c1b5c103450ac6abbc13a3ded",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "nested-enable",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:lighter\">Before <span style=\"font-weight:bolder\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:normal\">Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "f03a2f4d1b07c1ff135cd6b197d49067db5e117c5bafb60ccdd49d1cbe5f81e2",
+    "referencePdfSHA256": "335feb6c8b80b011c71685d09a5d1b8fb49ea91b263d4ee18d8b3d84c0ed8026",
+    "referenceOdtRereadPdfSHA256": "c3e376ee4cd3a844c9964151f62f089a3b441732608a139f99cd8714e899ce79",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false,
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "bold": true,
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "bold": false,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bolder\">Before <span style=\"font-weight:lighter\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "650ab61cd8e2d2966455031493c0a8aa139c5b736d44a158c679d92201ac4f2c",
+    "referencePdfSHA256": "20d98d2e318cddc932c3cc5972cfc9e25dfa1255f6daed1ea1301609da048390",
+    "referenceOdtRereadPdfSHA256": "44acc8b0f1124a373e576e2adfff80d2279bf659606a8805e077b84aaa5d4bdb",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": true,
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "bold": false,
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "bold": true,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:normal\">Before Target After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:normal\">Before Target After.</p></body></html>",
+    "inputSHA256": "0083929ceb72e5fb713074801451305ef1747d58e9bf1f4b48b40f6fe4cafcdc",
+    "referencePdfSHA256": "0f4e1083b9a2ec53d68e116d688f3aa36d349d2491455804293380bc6da3eac2",
+    "referenceOdtRereadPdfSHA256": "fcd2ed1b5be28ae3ee2697fcb4607d9b737b6e2320c89f3bff36a8253d056374",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false,
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "bold",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before Target After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before Target After.</p></body></html>",
+    "inputSHA256": "243161402341b4d3e2b6f2437fb2e88de16189f81b3b4225624c75a04033a47f",
+    "referencePdfSHA256": "3c6b2038201d6f98123b5f82287236acb25ff71c3867f8eb343a78a8f12b31ea",
+    "referenceOdtRereadPdfSHA256": "c5b0a3cb8ff7f2bb8673e7b07127ed2ff41cea059150b6155be3881e83eb4611",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": true,
+        "italic": false
+      }
+    ]
+  }
+]

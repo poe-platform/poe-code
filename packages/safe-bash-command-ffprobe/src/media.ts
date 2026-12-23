@@ -571,12 +571,13 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     sectionName: string,
     ...nestedSections: string[]
   ): Record<string, unknown> => {
-    obj = optionalFields(obj, sectionName, opts.showOptionalFields, opts.printFormat);
+    const rowSection = sectionName === "program_stream" ? "stream" : sectionName;
+    obj = optionalFields(obj, rowSection, opts.showOptionalFields, opts.printFormat);
     // Omit absent metadata before selection; filtering real tags may still leave an empty section.
     if (obj.tags && Object.keys(obj.tags).length === 0) delete obj.tags;
-    if (opts.bitexact) applyBitexact(obj, sectionName);
-    if (opts.sexagesimal) obj = sexagesimalRow(obj, sectionName);
-    if (opts.unit && !opts.prefix && (sectionName === "stream" || sectionName === "format")) {
+    if (opts.bitexact) applyBitexact(obj, rowSection);
+    if (opts.sexagesimal) obj = sexagesimalRow(obj, rowSection);
+    if (opts.unit && !opts.prefix && (rowSection === "stream" || rowSection === "format")) {
       obj = { ...obj };
       for (const [key, suffix] of Object.entries({ sample_rate: "Hz", bit_rate: "bit/s", size: "byte", start_time: "s", duration: "s" })) {
         const value = obj[key];
@@ -584,7 +585,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
           obj[key] = `${value} ${suffix}`;
       }
     }
-    if (opts.prefix) obj = prefixRow(obj, sectionName, opts.byteBinaryPrefix, opts.unit);
+    if (opts.prefix) obj = prefixRow(obj, rowSection, opts.byteBinaryPrefix, opts.unit);
     if (entryFilter.size === 0) return obj;
     const allowed = entryFilter.get(sectionName);
     if (allowed === undefined && sectionName !== "frame" && sectionName !== "subtitle" &&
@@ -687,11 +688,15 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       }
     }
     if (stdinAudio) { delete metadata.duration; delete metadata.duration_ts; }
-    const prepared = filterObject({ ...metadata,
+    const counted = { ...metadata,
       ...((opts.countFrames || includeFrames) && (nb_read_frames ?? recordCount) !== "0" ? { nb_read_frames: nb_read_frames ?? recordCount } : {}),
       ...((opts.countPackets || includePackets) && (nb_read_packets ?? recordCount) !== "0" ? { nb_read_packets: nb_read_packets ?? recordCount } : {})
-    }, "stream", "stream_tags", "stream_disposition");
-    return includeStreams || includePrograms ? yield* prepareTags(prepared) : prepared;
+    };
+    if (includePrograms && probe.programs?.length) {
+      programStreams.set(stream.index, yield* prepareTags(filterObject({ ...counted },
+        "program_stream", "program_stream_tags", "program_stream_disposition")));
+    }
+    return includeStreams ? yield* prepareTags(filterObject(counted, "stream", "stream_tags", "stream_disposition")) : counted;
   }
   // Resolve stream ordinals once, including for one-shot asynchronous metadata.
   // Only retain selected metadata when it will also be printed.
@@ -703,14 +708,13 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       const stream = yield* prepareStream(row);
       if (stream === undefined) return;
       selectedIndices.add((row as MediaProbeStream).index);
-      if (includePrograms) programStreams.set((row as MediaProbeStream).index, stream);
-      if (includeStreams || includePrograms) selectedStreams.push(stream);
+      if (includeStreams) selectedStreams.push(stream);
     } };
   }
   const streams = selectedIndices ? selectedStreams : probe.streams;
   const programs = includePrograms ? (probe.programs ?? []).map(program => {
     const { streams: members, tags, ...fields } = program;
-    const row = filterObject(fields, "program", "program_tags");
+    const row = opts.showPrograms || entryFilter.has("program") ? filterObject(fields, "program", "program_tags") : {};
     if (entryFilter.has("program_tags")) Object.assign(row, filterObject({ tags }, "program", "program_tags"));
     else if (opts.showPrograms || entryFilter.get("program") === null) row.tags = tags;
     row.streams = members.flatMap(member => {

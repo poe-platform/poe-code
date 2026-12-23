@@ -1,0 +1,57 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "filterOptions": "UTF8",
+  "cases": [
+    {
+      "file": "merge-left.odt",
+      "sha256": "50213ed6658d6e2ae815e0b2eb9206249f4d87956e3e67d399a0d9b58ac97b95",
+      "expected": "\ufeffBefore\nA1\tB1\n\tB2\nAfter\n"
+    },
+    {
+      "file": "merge-right.odt",
+      "sha256": "cba55169ba46fed20b148e770af78f0a8250f013d482b7c9458ea375e0a8561a",
+      "expected": "\ufeffBefore\nB1\tA1\nB2\t\nAfter\n"
+    },
+    {
+      "file": "empty-left.odt",
+      "sha256": "e7d8b48806d191bca089f781e0c1cde37959bb072a3f6a4e4ffb5b78336fcbad",
+      "expected": "\ufeffBefore\nA1\tB1\n\tB2\nAfter\n"
+    },
+    {
+      "file": "empty-right.odt",
+      "sha256": "6bb7163861ebc7e02483201ccf6126378b2e56ee211b93dcb7edec4a3b564e86",
+      "expected": "\ufeffBefore\nB1\tA1\nB2\t\nAfter\n"
+    },
+    {
+      "file": "table-base.odt",
+      "sha256": "17de15e7bdc3cb20d8af742c7ccd672f3bd6bcefe77ed7e21dc08b3c02be0416",
+      "expected": "\ufeffBefore\nA1\tB1\nA2\tB2\nAfter\n"
+    },
+    {
+      "file": "table-hmerge.odt",
+      "sha256": "e16c43bfb80639cb31377be202bf9c4c0e823e96f26528de71c059eeb7c6f228",
+      "expected": "\ufeffBefore\nA1\nA2\tB2\nAfter\n"
+    },
+    {
+      "file": "table-vmerge.odt",
+      "sha256": "4f34e9cdaa71efe23ac27574aa490fd7d68cbe20accc377bcfaedf7d36c10321",
+      "expected": "\ufeffBefore\nA1\tB1\n\tB2\nAfter\n"
+    },
+    {
+      "file": "table-base.docx",
+      "sha256": "a8604e54ba6e01ed6864c4795933822070b0f19c946d2b7e2380dca548b29f01",
+      "expected": "\ufeffBefore\nA1\tB1\nA2\tB2\nAfter\n"
+    },
+    {
+      "file": "table-hmerge.docx",
+      "sha256": "0dad907276df7f753b54f3aefae2e8ff6fc7338303f8d7f52a5a30cddbeec60c",
+      "expected": "\ufeffBefore\nA1\nA2\tB2\nAfter\n"
+    },
+    {
+      "file": "table-vmerge.docx",
+      "sha256": "d102e7a0d8e5bdb9cab778fc91c92bddc1d411abade5b5ae97c91d08e1aa8581",
+      "expected": "\ufeffBefore\nA1\tB1\n\tB2\nAfter\n"
+    }
+  ]
+}

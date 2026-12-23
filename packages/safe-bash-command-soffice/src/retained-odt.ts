@@ -448,16 +448,25 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     for await (const bytes of xml.read(token.range)) result += decoder.decode(bytes);
     return result;
   };
-  let outlineLevel = 0;
-  const opening = async (heading = false): Promise<boolean> => {
+  let outlineLevel = 0, columnSpan = 1, rowSpan = 1;
+  const opening = async (heading = false, tableCell = false): Promise<boolean> => {
     outlineLevel = 0;
+    columnSpan = rowSpan = 1;
     let attribute = "";
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return false;
       if (next.value.kind === "start-end") return !next.value.empty;
-      if (heading && next.value.kind === "attribute-name") attribute = await name(next.value);
+      if ((heading || tableCell) && next.value.kind === "attribute-name") attribute = await name(next.value);
+      if (tableCell && next.value.kind === "attribute-value" && ["table:number-columns-spanned", "table:number-rows-spanned"].includes(attribute)) {
+        if (next.value.range.length > 32) throw new Error("Invalid ODT table span");
+        let value = "";
+        for await (const bytes of xml.value(next.value.range, true)) value += decoder.decode(bytes);
+        const span = Number(value);
+        if (!Number.isSafeInteger(span) || span < 1) throw new Error("Invalid ODT table span");
+        if (attribute === "table:number-columns-spanned") columnSpan = span; else rowSpan = span;
+      }
       if (heading && next.value.kind === "attribute-value" && attribute === "text:outline-level" && next.value.range.length <= 32) {
         let value = "";
         for await (const bytes of xml.value(next.value.range, true)) value += decoder.decode(bytes);
@@ -1949,7 +1958,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   };
   const table = async (offset: number): Promise<void> => {
     ordinaryParagraph = false;
-    let rows = 0, header = false;
+    let rows = 0, header = false, rowNumber = 0;
+    const mergeEnds = options.plainText ? new IntegerTable(storage) : undefined;
+    const mergeSpans = options.plainText ? new IntegerTable(storage) : undefined;
     for (;;) {
       const next = await tokens.next();
       if (next.done) break;
@@ -1963,23 +1974,42 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const height = await tables?.rows.get(BigInt(token.range.start));
       const minimumHeight = await tables?.minimumRows.get(BigInt(token.range.start));
       const keepTogether = await tables?.keptRows.get(BigInt(token.range.start));
-      let cells = 0;
+      rowNumber++;
+      let cells = 0, column = 0, covered = 0;
       for (;;) {
         const next = await tokens.next();
         if (next.done) break;
         const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
         if (token.kind === "end-name" && tag === "table:table-row") break;
-        if (token.kind !== "start-name" || tag !== "table:table-cell" && !(docx && tag === "table:covered-table-cell")) continue;
+        if (token.kind !== "start-name" || tag !== "table:table-cell" && !((docx || options.plainText) && tag === "table:covered-table-cell")) continue;
         const merge = await tables?.merges.get(BigInt(token.range.start));
-        const opened = await opening();
-        if (tag === "table:covered-table-cell") {
+        const coveredCell = tag === "table:covered-table-cell";
+        const opened = await opening(false, options.plainText && !coveredCell);
+        if (coveredCell) {
           if (opened) for await (const ignoredBytes of textUntil(tag)) { /* Covered slots have no editable content. */ }
-          if (merge !== 2n) continue;
+          if (options.plainText) {
+            // Horizontal slots belong to the preceding physical box. A vertical
+            // continuation contributes one empty box, even when it spans columns.
+            if (covered) { covered--; continue; }
+            const end = await mergeEnds!.get(BigInt(column));
+            if (end === undefined || end < BigInt(rowNumber)) { column++; continue; }
+            const span = Number(await mergeSpans!.get(BigInt(column)));
+            covered = span - 1;
+            column += span;
+          } else if (merge !== 2n) continue;
+        } else if (options.plainText) {
+          if (!Number.isSafeInteger(column + columnSpan) || !Number.isSafeInteger(rowNumber + rowSpan - 1)) throw new Error("Invalid ODT table span");
+          if (rowSpan > 1) {
+            await mergeEnds!.set(BigInt(column), BigInt(rowNumber + rowSpan - 1));
+            await mergeSpans!.set(BigInt(column), BigInt(columnSpan));
+          }
+          covered = columnSpan - 1;
+          column += columnSpan;
         }
-        if (!opened && !docx) continue;
+        if (!opened && !docx && !options.plainText) continue;
         const repeat = Number(await tables?.repeats.get(BigInt(token.range.start)) ?? 1n);
         if (docx && cells + repeat > 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
-        const cell = docx || hasRuns || !opened || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
+        const cell = docx || hasRuns || !opened || coveredCell || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -2058,7 +2088,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           }
         }
         else if (html) { await markup("<td>"); await add(await escaped(cell!)); await markup("</td>"); }
-        else await add(cell!);
+        else if (cell) await add(cell);
         cells += repeat;
       }
       if (structured && cells) await markup(html ? "</tr>\n" : "</w:tr>");

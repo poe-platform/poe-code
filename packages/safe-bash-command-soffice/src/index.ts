@@ -5781,8 +5781,32 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
         const value = text(element);
         blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: value});
       } else if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:table:1.0" && element.localName === "table") {
-        const rows = [...pptxElements(element, "table-row")].map(row =>
-          [...pptxElements(row, "table-cell")].map(cell => text(cell).trim())).filter(row => row.length);
+        const active = new Map<number, {end: number; span: number}>();
+        const rows = [...pptxElements(element, "table-row")].map((row, rowNumber) => {
+          const values: string[] = [];
+          let column = 0, covered = 0;
+          for (const cell of row.children) {
+            if (cell.namespace !== element.namespace) continue;
+            if (cell.localName === "covered-table-cell") {
+              if (covered) { covered--; continue; }
+              const owner = active.get(column);
+              if (!owner || owner.end < rowNumber) { column++; continue; }
+              covered = owner.span - 1;
+              column += owner.span;
+              values.push("");
+            } else if (cell.localName === "table-cell") {
+              const span = Number(cell.attributes.find(a => a.namespace === element.namespace && a.localName === "number-columns-spanned")?.value ?? 1);
+              const height = Number(cell.attributes.find(a => a.namespace === element.namespace && a.localName === "number-rows-spanned")?.value ?? 1);
+              if (!Number.isSafeInteger(span) || span < 1 || !Number.isSafeInteger(height) || height < 1 ||
+                !Number.isSafeInteger(column + span) || !Number.isSafeInteger(rowNumber + height - 1)) throw new Error("Invalid ODT table span");
+              if (height > 1) active.set(column, {end: rowNumber + height - 1, span});
+              covered = span - 1;
+              column += span;
+              values.push(text(cell).trim());
+            }
+          }
+          return values;
+        }).filter(row => row.length);
         if (rows.length) blocks.push({kind: "table", rows});
       } else pending.push(...[...element.children].reverse());
     }

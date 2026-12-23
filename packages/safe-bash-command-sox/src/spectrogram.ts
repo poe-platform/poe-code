@@ -6,6 +6,32 @@ import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { numeric, seconds } from "./parameters.js";
 import { spectrogramAxes } from "./spectrogram-axes.js";
 
+// SoX 14.4.2 compatibility palette: 169 fixed RGB entries.
+const alternativePalette = Uint8Array.of(
+  0, 0, 0, 0, 0, 3, 0, 1, 5, 0, 1, 8, 0, 1, 10, 0, 1, 11, 0, 1, 14, 1, 2, 16,
+  1, 2, 18, 1, 2, 21, 1, 2, 22, 1, 2, 24, 1, 3, 27, 1, 3, 29, 1, 3, 31, 1, 3, 32,
+  1, 3, 34, 1, 3, 36, 1, 3, 37, 1, 3, 39, 1, 3, 40, 1, 3, 42, 1, 3, 44, 1, 3, 46,
+  1, 3, 47, 1, 3, 48, 1, 3, 50, 1, 3, 52, 2, 3, 54, 4, 3, 56, 5, 3, 57, 7, 3, 59,
+  9, 3, 61, 11, 3, 63, 14, 3, 65, 15, 2, 66, 17, 2, 68, 19, 2, 70, 21, 2, 72, 23, 2, 74,
+  24, 2, 75, 26, 2, 77, 29, 2, 79, 32, 2, 81, 36, 2, 83, 40, 2, 85, 43, 2, 87, 48, 2, 90,
+  51, 2, 92, 55, 2, 95, 59, 2, 97, 62, 2, 99, 66, 2, 101, 69, 2, 104, 73, 2, 106, 77, 2, 108,
+  81, 2, 110, 85, 2, 112, 90, 2, 114, 95, 2, 116, 99, 2, 117, 104, 2, 118, 108, 2, 120, 112, 3, 122,
+  117, 3, 124, 122, 3, 125, 126, 3, 126, 131, 3, 128, 135, 3, 130, 140, 3, 132, 144, 3, 133, 147, 3, 131,
+  150, 3, 128, 152, 3, 126, 155, 3, 124, 158, 3, 122, 160, 3, 120, 163, 3, 117, 166, 3, 115, 169, 3, 113,
+  171, 3, 111, 174, 3, 109, 177, 3, 106, 179, 3, 104, 182, 3, 102, 186, 3, 98, 188, 3, 94, 192, 3, 90,
+  195, 3, 86, 199, 3, 82, 202, 3, 78, 205, 3, 74, 209, 3, 70, 212, 3, 67, 215, 3, 62, 219, 3, 58,
+  222, 3, 54, 226, 3, 50, 228, 3, 47, 230, 7, 45, 232, 13, 44, 234, 17, 43, 236, 23, 42, 237, 27, 41,
+  238, 32, 40, 240, 38, 39, 242, 42, 38, 244, 47, 36, 245, 52, 35, 246, 57, 35, 248, 62, 33, 250, 67, 32,
+  252, 73, 32, 252, 79, 34, 252, 86, 38, 252, 93, 42, 252, 100, 44, 252, 107, 48, 252, 114, 51, 252, 122, 55,
+  253, 129, 59, 253, 136, 62, 253, 143, 66, 253, 150, 69, 253, 158, 73, 253, 165, 77, 253, 172, 80, 253, 177, 84,
+  253, 183, 88, 253, 188, 92, 253, 193, 97, 253, 198, 101, 253, 203, 105, 253, 208, 109, 254, 213, 113, 254, 218, 118,
+  254, 223, 122, 254, 228, 126, 254, 233, 130, 254, 238, 134, 254, 243, 139, 253, 245, 143, 252, 246, 147, 251, 247, 152,
+  250, 247, 156, 249, 248, 161, 248, 249, 165, 247, 249, 170, 246, 250, 174, 245, 250, 179, 244, 251, 183, 243, 252, 188,
+  241, 253, 192, 240, 253, 197, 240, 254, 201, 239, 254, 204, 239, 254, 207, 240, 254, 209, 240, 254, 212, 240, 254, 214,
+  240, 254, 216, 240, 254, 218, 241, 255, 221, 241, 255, 223, 241, 255, 225, 241, 255, 228, 241, 255, 230, 242, 255, 232,
+  242, 255, 235,
+);
+
 export function spectrogram(
   pcm: PcmAudio,
   args: readonly string[],
@@ -16,7 +42,7 @@ export function spectrogram(
   memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
   let width = 0, height = 0, totalHeight = 0, raw = false, light = false, name = "spectrogram.png";
-  let highColour = false;
+  let highColour = false, alternative = false;
   let density: number | undefined, duration: number | undefined;
   let adjustment = 0;
   let maximum = 0;
@@ -31,6 +57,7 @@ export function spectrogram(
     else if (option === "-a") suppressAxes = true;
     else if (option === "-l") light = true;
     else if (option === "-h") highColour = true;
+    else if (option === "-A") alternative = true;
     else if (option === "-s") slack = true;
     else if (option === "-p") {
       const value = numeric(args[++index], "spectrogram -p");
@@ -96,6 +123,7 @@ export function spectrogram(
   if (!width) width = density === undefined ? 800 :
     Math.max(1, Math.min(200000, Math.round(density * span)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
+  if (alternative) quantisation = Math.min(quantisation, alternativePalette.length / 3 - 2);
   const paletteBytes = (quantisation + 6) * 3;
   // Admit even the smallest annotated canvas before allocating transform storage.
   const titleHeight = title === undefined ? 0 : 20;
@@ -217,6 +245,11 @@ export function spectrogram(
           red = phase === 0 ? t : phase === 1 ? 1 - t : phase < 4 ? 0 : phase === 4 ? sine : 1;
           green = phase < 2 ? 0 : phase === 2 || phase === 6 ? sine : phase < 5 ? 1 : cosine;
           blue = phase === 0 ? t : phase < 3 ? 1 : phase === 3 ? cosine : phase < 6 ? 0 : sine;
+        } else if (alternative) {
+          const index = 3 * Math.round(x * (alternativePalette.length / 3 - 1));
+          red = alternativePalette[index]! / 255;
+          green = alternativePalette[index + 1]! / 255;
+          blue = alternativePalette[index + 2]! / 255;
         } else {
           red = x < .13 ? 0 : x < .73 ? Math.sin((x - .13) / .60 * Math.PI / 2) : 1;
           green = x < .60 ? 0 : x < .91 ? Math.sin((x - .60) / .31 * Math.PI / 2) : 1;

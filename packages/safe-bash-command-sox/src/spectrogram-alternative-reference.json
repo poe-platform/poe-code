@@ -1,0 +1,214 @@
+{
+  "provenance": {
+    "tool": "Ubuntu SoX 14.4.2+git20190427-4build4",
+    "executableSha256": "85af8756dd6b9ac570704f48769e95770156d44c43b84b022bdb8caaa3d2b43d",
+    "input": "PCM16 mono 8kHz: trunc((0.1+0.6*i/(frames-1))*(10000*sin(2*pi*1000*i/8000)+3000*sin(2*pi*1500*i/8000)))",
+    "command": "sox -D in.wav -b 16 out.wav spectrogram -r -x 100 -y 65 [-A] -o out.png",
+    "verification": "Repeated native outputs agree byte-for-byte; PNG CRCs checked and all scanlines independently unfiltered before full RGB SHA256."
+  },
+  "cases": [
+    {
+      "name": "128/A/0",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "0c47140fd9d8d7c08d3a4cf935cfe278f4c298d1effefc9514eea3e620eee262",
+      "colors": 213,
+      "paletteSha256": "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e",
+      "flags": [
+        "-r"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "128/A/1",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "b358accabf8fa879670e1999c18d46a1f5ce06b804e8ea417cd6fc836a896678",
+      "colors": 143,
+      "paletteSha256": "28bd10f9474b5eeaf899c8de399596977677bc522a3dc15562f32a2d7d3465dd",
+      "flags": [
+        "-r",
+        "-A"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "800/A/0",
+      "frames": 800,
+      "silent": false,
+      "inputSha256": "4ea12cced3bf29371c28ec2adab95faded60ba2ec603ef7a81f2c0da9a3f8d1e",
+      "rgbSha256": "0563caef3c81ff1ab6a1d7c83de2d7d5a9f6376a5b9087d201edfe286e0c0914",
+      "colors": 214,
+      "paletteSha256": "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e",
+      "flags": [
+        "-r"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "800/A/1",
+      "frames": 800,
+      "silent": false,
+      "inputSha256": "4ea12cced3bf29371c28ec2adab95faded60ba2ec603ef7a81f2c0da9a3f8d1e",
+      "rgbSha256": "5f7bd39284eee201588bbc607c3674e51265c9996df98efbf0d78a153510fcd1",
+      "colors": 146,
+      "paletteSha256": "28bd10f9474b5eeaf899c8de399596977677bc522a3dc15562f32a2d7d3465dd",
+      "flags": [
+        "-r",
+        "-A"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "800/silent/baseline",
+      "frames": 800,
+      "silent": true,
+      "inputSha256": "e61f41d57db208c5f92a35c4ce7198570924a3fc87eeba83441fceee5d6a2865",
+      "rgbSha256": "a044c9b18fc0196e85cfb2cd58d9956586a4ec81c32a04928c6e76ea3b57a83b",
+      "colors": 1,
+      "paletteSha256": "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e",
+      "flags": [
+        "-r"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "800/silent/A",
+      "frames": 800,
+      "silent": true,
+      "inputSha256": "e61f41d57db208c5f92a35c4ce7198570924a3fc87eeba83441fceee5d6a2865",
+      "rgbSha256": "a044c9b18fc0196e85cfb2cd58d9956586a4ec81c32a04928c6e76ea3b57a83b",
+      "colors": 1,
+      "paletteSha256": "28bd10f9474b5eeaf899c8de399596977677bc522a3dc15562f32a2d7d3465dd",
+      "flags": [
+        "-r",
+        "-A"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "annotated",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "242c3ce1ac31ca55c4cc56734acb8e3904a8cbbe7493c742a27d123f7a999ef7",
+      "colors": 156,
+      "paletteSha256": "28bd10f9474b5eeaf899c8de399596977677bc522a3dc15562f32a2d7d3465dd",
+      "flags": [
+        "-A"
+      ],
+      "width": 244,
+      "height": 143
+    },
+    {
+      "name": "light",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "da5aa5bd86d386d195c789462cc676cf936837b1a5462680cb98ca88f49a1a3d",
+      "colors": 143,
+      "paletteSha256": "a4b50fdd44fa3852dd327c5130cf62a8dde2528632f211589b684ea31873629f",
+      "flags": [
+        "-r",
+        "-A",
+        "-l"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "high",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "47b60c756c2248cbb61fd45803a5ab1f5912afc1dd52357113b5c8e0e285b73f",
+      "colors": 143,
+      "paletteSha256": "10dd933902377bbb487cb4adf0c7f65adc86930b52f353b2a26d4368c0987d7e",
+      "flags": [
+        "-r",
+        "-A",
+        "-h"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "high-light",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "2dd8a6daa5d558bd768d4517422669610777a52933aa12ea9bd751aff272dfc0",
+      "colors": 143,
+      "paletteSha256": "71f991cbc5064f8320d20d27cb4e2289e9630c29e0e6908ae70b57a457d56e50",
+      "flags": [
+        "-r",
+        "-h",
+        "-l",
+        "-A"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "two-colors",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "4a566f16629fdca13d88acd9ac5158b68b2f20775f6e26f2dc70bab7fc9dd25d",
+      "colors": 2,
+      "paletteSha256": "850b4b97ae07edb0879d9c93d5788e6a400dabff0fd8cf035cb02fd9735b978c",
+      "flags": [
+        "-r",
+        "-A",
+        "-q",
+        "0"
+      ],
+      "width": 100,
+      "height": 65
+    },
+    {
+      "name": "quantised-light-permuted",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "ff231115fe3e31b076151676eb7de185b9ee1602715113fd1a680d9aea099c0d",
+      "colors": 8,
+      "paletteSha256": "719026c0fc35de26ea4dca37741777e37cfa2f4021adfe38c44307c9f1b2a338",
+      "flags": [
+        "-A",
+        "-l",
+        "-q",
+        "4",
+        "-p",
+        "6"
+      ],
+      "width": 244,
+      "height": 143
+    },
+    {
+      "name": "permuted",
+      "frames": 128,
+      "silent": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "f5e4be33c9d85effffe2b9782c21bb80f5f15a89a861928f4f9aaf7e2ab327a6",
+      "colors": 143,
+      "paletteSha256": "3ef1a4d0c0c065ed0e76beed0738579d10b3cbd65effc051ecb5d1c500ab8f9d",
+      "flags": [
+        "-r",
+        "-p",
+        "2",
+        "-A"
+      ],
+      "width": 100,
+      "height": 65
+    }
+  ]
+}

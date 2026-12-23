@@ -63,7 +63,8 @@ for (const sync of [false, true]) for (const filter of ["setts=ts=TS+8000", "set
   const before = probeMp4(input, { showPackets: true }).packets!.filter(p => p.codec_type === "audio");
   const after = probeMp4(output, { showPackets: true }).packets!;
   assert.equal(parseMp4(output).tracks[0]!.duration, Math.max(...before.map(p => Number(p.pts) + Number(p.duration))) + 8000);
-  assert.deepEqual(after.map(p => [p.dts, p.pts, p.duration]), before.map(p => [Number(p.dts) + 8000, Number(p.pts) + 8000, p.duration]));
+  // Shifting the priming edit retains complete AAC frames at the new timestamps.
+  assert.deepEqual(after.map(p => [p.dts, p.pts, p.duration]), before.map(p => [Number(p.dts) + 8000, Number(p.pts) + 8000, 1024]));
   assert.deepEqual(parseMp4(output).tracks[0]!.samples.map(s => Array.from(s.data)),
     parseMp4(input).tracks.find(t => t.type === "audio")!.samples.map(s => Array.from(s.data)));
 });

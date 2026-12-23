@@ -146,7 +146,7 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
   }
 }
 
-function readIptc(bytes: Uint8Array, absolute: number, resources: Resources, add: AddJpegTag): void {
+export function readIptc(bytes: Uint8Array, absolute: number, resources: Resources, add: AddJpegTag, group = "IPTC"): void {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const fields: { record: number; id: number; start: number; raw: Uint8Array }[] = [];
   let cursor = 0, utf8 = false;
@@ -188,5 +188,5 @@ function readIptc(bytes: Uint8Array, absolute: number, resources: Resources, add
     if (existing) existing.values.push(value);
     else values.set(name, { values: [value], offset: absolute + field.start });
   }
-  for (const [name, field] of values) add(name, field.values.join(", "), "IPTC", field.offset, field.values.length > 1 ? { listValues: field.values } : undefined);
+  for (const [name, field] of values) add(name, field.values.join(", "), group, field.offset, field.values.length > 1 ? { listValues: field.values } : undefined);
 }

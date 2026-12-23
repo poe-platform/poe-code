@@ -65,7 +65,7 @@ it("rejects AIFF metadata beyond the output cap before reserving encoding storag
 it.each(["aif", "aifc"])("narrows both stereo channels for the %s alias", type => {
   const pcm = { sampleRate: 8000, channels: [Float64Array.of(-1.5 / 32768), Float64Array.of(.5 / 32768)] };
   const memory = new AudioMemory();
-  const bytes = writeFormat(pcm, { type }, {}, 16, false, memory, 58, () => {});
+  const bytes = writeFormat(pcm, { type }, {}, 16, false, memory, type === "aifc" ? 76 : 58, () => {});
   const audio = aiffAst().parse(bytes).tracks[0]!.decodedAudio!;
   expect(audio.channelData.map(channel => Array.from(channel, sample => sample * 32768)))
     .toEqual([[-1], [1]]);

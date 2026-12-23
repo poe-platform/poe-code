@@ -54,8 +54,8 @@ for (const type of ["raw", "au", "aiff", "wav"]) {
 it.each([{ type: "snd", canonical: "au" }, { type: "aif", canonical: "aiff" }, { type: "aifc", canonical: "aiff" }])(
   "accepts reversal for the $type alias", ({ type, canonical }) => {
     const options = { bits: 8, reverseBits: true, reverseNibbles: true };
-    expect(processAudio([input], [], { ...options, type }, { maxSamples: 8 }).outputs)
-      .toEqual(processAudio([input], [], { ...options, type: canonical }, { maxSamples: 8 }).outputs);
+    expect(payload(processAudio([input], [], { ...options, type }, { maxSamples: 8 }).outputs[0]!, type))
+      .toEqual(payload(processAudio([input], [], { ...options, type: canonical }, { maxSamples: 8 }).outputs[0]!, canonical));
   }
 );
 

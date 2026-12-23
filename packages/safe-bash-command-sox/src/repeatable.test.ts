@@ -43,7 +43,7 @@ it("copies PCM16 repeatably in the virtual filesystem", async () => {
 it.each([
   { limits: { maxInputBytes: 1 }, error: "EFBIG" },
   { limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { limits: { maxSamples: 1 }, error: "sample limit" },
+  { limits: { maxSamples: 1 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" }
 ])("preserves $error with -R", async ({ limits, error }) => {
   const { fs, stderr, context, command } = await fixture(limits);

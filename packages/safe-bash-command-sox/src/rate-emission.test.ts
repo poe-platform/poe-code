@@ -73,7 +73,7 @@ it.each([
 it.each([
   { limits: { maxInputBytes: 1 }, error: "EFBIG" },
   { limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { limits: { maxSamples: 1 }, error: "sample limit" },
+  { limits: { maxSamples: 1 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" }
 ])("preserves the destination on $error", async ({ limits, error }) => {
   const result = await run(tone(2), ["rate", "4000", ...chorus], limits);

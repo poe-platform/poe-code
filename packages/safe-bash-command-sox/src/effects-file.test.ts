@@ -67,7 +67,7 @@ it.each([
   { text: "trim 1s 1s\n", limits: { maxInputBytes: 62 }, error: "EFBIG" },
   { text: "trim 1s 1s\n", limits: { maxFiles: 1 }, error: "file limit" },
   { text: "trim 1s 1s\n", limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { text: "trim 1s 1s\n", limits: { maxSamples: 3 }, error: "sample limit" },
+  { text: "trim 1s 1s\n", limits: { maxSamples: 3 }, error: "maxSamplesPerTrack" },
   { text: "trim 1s 1s", limits: {}, error: "newline" }
 ])("rejects $error without replacing output", async ({ text, limits, error }) => {
   const { fs, context, stderr } = await fixture(text);

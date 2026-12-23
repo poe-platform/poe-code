@@ -53,7 +53,7 @@ it("keeps the sample limit with -x", async () => {
   const previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/out.wav", previous);
   expect(await createSoxCommand({ limits: { maxSamples: 3 } }).execute({ ...context, args: ["in.wav", "-x", "out.wav"] })).toEqual({ exitCode: 1 });
-  expect(Buffer.concat(stderr).toString()).toContain("sample limit");
+  expect(Buffer.concat(stderr).toString()).toContain("maxSamplesPerTrack");
   expect(await readFuseFile(fs, "/out.wav")).toEqual(previous);
 });
 

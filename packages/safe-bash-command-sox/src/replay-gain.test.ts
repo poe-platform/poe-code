@@ -41,7 +41,7 @@ it.each([["--replay-gain", "off"], ["--replay-gain=off"]])("copies PCM16 with %j
 it.each([
   { limits: { maxInputBytes: 1 }, error: "EFBIG" },
   { limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { limits: { maxSamples: 1 }, error: "sample limit" },
+  { limits: { maxSamples: 1 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" }
 ])("preserves $error with replay gain off", async ({ limits, error }) => {
   const { fs, stderr, context, command } = await fixture(limits);

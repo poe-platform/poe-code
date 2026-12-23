@@ -229,10 +229,11 @@ export function writeFormat(
   const narrow = (type === "raw" || id === "aiff") &&
     ["pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"].includes(codec);
   let pcmBytes = 0;
-  if (narrow || (type === "raw" && (floating || options.encoding === "unsigned-integer"))) {
+  if (narrow || (type === "aifc" && codec.startsWith("pcm_s")) ||
+      (type === "raw" && (floating || options.encoding === "unsigned-integer"))) {
     pcmBytes = samples * bits / 8;
     if (id === "aiff") {
-      pcmBytes += 54 + pcmBytes % 2;
+      pcmBytes += (type === "aifc" ? 72 : 54) + pcmBytes % 2;
       for (const value of [tags.title, tags.custom?.author, tags.copyright, tags.comment]) {
         if (!value) continue;
         charge(value.length);

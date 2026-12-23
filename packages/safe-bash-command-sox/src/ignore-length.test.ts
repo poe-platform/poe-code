@@ -71,7 +71,7 @@ it("applies ignore-length only to the next input", async () => {
 
 it.each([
   { limits: { maxInputBytes: 51 }, error: "EFBIG" },
-  { limits: { maxSamples: 3 }, error: "sample" },
+  { limits: { maxSamples: 3 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 3 }, error: "work limit" },
   { limits: { maxOutputBytes: 51 }, error: "Output byte limit" }
 ])("preserves $error using actual input length", async ({ limits, error }) => {

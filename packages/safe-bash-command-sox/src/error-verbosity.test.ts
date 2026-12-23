@@ -114,7 +114,7 @@ it("retains ordinary help", async () => {
 it.each([
   { limits: { maxInputBytes: 1 }, error: "EFBIG" },
   { limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { limits: { maxSamples: 3 }, error: "sample limit" },
+  { limits: { maxSamples: 3 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" }
 ])("preserves $error with -V1", async ({ limits, error }) => {
   const result = await run(["-V1", "in.wav", "out.wav"], limits);

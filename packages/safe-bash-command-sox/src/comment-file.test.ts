@@ -69,7 +69,7 @@ it.each([
   { limits: { maxInputBytes: 5 }, error: "EFBIG" },
   { limits: { maxWorkSamples: 5 }, error: "EFBIG" },
   { limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { limits: { maxSamples: 3 }, error: "sample limit" }
+  { limits: { maxSamples: 3 }, error: "maxSamplesPerTrack" }
 ])("rejects $error without replacing output", async ({ limits, error }) => {
   const { fs, context, stderr } = await fixture();
   const previous = Uint8Array.of(1, 2, 3);

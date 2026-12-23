@@ -52,7 +52,7 @@ it.each(reference.cases)("matches native mono reduction, overlap and drainage: $
 it.each([
   { limits: { maxInputBytes: 1 }, error: "file too large" },
   { limits: { maxOutputBytes: 1 }, error: "Output byte limit" },
-  { limits: { maxSamples: 1 }, error: "sample limit" },
+  { limits: { maxSamples: 1 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" },
   { limits: { maxFiles: 1 }, error: "file limit" }
 ])("preserves existing output on nonzero $error rejection", async ({ limits, error }) => {

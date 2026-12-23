@@ -65,7 +65,7 @@ it.each(["out.wav", "-"])("still enforces the WAV byte cap for %s", async (outpu
 
 it.each([
   { limits: { maxInputBytes: 1 }, error: "EFBIG" },
-  { limits: { maxSamples: 3 }, error: "sample limit" },
+  { limits: { maxSamples: 3 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" }
 ])("retains resource limits for null output: $error", async ({ limits, error }) => {
   const fs = createMemoryFuseFileSystem();

@@ -65,7 +65,7 @@ it("preserves the neighboring trim-only identity", async () => {
 });
 
 it.each([
-  { limits: { maxSamples: 3 }, error: "sample limit" },
+  { limits: { maxSamples: 3 }, error: "maxSamplesPerTrack" },
   { limits: { maxWorkSamples: 23 }, error: "work limit" },
   { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $limits before modulation or output allocation", async ({ limits, error }) => {

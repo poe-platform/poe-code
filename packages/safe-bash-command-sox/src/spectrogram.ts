@@ -13,7 +13,8 @@ export function spectrogram(
   signal?: AbortSignal,
   memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
-  let width = 800, height = 513, raw = false, light = false, name = "spectrogram.png";
+  let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
+  let density: number | undefined;
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === "-r") raw = true;
@@ -21,6 +22,9 @@ export function spectrogram(
     else if (option === "-o") {
       name = args[++index] ?? "";
       if (!name) throw new Error("Missing spectrogram filename");
+    } else if (option === "-X") {
+      density = numeric(args[++index], "spectrogram -X");
+      if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
     } else if (option === "-x" || option === "-y") {
       const value = numeric(args[++index], `spectrogram ${option}`);
       if (!Number.isInteger(value) || value < (option === "-x" ? 100 : 64) ||
@@ -34,10 +38,12 @@ export function spectrogram(
   if (pcm.channels.length !== 1) throw new Error("spectrogram supports only mono audio");
   const samples = pcm.channels[0]!;
   if (!samples.length) throw new Error("spectrogram requires nonempty audio");
+  if (!width) width = density === undefined ? 800 :
+    Math.max(1, Math.min(200000, Math.round(density * samples.length / pcm.sampleRate)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
   // Hann density is N/2. Fit an integral number of overlapping transforms
   // into each pixel, with the same nearest-step drain rounding as SoX.
-  const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / Math.min(5000, width * pcm.sampleRate / samples.length)));
+  const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / (density ?? Math.min(5000, width * pcm.sampleRate / samples.length))));
   const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / (size / 2))));
   const blockSteps = Math.round(pixelSamples / step);
   const padding = Math.floor((size - step) / 2);

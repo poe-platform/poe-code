@@ -7,9 +7,10 @@ import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream, type ProbeSampleStats } from './probe-stream.js';
 import { Mp4FrameRate } from './mp4-frame-rate.js';
 import { mp4ChapterTrackIds, mp4SourceText, probeMp4MetadataSource } from './mp4-metadata-source.js';
+import { mp4ForcedSubtitleRole } from './mp4-metadata.js';
 import { scanMp4CodecDescriptions } from './mp4-codec-source.js';
 import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
-import { BinaryReader, IDENTITY_MATRIX, rotationFromMatrix, unpackIsoLanguage } from './binary.js';
+import { BinaryReader, bytesEqual, IDENTITY_MATRIX, rotationFromMatrix, unpackIsoLanguage } from './binary.js';
 import { scanMp4Boxes, type Mp4BoxSpan } from './mp4-source.js';
 import { mp4SegmentTimeSteps, scanMp4Fragment, type Mp4FragmentDefaults } from './mp4-fragment-source.js';
 import { consumeMp4SampleSteps, readMp4SampleRange, scanMp4SampleTable, type Mp4SampleScanOptions, type Mp4SampleSpan, type Mp4SampleTables } from './mp4-sample-source.js';
@@ -111,6 +112,18 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
   const mvex = await first(moov, 'mvex');
   let trackIndex = 0, maxDuration = movieDuration / Math.max(1, movieTimescale), formatStart = Infinity, formatEnd = -Infinity;
   async function* scanTrack(trak: Mp4BoxSpan, index: number): AsyncGenerator<ProbeSample | MediaProbeSourceStream, void> {
+    let forced = false;
+    if (mode === 'streams') {
+      const udta = await first(trak, 'udta');
+      if (udta?.children) for await (const box of scanMp4Boxes(source, { ...udta.children, ...work })) {
+        if (box.type !== 'kind') continue;
+        const payload = await read(box, 4 + mp4ForcedSubtitleRole.length);
+        if (bytesEqual(payload.bytes.subarray(4), mp4ForcedSubtitleRole)) {
+          forced = true;
+          break;
+        }
+      }
+    }
     const tkhd = await first(trak, 'tkhd'), header = await read(tkhd, withCodec ? 96 : 36);
     let matrix = movieMatrix;
     let id = index + 1, headerDuration = 0, width: number | undefined, height: number | undefined, enabled = true, rotation = 0;
@@ -156,7 +169,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     sizeReader.skip(8);
     const declaredSampleCount = (tables.stsz?.payloadSize ?? 0) >= 12 ? sizeReader.readU32BE() : 0;
     // Sample descriptions contain pixel dimensions; tkhd contains display dimensions.
-    const track = { index, id, type, declaredSampleCount, timescale, width: codec?.width || width, height: codec?.height || height, codec, enabled, rotation, matrix, language, handlerName };
+    const track = { index, id, type, declaredSampleCount, timescale, width: codec?.width || width, height: codec?.height || height, codec, enabled, rotation, matrix, language, handlerName, disposition: forced ? { forced: 1 } : undefined };
     let defaults: Mp4FragmentDefaults = { defaultSampleDescriptionIndex: 1, defaultSampleDuration: type === 'video' ? 3000 : 1024, defaultSampleSize: 0, defaultSampleFlags: 0 };
     if (mvex?.children) for await (const box of scanMp4Boxes(source, { ...mvex.children, ...work })) {
       if (box.type !== 'trex' || box.payloadSize < 24) continue;

@@ -1,3 +1,6 @@
+/** NUL-terminated scheme and value in a track's udta/kind full box. */
+export const mp4ForcedSubtitleRole = new TextEncoder().encode('urn:mpeg:dash:role:2011\0forced-subtitle\0');
+
 /** Shared MP4 item names and ffprobe tag names. */
 export const mp4TextMetadataKeys: Readonly<Record<string, 'title' | 'artist' | 'albumArtist' | 'composer' | 'album' | 'date' | 'comment' | 'genre' | 'encoder' | 'description' | 'copyright'>> = {
   '©nam': 'title', '©ART': 'artist', aART: 'albumArtist', '©wrt': 'composer', '©alb': 'album', '©day': 'date', '©cmt': 'comment', '©gen': 'genre', '©too': 'encoder', desc: 'description', cprt: 'copyright'

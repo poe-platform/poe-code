@@ -18,7 +18,7 @@ import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream } from './probe-stream.js';
 import { Mp4FrameRate } from './mp4-frame-rate.js';
 import { vp9PictureInfo } from "./vp9.js";
-import { mp4TextMetadataKeys, mp4ProbeMetadataKeys } from './mp4-metadata.js';
+import { mp4TextMetadataKeys, mp4ProbeMetadataKeys, mp4ForcedSubtitleRole } from './mp4-metadata.js';
 import { sampleEntryHeader, applyCodecMetadata, finishCodecMetadata, probePictureFormat } from './mp4-codec-metadata.js';
 import { mp4SegmentTimeSteps, mp4FragmentHeader, mp4FragmentTime, mp4FragmentRunSteps } from "./mp4-fragment-source.js";
 import { mp4SampleTableSteps, type Mp4SampleTables } from "./mp4-sample-source.js";
@@ -439,6 +439,14 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
 
   for (let tIdx = 0; tIdx < trakBoxes.length; tIdx++) {
     const trak = trakBoxes[tIdx]!;
+    let forced = false;
+    for (const box of findBox(trak.children, 'udta')?.children ?? []) {
+      budget.checkCpu();
+      if (box.type === 'kind' && bytesEqual(box.payload.subarray(4, 4 + mp4ForcedSubtitleRole.length), mp4ForcedSubtitleRole)) {
+        forced = true;
+        break;
+      }
+    }
     const tkhd = findBox(trak.children, "tkhd");
     let trackId = tIdx + 1;
     let enabled = true;
@@ -718,6 +726,7 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
       mediaDuration,
       language,
       enabled,
+      disposition: forced ? { forced: 1 } : undefined,
       width,
       height,
       rotation: rotationFromMatrix(matrix),

@@ -1,0 +1,109 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "simple-target-later",
+      "sourceSha256": "2f1c096334a9bab155d93dd6d5b2b86813a1b6e6143def0ed1cb4a123781437f",
+      "pdfSha256": "ebca5248f5b8b8a01b9edf68b1e0874f22212070ec6e36c303567238bcc98993",
+      "pages": [
+        {
+          "text": "Reference: 8 End.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Before target Target phrase after target.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ],
+      "targetPage": 1,
+      "destination": [
+        162.7,
+        72
+      ]
+    },
+    {
+      "id": "complex-target-later",
+      "sourceSha256": "02d5bd65a34c90f440578eed5e4eb8d1d10e0b9aa5a4e6815eacd208e6cbdbb6",
+      "pdfSha256": "7bebeca1b2f478367f877e82e87fe4540ad8a926642319591af7030757411050",
+      "pages": [
+        {
+          "text": "Reference: 8 End.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Before target Target phrase after target.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ],
+      "targetPage": 1,
+      "destination": [
+        162.7,
+        72
+      ]
+    },
+    {
+      "id": "complex-target-first",
+      "sourceSha256": "0c7267f07a59c7df2855967d971180d42c5b1564e1ea0b17124944438506b2c3",
+      "pdfSha256": "4c4f7139bcfc1351a8513779072786934f1ef6f70f9024ac70b19c63330f3c69",
+      "pages": [
+        {
+          "text": "Before target Target phrase after target.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Reference: 7 End.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ],
+      "targetPage": 0,
+      "destination": [
+        162.7,
+        72
+      ]
+    },
+    {
+      "id": "simple-missing",
+      "sourceSha256": "587dd37573bc1666aae85568bd7a5e8fd7fbd8b2cc62827562a865ffcc26849f",
+      "pdfSha256": "71ea84defc2ce545d7c1629d0d714f32e2e415ddc133cb380982cb8c0a4b39f1",
+      "pages": [
+        {
+          "text": "Reference: Error: Reference source not found End.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Before target Target phrase after target.",
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ],
+      "targetPage": 0,
+      "destination": [
+        333.5,
+        72
+      ]
+    }
+  ]
+}

@@ -3217,7 +3217,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * lineTop + frameTransform[4]! : x;
           const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * lineTop + frameTransform[5]! : lineTop;
           await pdf.bookmark(bookmark.value.name, left, top);
-          await text.recordBookmarkPage?.(bookmark.value.name, pageNumber);
+          await text.recordBookmarkPage?.(bookmark.value.name, pageNumber, formatPageField(pageNumber, undefined));
           bookmark = await bookmarks!.next();
         }
       };
@@ -5006,7 +5006,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         section: size?.sectionIndex ?? 0, sectionPage: Number(await sectionPages.get(BigInt(page))), page};
     }
   }
-  const resolved = await text.resolveFooterSequences?.(bodyPages());
+  const resolved = await text.resolveFooterSequences?.(bodyPages()) ?? await text.resolveBookmarkReferences?.();
   if (resolved) return retainTextPdf(storage, resolved.text, resolved.snapshot, title, context, filterOptions, layoutPageCount, fieldValues, footnotePass, sourceOdt, styleReferences, styleReferencePass);
   let imageSection: number | undefined;
   if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page) => {

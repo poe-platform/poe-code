@@ -88,7 +88,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext & {readonly inputPath?: string}, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}, notePageCount = 1): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext & {readonly inputPath?: string}, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}, notePageCount = 1, bookmarkPages?: {values: SpanMap; pass: number}): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal), linkTips = new SpanMap(storage, signal), linkFrames = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -265,6 +265,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const pdfBookmarkReferences = pdf ? new SpanMap(storage, signal) : undefined;
   let pdfStyleReferences: IntegerTable | undefined;
   let hasStyleReferences = false;
+  let pdfPageReferences: SpanMap | undefined;
   let hasStatistics = false, pdfWordCount: number | undefined, pdfCharacterCount: number | undefined;
   if (documentBlocks) {
     documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
@@ -818,7 +819,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const pageReference = documentBlocks && !pdf ? docxPageReferenceInstruction(instruction) : undefined;
+          const pageReference = documentBlocks ? docxPageReferenceInstruction(instruction) : undefined;
           if (pageReference !== undefined) {
             const previous = simpleDocument;
             simpleDocument = {name: "bookmark-page", id: run.first, fixed: false, target: pageReference};
@@ -1117,7 +1118,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (type === "separate" && (plainText || documentBlocks && !documentBlocks.preserveTextCase) && fields.stringInput) fields.suppress = true;
         if (type === "separate" && (stringVariables || pdf) && fields.stringInput) fields.document = fields.stringInput;
-        if (type === "separate" && documentBlocks && !pdf && fields.pageReference) fields.document = fields.pageReference;
+        if (type === "separate" && documentBlocks && fields.pageReference) fields.document = fields.pageReference;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference) {
           if (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable)))) fields.document = reference;
@@ -1151,7 +1152,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || (previous.name === "bookmark-ref" || previous.name === "bookmark-page") && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
-        if (type === "end" && pdf && (previous?.name === "bookmark-ref" || previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
+        if (type === "end" && pdf && (previous?.name === "bookmark-page" || previous?.name === "bookmark-ref" || previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "noteref" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         if (type === "end" && previous?.name === "word-count" && !fields.document && documentBlocks && !pdf) fieldEnd = previous;
         pageFieldFormat = fields.numberFormat;
@@ -1221,14 +1222,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         evaluatedReference = documentField.id;
         span = await pdfStringReferences.get(await literal(String(documentField.id)));
       }
-      else if (pdfBookmarkReferences && documentField?.name === "bookmark-ref") {
+      else if (pdf && documentField?.name === "bookmark-page" || pdfBookmarkReferences && documentField?.name === "bookmark-ref") {
         if (evaluatedReference === documentField.id) continue;
         evaluatedReference = documentField.id;
-        const found = await pdfBookmarkReferences.get(await literal(documentField.target));
-        span = found ?? await literal("Error: Reference source not found");
-        const target = found ? documentField.target : `\0ref:${documentField.id}`;
+        const pageReference = documentField.name === "bookmark-page", key = await literal(documentField.target);
+        if (pageReference) await (pdfPageReferences ??= new SpanMap(storage, signal)).set(key, key);
+        const found = pageReference ? await bookmarkPages?.values.get(key) : await pdfBookmarkReferences!.get(key);
+        const pending = pageReference && !bookmarkPages;
+        span = found ?? await literal(pending ? "1" : "Error: Reference source not found");
+        const target = found || pending ? documentField.target : `\0ref:${documentField.id}`;
         bookmarkTarget = await literal(`#${target}`);
-        if (!found) {
+        if (!found && !pending) {
           // Writer's missing-reference link returns to the end of its error text.
           const name = await literal(target), bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
           [length + span.size, name.position, name.size, 0].forEach((value, index) => view.setFloat64(index * 8, value));
@@ -1606,7 +1610,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      if (!fieldEnd || pdf && documentField?.name === "style-ref" || documentField?.name === "word-count" && span.size || pdf && (documentField?.name === "bookmark-ref" || documentField?.name === "character-count" || documentField?.name === "variable-get" || documentField?.name === "word-count")) { await runs.add(span); length += span.size; }
+      if (!fieldEnd || pdf && documentField?.name === "style-ref" || documentField?.name === "word-count" && span.size || pdf && (documentField?.name === "bookmark-page" || documentField?.name === "bookmark-ref" || documentField?.name === "character-count" || documentField?.name === "variable-get" || documentField?.name === "word-count")) { await runs.add(span); length += span.size; }
     }
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
@@ -2819,7 +2823,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               signal.throwIfAborted();
               if ((footerOrder?.pass ?? 0) >= 16) throw new Error("DOCX footer sequence pagination did not converge");
               const text = new RetainedOfficeBlocks(storage, signal);
-              await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, footnoteNumbers, defaultCompatibilityMode, pdf, {anchors, count, pass: (footerOrder?.pass ?? 0) + 1});
+              await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, footnoteNumbers, defaultCompatibilityMode, pdf, {anchors, count, pass: (footerOrder?.pass ?? 0) + 1}, notePageCount, bookmarkPages);
               return {text, snapshot: text.snapshot()};
             };
           }
@@ -3507,7 +3511,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (hasPageFields && first && typeof first !== "string") first.pageField = {source: reference.name.start, value: notePage, format: notePageFormat};
           if (eachPage || hasPageFields) documentBlocks.renumberFootnotes ??= async (numbers, pageCount) => {
             const text = new RetainedOfficeBlocks(storage, signal);
-            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf, footerOrder, pageCount);
+            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf, footerOrder, pageCount, bookmarkPages);
             return {text, snapshot: text.snapshot()};
           };
           return markerSpan;
@@ -4711,6 +4715,27 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await closeLists();
     if (html) await output.add(await htmlNoteBodies.finish());
     if (markup) await output.add(await literal(html ? "</body></html>\n" : docxDocumentSuffix));
+    // Resolve after final bookmark placement, then reflow the replacement text.
+    // Names and labels stay in bounded storage like the existing destinations.
+    if (pdfPageReferences && documentBlocks) {
+      const values = new SpanMap(storage, signal);
+      let changed = !bookmarkPages;
+      documentBlocks.recordBookmarkPage = async (name, _page, label) => {
+        if (!await pdfPageReferences!.get(name)) return;
+        const previous = await bookmarkPages?.values.get(name);
+        changed ||= !previous || new TextDecoder().decode(await storage.read(previous.position, previous.size)) !== label;
+        await values.set(name, await literal(label));
+      };
+      documentBlocks.resolveBookmarkReferences = async () => {
+        if (!changed) return;
+        signal.throwIfAborted();
+        if ((bookmarkPages?.pass ?? 0) >= 16) throw new Error("DOCX bookmark reference pagination did not converge");
+        const text = new RetainedOfficeBlocks(storage, signal);
+        await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, footnoteNumbers,
+          defaultCompatibilityMode, pdf, footerOrder, notePageCount, {values, pass: (bookmarkPages?.pass ?? 0) + 1});
+        return {text, snapshot: text.snapshot()};
+      };
+    }
     const result = await output.finish(); failed = false; return result;
   } finally {
     try { await numberingXml?.xml.close().catch(error => { if (!failed) throw error; }); }

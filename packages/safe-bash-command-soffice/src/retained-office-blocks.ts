@@ -77,6 +77,8 @@ class OfficeIndex {
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   hasStoryStyleReferences = false;
+  resolveBookmarkReferences?: NonNullable<RetainedTextBlocks["resolveBookmarkReferences"]>;
+  recordBookmarkPage?: NonNullable<RetainedTextBlocks["recordBookmarkPage"]>;
   resolveFooterSequences?: NonNullable<RetainedTextBlocks["resolveFooterSequences"]>;
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
   noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};

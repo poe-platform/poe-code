@@ -365,11 +365,11 @@ export class RetainedRtfText {
         if (pdf || docx) {
           if (step.active) {
             await tabGroups.set(BigInt(tabDepth * 2), BigInt(tabHead));
-            await tabGroups.set(BigInt(tabDepth++ * 2 + 1), BigInt(tabAlignment * 4 + tabLeader));
+            await tabGroups.set(BigInt(tabDepth++ * 2 + 1), BigInt(tabAlignment * 8 + tabLeader));
           } else {
             tabHead = Number(await tabGroups.get(BigInt(--tabDepth * 2)) ?? 0n);
             const flags = Number(await tabGroups.get(BigInt(tabDepth * 2 + 1)) ?? 0n);
-            tabAlignment = Math.floor(flags / 4); tabLeader = flags % 4;
+            tabAlignment = Math.floor(flags / 8); tabLeader = flags % 8;
           }
         }
         next = steps.next();
@@ -380,11 +380,12 @@ export class RetainedRtfText {
           else if (step.control === "tldot") tabLeader = 1;
           else if (step.control === "tlul" || step.control === "tlth") tabLeader = 2;
           else if (step.control === "tlhyph") tabLeader = 3;
+          else if (step.control === "tlmdot") tabLeader = 4;
           else if (step.control === "tx") {
             const row = BigInt(++this.tabCount * 3), value = step.value!;
             await this.tabDefinitions.set(row, BigInt(tabHead));
             await this.tabDefinitions.set(row + 1n, BigInt(Math.abs(value) * 2 + (value < 0 ? 1 : 0)));
-            await this.tabDefinitions.set(row + 2n, BigInt(tabAlignment * 4 + tabLeader));
+            await this.tabDefinitions.set(row + 2n, BigInt(tabAlignment * 8 + tabLeader));
             tabHead = this.tabCount; tabAlignment = 0; tabLeader = 0;
           } else if (step.control !== "intbl") tabAlignment = step.control === "tqr" ? 1 : step.control === "tqc" ? 2 : 3;
         }
@@ -614,7 +615,7 @@ export class RetainedRtfText {
       if (!stops.has(position)) {
         if (stops.size >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
         const flags = Number(await this.tabDefinitions.get(row + 2n));
-        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 4)]!, ...(flags % 4 ? {leader: flags % 4 === 1 ? "dot" as const : flags % 4 === 2 ? "underscore" as const : "hyphen" as const} : {})});
+        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 8)]!, ...(flags % 8 ? {leader: flags % 8 === 1 ? "dot" as const : flags % 8 === 2 ? "underscore" as const : flags % 8 === 3 ? "hyphen" as const : "middleDot" as const} : {})});
       }
       head = Number(await this.tabDefinitions.get(row) ?? 0n);
     }

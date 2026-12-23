@@ -187,7 +187,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           const leaderText = attribute(stop, "leader-text")?.[0] ?? (leaderStyle === "dotted" ? "." : "");
           tabStops.push({position: odtLength(attribute(stop, "position")),
             alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left",
-            ...(leaderStyle && leaderStyle !== "none" && (leaderText === "." || leaderText === "_" || leaderText === "-") ? {leader: leaderText === "." ? "dot" as const : leaderText === "_" ? "underscore" as const : "hyphen" as const} : {})});
+            ...(leaderStyle && leaderStyle !== "none" && (leaderText === "." || leaderText === "_" || leaderText === "-" || leaderText === "·") ? {leader: leaderText === "." ? "dot" as const : leaderText === "_" ? "underscore" as const : leaderText === "-" ? "hyphen" as const : "middleDot" as const} : {})});
         }
       }
       if (!name) return {...spacing, lineSpacing, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};

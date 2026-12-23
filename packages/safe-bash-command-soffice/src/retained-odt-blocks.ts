@@ -1047,6 +1047,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         view.setFloat64(0, length); view.setFloat64(8, 1);
         view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false));
         view.setFloat64(72, size ?? bodyFontSize);
+        // Native tabs paint leaders with the authored face, like text runs.
+        if (face && face.size <= 4096) {view.setFloat64(96, face.position); view.setFloat64(104, face.size);}
         bytes[89] = Number(await families.get(BigInt(at)) ?? 0n);
         const color = await colors.get(BigInt(at));
         if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);

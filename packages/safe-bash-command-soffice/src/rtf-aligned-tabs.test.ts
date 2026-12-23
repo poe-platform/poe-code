@@ -13,6 +13,7 @@ import decimal from "./fixtures/rtf-decimal-tabs.json" with {type: "json"};
 import dotted from "./fixtures/rtf-dotted-tabs.json" with {type: "json"};
 import underline from "./fixtures/rtf-underline-tabs.json" with {type: "json"};
 import hyphen from "./fixtures/rtf-hyphen-tabs.json" with {type: "json"};
+import middleDot from "./fixtures/rtf-middle-dot-tabs.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -32,9 +33,9 @@ function inspect(bytes: Uint8Array, target: string) {
     })};
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal], ["left", "tldot", dotted], ["left", "tlul", underline], ["left", "tlhyph", hyphen]] as const) {
-  const feature = control === "tldot" ? "dotted" : control === "tlul" ? "underline" : control === "tlhyph" ? "hyphen" : alignment;
-  const leader = control === "tldot" ? "dot" : control === "tlul" ? "underscore" : control === "tlhyph" ? "hyphen" : "none";
+for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal], ["left", "tldot", dotted], ["left", "tlul", underline], ["left", "tlhyph", hyphen], ["left", "tlmdot", middleDot]] as const) {
+  const feature = control === "tldot" ? "dotted" : control === "tlul" ? "underline" : control === "tlhyph" ? "hyphen" : control === "tlmdot" ? "middle-dot" : alignment;
+  const leader = control === "tldot" ? "dot" : control === "tlul" ? "underscore" : control === "tlhyph" ? "hyphen" : control === "tlmdot" ? "middleDot" : "none";
   for (const route of ["command", "sync", "async", "file"] as const)
   for (const sample of recorded.records.filter(r => route === "command" || route === "sync" || r.target === "docx"))
   it(`preserves recorded ${feature} stops in ${sample.target} (${route})`, async () => {
@@ -139,7 +140,7 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
   });
 }
 
-for (const [control, leader] of [["tlth", "underscore"], ["tlhyph", "hyphen"]] as const)
+for (const [control, leader] of [["tlth", "underscore"], ["tlhyph", "hyphen"], ["tlmdot", "middleDot"]] as const)
 for (const route of ["sync", "async"] as const)
 it(`restores pending alignment and ${control} leader after groups (${route})`, async () => {
   const input = encode(String.raw`{\rtf1\ansi\tqr\tlth{\tldot\tx1440 A\tab B\par}\tx2880 C\tab D\par\tx4320 E\tab F\par\pard G\tab H\par}`.replaceAll("\\tlth", `\\${control}`));

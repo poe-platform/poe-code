@@ -3480,9 +3480,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.end === offset) finishRunBorder();
               const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-              font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, "", bodyPaint);
+              const paintFamily = odtFonts && bodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+                ? "Times New Roman" : active?.fontFamily;
+              font = runFont(paintFamily, active?.bold ?? heading, active?.italic, "", bodyPaint);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), character => layoutTabs || character === "·"
-                ? docxFitWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : font.widthOfTextAtSize(character, paintSize));
+                ? docxFitWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily) : font.widthOfTextAtSize(character, paintSize));
               if (active?.tabShading) {
                 const {ascent, descent} = docxHighlightMetrics(paintSize, active.bold, !!active.italic, active.fontFamily);
                 background = undefined;
@@ -3529,7 +3531,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 page.drawText(leader, {x: x + glyphOriginOffset, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
                 if (leader.length > 1) {
                   const spacing = docxTabLeaderSpacing(leader.length, layoutTabs ? Math.round((next - x) * 20) / 20 : next - x, paintSize, font.widthOfTextAtSize(leader[0]!, paintSize),
-                    docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+                    docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily));
                   const content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
                     {kind: "text-object", commands: [{kind: "char-spacing", charSpace: spacing}]}, drawing
@@ -5703,6 +5705,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         else if (step.control === "tldot") tabs.leader = "dot";
         else if (step.control === "tlul" || step.control === "tlth") tabs.leader = "underscore";
         else if (step.control === "tlhyph") tabs.leader = "hyphen";
+        else if (step.control === "tlmdot") tabs.leader = "middleDot";
         else if (step.control !== "tx") tabs.alignment = step.control === "tqr" ? "right" : step.control === "tqc" ? "center" : "decimal";
         else {
           if (tabs.shared) { tabs.stops = tabs.stops.slice(); tabs.shared = false; }

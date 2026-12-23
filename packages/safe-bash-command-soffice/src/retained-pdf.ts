@@ -3467,7 +3467,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           hasRevision ||= !!active?.revision;
           const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), character => (layoutTabs || character === "·" ? docxFitWidth : docxRunWidth)(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+          const paintFamily = odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+            ? "Times New Roman" : active?.fontFamily;
+          const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), character => (layoutTabs || character === "·" ? docxFitWidth : docxRunWidth)(character, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily));
           if (active?.tabShading) await highlight(next - x, {...active, highlight: active.tabShading}, paintSize, rise);
           if (active?.underlineTab && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
             await finishPatternUnderline();
@@ -3518,9 +3520,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (rise) await pdf.append(`${rise} Ts\n`);
             if (leader.length > 1) await pdf.append(`${formatPdfNumber(docxTabLeaderSpacing(leader.length, layoutTabs ? Math.round((next - x) * 20) / 20 : next - x, paintSize,
-              docxRunWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint),
-              docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)))} Tc\n`);
-            await pdf.text(leader, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, undefined, bodyPaint);
+              docxRunWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily, false, 0, bodyPaint),
+              docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily)))} Tc\n`);
+            await pdf.text(leader, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, undefined, bodyPaint);
             if (leader.length > 1) await pdf.append("0 Tc\n");
             if (rise) await pdf.append("0 Ts\n");
           }

@@ -101,6 +101,14 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
           });
         }
       }
+      if (id === 0x040d || id === 0x0419) {
+        if (size < 4) throw new Error("Truncated Photoshop global lighting value");
+        resources.admit("work", 4);
+        // Reserve the ten decimal digits of an unsigned 32-bit value before decoding.
+        resources.admit("decoded", 20);
+        resources.admit("retained", 20);
+        add(id === 0x040d ? "GlobalAngle" : "GlobalAltitude", String(view.getUint32(cursor)), "Photoshop", part.start + 4 + cursor);
+      }
       if (id === 0x0404) readIptc(bytes.subarray(cursor, cursor + size), part.start + 4 + cursor, resources, add);
       if (id === 0x040a) {
         if (size !== 1) throw new Error("Invalid Photoshop CopyrightFlag length");

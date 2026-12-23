@@ -1,0 +1,18 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0; lossless PDF decoded image channels",
+  "cases": [
+    {
+      "mode": "fraction-contrast-up",
+      "contrast": "19%",
+      "rgbSha256": "0c8ee37c15b95aa23c430dea720a30083e7c876926a6ae608e3c364f19b09702",
+      "alphaSha256": "56a5af9f56a11a359c5721e1c283d7db321379f1368c2c6529c13e249ae49429"
+    },
+    {
+      "mode": "fraction-contrast-down",
+      "contrast": "-19%",
+      "rgbSha256": "1c7928ac533c3f72a773a7e1a0f5eaaa2deab849b38ba3fb2c01724439c1d062",
+      "alphaSha256": "56a5af9f56a11a359c5721e1c283d7db321379f1368c2c6529c13e249ae49429"
+    }
+  ],
+  "rereads": "Recorded corrected ODTs match the reference full-page pixels and text geometry on both pages."
+}

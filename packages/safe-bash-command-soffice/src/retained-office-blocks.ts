@@ -975,6 +975,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const borderModel = await this.tableBorderModels.get(BigInt(snapshot.firstBlock + index));
     const background = await this.fills.get(BigInt(snapshot.firstBlock + index));
     return { rows, columns, headerRows, borders, columnWidths, indent, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, bidiVisual: await this.tableBidiVisuals.get(BigInt(snapshot.firstBlock + index)) === 1n, cellBorderModel: borderModel === 1n ? "separating" : borderModel === 2n ? "collapsing" : undefined, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+      // DOCX picture cells use the flat path but retain Writer's font metrics.
+      ...(wordLigatures ? {cellLineMetrics: "writer" as const} : {}),
       ...(hasCellBorders ? {async cellBorders(row: number, column: number): Promise<OdpCellBorders> {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const size = Number(await cellBorders.get(BigInt(cell * 2 + 1)));

@@ -1421,7 +1421,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const image = nextImage.value;
                 textY -= image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
                 previousText = image.textOffset;
-                await pdf.append(`1 0 0 1 ${x + 6 + textOriginOffset} ${textY} Tm\n`);
+                await pdf.append(`1 0 0 1 ${x + (vertical?.left ?? 6) + textOriginOffset} ${textY} Tm\n`);
                 nextImage = await images!.next();
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);

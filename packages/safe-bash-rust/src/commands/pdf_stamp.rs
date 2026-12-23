@@ -464,7 +464,7 @@ pub(super) fn qpdf_name(
         if !start.is_empty() {
             let value = cursor.value(0, &mut tokens, true).ok_or(BAD)?;
             if value.word() == Some(b"BI") {
-                super::pdf_content_edit::inline(&mut cursor, &mut tokens)?;
+                super::pdf_content_edit::inline(&mut cursor, &mut tokens, None)?;
             } else {
                 renamed = value
                     .word()

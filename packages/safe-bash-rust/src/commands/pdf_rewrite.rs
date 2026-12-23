@@ -86,7 +86,7 @@ fn normalize_content(data: &[u8], tokens: &mut Tokens) -> Result<Vec<u8>, String
         if cursor.0.is_empty() { break; }
         let value = cursor.value(0, tokens, true).ok_or(INVALID)?;
         if value.word() == Some(b"BI") {
-            let (_, image) = super::pdf_copy::pdf_content_edit::inline(&mut cursor, tokens)?;
+            let (_, image) = super::pdf_copy::pdf_content_edit::inline(&mut cursor, tokens, None)?;
             let offset = image.as_ptr() as usize - data.as_ptr() as usize;
             text(&data[start..offset], &mut out);
             out.extend_from_slice(image);

@@ -5,7 +5,7 @@ const BAD: &str = "invalid PDF content stream";
 const LARGE: &str = "PDF output byte limit exceeded";
 // Binary image data can itself contain " EI". For unfiltered images start
 // looking for the terminator only after the last expected scanline.
-pub(in super::super) fn inline<'a>(c: &mut Cursor<'a>, tokens: &mut Tokens) -> Result<(Dict<'a>, &'a [u8]), String> {
+pub(in super::super) fn inline<'a>(c: &mut Cursor<'a>, tokens: &mut Tokens, colors: Option<&Value<'_>>) -> Result<(Dict<'a>, &'a [u8]), String> {
     let mut dict: Dict = vec![];
     loop {
         let key = c.word().ok_or(BAD)?;
@@ -13,7 +13,14 @@ pub(in super::super) fn inline<'a>(c: &mut Cursor<'a>, tokens: &mut Tokens) -> R
             break;
         }
         let key = key.strip_prefix(b"/").ok_or(BAD)?;
-        let v = c.value(0, tokens, true).ok_or(BAD)?;
+        let mut v = c.value(0, tokens, true).ok_or(BAD)?;
+        if matches!(key, b"CS" | b"ColorSpace")
+            && let Some(name) = v.word()
+            && !matches!(name, b"/G" | b"/DeviceGray" | b"/RGB" | b"/DeviceRGB" | b"/CMYK" | b"/DeviceCMYK" | b"/I" | b"/Indexed")
+            && let Some(colors) = colors
+        {
+            v = colors.get(name.strip_prefix(b"/").ok_or(BAD)?).ok_or(BAD)?.clone().into_owned();
+        }
         dict.push((key.into(), v));
     }
     let field = |a: &[u8], b: &[u8]| {
@@ -24,11 +31,20 @@ pub(in super::super) fn inline<'a>(c: &mut Cursor<'a>, tokens: &mut Tokens) -> R
     let mut minimum = 0;
     if field(b"F", b"Filter").is_none_or(|v| matches!(v,Value::Array(a) if a.is_empty())) {
         let mask = field(b"IM", b"ImageMask").and_then(Value::word) == Some(b"true");
-        let channels = match field(b"CS", b"ColorSpace").and_then(Value::word) {
+        let color = field(b"CS", b"ColorSpace");
+        let family = match color {
+            Some(Value::Array(items)) => items.first().and_then(Value::word),
+            value => value.and_then(Value::word),
+        };
+        let channels = match family {
             _ if mask => 1.,
-            Some(b"/G" | b"/DeviceGray" | b"/I" | b"/Indexed") => 1.,
+            Some(b"/G" | b"/DeviceGray" | b"/I" | b"/Indexed" | b"/CalGray" | b"/Separation") => 1.,
             Some(b"/CMYK" | b"/DeviceCMYK") => 4.,
-            _ => 3.,
+            Some(b"/RGB" | b"/DeviceRGB" | b"/CalRGB" | b"/Lab") => 3.,
+            // Without resources, a scanner cannot infer a named space's size.
+            // The externalizer supplies resources and rejects unknown spaces.
+            _ if colors.is_some() => return Err(BAD.into()),
+            _ => 0.,
         };
         let bpc = if mask {
             1.
@@ -193,6 +209,7 @@ pub(super) fn serialize_content(
     isolated: bool,
     tokens: &mut Tokens,
     limit: usize,
+    colors: Option<&Value<'_>>,
     mut image: impl FnMut(&Dict<'_>, &[u8]) -> Result<Option<String>, String>,
 ) -> Result<Vec<u8>, String> {
     let mut c = Cursor(data);
@@ -284,7 +301,7 @@ pub(super) fn serialize_content(
             }
             b"BI" => {
                 text_close(&mut out, &mut open);
-                let (dict, bytes) = inline(&mut c, tokens)?;
+                let (dict, bytes) = inline(&mut c, tokens, colors)?;
                 if let Some(name) = image(&dict, bytes)? {
                     writeln!(out, "/{name} Do").unwrap()
                 } else {
@@ -489,7 +506,7 @@ mod tests {
         ] {
             assert_eq!(
                 String::from_utf8(
-                    serialize_content(input.as_bytes(), true, &mut Tokens::new(4096), 65536, |_, _| Ok(None))
+                    serialize_content(input.as_bytes(), true, &mut Tokens::new(4096), 65536, None, |_, _| Ok(None))
                         .unwrap()
                 )
                 .unwrap(),
@@ -506,7 +523,7 @@ mod tests {
             b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00", b"\x12\xff\x00\xd9\xff\xd0\x34\xff\xd9"].concat();
         let stream = [b"/F /DCT ID ".as_slice(), &jpeg, b" \r\nEI Q"].concat();
         let mut c = Cursor(&stream);
-        assert_eq!(inline(&mut c, &mut Tokens::new(128)).unwrap().1, jpeg);
+        assert_eq!(inline(&mut c, &mut Tokens::new(128), None).unwrap().1, jpeg);
         assert_eq!(c.word(), Some(b"Q".as_slice()));
     }
 
@@ -525,7 +542,7 @@ mod tests {
             let dict = format!("/W 10 /H 1 /CS /RGB /BPC 8 /F {filter} ID ");
             let stream = [dict.as_bytes(),payload,b" \r\nEI Q"].concat();
             let mut c = Cursor(&stream);
-            assert_eq!(inline(&mut c, &mut Tokens::new(128)).unwrap().1, payload, "{filter}");
+            assert_eq!(inline(&mut c, &mut Tokens::new(128), None).unwrap().1, payload, "{filter}");
             assert_eq!(c.word(),Some(b"Q".as_slice()));
         }
     }

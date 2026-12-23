@@ -784,7 +784,7 @@ impl<'a> PageSource<'a> {
                     }
                 }
                 if op == b"BI" {
-                    let (fields, pixels) = super::pdf_content_edit::inline(&mut c, &mut self.objects.tokens).ok()?;
+                    let (fields, pixels) = super::pdf_content_edit::inline(&mut c, &mut self.objects.tokens, None).ok()?;
                     let dict = super::pdf_externalize::image_dict(&fields);
                     let colors = scopes.iter().rev().find_map(|scope| scope.colors.as_ref());
                     emit(Draw::Image(ImageStream::Inline(dict, pixels), st.ctm, colors), &mut self.objects)?;

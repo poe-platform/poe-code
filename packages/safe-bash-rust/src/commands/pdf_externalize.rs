@@ -75,6 +75,23 @@ impl<'a> LayerState<'a> {
                 return Err(BAD.into());
             };
             let (_, mut root) = self.resources(o, tree, &page, bodies);
+            // Use this page's effective resources, including inherited and
+            // indirect dictionaries. Image XObjects must carry the definition,
+            // since a resource name alone has no meaning in their ColorSpace.
+            let colors = root.iter().find(|(key, _)| key.as_ref() == b"ColorSpace")
+                .and_then(|(_, value)| self.lookup(o, bodies, value))
+                .map(|(_, value)| value);
+            let mut resolved = vec![];
+            if let Some(Value::Dict(entries)) = &colors {
+                for (name, value) in entries {
+                    if let Some((_, value)) = self.lookup(o, bodies, value)
+                        && let Some(value) = super::pdf_bitmap::color_space(o, value, colors.as_ref())
+                    {
+                        resolved.push((name.clone(), value));
+                    }
+                }
+            }
+            let colors = Value::Dict(resolved);
             let mut images = match root
                 .iter()
                 .find(|(k, _)| k.as_ref() == b"XObject")
@@ -86,7 +103,7 @@ impl<'a> LayerState<'a> {
             let memory = o.tokens.memory.clone();
             let mut modified = false;
             let mut bytes =
-                serialize_content(&data, true, &mut o.tokens, *left, |entries, pixels| {
+                serialize_content(&data, true, &mut o.tokens, *left, Some(&colors), |entries, pixels| {
                     if (pixels.len() as u64) < minimum {
                         return Ok(None);
                     }

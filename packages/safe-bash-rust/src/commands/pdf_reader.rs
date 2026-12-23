@@ -584,7 +584,7 @@ fn content_text(bytes: &[u8], tokens: &mut Tokens) -> Option<String> {
         let v = c.value(0, tokens, false)?;
         match v.word() {
             Some(b"BI") => {
-                pdf_copy::pdf_content_edit::inline(&mut c, tokens).ok()?;
+                pdf_copy::pdf_content_edit::inline(&mut c, tokens, None).ok()?;
                 last = None;
                 continue;
             }

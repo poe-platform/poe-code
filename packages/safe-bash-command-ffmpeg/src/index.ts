@@ -11204,7 +11204,7 @@ export function evalSyncFfmpeg(
         logLevel = parseLogLevel(args[++i], logLevel, false).level;
       }
       else if (arg === "-hwaccel") {
-        if (args[++i] !== "none" || i >= lastInputIndex) return undefined;
+        if (!["none", "auto"].includes(args[++i] ?? "") || i >= lastInputIndex) return undefined;
       }
       else if (arg === "-safe" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") i++;
       else if (arg === "-bf") {
@@ -13052,9 +13052,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
           } else if (arg === "-hwaccel") {
-            if (args[++i] !== "none" || i >= lastInputIndex) {
-              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -hwaccel supports only 'none' before an input\n"), context.signal);
-              return { exitCode: 1 };
+            const method = args[++i];
+            if (method !== undefined) {
+              const supported = formatIntrospectionOutput("-hwaccels", astPlugins, "ffmpeg")
+                .split("\n").slice(1).filter(Boolean);
+              if (method !== "none" && method !== "auto" && !supported.includes(method)) {
+                await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unrecognized hwaccel: ${method}.\nffmpeg: Supported hwaccels:${supported.length ? " " + supported.join(" ") : ""}\n`), context.signal);
+                return { exitCode: 234 };
+              }
+              if (i >= lastInputIndex) {
+                await writeBytes(context.stderr, encodeUtf8("ffmpeg: -hwaccel must precede an input\n"), context.signal);
+                return { exitCode: 234 };
+              }
             }
           } else if (arg === "-filter_threads" || arg === "-filter_complex_threads") {
             const value = args[++i];

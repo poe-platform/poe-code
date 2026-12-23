@@ -40,7 +40,7 @@ it("accepts explicit software decoding without changing raw frames or execution 
     assert.equal(reserved, 0);
   }
   for (const invalidArgs of [
-    ...["cuda", "auto", "", "NONE"].map(value => ["-hwaccel", value, ...args.slice(3)]),
+    ...["cuda", "", "NONE"].map(value => ["-hwaccel", value, ...args.slice(3)]),
     ["-hwaccel"],
     [...args.slice(3, -1), "-hwaccel", "none", "/out"]
   ]) {
@@ -58,10 +58,10 @@ it("accepts explicit software decoding without changing raw frames or execution 
   }
 });
 
-it("accepts explicit software decoding in the synchronous PCM path", () => {
+for (const method of ["none", "auto"]) it(`accepts ${method} decoding in the synchronous PCM path`, () => {
   const input = Buffer.from("524946462c00000057415645666d74201000000001000200401f0000007d00000400100064617461080000000080ff7fffff0100", "hex");
   let output: Uint8Array | undefined;
-  assert.equal(evalSyncFfmpeg(["-y", "-hwaccel", "none", "-i", "/in.wav", "-f", "s16le", "/out"],
+  assert.equal(evalSyncFfmpeg(["-y", "-hwaccel", method, "-i", "/in.wav", "-f", "s16le", "/out"],
     undefined, () => input, (_path, bytes) => { output = bytes; return true; }), "");
   assert.deepEqual(output, new Uint8Array(input.subarray(44)));
   for (const args of [["-hwaccel"], ["-hwaccel", "cuda", "-i", "/in.wav", "/out"],

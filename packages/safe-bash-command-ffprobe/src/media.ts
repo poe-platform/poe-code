@@ -31,7 +31,7 @@ import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash
 import { packetHexRows, packetSourceData } from "./packet-data.js";
 import { interleaveProbeRecords } from "./interleave-records.js";
 import { parseReadIntervals, readPacketIntervals } from "./read-intervals.js";
-import { formatProbeText, probeTextEquals, textChunks, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
+import { flatKey, formatProbeText, probeTextEquals, textChunks, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
 import { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import { probeStoredOgg } from "./ogg-probe.js";
 import { probeOggOpusRecords } from "./ogg-records.js";
@@ -837,7 +837,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   function probeEntries(section: Record<string, unknown>, tagPrefix: string, dispositionPrefix: string): [string, unknown][] {
     return Object.entries(section).flatMap(([key, value]) =>
       (key === "tags" || key === "disposition" || key === "flags") && value && typeof value === "object"
-        ? Object.entries(value).map(([tag, text]): [string, unknown] => [(key === "tags" ? tagPrefix : key === "flags" ? "flags" + (fmt === "flat" ? paramMap.sep_char ?? "." : ":") : dispositionPrefix) + tag, text])
+        ? Object.entries(value).map(([tag, text]): [string, unknown] => [(key === "tags" ? tagPrefix : key === "flags" ? "flags" + (fmt === "flat" ? paramMap.sep_char ?? "." : ":") : dispositionPrefix) + (key === "tags" && fmt === "flat" ? flatKey(tag) : tag), text])
         : [[key, value]]
     );
   }

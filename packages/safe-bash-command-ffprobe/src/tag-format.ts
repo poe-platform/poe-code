@@ -1,7 +1,7 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { StringValidation } from "./string-validation.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
-import { escapeIni, formatProbeText } from "./probe-text.js";
+import { escapeIni, flatKey, formatProbeText, textChunks } from "./probe-text.js";
 import type { AudioAst } from "@poe-code/audio-ast";
 import { audioProbeRows, parseArguments } from "./probe.js";
 type Text = string | (() => AsyncIterable<string>);
@@ -188,7 +188,11 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       const sep = settings.get("sep_char") ?? ".";
       const prefix = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams" + sep}stream${sep}${streamIndex++}` : "format";
       for await (const field of fields()) {
-        yield prefix + sep + (field.group ? (field.group === "tag" ? "tags" : field.group) + sep : ""); yield* parts(field.key); yield "=";
+        yield prefix + sep + (field.group ? (field.group === "tag" ? "tags" : field.group) + sep : "");
+        if (field.group === "tag") {
+          for await (const part of textChunks({ kind: "text", chunks: () => parts(field.key) })) yield flatKey(part);
+        } else yield* parts(field.key);
+        yield "=";
         if (typeof field.value === "number") yield String(field.value);
         else {
           yield '"';

@@ -7,7 +7,7 @@ import { StringValidation, stringValidationOption } from "./string-validation.js
 import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
-import { iniSection, sexagesimalRow, probeJsonSteps, prefixRow } from "./probe-text.js";
+import { flatKey, iniSection, sexagesimalRow, probeJsonSteps, prefixRow } from "./probe-text.js";
 import { parseAudio, parseId3, flacFormatTags, type AudioAst } from "@poe-code/audio-ast";
 
 const codecLongNames: Record<string, string> = {
@@ -391,7 +391,7 @@ export function formatAudioProbe(audio: Omit<AudioAst, "data" | "pictures">, siz
       const prefix = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams" + sep}stream${sep}${streamIndex++}` : "format";
       for (const [key, value] of fields)
         lines.push(
-          `${prefix}${sep}${key.startsWith("tag:") ? "tags" + sep + key.slice(4) : key.startsWith("disposition:") ? "disposition" + sep + key.slice(12) : key}=${typeof value === "number" ? value : '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r") + '"'}`
+          `${prefix}${sep}${key.startsWith("tag:") ? "tags" + sep + flatKey(key.slice(4)) : key.startsWith("disposition:") ? "disposition" + sep + key.slice(12) : key}=${typeof value === "number" ? value : '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r") + '"'}`
         );
     } else {
       if (!enabled("noprint_wrappers", false)) lines.push("[" + section.toUpperCase() + "]");

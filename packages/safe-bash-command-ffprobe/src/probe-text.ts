@@ -1,9 +1,19 @@
-import { probeJsonString } from "./string-validation.js";
+import { encodeProbeText, probeJsonString } from "./string-validation.js";
 import type { MediaProbeText, MediaBudgetTracker } from '@poe-code/mp4-ast';
 import { yieldTurn } from 'safe-bash-contracts/yield';
 
 export type ProbeTextStep = { text: MediaProbeText; mode: 'json' | 'plain' | 'flat' | 'csv' | 'compact' | 'ini' | 'xml'; separator?: string };
 export type ProbeOutputPart = string | ProbeTextStep;
+/** Native flat keys keep ASCII letters/digits and replace every other byte. */
+export function flatKey(text: string): string {
+  let key = "";
+  for (const byte of encodeProbeText(text)) {
+    key += byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+      ? String.fromCharCode(byte) : "_";
+  }
+  return key;
+}
+
 export function isProbeText(value: unknown): value is MediaProbeText {
   return typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'text' && 'chunks' in value && typeof value.chunks === 'function';
 }

@@ -45,7 +45,14 @@ async function run(bytes: Uint8Array, writer: string, route: "retained" | "strea
   });
   output += decoder.decode(); expect(result.exitCode).toBe(0); expect(output).toBe(fallback ? evalSyncFfprobe(bytes, args, () => bytes) : probe(bytes, args)); expect(opened).toBe(retired);
   expect((await readFuseDirectory(base, "/")).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }))).toEqual([{ name: "input.flac", type: "file" }]);
+  return output;
 }
+it("prints normalized FLAC comment keys in flat command output", async () => {
+  const bytes = fixture([["My Key=value", "x.y=with.punctuation", "a-b=ABC", "encoder=Lavf61.1.100"]]);
+  expect(await run(bytes, "flat", "retained", ["-v", "error", "-show_entries", "format_tags"])).toBe(
+    'format.tags.My_Key="value"\nformat.tags.x_y="with.punctuation"\nformat.tags.a_b="ABC"\nformat.tags.encoder="Lavf61.1.100"\n'
+  );
+});
 for (const route of ["retained", "stream", "stdin"] as const) for (const writer of ["json", "default", "flat", "compact", "csv"]) {
   it(`stores FLAC keys and values with ${writer} via ${route}`, async () => {
     const bytes = fixture([["TITLE=first", "TITLE=", "TITLE=second", "DESCRIPTION=note", "COMMENT=other", "2=two", "1=one", "03=three", "ß=upper", "SS=duplicate", "BOM=\ufeffvalue", "ZERO=\0 keep  ", "EMPTY=", "EMPTY=new"], ["TITLE=replaced", "NEW=last"]]);

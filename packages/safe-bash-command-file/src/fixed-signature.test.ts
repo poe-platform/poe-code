@@ -172,7 +172,7 @@ test("early completion preserves stream return errors", async () => {
       async next() { return { done: reads++ > 0, value: specimen.bytes }; },
       async return() { throw failure; },
     }; } };
-    await assert.rejects(run(["-"], {}, { stdin }), error => error === failure);
+    await assert.rejects(run(["--mime-type", "-"], {}, { stdin }), error => error === failure);
   }
 });
 
@@ -210,6 +210,6 @@ test("external cancellation during early stream cleanup keeps its identity", asy
       async next() { return { done: reads++ > 0, value: specimen.bytes }; },
       async return() { controller.abort(reason); return { done: true, value: undefined }; },
     }; } };
-    await assert.rejects(run(["-"], {}, { stdin, signal: controller.signal }), error => error === reason);
+    await assert.rejects(run(["--mime-type", "-"], {}, { stdin, signal: controller.signal }), error => error === reason);
   }
 });

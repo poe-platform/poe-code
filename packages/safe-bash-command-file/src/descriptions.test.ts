@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import { evalSyncFile } from "./index.js";
 import { fixtures } from "./fixtures.js";
@@ -18,5 +20,23 @@ test("published MIME engine metadata reaches both file command execution paths",
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
     assert.equal(result.stdout, `${description}\n`);
     assert.equal(evalSyncFile(specimen.bytes, ["-b", "-"]), result.stdout);
+  }
+});
+
+// FFmpeg 7.0.2 fixture; exact outputs recorded with file/libmagic 5.45.
+test("baseline JPEG metadata reaches brief and filename-prefixed sync and async output", async () => {
+  const bytes = Buffer.from("ffd8fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004d000101000000000000000000000000000000050101010100000000000000000000000000000506100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008001003011200021200031200ffda000c03010002110311003f0082334238000fffd9", "hex");
+  const description = "JPEG image data, baseline, precision 8, 16x8, components 3";
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.bin", bytes);
+  for (const [args, stdout] of [
+    [["-b", "/input.bin"], `${description}\n`],
+    [["/input.bin"], `/input.bin: ${description}\n`],
+    [["--mime-type", "/input.bin"], "/input.bin: image/jpeg\n"],
+  ] as const) {
+    const result = await run(args, {}, { fs });
+    assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+    assert.equal(result.stdout, stdout);
+    assert.equal(evalSyncFile(undefined, args, () => bytes), stdout);
   }
 });

@@ -229,9 +229,10 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
           if (copied < length) break;
           await budget.step(length);
           const { mime, description } = classify(signature.subarray(0, length), false);
-          conclusive = description.startsWith("farbfeld image data,") || description === "SGI image data" || ["image/fits", "image/vnd.radiance", "image/png", "application/pdf", "image/gif", "image/jpeg", "image/jp2", "image/x-jp2-codestream", "image/tiff", "image/webp", "image/bmp", "image/x-qoi",
+          conclusive = description.startsWith("farbfeld image data,") || description === "SGI image data" || ["image/fits", "image/vnd.radiance", "image/png", "application/pdf", "image/gif", "image/jp2", "image/x-jp2-codestream", "image/tiff", "image/webp", "image/bmp", "image/x-qoi",
             "image/x-miff", "image/x-tga", "image/x-portable-bitmap", "image/x-portable-greymap", "image/x-portable-pixmap", "image/x-exr", "image/vnd.adobe.photoshop", "video/x-mng"].includes(mime)
             || description === "Microsoft DirectDraw Surface (DDS)" || description === "Sun raster image data"
+            || mime === "image/jpeg" && (format.mimeType || format.mimeEncoding || format.apple || format.extension)
             || mime === "image/vnd.microsoft.icon" && (format.mimeType || format.mimeEncoding)
             || mime === "audio/x-wav" && (format.mimeType || format.mimeEncoding || length === 49);
           if (conclusive) { signature = signature.subarray(0, length); break; }

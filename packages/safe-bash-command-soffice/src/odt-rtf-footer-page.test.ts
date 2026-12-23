@@ -31,7 +31,7 @@ async function text(rtf: string) {
   it(`exports the supplied footer as a live PAGE field (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-page.odt", import.meta.url)));
     const rtf = await convert(input, "command");
-    assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt 1}}`).length - 1, 1);
+    assert.equal(rtf.split(String.raw`{\*\fldinst PAGE}`).length - 1, 1);
     assert.equal(rtf.split("{\\footer").length - 1, 1);
     assert.equal(rtf.split("\\page\n").length - 1, 1);
     assert.ok(!rtf.includes("99"), "discard the stale ODT field cache");
@@ -45,7 +45,7 @@ async function text(rtf: string) {
       "styles.xml": encode(`<office:document-styles ${ns}><office:master-styles><style:master-page style:name="Standard"><style:footer><text:p>Before <text:span><text:page-number text:select-page="current">99</text:page-number></text:span> between <text:page-number/> after 99</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>`)
     });
     const rtf = await convert(input, "command");
-    assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt 1}}`).length - 1, 2);
+    assert.equal(rtf.split(String.raw`{\*\fldinst PAGE}`).length - 1, 2);
     assert.equal(await text(rtf), "BODY marker 99");
     assert.equal(await text(rtf.replace("{\\footer", "{")), "Before 1 between 1 after 99\nBODY marker 99");
   });

@@ -1,11 +1,11 @@
-import {decodePngToStorage, encodePngFromStorage} from "@poe-code/image-ast";
+import {decodeJpegToStorage, decodePngToStorage, encodePngFromStorage} from "@poe-code/image-ast";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {RetainedSpans} from "./retained-spans.js";
 
-/** Bake the standalone explicit PNG replacement when importing editable ODT. */
+/** Bake the standalone explicit PNG/JPEG replacement when importing editable ODT. */
 export async function docxImageColorChange(xml: OfficeXml, drawing: OfficeElement, image: SofficeSnapshot, storage: PagedStorage, signal: AbortSignal): Promise<SofficeSnapshot> {
   async function* children(parent: OfficeElement): AsyncGenerator<OfficeElement> {
     for (let index = parent.open + 1; index < parent.end; index++) {
@@ -60,8 +60,10 @@ export async function docxImageColorChange(xml: OfficeXml, drawing: OfficeElemen
   if (from === undefined || to === undefined || (from === to && (alpha === undefined || alpha === 100000))) return image;
   const source = {size: image.size, read: (offset: number, length: number) => storage.read(image.position + offset, length)};
   const signature = await source.read(0, Math.min(8, source.size));
-  if (![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)) return image;
-  const decoded = await decodePngToStorage(source, storage, signal, {unlimited: true});
+  const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
+  if (jpeg ? alpha !== undefined : ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)) return image;
+  const decoded = await (jpeg ? decodeJpegToStorage : decodePngToStorage)(source, storage, signal, {unlimited: true});
+  const tolerance = jpeg ? 15 : 1;
   const red = from >>> 16, green = from >>> 8 & 255, blue = from & 255;
   // LibreOffice rounds transparency to whole percent, then truncates alpha.
   const targetAlpha = Math.trunc((100 - Math.round((100000 - (alpha ?? 100000)) / 1000)) * 2.55);
@@ -71,7 +73,7 @@ export async function docxImageColorChange(xml: OfficeXml, drawing: OfficeElemen
     const bytes = await storage.read(decoded.position + offset, Math.min(16384, decoded.width * decoded.height * 4 - offset));
     let dirty = false;
     for (let pixel = 0; pixel < bytes.length; pixel += 4) {
-      const matches = Math.abs(bytes[pixel]! - red) <= 1 && Math.abs(bytes[pixel + 1]! - green) <= 1 && Math.abs(bytes[pixel + 2]! - blue) <= 1;
+      const matches = Math.abs(bytes[pixel]! - red) <= tolerance && Math.abs(bytes[pixel + 1]! - green) <= tolerance && Math.abs(bytes[pixel + 2]! - blue) <= tolerance;
       // RGBA alpha compares the exact blue index independently of RGB tolerance.
       // Opaque RGB only creates a transparency mask for a zero-alpha destination.
       if ((decoded.hasAlpha ? bytes[pixel + 2] === blue : targetAlpha === 0 && matches) && bytes[pixel + 3] !== targetAlpha) {
@@ -86,7 +88,7 @@ export async function docxImageColorChange(xml: OfficeXml, drawing: OfficeElemen
     if (dirty) {await storage.write(decoded.position + offset, bytes); changed = true;}
     await yieldTurn(signal);
   }
-  if (!changed) return image;
+  if (!changed && !jpeg) return image;
   const encoded = new RetainedSpans(storage, signal);
   const hasAlpha = decoded.hasAlpha || targetAlpha === 0;
   for await (const bytes of encodePngFromStorage({width: decoded.width, height: decoded.height,

@@ -76,7 +76,7 @@ for (const story of ["body", "header", "footer"]) it(`bakes only matching explic
 it("keeps replacements local to each use of shared media beside text", async () => {
   inspect(await buffered(document([replacement(), "", replacement("214161"), replacement("204060", "B03050", 0)], "body", media, true)), [254, undefined, 255, 0]);
 });
-it("does not broaden replacement to theme colors, source alpha, mixed effects or JPEG", async () => {
+it("does not broaden replacement to theme colors, source alpha or mixed effects", async () => {
   const effects = [replacement().replace('<a:srgbClr val="204060"/>', '<a:schemeClr val="accent1"/>'),
     replacement().replace('<a:srgbClr val="204060"/>', '<a:srgbClr val="204060"><a:alpha val="0"/></a:srgbClr>'),
     replacement("204060", "204060", 0).replace('<a:alpha val="0"/>', '<a:alpha val="0"/><a:alpha val="50000"/>'),
@@ -87,7 +87,7 @@ it("does not broaden replacement to theme colors, source alpha, mixed effects or
     assert.deepEqual([...entries].find(([path]) => path.startsWith("Pictures/"))![1], media);
   }
   const jpeg = encodeJpeg({width: 80, height: 40, data: pixels.slice()});
-  const entries = readZipArchiveEntries(await buffered(document([replacement()], "body", jpeg)));
+  const entries = readZipArchiveEntries(await buffered(document([replacement() + '<a:grayscl/>'], "body", jpeg)));
   assert.deepEqual([...entries].find(([path]) => path.startsWith("Pictures/"))![1], jpeg);
 });
 

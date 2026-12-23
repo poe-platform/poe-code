@@ -1071,6 +1071,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
               const selected = parameter === 0 ? 0 : yield {kind: "color-read", index: parameter};
               if (selected === undefined) throw new Error("Invalid RTF color reference");
               if (border) border.color = selected.toString(16).padStart(6, "0");
+            } else if (word === "brsp") {
+              if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0 || parameter >= 640)
+                throw new Error("Invalid RTF character border spacing");
+              // Writer converts twips to whole points; retained borders allow 0–31 points.
+              if (border) border.space = Math.trunc(parameter / 20);
             }
             else if (word === "brdrw") {
               // RTF uses twips; the retained border stores eighth-point units in one byte.

@@ -1,0 +1,286 @@
+{
+  "oracle": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "geometry": {
+    "solid": {
+      "spans": [
+        {
+          "text": "Before ",
+          "origin": [
+            72.1,
+            83.7
+          ]
+        },
+        {
+          "text": "boxed",
+          "origin": [
+            105.05,
+            83.7
+          ]
+        },
+        {
+          "text": " after.",
+          "origin": [
+            133.15,
+            83.7
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "origin": [
+            72.1,
+            98.15
+          ]
+        }
+      ],
+      "strokeWidths": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "spaced": {
+      "spans": [
+        {
+          "text": "Before ",
+          "origin": [
+            72.1,
+            87.7
+          ]
+        },
+        {
+          "text": "boxed",
+          "origin": [
+            109.05,
+            87.7
+          ]
+        },
+        {
+          "text": " after.",
+          "origin": [
+            141.15,
+            87.7
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "origin": [
+            72.1,
+            106.15
+          ]
+        }
+      ],
+      "strokeWidths": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1 Before boxed after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "text": "Before boxed after.",
+          "segments": [
+            {
+              "text": "Before boxed after.",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "segments": [
+            {
+              "text": "Second visible.",
+              "properties": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-solid",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chbrdr\\brdrs\\brdrw20\\brsp0\\brdrcf0 boxed} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "text": "Before boxed after.",
+          "segments": [
+            {
+              "text": "Before ",
+              "properties": {}
+            },
+            {
+              "text": "boxed",
+              "properties": {
+                "val": "single",
+                "sz": "8",
+                "space": "0",
+                "color": "000000"
+              }
+            },
+            {
+              "text": " after.",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "segments": [
+            {
+              "text": "Second visible.",
+              "properties": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-spaced",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chbrdr\\brdrs\\brdrw20\\brsp80\\brdrcf0 boxed} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "text": "Before boxed after.",
+          "segments": [
+            {
+              "text": "Before ",
+              "properties": {}
+            },
+            {
+              "text": "boxed",
+              "properties": {
+                "val": "single",
+                "sz": "8",
+                "space": "4",
+                "color": "000000"
+              }
+            },
+            {
+              "text": " after.",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "segments": [
+            {
+              "text": "Second visible.",
+              "properties": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0 Before boxed after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "text": "Before boxed after.",
+          "segments": [
+            {
+              "text": "Before boxed after.",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "segments": [
+            {
+              "text": "Second visible.",
+              "properties": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-solid",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chbrdr\\brdrs\\brdrw20\\brsp0\\brdrcf0 boxed} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "text": "Before boxed after.",
+          "segments": [
+            {
+              "text": "Before ",
+              "properties": {}
+            },
+            {
+              "text": "boxed",
+              "properties": {
+                "padding": "0in",
+                "border": "0.99pt solid #000000"
+              }
+            },
+            {
+              "text": " after.",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "segments": [
+            {
+              "text": "Second visible.",
+              "properties": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-spaced",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chbrdr\\brdrs\\brdrw20\\brsp80\\brdrcf0 boxed} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "text": "Before boxed after.",
+          "segments": [
+            {
+              "text": "Before ",
+              "properties": {}
+            },
+            {
+              "text": "boxed",
+              "properties": {
+                "padding": "0.0555in",
+                "border": "0.99pt solid #000000"
+              }
+            },
+            {
+              "text": " after.",
+              "properties": {}
+            }
+          ]
+        },
+        {
+          "text": "Second visible.",
+          "segments": [
+            {
+              "text": "Second visible.",
+              "properties": {}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
-import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
+import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, pngIccCompatible, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
 import {pngPasses, filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
 
@@ -524,7 +524,7 @@ export function encodePngImage(
     ...(transparency ? [makeChunk("tRNS", transparency)] : []),
     ...(img.gamma === undefined ? [] : [gammaChunk(img.gamma)]),
     ...(img.chromaticity === undefined ? [] : [chromaticityChunk(img.chromaticity)]),
-    ...(img.icc ? [iccChunk(img.icc)] : []),
+    ...(img.icc && !excludePngChunk("iCCP", options?.pngExcludeChunks) && pngIccCompatible(img.icc, colorType, options?.onPngWarning) ? [iccChunk(img.icc)] : []),
     ...(exactPalette ? [makeChunk("PLTE", exactPalette.bytes), ...(exactPalette.transparency ? [makeChunk("tRNS", exactPalette.transparency)] : [])] : []),
     ...(palette ? [makeChunk("PLTE", pngPalette!.bytes), ...(pngPalette!.transparency ? [makeChunk("tRNS", pngPalette!.transparency)] : [])] : []),
     ...(!options?.omitPngResolution && (resolution !== undefined || options?.density !== undefined) ? [makeChunk("pHYs", phys)] : []),

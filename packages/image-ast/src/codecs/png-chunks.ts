@@ -52,6 +52,16 @@ export function xmpChunk(xmp: Uint8Array, orientation?: number): Uint8Array {
   return makeChunk("iTXt", payload);
 }
 
+export function pngIccCompatible(icc: Uint8Array, colorType: number, onWarning?: (message: string) => void): boolean {
+  const space = String.fromCharCode(...icc.subarray(16, 20));
+  const gray = colorType === 0 || colorType === 4;
+  if (space === "GRAY" && !gray || space === "RGB " && gray) {
+    onWarning?.(`profile 'icc': '${space}': ${gray ? "RGB color space not permitted on grayscale PNG" : "Gray color space not permitted on RGB PNG"}`);
+    return false;
+  }
+  return true;
+}
+
 export function iccChunk(icc: Uint8Array): Uint8Array {
   const compressed = transformBytes(icc, {direction:"encode",format:"zlib"});
   const payload = new Uint8Array(5 + compressed.length);

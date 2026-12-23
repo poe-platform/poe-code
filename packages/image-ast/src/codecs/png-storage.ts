@@ -1,7 +1,7 @@
 import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
-import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
+import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, pngIccCompatible, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
 import {buildExifApp1Segment} from "./exif.js";
 import {createByteCodec, defaultRuntime} from "@poe-code/compression";
 import {checkLimitInputPixels} from "../limits.js";
@@ -394,7 +394,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   }
   if (image.gamma !== undefined && !excludePngChunk("gAMA", options.pngExcludeChunks)) yield gammaChunk(image.gamma);
   if (image.chromaticity !== undefined && !excludePngChunk("cHRM", options.pngExcludeChunks)) yield chromaticityChunk(image.chromaticity);
-  if (image.icc && !excludePngChunk("iCCP", options.pngExcludeChunks)) {
+  if (image.icc && !excludePngChunk("iCCP", options.pngExcludeChunks) && pngIccCompatible(image.icc, header[9]!, options.onPngWarning)) {
     const chunk = iccChunk(image.icc);
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }

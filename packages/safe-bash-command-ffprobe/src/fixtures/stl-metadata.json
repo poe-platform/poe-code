@@ -1,0 +1,41 @@
+{
+  "input": "00:00:01:00,00:00:02:00,Hello world\n00:00:03:00,00:00:04:50,Second line\n",
+  "streams": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "stl",
+        "codec_type": "subtitle",
+        "time_base": "1/100",
+        "start_pts": 100,
+        "start_time": "1.000000",
+        "nb_read_packets": "2"
+      }
+    ],
+    "format": {
+      "format_name": "stl"
+    }
+  },
+  "packets": [
+    {
+      "codec_type": "subtitle",
+      "stream_index": 0,
+      "pts": 100,
+      "pts_time": "1.000000",
+      "duration": 100,
+      "duration_time": "1.000000",
+      "size": "11"
+    },
+    {
+      "codec_type": "subtitle",
+      "stream_index": 0,
+      "pts": 300,
+      "pts_time": "3.000000",
+      "duration": 150,
+      "duration_time": "1.500000",
+      "size": "11"
+    }
+  ]
+}

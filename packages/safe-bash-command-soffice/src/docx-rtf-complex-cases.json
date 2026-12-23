@@ -1,0 +1,206 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct createConverter(wasmLoader, fonts)",
+  "reference": "DOCX -> RTF -> DOCX effective [text, Western, East Asian, complex] language runs. Bare ar canonicalizes to ar-SA. Transient extended-tag IDs and inherited-style reference font loss are excluded.",
+  "cases": [
+    {
+      "name": "complex-ar-SA-direct",
+      "sha256": "e8b4c0692a5f60c5961f465b021d0ab2fd7132b466f377a4355f9866358f396f",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-ar-SA-inherited",
+      "sha256": "5e4f178cabdbaff1f7ceb9deec9c6185f2a36a4689a8b65b8c47b45aa212d2d5",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-ar-SA-nested",
+      "sha256": "2e3484f4ef6aa6c5ef0988adee4d9c0aed83d5e2551852a5dbfa05de80fa61d7",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-ar-direct",
+      "sha256": "9141bf09ab402d9db64d59fe306e28eac1f9090c1092c737ea81ac3bb53b0b05",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-ar-inherited",
+      "sha256": "8b1b07f68604403085402b45a0975026592d6f5e001f6e503d2ba3ecd4aefbec",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-ar-nested",
+      "sha256": "b7787170d54d921d1108b3f04dffe3b11d23f5bf84b699e34045ef30ecb65039",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "combined",
+      "sha256": "a574681ef74328d074a3dee7fe77b49ea8797f8bed5cf10662b81d1abd761b31",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "ja-JP",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "plain",
+      "sha256": "ef05fb9ca7f469c75ca0cb2a463ee96b3ca34830c47281c1caabd48edc574777",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

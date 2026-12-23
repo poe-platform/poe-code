@@ -90,12 +90,12 @@ function input(language: string, placement: string, text = "idi İ ı é", table
 }
 
 for (const placement of ["direct", "character", "paragraph", "default"]) it(`retains East Asian ${placement} inheritance and reset independently of the other channels`, async () => {
-  assert.deepEqual(await inspect(await convert(input("ja-JP", placement))), [[["idi İ ı é", "fr-FR", "ja-JP", "hi-IN"], [" reset ", "fr-FR", "zh-CN", "hi-IN"], ["after", "fr-FR", "ja-JP", "hi-IN"]]]);
+  assert.deepEqual(await inspect(await convert(input("ja-JP", placement))), [[["idi İ ı é", "fr-FR", "ja-JP", "ar-SA"], [" reset ", "fr-FR", "zh-CN", "ar-SA"], ["after", "fr-FR", "ja-JP", "ar-SA"]]]);
 });
 
 it("keeps scoped East Asian languages across paged Unicode text", async () => {
   const text = "é".repeat(8200);
-  assert.deepEqual(await inspect(await convert(input("ja", "character", text))), [[[text, "fr-FR", "ja-JP", "hi-IN"], [" reset ", "fr-FR", "zh-CN", "hi-IN"], ["after", "fr-FR", "ja-JP", "hi-IN"]]]);
+  assert.deepEqual(await inspect(await convert(input("ja", "character", text))), [[[text, "fr-FR", "ja-JP", "ar-SA"], [" reset ", "fr-FR", "zh-CN", "ar-SA"], ["after", "fr-FR", "ja-JP", "ar-SA"]]]);
 });
 
 it("writes East Asian controls in table-cell run groups", async () => {
@@ -109,7 +109,7 @@ it("writes East Asian controls in table-cell run groups", async () => {
 });
 
 for (const tag of ["zh-Hans-HK", "zh-Latn-pinyin", "not_a_tag"]) it(`does not invent an RTF language ID for ${tag}`, async () => {
-  assert.deepEqual(await inspect(await convert(input(tag, "direct"))), [[["idi İ ı é reset after", "fr-FR", "zh-CN", "hi-IN"]]]);
+  assert.deepEqual(await inspect(await convert(input(tag, "direct"))), [[["idi İ ı é reset after", "fr-FR", "zh-CN", "ar-SA"]]]);
 });
 
 for (const failure of ["input", "output", "cancel"] as const) it(`keeps East Asian-language output atomic and releases scratch storage on ${failure}`, async t => {

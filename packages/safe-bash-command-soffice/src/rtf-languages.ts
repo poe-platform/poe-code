@@ -217,6 +217,8 @@ const rtfLanguageIds = new Map(Object.entries(rtfLanguages).map(([id, tag]) => [
 
 export function rtfLanguageId(tag: string): string | undefined {
   try {
+    // Writer resolves bare Arabic to Saudi Arabia, while Intl defaults to Egypt.
+    if (tag.toLowerCase() === "ar") return "1025";
     // Resolve bare and equivalent tags without dropping meaningful variants or extensions.
     return rtfLanguageIds.get(new Intl.Locale(tag).maximize().toString());
   } catch {return undefined;}

@@ -352,6 +352,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
+          const languageComplex = run.languageComplex && rtfLanguageId(run.languageComplex);
+          if (languageComplex) properties += `\\rtlch\\alang${languageComplex}\\ltrch\\loch`;
           const language = run.language && rtfLanguageId(run.language);
           if (language) properties += `\\loch\\lang${language}`;
           const languageAsian = run.languageAsian && rtfLanguageId(run.languageAsian);

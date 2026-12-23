@@ -611,7 +611,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (word === "listtable") {listTableDepth = depth; hidden = true;}
         if (word === "listoverridetable") {overrideTableDepth = depth; hidden = true;}
-        if (word === "listtext") hidden = true;
+        if (word === "listtext" || word === "pntext") hidden = true;
         if (listTableDepth || overrideTableDepth) {
           if (word === "list" && listTableDepth) {listDepth = depth; listId = 0; listStart = 1; listFormat = 0; listLevels = []; listText = "";}
           if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = overrideStart = 0;}

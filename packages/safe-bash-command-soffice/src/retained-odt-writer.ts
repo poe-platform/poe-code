@@ -1503,7 +1503,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (document.documentCustomProperties) yield* read(document.documentCustomProperties);
     yield encoder.encode("</office:meta></office:document-meta>");
   })(), attributes);
-  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || hasStories || document.tabOverMargin !== undefined || document.addParaTableSpacing !== undefined;
+  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || hasStories || document.tabOverMargin !== undefined || document.addParaTableSpacing !== undefined || document.paintHellOverHeaderFooter !== undefined;
   if (hasSettings) await writer.addSource("settings.xml", (async function* () {
     // Word notes use a two-inch separator, clamped to the print width, at 60%
     // of the Normal font height. Preserve external leading so this compatibility
@@ -1514,6 +1514,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (gutterAtTop) yield encoder.encode('<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>');
     // Word includes the last paragraph's lower and line spacing in both stories.
     if (hasStories) yield encoder.encode('<config:config-item config:name="HeaderSpacingBelowLastPara" config:type="boolean">true</config:config-item>');
+    // Word paints body-anchored background frames after header/footer text.
+    if (document.paintHellOverHeaderFooter !== undefined) yield encoder.encode(`<config:config-item config:name="PaintHellOverHeaderFooter" config:type="boolean">${document.paintHellOverHeaderFooter}</config:config-item>`);
     // Older Word modes allow italic overhang as well as tabs beyond the margin.
     if (document.tabOverMargin !== undefined) yield encoder.encode(`<config:config-item config:name="TabOverMargin" config:type="boolean">${document.tabOverMargin}</config:config-item>`);
     // Word ignores qualifying blanks when measuring lines around inline pictures.

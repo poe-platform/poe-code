@@ -1,4 +1,4 @@
-import { rawAudioAsts } from "./raw-audio.js";
+import { parseRawAudio, rawAudioAsts } from "./raw-audio.js";
 import { imaBlockFrames } from "./wav-ima.js";
 import { mpegFrame } from "@poe-code/audio-ast";
 import { decodeH264Samples } from "../h264.js";
@@ -390,6 +390,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
             : info.formatTag === 7 ? "pcm_mulaw"
               : info.formatTag === 6 ? "pcm_alaw"
                 : info.formatTag === 17 ? "adpcm_ima_wav" : "pcm_s16le";
+      const pcm16 = info.formatTag === 1 && info.bitsPerSample === 16;
       const g711 = codecName === "pcm_mulaw" || codecName === "pcm_alaw";
       const ima = codecName === "adpcm_ima_wav";
       const blockAlign = info.blockAlign ?? 0;
@@ -411,7 +412,8 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         const tail = ima ? Math.floor((payload.byteLength % blockAlign) / (channels * 4)) * channels * 4 : 0;
         const duration = ima
           ? Math.floor(payload.byteLength / blockAlign) * blockFrames + (tail ? imaBlockFrames(tail, channels) : 0)
-          : g711 ? payload.byteLength / channels : 1024;
+          : pcm16 ? Math.floor(payload.byteLength / (channels * 2))
+            : g711 ? payload.byteLength / channels : 1024;
         audioDuration += duration;
         return {
           ...s,
@@ -422,6 +424,19 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           duration
         };
       });
+      let decodedAudio: MediaTrack["decodedAudio"];
+      if ((pcm16 || g711) && options.decodeAudio !== false) {
+        budget.checkCpu();
+        const size = samples.reduce((total, sample) => total + sample.data.byteLength, 0);
+        budget.allocateMemory(size);
+        try {
+          decodedAudio = parseRawAudio(concatBytes(samples.map(sample => sample.data)),
+            pcm16 ? "s16le" : codecName === "pcm_mulaw" ? "mulaw" : "alaw",
+            { ...options, budget, sampleRate, channels }).tracks[0]!.decodedAudio;
+        } finally {
+          budget.releaseMemory(size);
+        }
+      }
       tracks.push({
         id: i + 1,
         type: "audio",
@@ -444,11 +459,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           }
         ],
         samples,
-        ...(g711 && options.decodeAudio !== false ? {
-          decodedAudio: rawAudioAsts().find(plugin => plugin.id === (codecName === "pcm_mulaw" ? "mulaw" : "alaw"))!
-            .parse(concatBytes(samples.map(sample => sample.data)), { ...options, sampleRate, channels })
-            .tracks[0]!.decodedAudio
-        } : {}),
+        ...(decodedAudio ? { decodedAudio } : {}),
         metadata
       });
     } else {
@@ -758,7 +769,7 @@ export function probeAvi(
   bytes: Uint8Array,
   options: ParseMediaOptions & { showPackets?: boolean; showFrames?: boolean } = {}
 ): MediaProbeResult {
-  const doc = parseAvi(bytes, options);
+  const doc = parseAvi(bytes, { ...options, decodeAudio: options.decodeAudio ?? options.showFrames === true });
   return buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.avi", {
     ...options,
     formatName: "avi",

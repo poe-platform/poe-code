@@ -3195,9 +3195,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // Native hyperlinks retain separate first/last selection bands. Only
       // equal full-frame interior bands can share one PDF annotation.
       let hyperlinkRangeIndex = 0;
-      let joinedLink: {source: number; page: PdfPage; uri: string; rect: [number, number, number, number]} | undefined;
+      let joinedLink: {tags: ReturnType<PdfParagraphTags["endLink"]>[]; source: number; page: PdfPage; uri: string; rect: [number, number, number, number]} | undefined;
       const finishJoinedLink = () => {
-        if (joinedLink) joinedLink.page.addLinkAnnotation({uri: joinedLink.uri, rect: joinedLink.rect});
+        if (joinedLink) {
+          joinedLink.page.addLinkAnnotation({uri: joinedLink.uri, rect: joinedLink.rect});
+          const index = doc.cos.resolveArray(dictGet(joinedLink.page.pageDict, "Annots"))!.items.length - 1;
+          for (const tag of joinedLink.tags) dictSet(tag, "SofficeLink", cosNumber(index));
+        }
         joinedLink = undefined;
       };
       for (let lineIndex = 0; ; lineIndex++) {
@@ -3216,7 +3220,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const interiorSource = bodySelection && !lastLine && nativeLink && nativeLink.start < start
           && nativeLink.end > (hardBreakStyles.get(lineIndex)?.end ?? end) ? nativeLink.source : undefined;
         if (interiorSource === undefined) finishJoinedLink();
-        const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}) => {
+        const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}, tag?: ReturnType<PdfParagraphTags["endLink"]>) => {
           const {uri, rect} = annotation;
           if (bodySelection && spacingRule) {
             // Authored spacing selects the logical line box, including leading
@@ -3230,9 +3234,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             && rect[2] === Math.round((left() + contentWidth()) * 20) / 20 + 0.057;
           if (joinedLink && (!full || joinedLink.source !== interiorSource || joinedLink.page !== page || joinedLink.uri !== uri
             || joinedLink.rect[0] !== rect[0] || joinedLink.rect[2] !== rect[2] || joinedLink.rect[1] !== rect[3])) finishJoinedLink();
-          if (!full) page.addLinkAnnotation(annotation);
-          else if (joinedLink) joinedLink.rect[1] = rect[1];
-          else joinedLink = {source: interiorSource, page, uri, rect};
+          if (!full) {
+            page.addLinkAnnotation(annotation);
+            if (tag) dictSet(tag, "SofficeLink", cosNumber(doc.cos.resolveArray(dictGet(page.pageDict, "Annots"))!.items.length - 1));
+          }
+          else if (joinedLink) { joinedLink.rect[1] = rect[1]; if (tag) joinedLink.tags.push(tag); }
+          else joinedLink = {source: interiorSource, page, uri, rect, tags: tag ? [tag] : []};
         };
         // CalcFrameRects extends a selected line break to the text frame,
         // independently of the paragraph's right indent and painted glyphs.
@@ -3513,7 +3520,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (block.textAlignment) segment.line.glyphs = segment.line.glyphs.map(glyph => ({...glyph, baselineRise: textRise(glyph.style) + (glyph.baselineRise ?? glyph.style?.baselineRise ?? docxScript(glyph.style?.size ?? size, glyph.style?.verticalAlign, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.style?.emphasis).baselineRise)}));
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, glyphOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
-              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection || rtf ? addBodyLink : undefined, block.endnoteSeparator !== undefined && !wordSpacing && !odtFonts && !rtf);
+              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection || rtf ? addBodyLink : undefined, block.endnoteSeparator !== undefined && !wordSpacing && !odtFonts && !rtf, tagged);
             for (const tab of segment.line.tabs) {
               const active = tab.style, x = segment.left + tab.x, next = x + tab.advance;
               const leader = docxTabLeader(tabStops ?? [], lineIndent(lineIndex === 0) + x, lineIndent(lineIndex === 0) + next,
@@ -3544,10 +3551,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
           emitComments(start, x);
           let rotationPaint: {start: number; x: number; advance: number} | undefined;
-          let selectionUri: string | undefined, selectionLoss = 0;
+          let selectionUri: string | undefined, selectionLoss = 0, linkStart: number | undefined;
           const finishLink = () => {
-            if (link) addBodyLink({uri: link.uri, rect: bodySelection ? [Math.round(link.left * 20) / 20 - 0.007, Math.round((y - descent) * 20) / 20, Math.round(link.right * 20) / 20 + 0.057, Math.round((y + ascent) * 20) / 20] : [link.left, y - descent, link.right, y + ascent]});
-            link = undefined;
+            if (link) addBodyLink({uri: link.uri, rect: bodySelection ? [Math.round(link.left * 20) / 20 - 0.007, Math.round((y - descent) * 20) / 20, Math.round(link.right * 20) / 20 + 0.057, Math.round((y + ascent) * 20) / 20] : [link.left, y - descent, link.right, y + ascent]}, linkStart === undefined ? undefined : tags!.endLink(page, linkStart));
+            link = undefined; linkStart = undefined;
           };
           // NBSP common underlines retain their logical origin only within
           // the current visual line and matching contiguous paint selection.
@@ -4262,6 +4269,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (link?.uri !== active?.uri) finishLink();
               // Selection retains the logical cursor independently of the glyph device offset.
               if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset), right: x};
+              if (tags && link && !link.uri.startsWith("#") && linkStart === undefined) linkStart = tags.beginLink(page);
               let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : (writerPageGeometry && active.pageFieldFormat === undefined ? formatDocxCounter : formatCounter)(doc.pageCount + pageNumberOffset, active.pageFieldFormat ?? pageNumberFormat)) : text.slice(offset, end);
               if (bodyPaint || endnotePaint) part = part.replaceAll("\u2011", "-");
               if (active?.checkbox !== undefined) {
@@ -4625,6 +4633,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 if (link?.uri !== active?.uri) finishLink();
                 if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset, right: spaceX};
+                if (tags && link && !link.uri.startsWith("#") && linkStart === undefined) linkStart = tags.beginLink(page);
                 const paintX = spaceX + textOriginOffset + (active?.rotation ? 0 : bodyGlyphOriginOffset);
                 paintText(" ", {x: paintX, y: y + rise, size: paintSize, font, color: spaceColor});
                 if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {

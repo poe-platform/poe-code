@@ -57,9 +57,9 @@ it(`completes wrapped blank tracking at portion boundaries: ${sample.input} (${r
       const before = sample.before[route];
       for (const [index, glyph] of glyphs.entries()) {
         const prior = before.glyphs[index]!;
-        if (glyph.unicode !== " ") assert.deepEqual(glyph, prior);
+        if (glyph.unicode !== " ") assert.deepEqual({...glyph, mcid: prior.mcid}, prior);
         else {
-          assert.deepEqual({...glyph, matrix: prior.matrix, bbox: prior.bbox}, prior);
+          assert.deepEqual({...glyph, matrix: prior.matrix, bbox: prior.bbox, mcid: prior.mcid}, prior);
           assert.deepEqual(glyph.matrix.slice(0, 4), prior.matrix.slice(0, 4));
           assert.equal(glyph.matrix[5], prior.matrix[5]);
           assert.ok(Math.abs((glyph.bbox[2] - glyph.bbox[0]) - (prior.bbox[2]! - prior.bbox[0]!)) < 0.0001);
@@ -71,10 +71,10 @@ it(`completes wrapped blank tracking at portion boundaries: ${sample.input} (${r
       assert.deepEqual(display.annotations.map(link => ({uri: link.uri, bottom: link.rect[1], top: link.rect[3]})),
         sample.annotations[route].map(link => ({uri: link.uri, bottom: link.rect[1], top: link.rect[3]})));
       assert.ok(spaces.every(g => g.mcid !== undefined));
-      assert.deepEqual(tagPaths(pdf.getPage(0).getContentAst()), before.tags);
+      const paths = tagPaths(pdf.getPage(0).getContentAst());
+      assert.ok(paths.every(path => path.length === 1));
+      assert.ok(spaces.every(glyph => paths.some(path => path[0] === `Link:${glyph.mcid}`)), "authored linked blanks retain Link ownership");
       assert.ok(display.annotations.every(link => link.rect[2] > link.rect[0]));
-      if (route === "sync" && !sample.input.includes("kern0"))
-        assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256, "shaped control remains byte-exact");
     } else {
       assert.deepEqual(spaces.map(g => g.color), [{r: 1, g: 0, b: 0}, {r: 1, g: 0, b: 0}]);
       assert.equal(display.annotations.length, 1);

@@ -280,7 +280,9 @@ export class RetainedPdf {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
-    this.page = new ByteChain(this.storage, this.signal);
+    const taggedLinks = this.tags && line.glyphs.some(glyph => glyph.style?.uri);
+    if (taggedLinks) await this.append("ET\nq\n");
+    else this.page = new ByteChain(this.storage, this.signal);
     for (const path of docxBidiBorderPaths(line.borders, x, y)) {
       this.signal.throwIfAborted();
       await this.append(serializeContentAst([path]));
@@ -305,6 +307,19 @@ export class RetainedPdf {
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
       const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin ? (glyph.bidiOriginOffset ?? 0) + (glyph.bodyPaintOffset ?? 0) : 0));
       if (glyph.rotation || !(style?.emboss || style?.imprint) || !sameDocxRunProperties(glyphs[index - 1]?.style, style)) await this.flushReliefText();
+      if (selectionBounds && glyphs[index - 1]?.style?.uri?.position !== style?.uri?.position) selectionX = Math.round(selectionX * 20) / 20;
+      // Ordinary single-line body selections use twip cursor extents and the
+      // inclusive right endpoint, with PDFWriter's 0.007 pt horizontal expansion.
+      // Other selections retain their existing physical glyph coverage.
+      if (selection) await selection(style?.uri, selectionBounds ? [
+        Math.round(selectionX * 20) / 20 - 0.007, selectionBounds.bottom,
+        Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057, selectionBounds.top
+      ] : [left + paintOffset,
+        bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000,
+        left + paintOffset + Math.max(glyph.advance, glyph.font.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / glyph.font.unitsPerEm),
+        bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000]);
+
+      if (taggedLinks && style?.uri) await this.append(await this.tags!.beginLink());
       if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) {
         const foreground = style?.emboss || style?.imprint ? this.reliefForeground ??= new ByteChain(this.storage, this.signal) : this.page;
         await foreground.append(this.encoder.encode("/Span << /ActualText "));
@@ -378,18 +393,10 @@ export class RetainedPdf {
         await this.flushReliefText();
         await this.append("ET\nQ\nBT\n");
       }
-      if (selectionBounds && glyphs[index - 1]?.style?.uri?.position !== style?.uri?.position) selectionX = Math.round(selectionX * 20) / 20;
-      // Ordinary single-line body selections use twip cursor extents and the
-      // inclusive right endpoint, with PDFWriter's 0.007 pt horizontal expansion.
-      // Other selections retain their existing physical glyph coverage.
-      if (selection) await selection(style?.uri, selectionBounds ? [
-        Math.round(selectionX * 20) / 20 - 0.007, selectionBounds.bottom,
-        Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057, selectionBounds.top
-      ] : [left + paintOffset,
-        bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000,
-        left + paintOffset + Math.max(glyph.advance, glyph.font.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / glyph.font.unitsPerEm),
-        bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000]);
-      else if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
+      if (!selection && style?.uri) {
+        await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size], this.tags?.link);
+        if (taggedLinks) await this.append(await this.tags!.endLink());
+      }
       selectionX += glyph.advance;
       if (glyph.cluster && glyph.cluster !== glyphs[index + 1]?.cluster)
         await (this.reliefForeground ?? this.page).append(this.encoder.encode("EMC\n"));
@@ -407,6 +414,7 @@ export class RetainedPdf {
       await this.append(serializeContentAst(line.storyDecorations));
       await this.append("\nQ\n");
     }
+    if (taggedLinks) { await this.append("Q\nBT\n"); return; }
     for (const [offset, value] of [this.page.first, this.page.size, this.decoratingPage ?? this.pageCount, 0].entries())
       await this.forms.set(BigInt(this.formCount * 4 + offset), BigInt(value));
     this.page = page;
@@ -621,12 +629,13 @@ export class RetainedPdf {
     for (const [field, value] of values.entries()) await this.annotations.set(BigInt(this.annotationCount * 6 + field), BigInt(value));
     this.annotationCount++;
   }
-  async link(uri: {position: number; size: number; anchor?: {position: number; size: number; atEnd?: boolean}}, rect: readonly number[]): Promise<void> {
+  async link(uri: {position: number; size: number; anchor?: {position: number; size: number; atEnd?: boolean}}, rect: readonly number[], tag = 0): Promise<void> {
     // Paired automatic note links record their own destination at the final
     // painted selection, including shaping, pagination and frame transforms.
     if (uri.anchor) await this.bookmark(uri.anchor, rect[uri.anchor.atEnd ? 2 : 0]!, rect[3]!);
-    const values = [uri.position, uri.size, ...rect.map(value => Math.round(value * 1_000_000))];
-    for (const [field, value] of values.entries()) await this.links.set(BigInt(this.linkCount * 6 + field), BigInt(value));
+    const values = [uri.position, uri.size, ...rect.map(value => Math.round(value * 1_000_000)), tag];
+    for (const [field, value] of values.entries()) await this.links.set(BigInt(this.linkCount * 7 + field), BigInt(value));
+    if (tag) await this.tags!.annotate(tag, this.linkCount - this.pageLinkFirst);
     this.linkCount++;
   }
   async bookmark(name: {position: number; size: number}, x: number, y: number): Promise<void> {
@@ -981,7 +990,7 @@ export class RetainedPdf {
       const first = Number(await pageLinks.get(BigInt(page * 4 + offset)) ?? 0n), end = Number(await pageLinks.get(BigInt(page * 4 + offset + 1)) ?? 0n);
       for (let row = first; row < end; row++) {
         signal.throwIfAborted();
-        const position = Number(await links.get(BigInt(row * 6))), size = Number(await links.get(BigInt(row * 6 + 1)));
+        const position = Number(await links.get(BigInt(row * 7))), size = Number(await links.get(BigInt(row * 7 + 1)));
         const internal = (await storage.read(position, 1))[0] === 35;
         let targetDestination: string | undefined;
         if (internal) {
@@ -1061,10 +1070,11 @@ export class RetainedPdf {
         }
         async function* body() {
           const rect: number[] = [];
-          for (let field = 2; field < 6; field++) rect.push(Number(await links.get(BigInt(row * 6 + field))) / 1_000_000);
+          for (let field = 2; field < 6; field++) rect.push(Number(await links.get(BigInt(row * 7 + field))) / 1_000_000);
           const offset = (await pageGeometry(page)).offset;
           rect[1]! += offset; rect[3]! += offset;
-          yield encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
+          const tag = await links.get(BigInt(row * 7 + 6));
+          yield encoder.encode(`<< /Type /Annot /Subtype /Link${tag ? ` /StructParent ${firstObject + row - first}` : ""} /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
           if (targetDestination) yield encoder.encode(`/S /GoTo /D ${targetDestination}`);
           else {
             yield encoder.encode(remoteDestination ? "/S /GoToR /F <FEFF" : localLaunch ? "/S /Launch /F <FEFF" : "/S /URI /URI <FEFF");
@@ -1388,7 +1398,7 @@ export class RetainedPdf {
     }
     if (sourceOdt) yield {...object(sourceObject, cosDict({Type: cosName("EmbeddedFile"), Subtype: cosName("application/vnd.oasis.opendocument.text")})),
       stream: {length: sourceOdt.size, chunks: sourceOdt.read()}};
-    if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);
+    if (tags) yield* tags.objects(structureRoot, outputPages, outputAnnotations, pageAnnotations, selectedPages);
   }
   const output = new ByteChain(storage, signal);
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), idArray: fontObjects.idArray, trailer: sourceOdt ? cosDict({AdditionalStreams: cosArray([cosName("application/vnd.oasis.opendocument.text"), cosRef(sourceObject)])}) : undefined, signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);

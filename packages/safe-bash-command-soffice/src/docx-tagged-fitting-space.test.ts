@@ -46,9 +46,9 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    // Keep whole-gap byte guards, including independently qualified command
-    // admission corrections. Historical before/reference records remain intact.
-    if (sample.syntheticIndex === null || "preserveRoutes" in sample && Array.isArray(sample.preserveRoutes) && sample.preserveRoutes.includes(route)) {
+    // Untagged bytes stay fixed; tagged exports retain paint while adding Link ownership.
+    const preserve = sample.syntheticIndex === null || "preserveRoutes" in sample && Array.isArray(sample.preserveRoutes) && sample.preserveRoutes.includes(route);
+    if (preserve && !sample.taggedPDF) {
       assert.equal(createHash("sha256").update(output).digest("hex"),
         tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
           ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
@@ -61,21 +61,39 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
       bbox: glyph.bbox, baselineY: glyph.baselineY, advanceWidth: glyph.advanceWidth, matrix: glyph.matrix,
       fontSize: glyph.fontSize, fontName: glyph.fontName, color: glyph.color}));
-    assert.deepEqual(glyphs.map(glyph => glyph.unicode), sample.reference.map(glyph => glyph.char));
-    const index = sample.syntheticIndex, blank = glyphs[index]!, expected = sample.reference[index]!;
-    assert.deepEqual([...glyphs.slice(0, index), ...glyphs.slice(index + 1)], before.glyphs);
-    assert.equal(blank.unicode, " ");
-    assert.deepEqual([blank.color.r, blank.color.g, blank.color.b], expected.color);
-    assert.equal(blank.fontName, glyphs[index - 1]!.fontName);
-    assert.equal(blank.fontSize, glyphs[index - 1]!.fontSize);
-    assert.equal(blank.baselineY, glyphs[index - 1]!.baselineY);
-    assert.deepEqual(blank.matrix.slice(0, 4), glyphs[index - 1]!.matrix.slice(0, 4));
-    // Synthetic placement completes the retained physical portion in twips.
-    // This comparison does not qualify the other glyphs' raw origin residuals.
-    assert.equal(Math.round(blank.matrix[4]! * 20), Math.round(expected.origin[0]! * 20));
+    let controlAnnotations: {uri: string | undefined; rect: readonly number[]}[] | undefined;
+    if (preserve) {
+      const plainArgs = [...args]; plainArgs[2] = "pdf";
+      const control = route === "sync" ? runSofficeCliSync(plainArgs, files) : await createSofficeCommand().execute({
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(plainArgs), signal: new AbortController().signal,
+        stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+      });
+      assert.equal(control.exitCode, 0);
+      const plain = PdfDocument.load(route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath)).getPage(0).evaluateDisplayList();
+      if (sample.syntheticIndex === null) assert.deepEqual(glyphs, plain.glyphs.map(({unicode, charCode, bbox, baselineY, advanceWidth, matrix, fontSize, fontName, color}) =>
+        ({unicode, charCode, bbox, baselineY, advanceWidth, matrix, fontSize, fontName, color})));
+      controlAnnotations = plain.annotations.map(link => ({uri: link.uri, rect: link.rect}));
+    }
+    if (!preserve || sample.syntheticIndex !== null) {
+      assert.deepEqual(glyphs.map(glyph => glyph.unicode), sample.reference.map(glyph => glyph.char));
+      const index = sample.syntheticIndex!, blank = glyphs[index]!, expected = sample.reference[index]!;
+      assert.deepEqual([...glyphs.slice(0, index), ...glyphs.slice(index + 1)],
+        preserve ? [...before.glyphs.slice(0, index), ...before.glyphs.slice(index + 1)] : before.glyphs);
+      assert.equal(blank.unicode, " ");
+      assert.deepEqual([blank.color.r, blank.color.g, blank.color.b], expected.color);
+      assert.equal(blank.fontName, glyphs[index - 1]!.fontName);
+      assert.equal(blank.fontSize, glyphs[index - 1]!.fontSize);
+      assert.equal(blank.baselineY, glyphs[index - 1]!.baselineY);
+      assert.deepEqual(blank.matrix.slice(0, 4), glyphs[index - 1]!.matrix.slice(0, 4));
+      // Synthetic placement completes the retained physical portion in twips.
+      // This comparison does not qualify the other glyphs' raw origin residuals.
+      assert.equal(Math.round(blank.matrix[4]! * 20), Math.round(expected.origin[0]! * 20));
+      assert.ok(tagPaths(page.getContentAst()).some(path => path.at(-1) === `P:${display.glyphs[index]!.mcid}`),
+        "the synthetic blank belongs to its paragraph, outside authored links");
+    }
     assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})),
-      ("qualifiedLineBoxAnnotations" in sample ? sample.qualifiedLineBoxAnnotations?.[route] : undefined)
+      controlAnnotations ?? ("qualifiedLineBoxAnnotations" in sample ? sample.qualifiedLineBoxAnnotations?.[route] : undefined)
         ?? before.annotations.map(link => ({uri: link.uri, rect: link.rect})));
-    assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
+    assert.ok(tagPaths(page.getContentAst()).every(path => path.length === 1 && ["P", "Link"].includes(path[0]!.split(":")[0]!)));
   } finally {await fs.destroy();}
 });

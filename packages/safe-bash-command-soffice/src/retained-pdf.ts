@@ -2796,9 +2796,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       return linkSource && !linkSource.done && linkSource.value.start <= offset ? linkSource.value.uri?.source : undefined;
     };
-    let joinedLink: {source: number; uri: {position: number; size: number}; rect: [number, number, number, number]} | undefined;
+    let joinedLink: {tag?: number | undefined; source: number; uri: {position: number; size: number}; rect: [number, number, number, number]} | undefined;
     const finishJoinedLink = async () => {
-      if (joinedLink) await pdf.link(joinedLink.uri, joinedLink.rect);
+      if (joinedLink) await pdf.link(joinedLink.uri, joinedLink.rect, joinedLink.tag);
       joinedLink = undefined;
     };
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
@@ -3265,10 +3265,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (joinedLink && (!full || joinedLink.source !== interiorSource || joinedLink.uri.position !== link.uri.position
             || joinedLink.uri.size !== link.uri.size || joinedLink.rect[0] !== rect[0] || joinedLink.rect[2] !== rect[2]
             || joinedLink.rect[1] !== rect[3])) await finishJoinedLink();
-          if (!full) await pdf.link(link.uri, rect);
+          if (!full) await pdf.link(link.uri, rect, pdf.tags?.link);
           else if (joinedLink) joinedLink.rect[1] = rect[1];
-          else joinedLink = {source: interiorSource!, uri: link.uri, rect};
+          else joinedLink = {source: interiorSource!, uri: link.uri, rect, tag: pdf.tags?.link};
         }
+        if (pdf.tags) await pdf.append(await pdf.tags.endLink());
         link = undefined;
       };
       let background: {active: NonNullable<typeof paragraphStyle>; paintedLeft: number; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
@@ -4066,6 +4067,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             // Selection retains the logical cursor independently of the glyph device offset.
             if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (text instanceof RetainedRtfText ? bodyTextOriginOffset : textOriginOffset), right: x, bottom: y - descent, top: y + ascent};
+            if (link && pdf.tags && !active?.image) await pdf.append(await pdf.tags.beginLink(
+              interiorSource !== undefined && joinedLink && joinedLink.source === active?.uri?.source ? joinedLink.tag : undefined));
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
             if (link && !bodySelection) {
               const font = docxEmbeddedFont((active?.bold ?? heading) ? active?.italic ? "BoldItalic" : "Bold" : active?.italic ? "Italic" : "Regular", paintFamily);
@@ -4804,6 +4807,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + (text instanceof RetainedRtfText ? bodyTextOriginOffset : textOriginOffset), right: spaceX, bottom: y - descent, top: y + ascent};
+            if (link && pdf.tags) await pdf.append(await pdf.tags.beginLink(
+              interiorSource !== undefined && joinedLink && joinedLink.source === active?.uri?.source ? joinedLink.tag : undefined));
             // Emit incrementally without allocating the authored gap.
             for (let position = offset; position < paintEnd; position++) {
               await pdf.append(`${scale} 0 0 1 ${spaceX + textOriginOffset} ${y + rise} Tm\n${color} rg\n`);

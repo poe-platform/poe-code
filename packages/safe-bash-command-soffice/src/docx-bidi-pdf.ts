@@ -12,14 +12,16 @@ import {runKerning} from "./pptx-kerning.js";
 import {docxShadowColor} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
 import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
-import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
+import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfCosDict, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph, DocxShapedTab} from "./docx-bidi.js";
 import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}) => void, endnotePaint = false): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}, tag?: PdfCosDict) => void, endnotePaint = false, tagged = false): void {
+  const taggedLinks = tagged && line.glyphs.some(glyph => glyph.style?.uri);
+  const pageFonts = page.cosDoc.resolveDict(dictGet(page.getResourcesDict(), "Font")) ?? cosDict({});
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
@@ -57,14 +59,28 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
   let underlineEnd = -1, underlineLeft = 0, underlineWidth = 0, isolatedUnderline = false;
   let selectionX = x;
   let link: {uri: string; rect: [number, number, number, number]} | undefined;
+  let linkStart = 0;
+  const finishLink = () => {
+    if (!link) return;
+    const properties = taggedLinks ? cosDict({}) : undefined;
+    if (properties) content.push({kind: "marked-content", tag: "Link", properties, children: content.splice(linkStart)});
+    if (selection) selection(link, properties);
+    else {
+      page.addLinkAnnotation(link);
+      if (properties) dictSet(properties, "SofficeLink", cosNumber(page.cosDoc.resolveArray(dictGet(page.pageDict, "Annots"))!.items.length - 1));
+    }
+    link = undefined;
+  };
   for (const [index, glyph] of glyphs.entries()) {
+    if (link && link.uri !== glyph.style?.uri) finishLink();
+    if (!link) linkStart = content.length;
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
     });
     const rotationStart = content.length;
     const encodedFont = docxLiteralPdfFont(glyph.font, glyph.unicode);
     let font = fonts.get(encodedFont);
-    if (!font) { font = {name: `F${fonts.size}`, glyphs: new Map()}; fonts.set(encodedFont, font); }
+    if (!font) { font = {name: taggedLinks ? `LinkFont${pageFonts.entries.length + fonts.size}` : `F${fonts.size}`, glyphs: new Map()}; fonts.set(encodedFont, font); }
     font.glyphs.set(glyph.id, glyph.unicode);
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
@@ -116,7 +132,6 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
     // Writer selects integer-twip cursor extents, including the right endpoint.
     // PDFWriter expands each horizontal edge by seven thousandths of a point.
     // Only the qualified body caller supplies selection bounds.
-    if (link && link.uri !== style?.uri) { if (selection) selection(link); else page.addLinkAnnotation(link); link = undefined; }
     if (style?.uri) {
       const start = selectionBounds ? Math.round(selectionX * 20) / 20 - 0.007 : left + paintOffset + glyphOffset;
       const end = selectionBounds ? Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057 : start + glyph.advance;
@@ -363,7 +378,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
   }
   if (link) {
     if (link.uri === continuation?.uri) link.rect[2] = continuation.right;
-    if (selection) selection(link); else page.addLinkAnnotation(link);
+    finishLink();
   }
   if (deviceUnderline) {
     const metrics = docxSingleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font);
@@ -395,16 +410,22 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
   if (line.storyDecorations) content.push({kind: "graphics-group", ops: [
     {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x, y].map(value => cosNumber(value))}, ...line.storyDecorations
   ]});
-  const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});
-  const form = page.cosDoc.allocateObject(cosStream(serializeContentAst(content), {dict: cosDict({
-    Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, page.width, page.height].map(value => cosNumber(value))), Resources: resources
-  })}));
-  const pageResources = page.getResourcesDict();
-  const objects = page.cosDoc.resolveDict(dictGet(pageResources, "XObject")) ?? cosDict({});
-  let name = `Bidi${objects.entries.length}`;
-  while (dictGet(objects, name)) name += "_";
-  dictSet(objects, name, form); dictSet(pageResources, "XObject", objects);
-  page.setContentAst([...page.getContentAst(), {kind: "xobject", name}]);
+  if (taggedLinks) {
+    for (const [font, entry] of fonts) dictSet(pageFonts, entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs));
+    dictSet(page.getResourcesDict(), "Font", pageFonts);
+    page.setContentAst([...page.getContentAst(), {kind: "graphics-group", ops: content}]);
+  } else {
+    const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});
+    const form = page.cosDoc.allocateObject(cosStream(serializeContentAst(content), {dict: cosDict({
+      Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, page.width, page.height].map(value => cosNumber(value))), Resources: resources
+    })}));
+    const pageResources = page.getResourcesDict();
+    const objects = page.cosDoc.resolveDict(dictGet(pageResources, "XObject")) ?? cosDict({});
+    let name = `Bidi${objects.entries.length}`;
+    while (dictGet(objects, name)) name += "_";
+    dictSet(objects, name, form); dictSet(pageResources, "XObject", objects);
+    page.setContentAst([...page.getContentAst(), {kind: "xobject", name}]);
+  }
   for (const {image, x: offset} of line.images) {
     const {bytes, width, height, margins, crop} = image;
     const left = x + offset + (margins?.left ?? 0), bottom = y + (margins?.bottom ?? 0);

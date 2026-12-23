@@ -94,7 +94,7 @@ for (const route of ["sync", "async", "command"] as const) {
     const input = document('<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
       + paragraph("Merged", '<w:pStyle w:val="Normal"/>') + paragraph("Second paragraph") + '</w:tc></w:tr>'
       + '<w:tr><w:tc>' + paragraph("Left") + '</w:tc><w:tc>' + paragraph("Right") + '</w:tc></w:tr></w:tbl>');
-    const tagged = await convert(input, {UseTaggedPDF: true}), plain = await convert(input, {});
+    const tagged = await convert(input, {UseTaggedPDF: true}), plain = await convert(input, {UseTaggedPDF: false});
     assert.deepEqual(await inspect(tagged), [{role: "Table", children: [
       {role: "TR", children: [{...cell("Merged", "Second paragraph"), colSpan: 2}]},
       {role: "TR", children: [cell("Left"), cell("Right")]}

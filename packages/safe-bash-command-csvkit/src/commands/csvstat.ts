@@ -67,10 +67,7 @@ function format(value: TableValue, runtime: Runtime): TableValue {
     limits: runtime.context.limits, step: runtime.step, retain: bytes => runtime.retain(bytes)
   });
   let end = result.length;
-  // Decimal patterns already trim fractional zeroes; printf uses csvstat's rstrip.
-  if (runtime.options.decimal_format !== "#,##0.###") {
-    while (end > 0 && result[end - 1] === "0") { runtime.step(); end--; }
-  }
+  while (end > 0 && result[end - 1] === "0") { runtime.step(); end--; }
   while (end > 0 && result[end - 1] === ".") { runtime.step(); end--; }
   return result.slice(0, end);
 }

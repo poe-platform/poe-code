@@ -2,12 +2,13 @@ import {docxEmojiFonts, needsEmojiShaping} from "./docx-emoji-font.js";
 import { docxRunFont } from "./docx-run-font.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxRotationMetrics } from "./docx-character-rotation.js";
-import {continuesRunKerning, fontPairKerning} from "./pptx-kerning.js";
+import {continuesRunKerning, fontPairKerning, runKerning} from "./pptx-kerning.js";
+import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
 import { docxCircleFont } from "./docx-circle-font.js";
 import {docxMathRise, docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
-import {docxFitSpacing, sameDocxRunProperties} from "./docx-run-size.js";
+import {docxFitSpacing, docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {docxFontHeight, docxParagraphAscent, docxScript, rtfSuperscript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
@@ -26,6 +27,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
+  kerningPaintOffset?: number;
   bidiOriginOffset?: number; notePaintOffset?: number; bodyPaintOffset?: number; spaceExpansion?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number; textHeight: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
@@ -948,6 +950,33 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
           border.left += expansion(border.left); border.right += expansion(border.right);
         }
         width += edges.length * spacing;
+      }
+      // Ordinary Latin footnotes use the same cumulative device/PDF rounding
+      // as body kerning. Keep this paint delta separate from layout, note-label
+      // advances and bidi origins; decorations still use the original geometry.
+      if (roundFootnotePortions && direction === "ltr" && !tabPortions.length
+          && glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
+            && !glyph.cluster && !glyph.bidiOriginOffset && !glyph.spaceExpansion)) {
+        let tracked: ReturnType<typeof docxTrackedGlyphs> | undefined, origin = 0, painted = 0;
+        for (const [index, glyph] of glyphs.entries()) {
+          signal.throwIfAborted();
+          const style = glyph.style, previous = glyphs[index - 1];
+          if (!style?.autoKerning || style.noteLabel || style.characterSpacing || style.verticalAlign || style.smallCaps
+              || glyph.rotation || glyph.skew || glyph.y || (style.horizontalScale ?? 100) !== 100
+              || !(style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier")) {
+            tracked = undefined;
+            continue;
+          }
+          if (!previous || !sameDocxRunProperties(previous.style, style) || previous.font !== glyph.font
+              || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) tracked = undefined;
+          const kern = tracked ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;
+          if (!tracked) {
+            tracked = docxTrackedGlyphs(glyph.size, !!style.bold, !!style.italic, style.fontFamily, 0);
+            origin = glyph.x;
+            painted = 0;
+          } else painted += docxRunWidth(previous!.unicode, glyph.size, !!style.bold, !!style.italic, style.fontFamily, false, 0, true) + kern;
+          glyph.kerningPaintOffset = origin + painted + tracked(glyph.unicode, kern) - glyph.x;
+        }
       }
       const anchors = [...glyphs, ...images, ...equations, ...checkboxes].sort((a, b) => a.index - b.index);
       return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, checkboxes, borders, tabs: tabPortions, width,

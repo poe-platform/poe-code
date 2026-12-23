@@ -94,7 +94,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       ? sameDocxRunProperties(glyphs[index + 1]?.style, style) ? Math.floor(glyph.spaceExpansion * 10) / 20 : glyph.spaceExpansion : 0;
     const expansion = afterSpace + beforeSpace;
     afterSpace = (glyph.spaceExpansion ?? 0) - beforeSpace;
-    let glyphOffset = beforeSpace;
+    let glyphOffset = beforeSpace + (glyph.kerningPaintOffset ?? 0);
     if (quantizedKerning) {
       const hardBlank = trackedGlyphs && (glyph.unicode === "\u00a0" || previous?.unicode === "\u00a0");
       const kern = trackedGlyphs && !hardBlank ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;

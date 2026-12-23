@@ -595,7 +595,7 @@ export async function csvgrep(
             }
             if (options.lineNumbers && !options.headerless) {
               b.charge("retainedBytes", headers.length * 8 + 32);
-              headers = ["line_numbers", ...headers];
+              headers = [row.line === 1 ? "line_numbers" : String(row.line - 1), ...headers];
             }
             columns = selectColumns(options.columns!, headers, options.zero ?? false, b,
               { profile: "csvkit-2.2.0-ascii-v1" },

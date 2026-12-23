@@ -768,7 +768,7 @@ test("headerless names after z repeat letters; multiline headers retain physical
   );
   const multiline = await fixture(["-c", "id", "-m", "a", "-l"], '"x\ny",id\nv,a\n');
   assert.equal((await createCsvgrepCommand().execute(multiline.context)).exitCode, 0);
-  assert.equal(multiline.text(), 'line_numbers,"x\ny",id\n2,v,a\n');
+  assert.equal(multiline.text(), '1,"x\ny",id\n2,v,a\n');
 });
 test("skip-lines uses integer argument grammar rather than JavaScript number syntax", async () => {
   for (const value of ["0x1", "0b1", "1e0", "1.0", " ", "1__0", "_1", "1_", "-", "-0x1", "-1_", "١__٠", "²", "①"]) {

@@ -10,10 +10,16 @@ export function* playlistFiles(text: string, file: string, type: "m3u" | "pls"):
   for (let start = 0; start < text.length;) {
     let end = start;
     while (end < text.length && text[end] !== "\r" && text[end] !== "\n") end++;
-    const raw = text.slice(start, end);
+    let first = start;
     start = end + 1;
+    // SoX formats.c skips C-locale whitespace only at the start of a line.
+    while (first < end && " \t\v\f".includes(text[first]!)) first++;
+    const raw = text.slice(first, end);
     const comment = raw.indexOf(type === "pls" ? ";" : "#");
-    let name = (comment < 0 ? raw : raw.slice(0, comment)).trim();
+    let last = comment < 0 ? raw.length : comment;
+    // Trailing vertical tabs and Unicode whitespace are filename characters.
+    while (last > 0 && " \t\f".includes(raw[last - 1]!)) last--;
+    let name = raw.slice(0, last);
     if (type === "pls") {
       const equals = name.indexOf("=");
       const number = name.slice(4, equals);

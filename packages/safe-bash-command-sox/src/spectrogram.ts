@@ -17,12 +17,14 @@ export function spectrogram(
 ): { name: string; bytes: Uint8Array } {
   let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
   let density: number | undefined, duration: number | undefined;
+  let slack = false;
   let start = 0;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === "-r") raw = true;
     else if (option === "-l") light = true;
+    else if (option === "-s") slack = true;
     else if (option === "-S") {
       const position = seconds(args[++index], pcm.sampleRate) * pcm.sampleRate;
       start = Math.round(position);
@@ -78,10 +80,11 @@ export function spectrogram(
     const window = scratch.subarray(0, size), real = scratch.subarray(size, 2 * size);
     const imaginary = scratch.subarray(2 * size, 3 * size), power = scratch.subarray(3 * size);
     const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, charge, signal);
-    // Fit an integral number of overlapping transforms for the selected window
-    // into each pixel, with the same nearest-step drain rounding as SoX.
+    // Slack overlap uses sqrt(density * N), rounded before fitting an
+    // integral number of transforms into each pixel, as in SoX.
+    const windowStep = Math.max(1, Math.round(slack ? Math.sqrt(windowDensity * size) : windowDensity));
     const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / (density ?? Math.min(5000, width / span))));
-    const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / Math.max(1, Math.round(windowDensity)))));
+    const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / windowStep)));
     const blockSteps = Math.round(pixelSamples / step);
     const padding = Math.floor((size - step) / 2);
     const transforms = Math.floor(samples.length / step) + (samples.length % step >= (step >> 1) ? 1 : 0);

@@ -2515,7 +2515,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!frame) natural = Math.max(natural, ascent - ascentOffset + descent);
       if ((ascent !== baselineInset || descent !== size * 0.25) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const leadingHeight = Math.max(bodyFit && !hasImage ? textHeight : natural, blankHeight);
-      const gridLine = grid ? docxGridLine(natural, ascent, grid.pitch, authoredSpacing, firstLine) : undefined;
+      const gridLine = grid ? docxGridLine(natural, ascent, grid, authoredSpacing, firstLine) : undefined;
       if (gridLine) {
         natural = gridLine.height; ascent = gridLine.ascent; descent = natural - ascent + ascentOffset;
       }

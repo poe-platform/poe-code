@@ -899,7 +899,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return width ? {width, height: Number(await this.notesPageSizes.get(BigInt(key + 1))) / 20} : undefined;
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
-    const key = (snapshot.firstBlock + index) * 18;
+    const key = (snapshot.firstBlock + index) * 19;
     // ODT's selected layout retains MM100 precision rather than passing through twips.
     const size: DocxPageSize = {...this.odtPageDimensions ?? {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20}};
     if (await this.pageSizes.get(BigInt(key + 2))) {
@@ -914,6 +914,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (orientation) size.orientation = orientation === 2n ? "landscape" : "portrait";
     const pitch = Number(await this.pageSizes.get(BigInt(key + 16)));
     if (pitch) size.lineGrid = {pitch: pitch / 20, lines: Number(await this.pageSizes.get(BigInt(key + 17)))};
+    const ruby = Number(await this.pageSizes.get(BigInt(key + 18)));
+    if (size.lineGrid && ruby) size.lineGrid.ruby = (ruby - 65536) / 20;
     const lineNumberDistance = await this.pageSizes.get(BigInt(key + 12));
     if (lineNumberDistance) {
       const restart = await this.pageSizes.get(BigInt(key + 15));
@@ -946,27 +948,28 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       this.pageNumberStart = undefined;
     }
     for (const [offset, value] of [kind, first, length, columns].entries()) await this.blocks.set(BigInt(this.count * 4 + offset), BigInt(value));
-    await this.pageSizes.set(BigInt(this.count * 18), BigInt(Math.round(this.pageSize.width * 20)));
-    await this.pageSizes.set(BigInt(this.count * 18 + 1), BigInt(Math.round(this.pageSize.height * 20)));
+    await this.pageSizes.set(BigInt(this.count * 19), BigInt(Math.round(this.pageSize.width * 20)));
+    await this.pageSizes.set(BigInt(this.count * 19 + 1), BigInt(Math.round(this.pageSize.height * 20)));
     if (this.pageSize.margins) {
       const {docxMarginNames} = await import("./docx-page-size.js");
-      await this.pageSizes.set(BigInt(this.count * 18 + 2), 1n);
+      await this.pageSizes.set(BigInt(this.count * 19 + 2), 1n);
       for (const [offset, name] of docxMarginNames.entries())
-        await this.pageSizes.set(BigInt(this.count * 18 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
+        await this.pageSizes.set(BigInt(this.count * 19 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
     }
-    await this.pageSizes.set(BigInt(this.count * 18 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
+    await this.pageSizes.set(BigInt(this.count * 19 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
     if (this.pageSize.orientation)
-      await this.pageSizes.set(BigInt(this.count * 18 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
-    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 18 + 11), this.pageSize.sectionType === "continuous" ? 3n : this.pageSize.sectionType === "evenPage" ? 2n : 1n);
+      await this.pageSizes.set(BigInt(this.count * 19 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
+    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 19 + 11), this.pageSize.sectionType === "continuous" ? 3n : this.pageSize.sectionType === "evenPage" ? 2n : 1n);
     if (this.pageSize.lineGrid) {
-      await this.pageSizes.set(BigInt(this.count * 18 + 16), BigInt(Math.round(this.pageSize.lineGrid.pitch * 20)));
-      await this.pageSizes.set(BigInt(this.count * 18 + 17), BigInt(this.pageSize.lineGrid.lines));
+      await this.pageSizes.set(BigInt(this.count * 19 + 16), BigInt(Math.round(this.pageSize.lineGrid.pitch * 20)));
+      await this.pageSizes.set(BigInt(this.count * 19 + 17), BigInt(this.pageSize.lineGrid.lines));
+      if (this.pageSize.lineGrid.ruby) await this.pageSizes.set(BigInt(this.count * 19 + 18), BigInt(Math.round(this.pageSize.lineGrid.ruby * 20) + 65536));
     }
     if (this.pageSize.lineNumbering) {
-      await this.pageSizes.set(BigInt(this.count * 18 + 12), BigInt(Math.round(this.pageSize.lineNumbering.distance * 20)) + 1n);
-      await this.pageSizes.set(BigInt(this.count * 18 + 13), BigInt(this.pageSize.lineNumbering.interval));
-      await this.pageSizes.set(BigInt(this.count * 18 + 14), BigInt(this.pageSize.lineNumbering.start));
-      if (this.pageSize.lineNumbering.restart !== "newPage") await this.pageSizes.set(BigInt(this.count * 18 + 15), this.pageSize.lineNumbering.restart === "newSection" ? 2n : 1n);
+      await this.pageSizes.set(BigInt(this.count * 19 + 12), BigInt(Math.round(this.pageSize.lineNumbering.distance * 20)) + 1n);
+      await this.pageSizes.set(BigInt(this.count * 19 + 13), BigInt(this.pageSize.lineNumbering.interval));
+      await this.pageSizes.set(BigInt(this.count * 19 + 14), BigInt(this.pageSize.lineNumbering.start));
+      if (this.pageSize.lineNumbering.restart !== "newPage") await this.pageSizes.set(BigInt(this.count * 19 + 15), this.pageSize.lineNumbering.restart === "newSection" ? 2n : 1n);
     }
     this.count++;
   }

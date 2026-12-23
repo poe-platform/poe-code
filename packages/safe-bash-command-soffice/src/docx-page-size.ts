@@ -40,7 +40,7 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
 }
 
 export interface DocxPageSize {
-  lineGrid?: {pitch: number; lines: number} | undefined;
+  lineGrid?: {pitch: number; lines: number; ruby?: number} | undefined;
   sectionIndex?: number;
   sectionType?: "continuous" | "oddPage" | "evenPage";
   width: number;

@@ -26,8 +26,8 @@ export function docxGridBody(layout: {top: number; bottom: number; baselineInset
 }
 
 /** Round the natural font box to whole grid lines; fixed spacing is ignored. */
-export function docxGridLine(natural: number, ascent: number, pitch: number, spacing: DocxLineSpacing | undefined, firstLine: boolean) {
-  const twips = Math.round(natural * 20), step = Math.round(pitch * 20), height = Math.ceil(twips / step) * step;
+export function docxGridLine(natural: number, ascent: number, grid: NonNullable<DocxPageSize["lineGrid"]>, spacing: DocxLineSpacing | undefined, firstLine: boolean) {
+  const twips = Math.round(natural * 20), step = Math.round(grid.pitch * 20), height = Math.ceil(twips / step) * step;
   const percent = firstLine || spacing?.rule !== "auto" ? 100 : Math.max(100, Math.trunc(spacing.line * 100 / 240));
-  return {height: height / 20, ascent: ascent + Math.floor((height - twips) / 2) / 20, advance: Math.trunc(height * percent / 100) / 20};
+  return {height: height / 20, ascent: ascent + Math.trunc((height - twips + Math.round((grid.ruby ?? 0) * 20)) / 2) / 20, advance: Math.trunc(height * percent / 100) / 20};
 }

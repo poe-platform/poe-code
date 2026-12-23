@@ -113,10 +113,24 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         }
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
+        const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
+        let progressBytes = 0, page = 0;
         const input = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
         // An image list can retain UTF-16 filenames while its images are read.
         const releaseNames = retain(2 * input.length);
-        const image = await readTesseractImages(input, readInput, maxInputBytes);
+        const image = await readTesseractImages(input, async (path, maxBytes) => {
+          const bytes = await readInput(path, maxBytes);
+          checkBudget();
+          const progress = `Page ${page++} : ${path}\n`;
+          const size = Buffer.byteLength(progress);
+          if (size >= maxOutputBytes - progressBytes) throw new Error('OCR output byte limit exceeded');
+          const releaseProgress = retain(2 * progress.length + size);
+          try {
+            await writeBytes(context.stderr, new TextEncoder().encode(progress), signal);
+            progressBytes += size;
+          } finally { releaseProgress(); }
+          return bytes;
+        }, maxInputBytes);
         releaseNames();
         const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
@@ -176,14 +190,13 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         // Admit their JS handoff before recognition, allowing two bytes per
         // UTF-16 code unit. Native decoder/model storage keeps its own limits;
         // this reservation is not a bound on native process memory.
-        const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
         retain(2 * maxOutputBytes);
         const result = await recognize(image, {
           inputName: request.input,
           language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm,
           ...(request.dpi === undefined ? {} : { dpi: request.dpi }),
           ...(model === undefined ? {} : { model }), sublanguages,
-          ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
+          limits: { ...options.limits, maxOutputBytes: maxOutputBytes - progressBytes }, signal,
         });
         checkBudget();
         if (result.diagnostics) {

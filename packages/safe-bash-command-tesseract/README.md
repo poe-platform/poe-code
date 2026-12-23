@@ -47,6 +47,9 @@ debug parameters are rejected; legacy modes require a compatible supplied model.
 Image lists contain one virtual image path per line, relative to the shell's
 current directory. Their images share input, pixel, output and time limits;
 text pages are separated by form feeds, and TSV/hOCR retain page numbering.
+Each list entry reports `Page 0 : scan.png` (with zero-based numbering and its
+original virtual path) on command stderr. Progress shares the output byte limit;
+single-image inputs emit no list progress.
 Missing or invalid images fail without writing a partial result. Supported
 codecs are PNG, JPEG, TIFF, PNM, BMP and WebP; GIF/JPEG2000 are not enabled.
 

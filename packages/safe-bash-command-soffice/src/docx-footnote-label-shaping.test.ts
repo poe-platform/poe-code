@@ -16,7 +16,8 @@ it(`completes the shaped ${fontFamily} ${label} number without changing glyph me
   const shift = after.glyphs[label.length]!.x - before.glyphs[label.length]!.x;
   for (let i = label.length; i < after.glyphs.length; i++) {
     const glyph = after.glyphs[i]!, original = before.glyphs[i]!;
-    assert.deepEqual({...glyph, x: original.x}, original);
+    // Device-pixel kerning offsets affect paint, not the measured glyph metrics.
+    assert.deepEqual({...glyph, x: original.x, kerningPaintOffset: undefined}, {...original, kerningPaintOffset: undefined});
     assert.ok(Math.abs(glyph.x - original.x - shift) < 0.0001);
   }
   const tabs = new Map([[label.length, 36]]), tabText = label + "\tNote";

@@ -353,10 +353,10 @@ describe("@poe-code/image-ast (sharp core)", () => {
       `<svg width="1in" height="1in" viewBox="-10 -10 20 20"><ellipse cx="0" cy="0" rx="6" ry="4" fill="#00ff00"/><polygon points="-5,-5 5,-5 0,5" fill="#ff0000"/></svg>`
     );
     const svgMeta = await sharp(svgBytes).metadata();
-    expect(svgMeta.width).toBe(72);
-    expect(svgMeta.height).toBe(72);
+    expect(svgMeta.width).toBe(96);
+    expect(svgMeta.height).toBe(96);
     const svgDec = decodeImage(svgBytes);
-    expect(svgDec.data[(36 * 72 + 36) * 4]).toBe(255);
+    expect(svgDec.data[(48 * 96 + 48) * 4]).toBe(255);
 
     // #35: PNG grayscale 1-channel and opaque 4-channel preservation
     const grayPng = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#808080" } })

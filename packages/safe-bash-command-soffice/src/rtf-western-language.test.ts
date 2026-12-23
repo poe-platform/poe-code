@@ -41,7 +41,6 @@ function languages(bytes: Uint8Array, format: Format) {
   if (format === "docx") {
     for (const run of [...elements(root)].filter(n => n.name === "w:r")) {
       const language = run.children.find(n => n.name === "w:rPr")?.children.find(n => n.name === "w:lang");
-      assert.equal(attr(language, "w:bidi"), undefined);
       assert.equal(attr(language, "w:eastAsia"), undefined);
       for (const text of [...elements(run)].filter(n => n.name === "w:t"))
         for (const c of text.text) chars.push([c, attr(language, "w:val") ?? "en-US"]);

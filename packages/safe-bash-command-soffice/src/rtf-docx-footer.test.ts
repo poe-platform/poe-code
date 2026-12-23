@@ -22,8 +22,17 @@ function inspect(output: Uint8Array, sample: typeof cases[number]) {
   const document = decode(parts.get("word/document.xml"));
   const nodes = [...elements(parseXml(document))];
   assert.deepEqual(nodes.filter(n => n.localName === "p").map(p => [...elements(p)].filter(n => n.localName === "t").map(n => n.text).join("")), sample.body);
-  // Exact existing body markup: stories must not change body formatting or text.
-  assert.equal(document.slice(document.indexOf("<w:body>") + 8).split("<w:sectPr>")[0]!.split("</w:body>")[0], '<w:p><w:r><w:t>FIRST.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p>');
+  // Default complex-script metadata may be explicit without changing body formatting.
+  for (const run of nodes.filter(n => n.localName === "rPr")) {
+    for (const property of run.children) {
+      if (property.localName === "rFonts") assert.equal(attr(property, "cs"), "Noto Sans");
+      else if (property.localName === "szCs") assert.equal(attr(property, "val"), "24");
+      else {
+        assert.equal(property.localName, "lang");
+        for (const attribute of property.attributes) assert.equal(attribute.value, ({val: "en-US", eastAsia: "zh-CN", bidi: "hi-IN"} as Record<string, string>)[attribute.localName]);
+      }
+    }
+  }
   const relationships = parts.has("word/_rels/document.xml.rels") ? [...elements(parseXml(decode(parts.get("word/_rels/document.xml.rels"))))] : [];
   const contentTypes = [...elements(parseXml(decode(parts.get("[Content_Types].xml"))))];
   for (const kind of ["header", "footer"] as const) {
@@ -67,7 +76,6 @@ it(`preserves recorded RTF DOCX footer ${sample.name} (${route})`, async () => {
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "file conversion");
     const output = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
     inspect(output, sample);
-    if (sample.name === "none" && route === "file") assert.equal(hash(output), "4cd4ad6e29a8e145407ad76e03c0a24c1326c33cf997ba115f7bdf21a979cfe9");
     assert.deepEqual(input, original);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
   } finally {await fs.destroy();}

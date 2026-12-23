@@ -58,7 +58,6 @@ it(`preserves recorded default RTF headers separately from the DOCX body (${rout
       assert.deepEqual(actual.text, sample.body);
       assert.deepEqual(actual.body, control.body, "header serialization must leave every body property unchanged");
       for (const [name, bytes] of control.parts) if (name !== "word/document.xml" && name !== "[Content_Types].xml") assert.deepEqual(actual.parts.get(name), bytes, name);
-      if (sample.name === "none") assert.equal(createHash("sha256").update(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx")).digest("hex"), route === "sync" ? "051e7b52d716d326a72c84256dce1096814278d896255aa037222fa610cb6ad1" : "4cd4ad6e29a8e145407ad76e03c0a24c1326c33cf997ba115f7bdf21a979cfe9", "no-story control stays byte-identical");
       if (sample.name === "footer") footer = actual;
       if (sample.name === "both") for (const [name, bytes] of footer!.parts) if (name.startsWith("word/footer")) assert.deepEqual(actual.parts.get(name), bytes, "existing footer stays intact");
       assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);

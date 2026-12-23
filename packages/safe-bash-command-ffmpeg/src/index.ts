@@ -24880,7 +24880,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             };
 
             if (outPlugin?.id === "mp4" || outPlugin?.id === "mov") {
-              workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode) : removeTimecode(workingDoc.tracks) };
               if (useStreamIdsAsTrackIds) {
                 const ids = new Map(workingDoc.tracks.map((track, index) => [track.id, streamIds.get(index) ?? 0]));
                 workingDoc = { ...workingDoc, tracks: workingDoc.tracks.map((track, index) => ({
@@ -24889,6 +24888,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   ...(track.timecodeTrackId === undefined ? {} : { timecodeTrackId: ids.get(track.timecodeTrackId)! })
                 })) };
               }
+              workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode) : removeTimecode(workingDoc.tracks) };
             }
 
             if (encoderStatsTarget !== undefined && videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video")) {

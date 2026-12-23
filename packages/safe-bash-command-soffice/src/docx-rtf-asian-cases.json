@@ -1,0 +1,162 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct createConverter(wasmLoader, fonts)",
+  "reference": "DOCX -> RTF -> DOCX effective [text, Western, East Asian, complex] language runs. Bare ja canonicalizes to ja-JP. Transient extended-tag IDs and inherited-style reference font loss are excluded.",
+  "cases": [
+    {
+      "name": "asian-ja-JP-direct",
+      "sha256": "c50bf9c7e1d9e6c8b66b22201419f11f9826ef96db4106ac64b0dc872143e696",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-JP-inherited",
+      "sha256": "90a3d9816bc1bde7a35bb94fa015a3cb6b5b2a112df37977e3bea78918a07861",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-JP-nested",
+      "sha256": "560aad0f96c98ebf0f1f9c370624dee4b954639b8bd5c05f40d81a48edeb8a89",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-direct",
+      "sha256": "a278d6544bd9c78622fe37051782653c2d6a607ed190b9e26e53d9b480214244",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-inherited",
+      "sha256": "b119cdf76a884c1069839b935b9dccea37c3331b22fa10c5800a6568595b499c",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-nested",
+      "sha256": "2319c944cf4a3ef055068368ab0fd19ef3fd144cb423fef2627e809bc0ce7de2",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

@@ -1353,7 +1353,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
         const languagePosition = documentBlocks && (fieldEnd || name === "t" || name === "softHyphen") ? Number(await runProperties?.languages.get(BigInt(run.name.start)) ?? 0n) : 0;
-        const languageAsianPosition = documentBlocks?.preserveTextCase && (fieldEnd || name === "t" || name === "softHyphen") ? Number(await runProperties?.languagesAsian.get(BigInt(run.name.start)) ?? 0n) : 0;
+        const languageAsianPosition = documentBlocks && (fieldEnd || name === "t" || name === "softHyphen") ? Number(await runProperties?.languagesAsian.get(BigInt(run.name.start)) ?? 0n) : 0;
         const languageComplexPosition = documentBlocks?.preserveTextCase && (fieldEnd || name === "t" || name === "softHyphen") ? Number(await runProperties?.languagesComplex.get(BigInt(run.name.start)) ?? 0n) : 0;
         const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
         const languageAsian = languageAsianPosition ? new TextDecoder().decode(await storage.read(languageAsianPosition, (await storage.read(languageAsianPosition - 1, 1))[0]!)) : undefined;

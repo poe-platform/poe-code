@@ -37,7 +37,7 @@ async function convert(source: Uint8Array, route: "command" | "file" | "async" =
   } finally {await fs.destroy();}
 }
 
-async function inspect(output: Uint8Array) {
+async function inspect(output: Uint8Array, asian = "zh-CN") {
   const files = new Map([["/output.rtf", output]]);
   const result = await runSofficeCli(["--convert-to", "docx", "/output.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -47,7 +47,7 @@ async function inspect(output: Uint8Array) {
     for (const run of paragraph.children.filter(node => node.localName === "r")) {
       const properties = run.children.find(node => node.localName === "rPr");
       const language = properties?.children.find(node => node.localName === "lang");
-      assert.equal(attr(language, "eastAsia") ?? "zh-CN", "zh-CN");
+      assert.equal(attr(language, "eastAsia") ?? "zh-CN", asian);
       assert.equal(attr(language, "bidi") ?? "hi-IN", "hi-IN");
       const tag = attr(language, "val") ?? "en-US";
       for (const text of run.children.filter(node => node.localName === "t")) {
@@ -91,12 +91,12 @@ function input(language: string, placement: string, text = "idi İ ı é", table
 }
 
 for (const placement of ["direct", "character", "paragraph", "default"]) it(`retains Western ${placement} inheritance and reset independently of the other channels`, async () => {
-  assert.deepEqual(await inspect(await convert(input("fr-FR", placement))), [[["idi İ ı é", "fr-FR"], [" reset ", "en-US"], ["after", "fr-FR"]]]);
+  assert.deepEqual(await inspect(await convert(input("fr-FR", placement)), "ja-JP"), [[["idi İ ı é", "fr-FR"], [" reset ", "en-US"], ["after", "fr-FR"]]]);
 });
 
 it("keeps scoped Western languages across paged Unicode text", async () => {
   const text = "é".repeat(8200);
-  assert.deepEqual(await inspect(await convert(input("fr", "character", text))), [[[text, "fr-FR"], [" reset ", "en-US"], ["after", "fr-FR"]]]);
+  assert.deepEqual(await inspect(await convert(input("fr", "character", text)), "ja-JP"), [[[text, "fr-FR"], [" reset ", "en-US"], ["after", "fr-FR"]]]);
 });
 
 it("writes Western controls in table-cell run groups", async () => {
@@ -110,7 +110,7 @@ it("writes Western controls in table-cell run groups", async () => {
 });
 
 for (const tag of ["en-US-u-nu-latn", "not_a_tag", "zz-ZZ"]) it(`does not invent an RTF language ID for ${tag}`, async () => {
-  assert.deepEqual(await inspect(await convert(input(tag, "direct"))), [[["idi İ ı é reset after", "en-US"]]]);
+  assert.deepEqual(await inspect(await convert(input(tag, "direct")), "ja-JP"), [[["idi İ ı é reset after", "en-US"]]]);
 });
 
 for (const failure of ["input", "output", "cancel"] as const) it(`keeps Western-language output atomic and releases scratch storage on ${failure}`, async t => {

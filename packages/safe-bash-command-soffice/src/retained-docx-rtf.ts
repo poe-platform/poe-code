@@ -332,6 +332,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
           const language = run.language && rtfLanguageId(run.language);
           if (language) properties += `\\loch\\lang${language}`;
+          const languageAsian = run.languageAsian && rtfLanguageId(run.languageAsian);
+          if (languageAsian) properties += `\\langfe${languageAsian}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.shadow ? "\\shad" : ""}${run.imprint ? "\\impr" : ""}${run.emboss ? "\\embo" : ""}${run.outline ? "\\outl" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
           // Fixed offsets use signed half points without automatic script scaling.
           if (run.position) properties += `{\\*\\updnprop10000}\\${run.position > 0 ? "up" : "dn"}${Math.abs(run.position)}`;

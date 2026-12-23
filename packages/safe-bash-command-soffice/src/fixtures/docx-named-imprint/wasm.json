@@ -1,0 +1,34 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOfficeDev 24.8.8.0.0 Emscripten)",
+  "edit": "Change only common Effect style:font-relief to none. Recorded repaired originals and edits match reference pixels at 144 dpi.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "5c0a6a671aaaaefd2ec8741be4b4663d2dd7b4a0d173c41cb301bffd2938485c",
+      "commonRelief": "engraved",
+      "originalRelief": "engraved",
+      "editedRelief": "none"
+    },
+    {
+      "name": "child",
+      "sha256": "27d03f1cef291e10919b274a42f4cc3e71c00265052a6d4de3c94932883a34d2",
+      "commonRelief": "engraved",
+      "originalRelief": "engraved",
+      "editedRelief": "none"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "6a5e0668982015e60d672e75ff8900741e3163ce83153461c4c114c24d0bf4b1",
+      "commonRelief": "engraved",
+      "originalRelief": "engraved",
+      "editedRelief": "engraved"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "81b36277bfe4858569fc61165e9a6304c5463db0d60f552c331c4bff4609bd5e",
+      "commonRelief": "engraved",
+      "originalRelief": "none",
+      "editedRelief": "none"
+    }
+  ]
+}

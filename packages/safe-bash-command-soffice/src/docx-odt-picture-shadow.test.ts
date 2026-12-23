@@ -44,7 +44,8 @@ function inspect(output: Uint8Array, input: Uint8Array, test: Case) {
   const frames = nodes.filter(node => node.localName === "frame");
   assert.equal(frames.length, 1);
   const frame = frames[0]!;
-  assert.equal(attr(frame, "width"), "72pt"); assert.equal(attr(frame, "height"), "36pt");
+  // Draw shadows use the same inclusive geometry as rotated pictures.
+  assert.equal(attr(frame, "width"), test.direction === undefined ? "72pt" : "25.41mm"); assert.equal(attr(frame, "height"), test.direction === undefined ? "36pt" : "12.71mm");
   assert.equal(attr(frame, "anchor-type"), "as-char");
   assert.equal(attr(frame, "transform"), undefined);
   const graphic = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"))!;

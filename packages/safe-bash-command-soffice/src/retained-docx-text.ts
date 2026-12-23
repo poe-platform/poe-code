@@ -2378,7 +2378,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                     const crop = (pdf || documentBlocks.preserveTextCase) && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
                     if (crop?.some(edge => edge < 0)) throw new Error("Unsupported DOCX header/footer image crop: negative source edge");
-                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical);
+                    const shadow = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical
+                      ? (await docxImageEffects(story, drawing, 0)).shadow : undefined;
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

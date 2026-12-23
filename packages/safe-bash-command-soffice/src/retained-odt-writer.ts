@@ -203,7 +203,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     // Plain unrotated frames keep Writer identity, including empty/glow effects.
     const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation || image.shadow || image.softEdgeRadius !== undefined ? "" : "Graphics") : "";
     const [width, height] = [image.width, image.height].map(size => {
-      if (!rotation) return `${size}pt`;
+      if (!rotation && !image.shadow) return `${size}pt`;
       const hundredthsMm = Math.round(size * 2540 / 72);
       const twips = Math.round(hundredthsMm * 72 / 127);
       // TRGetBaseGeometry uses an inclusive twip extent. ODF shape export
@@ -926,7 +926,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (name) await append(masters, "</text:span>");
         if (part.characterStyle) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.shadow ? {shadow: part.shadow} : {}), ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;

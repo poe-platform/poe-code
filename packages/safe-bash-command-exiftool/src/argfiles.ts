@@ -54,6 +54,8 @@ export function filterArgfileLine(line: string): string | undefined {
 export async function expandArgfiles(args: readonly string[], context: CommandContext, publication: Publication, resources: Resources): Promise<string[]> {
   const frames: { args: readonly string[]; index: number; path?: string }[] = [{ args, index: 0 }];
   const result: string[] = [];
+  const executeBoundaries: number[] = [];
+  let commonStart: number | undefined;
   let literal = false;
   let takesValue = false;
   while (frames.length) {
@@ -64,6 +66,18 @@ export async function expandArgfiles(args: readonly string[], context: CommandCo
     resources.admit("work", arg.length + 1);
     const option = arg.toLowerCase();
     if (!literal && !takesValue && frame.path && (option === "-config" || option === "-common_args")) throw new Error("Configuration/common arguments are not allowed in argument files");
+    if (!literal && !takesValue && option === "-common_args") {
+      if (commonStart !== undefined) throw new Error("Repeated -common_args is not supported");
+      commonStart = result.length;
+      continue;
+    }
+    let execute = option.startsWith("-execute");
+    for (let index = 8; execute && index < option.length; index++) execute = option[index]! >= "0" && option[index]! <= "9";
+    if (!literal && !takesValue && execute) {
+      if (commonStart !== undefined) throw new Error("-execute is not supported inside -common_args");
+      resources.admit("retained", 16);
+      executeBoundaries.push(result.length);
+    }
     if (!literal && !takesValue && option === "-@") {
       // Consume the filename from the expanded stream, including parent frames.
       while (frames.length && frames[frames.length - 1]!.index >= frames[frames.length - 1]!.args.length) frames.pop();
@@ -115,11 +129,31 @@ export async function expandArgfiles(args: readonly string[], context: CommandCo
     }
     if (!literal && !takesValue && arg === "--") literal = true;
     const wasValue: boolean = takesValue;
-    takesValue = !literal && !wasValue && (arg === "-x" || arg === "-p" || arg === "-d" || ["-userparam", "-dateformat", "-sep", "-separator", "-echo", "-echo1", "-echo2", "-echo3", "-echo4", "-listitem", "-csvdelim", "-exclude", "-config", "-charset", "-api", "-o", "-out", "-if", "-printformat", "-stay_open", "-tagsfromfile"].includes(option));
+    takesValue = !literal && !wasValue && (arg === "-x" || arg === "-p" || arg === "-d" || ["-geotag", "-w", "-w!", "-w+", "-w+!", "-w!+", "-textout", "-textout!", "-textout+", "-textout+!", "-textout!+", "-tagout", "-tagout!", "-tagout+", "-file1", "-file2", "-srcfile", "-wext", "--wext", "-ext", "-extension", "--ext", "--extension", "-efile", "-efile1", "-efile!", "-efile1!", "-diff", "-lang", "-fileorder", "-userparam", "-dateformat", "-sep", "-separator", "-echo", "-echo1", "-echo2", "-echo3", "-echo4", "-listitem", "-csvdelim", "-exclude", "-config", "-charset", "-api", "-o", "-out", "-if", "-printformat", "-stay_open", "-tagsfromfile"].includes(option));
     // Include parser strings and invocation-local parameter maps before parsing.
     resources.admit("retained", arg.length * 8 + 256);
     if (result.length >= resources.limits.maxArguments) throw new Error("ExifTool argument count exceeded");
     result.push(arg);
   }
-  return result;
+  if (commonStart === undefined) return result;
+  const count = commonStart + (result.length - commonStart) * (executeBoundaries.length + Number(commonStart === 0 || executeBoundaries.at(-1) !== commonStart - 1));
+  if (!Number.isSafeInteger(count) || count > resources.limits.maxArguments) throw new Error("ExifTool argument count exceeded");
+  resources.admit("retained", count * 8 + 64);
+  resources.admit("work", count + 1);
+  const expanded: string[] = [];
+  let start = 0;
+  for (let boundary = 0; boundary <= executeBoundaries.length; boundary++) {
+    const end = executeBoundaries[boundary] ?? commonStart;
+    if (start === end && boundary === executeBoundaries.length && start !== 0) break;
+    for (let index = start; index < end; index++) expanded.push(result[index]!);
+    for (let index = commonStart; index < result.length; index++) {
+      const arg = result[index]!;
+      resources.admit("retained", arg.length * 8 + 256);
+      resources.admit("work", arg.length + 1);
+      expanded.push(arg);
+    }
+    if (boundary < executeBoundaries.length) expanded.push(result[end]!);
+    start = end + 1;
+  }
+  return expanded;
 }

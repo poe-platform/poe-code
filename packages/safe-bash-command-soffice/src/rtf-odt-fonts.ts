@@ -428,7 +428,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         if (run.familyCs || run.boldCs !== undefined) {
           if (composite && run.familyCs) composite["style:font-family-complex"] = run.familyCs;
           if (composite && run.boldCs !== undefined) composite["style:font-weight-complex"] = run.boldCs === "true" ? "bold" : "normal";
-          const properties = `<style:text-properties${run.familyCs ? ` style:font-family-complex="${escape(run.familyCs)}"` : ""}${run.boldCs === undefined ? "" : ` style:font-weight-complex="${run.boldCs === "true" ? "bold" : "normal"}"}/>`;
+          const properties = `<style:text-properties${run.familyCs ? ` style:font-family-complex="${escape(run.familyCs)}"` : ""}${run.boldCs === undefined ? "" : ` style:font-weight-complex="${run.boldCs === "true" ? "bold" : "normal"}"`}/>`;
           let name = textFormats.get(properties);
           if (!name) {
             let serial = textFormats.size;

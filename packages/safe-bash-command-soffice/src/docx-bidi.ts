@@ -78,7 +78,10 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   // Retained Latin windows admit GSUB separately; they do not enable pair kerning.
-  let needed = shapeLigatures || direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
+  // The ordinary border painter already handles pairs, joined runs and wrapping.
+  // Reserve shaped border portions for text that actually requires shaping.
+  const bordered = styles.some(style => style.border);
+  let needed = shapeLigatures || direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning && !bordered || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || needsEmojiShaping(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
@@ -604,7 +607,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       }
       let box: DocxShapedBorder | undefined;
       const border = style?.border;
-      if (border && (!border.style || border.style === "double") && glyphs.length) {
+      if (border && (!border.style || border.style === "double" || border.style === "dotted") && glyphs.length) {
         // RTL portions own both edges. LTR portions join matching logical
         // neighbors, including the separate complex-script trailing space.
         const joinLeft = !(level % 2) && start > first && sameRunBorder(border, selected[start - 1]?.style?.border);

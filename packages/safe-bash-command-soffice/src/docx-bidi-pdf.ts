@@ -440,6 +440,10 @@ export function* docxBidiBorderPaths(borders: readonly DocxShapedBorder[], x: nu
       {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(border.color.slice(i, i + 2), 16) / 255))},
       {kind: "state-op", operator: "w", operands: [cosNumber(border.style === "double" ? border.width / 3 : border.width)]}
     ];
+    if (border.style === "dotted") children.push(
+      {kind: "state-op", operator: "d", operands: [cosArray([cosNumber(0.5), cosNumber(1)]), cosNumber(0)]},
+      {kind: "state-op", operator: "J", operands: [cosNumber(0)]}
+    );
     let edge = 0;
     for (const [start, y1, end, y2] of runBorderLines(border, x + box.left, x + box.right, y + box.top, y + box.bottom)) {
       let x1 = start, x2 = end;

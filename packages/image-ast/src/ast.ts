@@ -1,6 +1,7 @@
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 
 export type ImageFormat =
+  | "pix"
   | "rgf"
   | "mtv"
   | "mat"
@@ -391,7 +392,7 @@ export interface CompositeLayer {
 
 export interface SharpInputOptions {
   /** Select signatureless input explicitly. */
-  readonly format?: "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv" | "cut";
+  readonly format?: "pix" | "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv" | "cut";
   /** Explicit virtual filesystem for path inputs and outputs. */
   readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;

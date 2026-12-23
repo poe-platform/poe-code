@@ -1,3 +1,4 @@
+import { readPixMetadata, decodePixImage } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata, decodeSf3Image } from "./sf3-input.js";
 import { readCutHeader, decodeCutImage } from "./cut-input.js";
 import { isMatBytes, readMatEntry, decodeMatImage } from "./mat-input.js";
@@ -230,6 +231,7 @@ export function readImageMetadata(
   const fmt = options?.format ?? detectImageFormat(bytes);
   let meta: ImageMetadata;
   switch (fmt) {
+    case "pix": meta = readPixMetadata(bytes, bytes.length, options); break;
     case "sf3": meta = readSf3Metadata(bytes); break;
     case "sgi": meta = readSgiHeader(bytes).metadata; break;
     case "otb": meta = readOtbHeader(bytes).metadata; break;
@@ -508,6 +510,7 @@ export function decodeImage(
   const meta = readImageMetadata(bytes, options);
   let decoded: RgbaImage;
   switch (meta.containerFormat ?? meta.format) {
+    case "pix": decoded = decodePixImage(bytes, options); break;
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;
     case "sf3": decoded = decodeSf3Image(bytes, options); break;

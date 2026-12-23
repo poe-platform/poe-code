@@ -1,3 +1,4 @@
+import { decodePixToStorage } from "./pix-input.js";
 import { isSf3Bytes, decodeSf3ToStorage } from "./sf3-input.js";
 import { decodeCutToStorage } from "./cut-input.js";
 import { isMatBytes, decodeMatToStorage } from "./mat-input.js";
@@ -65,6 +66,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
  if(options?.format === "sf3")return decodeSf3ToStorage;
+ if(options?.format === "pix")return decodePixToStorage;
  if(options?.format === "rgf")return decodeRgfToStorage;
  if(options?.format === "mat")return decodeMatToStorage;
  if(options?.format === "avs")return decodeAvsToStorage;

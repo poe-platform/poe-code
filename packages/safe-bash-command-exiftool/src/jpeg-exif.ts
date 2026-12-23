@@ -117,7 +117,8 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           const index = Number(position);
           if (index >= count) continue;
           const value = view.getUint16(start + index * 2, little);
-          const printValue = name === "MeteringMode" ? ["Default", "Spot", "Average", "Evaluative", "Partial", "Center-weighted average"][value] : undefined;
+          const printValue = name === "MeteringMode" ? ["Default", "Spot", "Average", "Evaluative", "Partial", "Center-weighted average"][value]
+            : name === "Quality" && value === 4 ? "RAW" : undefined;
           add(name, String(value), group, base + start + index * 2, { id: index, ...(printValue === undefined ? {} : { printValue }) });
         }
         continue;

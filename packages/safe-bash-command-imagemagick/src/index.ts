@@ -9621,6 +9621,33 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         });
     }
     const lower = baseToken.toLowerCase();
+    if (lower.startsWith("vid:")) {
+        const path = localVidPath(baseToken);
+        const paths = yield* mogrifyTargets(path, files.keys());
+        checkVidCount(paths.length, state);
+        const font = state.font === undefined ? defaultCaptionFont : files.get(state.font);
+        if (!font) throw new Error(`unable to read font '${state.font}'`);
+        const tiles: RgbaImage[] = [], labels: string[] = [];
+        for (const path of paths) {
+            localVidPath(`VID:${path}`);
+            const image = yield* parseInputOperandSteps(path, files, state, undefined, analysis);
+            if (!image) throw new Error(`unable to open image '${path}'`);
+            labels.push(yield* formatMagickPropertyStringSteps("%f\n%G\n%b", image, () => image, { ...image[magickInput], filePath: path }));
+            tiles.push(yield* applyMagickResizeSteps(image, "120x120>", state.kernel, true, false, false, state.resizeFilter));
+        }
+        const layout = vidLayout(labels, font, state);
+        let canvas = yield* createSolidRgbaImageSteps(layout.width, layout.height, state.background);
+        for (let index = 0; index < tiles.length; index++) {
+            const tile = tiles[index]!, text = labels[index]!;
+            const x = index % layout.columns * 128 + 4, y = Math.floor(index / layout.columns) * layout.slotHeight + 3;
+            yield* blitOverRgbaInPlaceSteps(canvas, tile, x + Math.floor((120 - tile.width) / 2), y + Math.floor((120 - tile.height) / 2));
+            const blank = yield* createSolidRgbaImageSteps(120, (layout.lineHeight + 4) * text.split("\n").length, state.background);
+            const caption = yield* applyMagickRasterSteps(blank, fontAnnotationPixelSteps(blank, text, font, layout.annotation));
+            yield* blitOverRgbaInPlaceSteps(canvas, caption, x, y + 120);
+        }
+        canvas = { ...canvas, montage: { geometry: `128x${layout.slotHeight}+0+0`, directory: paths }, [magickInput]: { filePath: path, inputFormat: "VID" } };
+        return yield* applyMod([canvas]);
+    }
     if (lower.startsWith("tile:")) {
         if (!state.hasSize) throw new Error("must specify image size for TILE input");
         const patterns = (yield* parseInputOperandsSteps(baseToken.slice(5), files, state, stdinBytes, undefined, registers, analysis, onInvalidIndex));
@@ -24177,7 +24204,32 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
      return image;
  }
  const packedCoder=(["rgb565","yuv","uyvy","pal","mono","map","ycbcr","ycbcra","gray","graya","cmyk","cmyka","rgba","rgbo","bgr","bgra","bgro","r","g","b","a","o","c","m","y","k"] as const).find(coder=>lower.startsWith(`${coder}:`)||(coder.length>1&&!lower.includes(":")&&lower.endsWith(`.${coder}`)));
- if(lower.startsWith("tile:")){
+ if(lower.startsWith("vid:")){
+  const path = localVidPath(baseToken);
+  const paths = await mogrifyFileTargets(path, backend.filesystem, backend.cwd, signal);
+  checkVidCount(paths.length, state);
+  const font = await readStoredAnnotationFont(state.font, backend, signal) ?? defaultCaptionFont;
+  const tiles: StoredRgbaImage[] = [], labels: string[] = [];
+  for (const path of paths) {
+   localVidPath(`VID:${path}`);
+   const tile = await parseStoredCompareInput(path, state, backend, signal);
+   if (!tile) throw new Error(`unable to open image '${path}'`);
+   labels.push(await formatRetainedIdentify("%f\n%G\n%b", tile, { ...tile[magickInput], filePath: path }, async () => ({ image: tile, storage: backend.storage }), signal));
+   const options = magickResizeOptions(tile, "120x120>", state.kernel ?? "lanczossharp");
+   tiles.push(options ? await resizeStoredMagickImage(tile, backend, options, signal, true, false, false, state.resizeFilter) : tile);
+  }
+  const layout = vidLayout(labels, font, state, true);
+  image = await createStoredCanvas(layout.width, layout.height, state.background, backend, signal);
+  for (let index = 0; index < tiles.length; index++) {
+   const tile = tiles[index]!, text = labels[index]!;
+   const x = index % layout.columns * 128 + 4, y = Math.floor(index / layout.columns) * layout.slotHeight + 3;
+   image = await compositeStoredMagick(image, tile, backend, signal, x + Math.floor((120 - tile.width) / 2), y + Math.floor((120 - tile.height) / 2), "over");
+   const blank = await createStoredCanvas(120, (layout.lineHeight + 4) * text.split("\n").length, state.background, backend, signal);
+   const caption = await transformStoredMagickRaster(blank, backend, fontAnnotationPixelSteps(blank, text, font, layout.annotation, signal), signal);
+   image = await compositeStoredMagick(image, caption, backend, signal, x, y + 120, "over");
+  }
+  image = { ...image, montage: { geometry: `128x${layout.slotHeight}+0+0`, directory: paths }, [magickInput]: { filePath: path, inputFormat: "VID" } };
+ }else if(lower.startsWith("tile:")){
   if(!state.hasSize)throw new Error("must specify image size for TILE input");
   if(readOptions.visit){
    await parseStoredCompareInput(baseToken.slice(5),state,backend,signal,{onInvalidIndex:readOptions.onInvalidIndex,analysis:readOptions.analysis,registers:readOptions.registers,source:readOptions.source,visit:async pattern=>{image=await finish(await tile(pattern));await readOptions.visit!(image);}});
@@ -26477,6 +26529,29 @@ function montageProgress(phase: "mogrify" | "tile", path: string, index: number,
     const percent = Math.floor(100 * index / Math.max(1, count - 1)).toString().padStart(2, "0");
     return `${phase} image[${path}]: ${index} of ${count}, ${percent}% complete\r${index === count - 1 ? "\n" : ""}`;
 }
+function localVidPath(token: string): string {
+    const path = token.slice(4);
+    if (!path || path === "-" || path.startsWith("@") || path.includes(":") || path.toLowerCase().endsWith(".vid"))
+        throw new Error("VID input requires local image filenames");
+    return path;
+}
+
+function checkVidCount(count: number, state: MagickState): void {
+    state.resources.checkCount(count);
+    if (count > 256) throw new Error("VID image list exceeds 256 images");
+}
+
+function vidLayout(labels: string[], font: Uint8Array, state: MagickState, backed = false) {
+    const lineHeight = measureFontLabel(font, "", 0, 0, state.pointsize, state.density, 0).height;
+    const columns = Math.ceil(labels.length / Math.max(1, Math.floor(Math.sqrt(labels.length))));
+    const slotHeight = 126 + (lineHeight + 4) * Math.max(...labels.map(label => label.split("\n").length));
+    const width = columns * 128, height = Math.ceil(labels.length / columns) * slotHeight;
+    if (!Number.isSafeInteger(width * height) || width * height > 16 * 1024 * 1024) throw new Error("VID canvas exceeds pixel limit");
+    state.resources.check([{ width, height }], backed);
+    const annotation: FontAnnotation = { ...state, fill: parseColor("black"), stroke: parseColor("none"), gravity: "center", x: 0, y: 0 };
+    return { width, height, columns, slotHeight, lineHeight, annotation };
+}
+
 function montageTextState(text: string, width: number, state: MagickState, lineHeight: number, titlePadding?: number): MagickState {
     const title = titlePadding !== undefined;
     const lines = text.split("\n").length;

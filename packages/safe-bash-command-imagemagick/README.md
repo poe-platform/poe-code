@@ -23,6 +23,7 @@ flowchart LR
 | Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
 | Read a PNG data URI      | `magick INLINE:/image.txt output.png` or `magick inline:data:image/png;base64,... output.png` |
 | Read numbered inputs      | `convert '/frame-%02d.png[0-2]' -depth 8 RGB:/frames.raw`               |
+| Build a visual directory | `magick -font /font.ttf -pointsize 8 'VID:/photos/*.png' -thumbnail 640x640 /directory.png` (up to 256 local images and a 16-megapixel directory canvas) |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 | Pack images into a canvas | `magick /first.png /second.png 'ASHLAR:/collage.png[640x480+4+4]'` (canvas size and tile borders) |
 | Read literal text as grayscale pixels | `magick 'STRIMG:Hello' -depth 8 RGBA:/text.raw` (one pixel per UTF-8 byte) |

@@ -21,7 +21,7 @@ export interface CompareFileInput extends ImageFileInput {
     readonly stdout?: ByteSink;
     readonly registerCleanup?: CommandContext["registerCleanup"];
 }
-export interface CompareFileSession {
+export interface CompareFileSession extends Pick<CompareFileInput, "filesystem" | "cwd"> {
     synchronize: boolean;
     readonly storage: PixelStorage;
     readonly read: ImageInputReader;
@@ -213,7 +213,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             for await (const [path, snapshot] of snapshots) await publishImage(snapshot.image, path, snapshot.encoding, snapshot.encoded, ++index === snapshots.size);
             snapshots.clear();
         };
-        const session: CompareFileSession = { synchronize: false, storage, retain, read,
+        const session: CompareFileSession = { filesystem: fs, cwd, synchronize: false, storage, retain, read,
             async load(path, options, visit, source, ping, format) {
                 if (source === null) return;
                 let entered = false, completed = false;

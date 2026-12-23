@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "interlace") {
+                return { exitCode: 0, stdout: "Line\nNone\nPlane\nPartition\nGIF\nJPEG\nPNG\n", stderr: "" };
+            }
             if (listType === "endian") {
                 return { exitCode: 0, stdout: "LSB\nMSB\n", stderr: "" };
             }
@@ -9883,6 +9886,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stdout: "Bartlett\nBlackman\nBohman\nBox\nCatrom\nCosine\nCubic\nGaussian\nHamming\nHann\nHermite\nJinc\nKaiser\nLagrange\nLanczos\nLanczos2\nLanczos2Sharp\nLanczosRadius\nLanczosSharp\nMagicKernelSharp2013\nMagicKernelSharp2021\nMitchell\nParzen\nPoint\nQuadratic\nRobidoux\nRobidouxSharp\nSinc\nSincFast\nSpline\nCubicSpline\nTriangle\nWelch\n",
                     stderr: ""
                 };
+            }
+            if (listType === "gradient") {
+                return { exitCode: 0, stdout: "Linear\nRadial\n", stderr: "" };
             }
             if (listType === "gravity") {
                 return {

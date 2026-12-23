@@ -223,7 +223,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const now = Date.now();
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
   const engine = createEngine({ formats: [calcOdsFormat, { ...xlsxFormat,
-      services: xlsxFormat.services.map(service => target === "pdf" && service.direction === "read" ? { ...service,
+      services: xlsxFormat.services.map(service => (target === "pdf" || target === "ods") && service.direction === "read" ? { ...service,
         async probeSource(source, context) {
           const reader = await service.probeSource!(source, context);
           if (typeof reader === "boolean") return reader;

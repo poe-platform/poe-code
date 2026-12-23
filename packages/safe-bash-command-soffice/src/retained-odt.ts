@@ -1791,16 +1791,23 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       (underline === 17 ? `<w:u w:val="wavyDouble"${underlinePaint}/>` : underline === 16 ? `<w:u w:val="wavyHeavy"${underlinePaint}/>` : underline === 4 ? `<w:u w:val="wave"${underlinePaint}/>` : underline === 9 || underline === 13 ? `<w:u w:val="dashLongHeavy"${underlinePaint}/>` : underline === 14 ? `<w:u w:val="dashDotDotHeavy"${underlinePaint}/>` : underline === 8 ? `<w:u w:val="dotDotDash"${underlinePaint}/>` : underline === 15 ? `<w:u w:val="dashDotHeavy"${underlinePaint}/>` : underline === 7 ? `<w:u w:val="dotDash"${underlinePaint}/>` : underline === 11 ? `<w:u w:val="dashedHeavy"${underlinePaint}/>` : underline === 6 ? `<w:u w:val="dash"${underlinePaint}/>` : underline === 10 ? `<w:u w:val="thick"${underlinePaint}/>` : underline === 12 ? `<w:u w:val="dottedHeavy"${underlinePaint}/>` : underline === 5 ? `<w:u w:val="dotted"${underlinePaint}/>` : underline === 2 ? `<w:u w:val="double"${underlinePaint}/>` : underline === 1 ? `<w:u w:val="single"${underlinePaint}/>` : underline === 0 ? '<w:u w:val="none"/>' : "") +
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
-    if (properties || familySize) {
+    const asianFamilySize = Number(await runs?.asianFamilies.get(BigInt(offset * 2 + 1)) ?? 0n);
+    if (properties || familySize || asianFamilySize) {
       await markup("<w:rPr>");
+      if (familySize || ordinaryParagraph || asianFamilySize) await markup("<w:rFonts");
       if (familySize) {
         const family = await escaped({position: Number(await runs!.families.get(BigInt(offset * 2))), size: familySize}, true);
-        await markup('<w:rFonts w:ascii="'); await add(family);
-        await markup('" w:hAnsi="'); await add(family); await markup('"/>');
+        await markup(' w:ascii="'); await add(family);
+        await markup('" w:hAnsi="'); await add(family); await markup('"');
       } else if (ordinaryParagraph) {
         // Writer's ordinary Western default is independent of the authored size.
-        await markup('<w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/>');
+        await markup(' w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"');
       }
+      if (asianFamilySize) {
+        const family = await escaped({position: Number(await runs!.asianFamilies.get(BigInt(offset * 2))), size: asianFamilySize}, true);
+        await markup(' w:eastAsia="'); await add(family); await markup('"');
+      }
+      if (familySize || ordinaryParagraph || asianFamilySize) await markup("/>");
       await markup(properties + "</w:rPr>");
     }
   };

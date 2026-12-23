@@ -1,3 +1,4 @@
+import {docxStyleReferences} from "./docx-style-references.js";
 import {resolveDocxLinkSync} from "./retained-docx-link.js";
 import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
 import {rtfDocxSection} from "./rtf-docx-section.js";
@@ -66,7 +67,7 @@ import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cel
 import { odtPdfBlocks } from "./odt-blocks.js";
 import {odtTextAlignment} from "./odt-text-alignment.js";
 import { docxCellParagraphs, DocxCellRows } from "./docx-cell.js";
-import { type DocxDocumentField, DocxBodyFields, docxBodyField, docxConditionalInstruction, docxPageField, docxPageInstruction, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
+import { type DocxDocumentField, DocxBodyFields, docxBodyField, docxStyleReferenceInstruction, docxConditionalInstruction, docxPageField, docxPageInstruction, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
 import { formatCounter, formatDocxCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
@@ -350,6 +351,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     if (!hasBlock && hiddenParagraph) discarded.delete(hiddenParagraph);
     for (const [paragraph, parent] of discarded) parent.children.splice(parent.children.indexOf(paragraph), 1);
   }
+  let styleReference: ReturnType<typeof docxStyleReferences> | undefined;
   const paragraphProperties = docxParagraphProperties(styleRoot, root, pdf, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
@@ -1227,6 +1229,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
       let evaluatedStatistic: number | undefined;
+      let evaluatedStyleReference: number | undefined;
       let fieldId = 0;
       const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, characterStyle: undefined as number | undefined, hidden: undefined as false | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined, linkSource: undefined as number | undefined, linkBold: false}));
       while (runs.length) {
@@ -1322,12 +1325,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             documentField = {name: statistic === "NUMWORDS" ? "word-count" : "character-count", id: ++fieldId, fixed: false};
             if (pptxElements(run, "t").next().done) run = {...run, localName: "t", text: "", children: []};
           }
+          const style = docxStyleReferenceInstruction(attribute(run, "instr") ?? "");
+          if (style !== undefined) {
+            documentField = {name: "style-ref", id: ++fieldId, fixed: false, style};
+            if (pptxElements(run, "t").next().done) run = {...run, localName: "t", text: "", children: []};
+          }
           const conditional = docxConditionalInstruction(attribute(run, "instr") ?? "");
           if (conditional) documentField = {name: "conditional-text", id: text.length, fixed: false, conditional};
           const formula = docxArithmeticInstruction(attribute(run, "instr") ?? "");
           if (formula !== undefined) documentField = {name: "table-formula", id: ++fieldId, fixed: false, formula};
         }
-        const activeField = documentField ?? fields.document ?? (fieldEnd?.name === "table-formula" || fieldEnd?.name === "word-count" || fieldEnd?.name === "character-count" ? fieldEnd : undefined);
+        const activeField = documentField ?? fields.document ?? (fieldEnd?.name === "style-ref" || fieldEnd?.name === "table-formula" || fieldEnd?.name === "word-count" || fieldEnd?.name === "character-count" ? fieldEnd : undefined);
         let statisticText: string | undefined;
         if (activeField?.name === "word-count" || activeField?.name === "character-count") {
           hasStatistics = true;
@@ -1335,6 +1343,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             statisticText = evaluatedStatistic === activeField.id ? "" : String((activeField.name === "character-count" ? statistics?.characters : statistics?.words) ?? 0);
             evaluatedStatistic = activeField.id;
           }
+        }
+        let styleReferenceText: string | undefined;
+        if (pdf && activeField?.name === "style-ref" && (["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"].includes(run.localName) || fieldEnd === activeField)) {
+          styleReference ??= docxStyleReferences(root, styleRoot);
+          styleReferenceText = evaluatedStyleReference === activeField.id ? "" : styleReference(element, activeField.style);
+          evaluatedStyleReference = activeField.id;
         }
         const activeConditional = activeField?.name === "conditional-text" ? activeField.conditional : undefined;
         let conditionalText: string | undefined;
@@ -1438,7 +1452,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           text += "\ufffc";
           if (math.display) flush();
         }
-        else if (statisticText !== undefined || conditionalText !== undefined || deletedText?.has(run) || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
+        else if (styleReferenceText !== undefined || statisticText !== undefined || conditionalText !== undefined || deletedText?.has(run) || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
           const space = [run, current.owner, element, root.children[0]?.children.find(child => child.localName === "body"), root.children[0]]
             .map(node => node?.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
           let start = 0, end = run.text.length;
@@ -1446,7 +1460,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             while (start < end && " \t\r\n".includes(run.text[start]!)) start++;
             while (end > start && " \t\r\n".includes(run.text[end - 1]!)) end--;
           }
-          const value = statisticText ?? (conditionalText !== undefined ? caps ? docxDisplayUppercase(conditionalText) : conditionalText : run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end));
+          const value = (styleReferenceText === undefined ? undefined : caps ? docxDisplayUppercase(styleReferenceText) : styleReferenceText) ?? statisticText ?? (conditionalText !== undefined ? caps ? docxDisplayUppercase(conditionalText) : conditionalText : run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end));
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) {
             const style = {characterStyle, hidden, documentField: conditionalText !== undefined || activeField?.name === "table-formula" ? activeField : undefined, preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset};

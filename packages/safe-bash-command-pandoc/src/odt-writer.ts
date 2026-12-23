@@ -1,4 +1,4 @@
-import {odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
+import {odtFontFaceXml, odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
 import {odtBaseStyles, odtDocumentNamespaces, odtStylesDocument} from "./odt-styles.js";
 import {encodeXML} from "entities";
 import type {Block, Inline} from "./ast-types.js";
@@ -10,7 +10,7 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
   const parts = new Map<string, Uint8Array>([["mimetype", new TextEncoder().encode(odtMime)]]);
   const mediaTypes = new Map<string, string>();
   const images = new Map<string, {name: string; width: number; height: number}>();
-  const styles = new Map(odtBaseStyles);
+  const styles = new Map(odtBaseStyles), fonts = new Map<string, string>();
   let serial = 0;
   let noteSerial = 0;
   const escaped = (value: string): string => {
@@ -34,6 +34,7 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
           const entry = style === undefined ? undefined : await odtSpanStyle([style], ctx);
           if (entry === undefined) output.push(await inlines(node.c[1]));
           else {
+            if (entry.font && !fonts.has(entry.font.name)) fonts.set(entry.font.name, odtFontFaceXml(entry.font, ctx));
             if (!styles.has(entry.name)) styles.set(entry.name, odtSpanStyleXml(entry, ctx));
             output.push(`<text:span text:style-name="${entry.name}">${await inlines(node.c[1])}</text:span>`);
           }
@@ -117,7 +118,7 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
   const content = await blocks(document.blocks);
   const namespaces = odtDocumentNamespaces;
   const put = (name: string, xml: string) => {ctx.bound("outputBytes", xml.length); parts.set(name, new TextEncoder().encode(xml));};
-  put("content.xml", `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${namespaces} office:version="1.3"><office:automatic-styles>${[...styles.values()].join("")}</office:automatic-styles><office:body><office:text>${content}</office:text></office:body></office:document-content>`);
+  put("content.xml", `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${namespaces} office:version="1.3">${fonts.size ? `<office:font-face-decls>${[...fonts.values()].join("")}</office:font-face-decls>` : ""}<office:automatic-styles>${[...styles.values()].join("")}</office:automatic-styles><office:body><office:text>${content}</office:text></office:body></office:document-content>`);
   put("styles.xml", odtStylesDocument);
   const title = document.metadata.title;
   put("meta.xml", `<?xml version="1.0"?><office:document-meta xmlns:office="${ns.office}" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3"><office:meta>${title?.t === "MetaString" ? `<dc:title>${escaped(title.c)}</dc:title>` : ""}</office:meta></office:document-meta>`);

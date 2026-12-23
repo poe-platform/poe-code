@@ -1,4 +1,4 @@
-import {odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
+import {odtFontFaceXml, odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import {emitRetainedOutput} from "./retained-output-budgets.js";
 import type {prepareRetainedImageResources} from "./retained-image-resources.js";
@@ -23,7 +23,7 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
   const release = context.onClose(() => storage.close()), text = new BackedText(storage, units => context.cooperate(units));
   const mediaManifest = emptyText(), images = new IntegerTable(storage); let imageCount = 0;
   const content = emptyText(), styles = await text.from(odtBaseStyles.values());
-  const spanStyles = new BackedTextSet(storage, text);
+  const spanStyles = new BackedTextSet(storage, text), fontNames = new BackedTextSet(storage, text), fonts = emptyText();
   let top = 0, serial = 0, noteSerial = 0, failure: {reason: unknown} | undefined;
   const fail = (message: string, code: "E_PARSE" | "E_UNSUPPORTED_FEATURE" = "E_PARSE"): never => {throw new PandocError(code, "convert", message, "odt");};
   const add = async (value: string) => {await text.append(content, await text.from([value]));};
@@ -108,6 +108,10 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
           }
           if (entry === undefined) await push(list(await at(c, 1), "inline"));
           else {
+            if (entry.font && !await fontNames.has(entry.font.name)) {
+              const xml = odtFontFaceXml(entry.font, context);
+              await fontNames.add(entry.font.name); await text.append(fonts, await text.from([xml]));
+            }
             if (!await spanStyles.has(entry.name)) {
               const xml = odtSpanStyleXml(entry, context);
               await spanStyles.add(entry.name); await text.append(styles, await text.from([xml]));
@@ -192,7 +196,7 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
         else if ((await tree.describe(caption + 32)).kind === "array") await sequence(literal("<text:p>"), list(caption + 32, "inline"), literal("</text:p>"));
       } else fail("Unsupported ODT block: " + tag, "E_UNSUPPORTED_FEATURE");
     }
-    await putXml("content.xml", [`<?xml version="1.0" encoding="UTF-8"?><office:document-content ${odtDocumentNamespaces} office:version="1.3"><office:automatic-styles>`, styles, "</office:automatic-styles><office:body><office:text>", content, "</office:text></office:body></office:document-content>"]);
+    await putXml("content.xml", [`<?xml version="1.0" encoding="UTF-8"?><office:document-content ${odtDocumentNamespaces} office:version="1.3">`, ...(fonts.units ? ["<office:font-face-decls>", fonts, "</office:font-face-decls>"] : []), "<office:automatic-styles>", styles, "</office:automatic-styles><office:body><office:text>", content, "</office:text></office:body></office:document-content>"]);
     await putXml("styles.xml", [odtStylesDocument]);
     const meta = (await tree.property(tree.rootPosition, "meta"))!, title = await tree.property(meta, "title");
     const titleText = emptyText();

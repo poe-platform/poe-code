@@ -95,7 +95,7 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       b1 = effect === "lowpass" ? 0 : -b0;
     } else {
       const width = args[index++] ?? (shelf ? "0.5s" : ["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
-      const unit = (shelf ? ["s", "h", "k", "o", "q"] : ["h", "k", "o", "q"]).includes(width.slice(-1)) ? width.slice(-1) : ["bandpass", "bandreject"].includes(effect) ? "h" : shelf ? "s" : "q";
+      const unit = (shelf ? ["s", "h", "k", "o", "q"] : ["h", "k", "o", "q"]).includes(width.slice(-1)) ? width.slice(-1) : ["bandpass", "bandreject", "allpass"].includes(effect) ? "h" : shelf ? "s" : "q";
       const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
       if (amount <= 0 || (unit === "s" && amount > 1)) throw new Error("Invalid filter width");
       const sine = Math.sin(omega),

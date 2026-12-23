@@ -1,0 +1,318 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, direct createConverter(wasmLoader, fonts)",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain",
+      "regionless": false,
+      "inputSHA256": "d1257910a3cb139571d49c3e3546ec380077034af4a84fe87af1ec753a1f17f4",
+      "referenceSHA256": "6aac56f4fdcfc79fbbe669c75344b3d7691c0d19f838c748e3129d7bd4f473a7",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-fr-FR",
+      "regionless": false,
+      "inputSHA256": "16d8860235f5a793a4388b5564bee0f6d13a23c47072097fd2f2d599c5249867",
+      "referenceSHA256": "5123e1547440237fbadc78427c509ab13c4f02cf813e0c89d80b0045c52d880d",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-de-DE",
+      "regionless": false,
+      "inputSHA256": "3a1d0923096e3dbc68f34d190e8e8418b8fbb53590af675e861625ac27f6db9d",
+      "referenceSHA256": "81d3d7f68d3a94dab734fc1d5b6bf5cfe8e7f0071313f4e9d9b59e6246ec0c59",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "de-DE"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-tr-TR",
+      "regionless": false,
+      "inputSHA256": "f0a046e3149b63dbfa1fa01e1de7caf9198d058cb73739cbbf298a4e8cbd5513",
+      "referenceSHA256": "bb9b5390b8d54bd8bdbb80f2dc60efc6a9c66eceab5aac169f97cb1df88d378d",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "tr-TR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "combined",
+      "regionless": false,
+      "inputSHA256": "83f55790f29e24c58596d5ff2c0776ea4273879fcdb56dcc61e0bcebcb5953f7",
+      "referenceSHA256": "0b4322bbf583f4edabb771a9ecea8b47f9d8fb572e62f6b4139ac33e5442e271",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-nested",
+      "regionless": false,
+      "inputSHA256": "74b3f71475a53d88d304f34f7d8bcc5ba9d5de7cb25a3db24cc3d1c14f722eb5",
+      "referenceSHA256": "d1601f8551d9b258101c42909ec115a5707cee57da55fbf34843a7788f2de9a3",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "tr-TR"
+          ],
+          [
+            "istanbul",
+            "de-DE"
+          ],
+          [
+            " after.",
+            "tr-TR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-inherited",
+      "regionless": false,
+      "inputSHA256": "b61fe8cc8ca2a3db542a98d67295db377489ad24a6061b50455c790309dce069",
+      "referenceSHA256": "866e15a9101ee5a873154820c114c02da4658b56befd85da78ac29056ea3bd4a",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "tr-TR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-reset",
+      "regionless": false,
+      "inputSHA256": "767827019a7b96c48004a8f6495f81b0d32bd354451a7dd8d9c8df876b19c1b7",
+      "referenceSHA256": "43359674bb0795eee6518d79fb38c31cb55f5ac7575ea014e49801d68dff9486",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "tr-TR"
+          ],
+          [
+            "istanbul",
+            "en-US"
+          ],
+          [
+            " after.",
+            "tr-TR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-country-none-only",
+      "regionless": true,
+      "inputSHA256": "f5308f7bdaed32834d8ebca04358f88bd090b21329695341937f9eb5d1aaae28",
+      "referenceSHA256": "309481bbb887bce64dfef0553b5ebedfdc2b8a0cf59b9bc08c01574277561cb8",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-country-omitted",
+      "regionless": true,
+      "inputSHA256": "c752203f445735836c0dfe91b816491283b7199dd7efa068ee672233d68af340",
+      "referenceSHA256": "98afe92fa7ed58368c1124a903b05b9fad3ca47c8b8321e4ce7a7b2d369d2eab",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-inherited-regionless",
+      "regionless": true,
+      "inputSHA256": "85367c9b37f3729711386f7104ce146ab03d801de9acf975f73e95abb7e58045",
+      "referenceSHA256": "29bdc758d9651984d03caff0ff53f8dc3273cf489f097b4c0a738053dfb5b8c4",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-nested-regionless",
+      "regionless": true,
+      "inputSHA256": "7b041ca796161c39604ecd2db4a8eaa31614c604a07dd7269d8af44ca8211922",
+      "referenceSHA256": "1f0c4ae1458aa995e9ef7eb917e2ce0435b7ee20df7b6bb745494b93400eeb67",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "fr-FR"
+          ],
+          [
+            "istanbul",
+            "fr"
+          ],
+          [
+            " after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-outer-regionless",
+      "regionless": true,
+      "inputSHA256": "a5a487cd5c2cc5e26202530a92641b2ec8337fbd40a1b1e0b29e451a925ccd5d",
+      "referenceSHA256": "5f90d8acf84b780d3233021accc754246de744375531c950bd2dd1c53f8890a7",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "fr"
+          ],
+          [
+            "istanbul",
+            "fr-FR"
+          ],
+          [
+            " after.",
+            "fr"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-default-regionless",
+      "regionless": true,
+      "inputSHA256": "7fac86250a2fc8252f5f7d60b0f4bdc6fbe17ae182ac9560d9e4ddf3ed77c88f",
+      "referenceSHA256": "0b19af6617d7a860a25cf73cae01e79101eccaff10acfb34c4dd6bf90e3ad4bf",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    }
+  ]
+}

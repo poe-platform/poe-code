@@ -1,4 +1,5 @@
 import {resolveDocxLink} from "./retained-docx-link.js";
+import {retainDocxNoteTables} from "./retained-docx-note-tables.js";
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import {retainedDocxTextFrame} from "./docx-text-frame.js";
 import {htmlNoteAnchor} from "./html-note.js";
@@ -2709,7 +2710,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           } finally { await linkRels.xml.close(); }
         }
-        const noteParagraphs = new SpanMap(storage, signal), noteBookmarks = new SpanMap(storage, signal);
+        const noteParagraphs = new SpanMap(storage, signal), noteBookmarks = new SpanMap(storage, signal), noteTables = new SpanMap(storage, signal);
+        const tableElements = new IntegerTable(storage);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, !documentBlocks.preserveHiddenText);
         let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
         const labelComplexStyles = new SpanMap(storage, signal);
@@ -2735,6 +2737,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(noteXml, note, "type") ?? "")) continue;
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
+            if (kind === "footnote" && documentBlocks.preserveTextCase && !pdf) {
+              const tables = await retainDocxNoteTables(noteXml, note, storage, signal, tableElements, documentBlocks.pageSize.width - (documentBlocks.pageSize.margins?.left ?? 72) - (documentBlocks.pageSize.margins?.right ?? 72));
+              if (tables.size) await noteTables.set(key, tables);
+            }
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             const noteMarks = new RetainedSpans(storage, signal), noteStarts = new SpanMap(storage, signal);
             const noteRanges = new RetainedDocxBookmarks(storage, signal);
@@ -2784,6 +2790,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
+              const tableElement = await tableElements.get(BigInt(index));
+              if (tableElement !== undefined) {index = Number(tableElement); continue;}
               if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink" && name !== "drawing")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
@@ -3086,9 +3094,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             return markerSpan;
           }
           if (!pdf && documentBlocks.preserveTextCase) {
-            // Editable ODT keeps authored paragraphs and inline objects; PDF line
-            // measurement cannot represent pictures and is unnecessary here.
-            segmentNotes.push({height: 0, runs: [], content: {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!, bookmarks: (await noteBookmarks.get(key))!}});
+            // Editable ODT keeps authored paragraphs, tables and inline objects;
+            // PDF line measurement is unnecessary here.
+            const tables = await noteTables.get(key);
+            segmentNotes.push({height: 0, runs: [], content: {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!, bookmarks: (await noteBookmarks.get(key))!, ...(tables ? {tables} : {})}});
             return markerSpan;
           }
           const noteStart = segmentNotes.length;

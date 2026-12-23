@@ -14,6 +14,7 @@ import {resolveDocxTableBorder} from "./docx-table-borders.js";
 import {RetainedSpans} from "./retained-spans.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import type {FootnoteLine} from "./docx-footnotes.js";
+import type {DocxNoteTable} from "./retained-docx-note-tables.js";
 import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {noRunBorder, unpackRunBorder, type DocxRunBorder} from "./docx-run-border.js";
@@ -279,7 +280,52 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const marks = readBookmarkRanges(storage, signal, note.bookmarks ?? {position: 0, size: 0})[Symbol.asyncIterator]();
     let mark = await marks.next();
     let start = 0, offset = 0, styleOffset = 0, paragraph = 0, pageBreak = false;
+    let tableOffset = 0, row = 0, column = 0, table: DocxNoteTable | undefined;
+    const tableBoundaries = async () => {
+      while (note.tables && tableOffset < note.tables.size) {
+        signal.throwIfAborted();
+        const bytes = await storage.read(note.tables.position + tableOffset, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+        if (view.getFloat64(0) !== paragraph) break;
+        tableOffset += 32;
+        switch (view.getFloat64(8)) {
+          case 0: {
+            hasTables = true; row = 0;
+            table = JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(16), view.getFloat64(24)))) as DocxNoteTable;
+            const width = table.widths.reduce((sum, width) => sum + width, 0);
+            const frame = await style("graphic", '<style:graphic-properties fo:margin-left="0pt" fo:margin-right="0pt" fo:margin-top="0pt" fo:margin-bottom="0pt" style:vertical-pos="top" style:vertical-rel="baseline" fo:padding="0pt" fo:border="none"/>');
+            const paragraphStyle = await style("paragraph", '<style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/>');
+            const name = await style("table", `<style:table-properties table:align="left" style:width="${width}pt" table:border-model="collapsing"/>`);
+            await append(output, `<text:p text:style-name="${paragraphStyle}"><draw:frame draw:style-name="${frame}" draw:name="NoteTable${++serial}" text:anchor-type="as-char" svg:width="${width}pt"><draw:text-box fo:min-height="0pt"><table:table table:name="NoteTable${serial}" table:style-name="${name}">`);
+            for (const width of odtColumnWidths(table.widths)) {
+              const name = await style("table-column", `<style:table-column-properties style:column-width="${width}pt"/>`);
+              await append(output, `<table:table-column table:style-name="${name}"/>`);
+            }
+            break;
+          }
+          case 1: column = 0; await append(output, "<table:table-row>"); break;
+          case 2: {
+            let borders = "";
+            for (const side of ["top", "right", "bottom", "left"] as const) {
+              const edge = side === "top" ? row === 0 ? "top" : "insideH"
+                : side === "bottom" ? row + 1 === table!.rows ? "bottom" : "insideH"
+                : side === "left" ? column === 0 ? "left" : "insideV"
+                : column + 1 === table!.widths.length ? "right" : "insideV";
+              const border = table!.borders[edge];
+              const pattern = border && ({single: "solid", dotted: "dotted", dashed: "dashed", double: "double", dotDash: "dash-dot", dotDotDash: "dash-dot-dot", dashSmallGap: "fine-dashed"} as const)[border.style];
+              borders += ` fo:border-${side}="${border ? `${border.width}pt ${pattern} #${border.color}` : "none"}"`;
+            }
+            const name = await style("table-cell", `<style:table-cell-properties fo:padding-left="5.4pt" fo:padding-right="5.4pt" fo:padding-top="0pt" fo:padding-bottom="0pt"${borders}/>`);
+            await append(output, `<table:table-cell table:style-name="${name}" office:value-type="string">`);
+            break;
+          }
+          case 3: column++; await append(output, "</table:table-cell>"); break;
+          case 4: row++; await append(output, "</table:table-row>"); break;
+          case 5: table = undefined; await append(output, "</table:table></draw:text-box></draw:frame></text:p>"); break;
+        }
+      }
+    };
     const emit = async (end: number, paragraphEnd = true) => {
+      await tableBoundaries();
       const block = blocks.snapshot().count;
       const firstStyle = styleOffset;
       while (styleOffset < note.styles.size) {
@@ -320,6 +366,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       offset += bytes.length;
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
+    await tableBoundaries();
   };
   const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number; paragraph: number; source: number}>; next: IteratorResult<RetainedImage & {textOffset: number; paragraph: number; source: number}>; offset: number; paragraph: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});

@@ -1,0 +1,44 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSha256": "5cac590545fd38debbcee4bb224c249a3bc1ce33019769e20e8829e9fe909a9c",
+  "record": {
+    "kind": "endnote",
+    "route": "wasm-font",
+    "member": "wasm-font-results/note-pictures-endnote-plain-pdf-wasm-font/note-pictures-endnote-plain.pdf",
+    "sha256": "ff5d6cf3acd66a97d8c82b736cec3440e1888e812bc1c68f6d3e43990ae1d0f3",
+    "text": "Body before 1 Body after\n1 Note before Plain control Note after\n",
+    "pages": 1,
+    "links": [
+      {
+        "page": 0,
+        "kind": 1,
+        "toPage": 0,
+        "to": [
+          158.05,
+          72.0
+        ],
+        "rect": [
+          89.99299621582031,
+          99.5999755859375,
+          96.65699768066406,
+          113.4000244140625
+        ]
+      },
+      {
+        "page": 0,
+        "kind": 1,
+        "toPage": 0,
+        "to": [
+          96.65,
+          99.599979
+        ],
+        "rect": [
+          158.04299926757812,
+          72.0,
+          161.95700073242188,
+          85.79998779296875
+        ]
+      }
+    ]
+  }
+}

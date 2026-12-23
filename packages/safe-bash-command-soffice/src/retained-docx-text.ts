@@ -1409,8 +1409,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Storage positions identify automatic markers independently of their
           // displayed number (which can restart on each page). NUL cannot occur
           // in authored XML bookmark names, so these destinations cannot alias.
-          const noteAnchor = pdf && name === "footnoteReference" && !customMark ? await literal(`\0footnote:${span.position}:body`) : undefined;
-          const target = noteAnchor ? await literal(`#\0footnote:${span.position}:note`) : uri;
+          const noteKind = name === "endnoteReference" ? "endnote" : "footnote";
+          const noteAnchor = pdf && reference && !customMark ? await literal(`\0${noteKind}:${span.position}:body`) : undefined;
+          const target = noteAnchor ? await literal(`#\0${noteKind}:${span.position}:note`) : uri;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), target?.position ?? 0, target?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing ?? 0);
@@ -2807,7 +2808,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             // The internal reference supplies label formatting, not its text position.
             // Insert after first-paragraph properties, before any authored note text.
             generatedMarker = paragraph.open === paragraph.end ? paragraph.first : paragraph.end;
-            for await (const element of noteXml.elements(paragraph.open + 1, paragraph.end, ["t", "tab", "cr", "br", "noBreakHyphen", "softHyphen", `${kind}Ref`], true)) {
+            const paragraphPropertiesEnd = (await noteXml.elements(paragraph.open + 1, paragraph.end, ["pPr"]).next()).value?.end ?? paragraph.open;
+            for await (const element of noteXml.elements(paragraphPropertiesEnd + 1, paragraph.end, ["t", "tab", "cr", "br", "noBreakHyphen", "softHyphen", `${kind}Ref`], true)) {
               if (await noteXml.name(element.name) === "br" && await value(noteXml, element, "type") === "page") continue;
               generatedMarker = element.first; break;
             }
@@ -3171,7 +3173,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(120), labelView = new DataView(label.buffer);
             labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, markerSpan.size); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = (labelStrike === "double" ? 2 : Number(labelStrike)) | Number(Boolean(labelRun & 65536n)) << 7;
             label[119] = 8; label[118] = 2; label[87] = labelUnderlineKind; labelView.setUint32(92, labelUnderlineRgb);
-            const payload = await literal(JSON.stringify({...labelComplex, shading: labelHighlight}));
+            const noteAnchor = pdf && !customMark ? {...await literal(`\0endnote:${markerSpan.position}:note`), atEnd: true} : undefined;
+            if (noteAnchor) {
+              const target = await literal(`#\0endnote:${markerSpan.position}:body`);
+              labelView.setFloat64(32, target.position); labelView.setFloat64(40, target.size);
+            }
+            const payload = await literal(JSON.stringify({...labelComplex, shading: labelHighlight, noteAnchor}));
             labelView.setFloat64(48, payload.position); labelView.setFloat64(56, payload.size);
             if (labelColor) label.set(encoder.encode(labelColor), 80);
             const labelSpan = {position: await storage.append(label), size: label.length};

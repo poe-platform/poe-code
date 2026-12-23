@@ -16466,7 +16466,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const profile = t === "-profile" ? files.get(name) : undefined;
             if (t === "-profile" && !profile) throw new Error(`unable to open profile '${name}'`);
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
-                const transform = createIccConversion(image.icc, profile, state.optionProperties?.intent, image[magickInput]?.blackPointCompensation);
+                const transform = createIccConversion(image.icc, profile, state.optionProperties?.intent ?? image.renderingIntent, image[magickInput]?.blackPointCompensation);
                 try { return applyMagickProfile(transform ? yield* transform.apply(image) : image, name, profile); }
                 finally { transform?.close(); }
             });
@@ -21488,7 +21488,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 if (token === "-profile" && !profile) throw new Error(`unable to open profile '${name}'`);
                 for (let index = 0; index < stack.length; index++) {
                     let image = (await stack.get(index))!;
-                    const transform = createIccConversion(image.icc, profile, intent, image[magickInput]?.blackPointCompensation);
+                    const transform = createIccConversion(image.icc, profile, intent ?? image.renderingIntent, image[magickInput]?.blackPointCompensation);
                     try {
                         if (transform) image = await transformStoredMagickPixels(image, backend, {
                             end: 0, highDepth: true, evaluate: true, apply: transform.apply

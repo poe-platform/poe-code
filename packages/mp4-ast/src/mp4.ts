@@ -2723,8 +2723,12 @@ export function buildProbeResultFromDoc(
       ? materializeTrackSamples(track) : track;
     let desc = materialized.codecDescriptions[0];
     const firstSample = materialized.samples[0];
-    // Y4M exposes one tick per frame; retain the internal clock for seconds and muxing.
-    const probeTickDuration = doc.containerFormat === "yuv4mpegpipe" ? firstSample?.duration ?? 1 : 1;
+    // Y4M and AVI video expose one tick per frame; retain the rounded internal
+    // playback clock for seconds and muxing, including gaps from empty AVI chunks.
+    const aviVideo = doc.containerFormat === "avi" && track.type === "video" ? track.aviTiming : undefined;
+    const probeTickDuration = aviVideo
+      ? Math.max(1, Math.round(track.timescale / Math.max(1, aviVideo.rate / Math.max(1, aviVideo.scale))))
+      : doc.containerFormat === "yuv4mpegpipe" ? firstSample?.duration ?? 1 : 1;
     if (firstSample && desc?.h264PictureTiming && desc.fieldOrder !== 'progressive') {
       const steps = h264FieldOrderSteps({ payloadOffset: 0, payloadSize: firstSample.data.length }, desc.h264PictureTiming);
       let next = steps.next();
@@ -2975,7 +2979,7 @@ export function buildProbeResultFromDoc(
             pkt_dts_time: dtsTime,
             best_effort_timestamp: frame.pts / probeTickDuration,
             best_effort_timestamp_time: ptsTime,
-            ...(["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe", "amr"].includes(doc.containerFormat)
+            ...(aviVideo || ["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe", "amr"].includes(doc.containerFormat)
               ? { duration: frame.duration / probeTickDuration, duration_time: durTime }
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),

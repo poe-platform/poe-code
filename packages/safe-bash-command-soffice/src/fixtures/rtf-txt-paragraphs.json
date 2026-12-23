@@ -1,0 +1,20 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; UTF-8 signature excluded from paragraph comparison",
+  "cases": [
+    {
+      "name": "one",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par}",
+      "text": "Alpha\n"
+    },
+    {
+      "name": "two",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par}",
+      "text": "Alpha\nBeta\n"
+    },
+    {
+      "name": "three",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par Gamma\\par}",
+      "text": "Alpha\nBeta\nGamma\n"
+    }
+  ]
+}

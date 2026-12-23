@@ -6234,7 +6234,7 @@ function* runSofficeSteps(
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0], docx && "notesXml" in docx ? docx.notesXml : undefined);
         } else {
-          outBytes = renderBlocksToText(blocks, isWordPackage(lowerIn) && targetExt === "txt" ? "\n" : "\n\n");
+          outBytes = renderBlocksToText(blocks, (isWordPackage(lowerIn) || lowerIn.endsWith(".rtf")) && targetExt === "txt" ? "\n" : "\n\n");
           if ((isWordPackage(lowerIn) || (!filterNameRaw && lowerIn.endsWith(".odt"))) && targetExt === "txt") {
             const encoded = new Uint8Array(outBytes.length + 3);
             encoded.set([0xef, 0xbb, 0xbf]);

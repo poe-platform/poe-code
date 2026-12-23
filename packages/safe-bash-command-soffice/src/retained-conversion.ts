@@ -232,7 +232,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         const snapshot = retained;
         async function* chunks() {
-          if (format !== "html") { yield* text.stream(snapshot, "\n\n"); yield Uint8Array.of(10); return; }
+          if (format !== "html") { yield* text.stream(snapshot, rich && format === "txt" ? "\n" : "\n\n"); yield Uint8Array.of(10); return; }
           yield encoder.encode(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`);
           const noteCounters = {footnote: 0, endnote: 0};
           async function* styledText(styles: ReturnType<RetainedRtfText["styles"]>, stream: (range: {readonly start: number; readonly length: number}) => AsyncIterable<Uint8Array>) {

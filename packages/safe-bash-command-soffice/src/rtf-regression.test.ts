@@ -10,7 +10,7 @@ it("skips nested RTF metadata and preserves paragraph and line controls after fo
   assert.equal(cat.stdout, "First line\nSecond line.\nThird\tcell.\n");
   const result = await runSofficeCli(["--convert-to", "txt", "/source.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(files.get("/source.txt")), "First line\n\nSecond line.\n\nThird\tcell.\n");
+  assert.equal(new TextDecoder().decode(files.get("/source.txt")), "First line\nSecond line.\nThird\tcell.\n");
 });
 
 it("preserves escaped RTF braces, backslashes and hex text without treating source newlines as paragraphs", async () => {

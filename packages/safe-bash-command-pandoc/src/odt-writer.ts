@@ -36,7 +36,10 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
           else {
             if (entry.font && !fonts.has(entry.font.name)) fonts.set(entry.font.name, odtFontFaceXml(entry.font, ctx));
             if (!styles.has(entry.name)) styles.set(entry.name, odtSpanStyleXml(entry, ctx));
-            output.push(`<text:span text:style-name="${entry.name}">${await inlines(node.c[1])}</text:span>`);
+            const child = node.c[1].length === 1 ? node.c[1][0] : undefined;
+            // HTML keeps a semantic fallback for older writers. Apply the resolved scale once.
+            const children = entry.script && child?.t === entry.script ? child.c : node.c[1];
+            output.push(`<text:span text:style-name="${entry.name}">${await inlines(children)}</text:span>`);
           }
           break;
         }

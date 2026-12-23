@@ -116,7 +116,10 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
               const xml = odtSpanStyleXml(entry, context);
               await spanStyles.add(entry.name); await text.append(styles, await text.from([xml]));
             }
-            await sequence(literal(`<text:span text:style-name="${entry.name}">`), list(await at(c, 1), "inline"), literal("</text:span>"));
+            let children = await at(c, 1);
+            if (entry.script && await count(children) === 1 && await tagOf(children + 32) === entry.script)
+              children = (await tree.property(children + 32, "c"))!;
+            await sequence(literal(`<text:span text:style-name="${entry.name}">`), list(children, "inline"), literal("</text:span>"));
           }
         }
         else if (tag === "Cite") await push(list(await at(c, 1), "inline"));

@@ -1,0 +1,145 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before Target After.</span></p>\n</body></html>\n",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "super",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before </span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"><sup style=\"-soffice-text-position:33% 80%\">Target</sup></span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"> After.</span></p>\n\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "position": "0% 100%"
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "position": "33% 80%"
+      },
+      {
+        "text": " After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "sub",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before </span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"><sub style=\"-soffice-text-position:-8% 80%\">Target</sub></span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"> After.</span></p>\n\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "position": "0% 100%"
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "position": "-8% 80%"
+      },
+      {
+        "text": " After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "adjacent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before </span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"><sup style=\"-soffice-text-position:33% 80%\">Tar</sup></span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"><sub style=\"-soffice-text-position:-8% 80%\">get</sub></span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"> After.</span></p>\n\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "position": "0% 100%"
+      },
+      {
+        "text": "Tar",
+        "size": 9.6,
+        "position": "33% 80%"
+      },
+      {
+        "text": "get",
+        "size": 9.6,
+        "position": "-8% 80%"
+      },
+      {
+        "text": " After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "super-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<table>\n  <tbody><tr><td><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before </span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"><sup style=\"-soffice-text-position:33% 80%\">Target</sup></span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"> After.</span></td></tr>\n</tbody></table>\n\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "position": "0% 100%"
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "position": "33% 80%"
+      },
+      {
+        "text": " After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "sub-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<table>\n  <tbody><tr><td><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before </span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"><sub style=\"-soffice-text-position:-8% 80%\">Target</sub></span><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\"> After.</span></td></tr>\n</tbody></table>\n\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12,
+        "position": "0% 100%"
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "position": "-8% 80%"
+      },
+      {
+        "text": " After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "plain-span",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before Target After.</span></p>\n</body></html>\n",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  },
+  {
+    "name": "plain-cell",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>input</title></head><body>\n<table>\n  <tr><td><span style=\"font-size:12pt;font-family:&quot;Times New Roman&quot;\">Before Target After.</span></td></tr>\n</table>\n</body></html>\n",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "size": 12,
+        "position": "0% 100%"
+      }
+    ]
+  }
+]

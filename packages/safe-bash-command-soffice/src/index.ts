@@ -1,4 +1,5 @@
 import {htmlLanguagePackage} from "./html-language.js";
+import {htmlOdtScripts} from "./html-odt-script.js";
 import {docxStyleReferences} from "./docx-style-references.js";
 import {resolveDocxLinkSync} from "./retained-docx-link.js";
 import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
@@ -7285,7 +7286,7 @@ function* runSofficeSteps(
       }
 
       if (targetExt === "odt" && !lowerIn.endsWith(".odt") && !lowerIn.endsWith(".rtf")) {
-        const html = outBytes;
+        const html = htmlLanguageBlocks ? htmlOdtScripts(outBytes, signal) : outBytes;
         outBytes = (yield async () => {
           if (odtHtml?.blocks) return (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, odtHtml.blocks);
           const result = await (await import("safe-bash-command-pandoc")).convert([{ bytes: html }], { from: "html", to: "odt" }, { signal });

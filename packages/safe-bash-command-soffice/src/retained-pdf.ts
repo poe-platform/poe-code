@@ -2744,7 +2744,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const top = Math.min(height, boxTop), bottom = Math.max(layout.bottom, boxBottom);
         const color = [0, 2, 4].map(offset => Number.parseInt(paragraphFill.slice(offset, offset + 2), 16) / 255).join(" ");
         const right = Math.max(x, Math.min(width, columnLeft() + contentWidth - (indent?.right ?? 0)));
-        if (odtBodyPaint) {
+        if (odtBodyPaint || text instanceof RetainedRtfText) {
           // Writer's SwAlignRect fits inclusive twip bounds to the 720-DPI
           // PDF device (two twips/pixel). DrawFillAttributes expands by
           // 0.55px horizontally / 0.70px vertically; DrawPolyPolygon records

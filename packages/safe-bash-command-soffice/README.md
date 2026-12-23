@@ -101,6 +101,8 @@ ODT. PDF evaluates each named counter using that field's format; editable and
 TXT exports preserve its authored cached text.
 RTF character backgrounds stay editable in DOCX and ODT and paint behind their
 text in PDF, including nested colors and explicit transparent resets.
+RTF paragraph backgrounds stay editable in DOCX and ODT and fill the paragraph
+width in PDF, independently of character shading and highlights.
 Legacy list labels retain their `\pnf` font selection in DOCX, ODT, and PDF
 without changing the body font.
 RTF HTML exports preserve footnote references and their separate note bodies,

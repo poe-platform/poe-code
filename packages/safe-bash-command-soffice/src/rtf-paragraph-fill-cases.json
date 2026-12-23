@@ -1,0 +1,372 @@
+[
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before shaded after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "af9335053215605b05dede099350baa989bf4a5097f33d03a68626bdbb246371",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": null
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": []
+  },
+  {
+    "name": "docx-run-fill",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chcbpat1 shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "cc6543dca1a9e30d73212f649f34d1c278a7f219373b8b3beeb28352b626fe26",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": null
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        104,
+        706.55,
+        136.35,
+        720
+      ]
+    ]
+  },
+  {
+    "name": "docx-paragraph-fill",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Before shaded after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "7d017ec6fc6639f21b3475551864654e60653b10a6039917ca7b0acce9d6d0d0",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        71.95,
+        706.55,
+        539.95,
+        720.05
+      ]
+    ]
+  },
+  {
+    "name": "docx-paragraph-pard",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Shaded paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Clear paragraph.\\par}",
+    "inputSHA256": "84980379cf208de7a62e81b34aff1f41804ad86c517dad5c29067149556a80e0",
+    "paragraphs": [
+      {
+        "text": "Shaded paragraph.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Clear paragraph.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        71.95,
+        706.55,
+        539.95,
+        720.05
+      ]
+    ]
+  },
+  {
+    "name": "docx-paragraph-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Shaded \\plain\\f0\\fs22\\kerning1paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "796af0d0b528385b65364fda007f449672ac26f237d2e7a5263591f774346572",
+    "paragraphs": [
+      {
+        "text": "Shaded paragraph.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        71.95,
+        706.55,
+        539.95,
+        720.05
+      ]
+    ]
+  },
+  {
+    "name": "docx-paragraph-zero",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1\\cbpat0 Before shaded after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "c2eee5fe83b907583ff874baa0d4e3f205345b50940423f94ab283e32ea3cbc7",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        71.95,
+        706.55,
+        539.95,
+        720.05
+      ]
+    ]
+  },
+  {
+    "name": "docx-combined",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Before {\\chcbpat2 shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "bd5a145a2fa0a92ed861ba4567b95bb76c6c70c71e16672b81ee48980cb4451f",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        71.95,
+        706.55,
+        539.95,
+        720.05
+      ]
+    ]
+  },
+  {
+    "name": "docx-highlight-control",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\highlight1 shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "bbe84743e0f0db5fba4c5157ec3a11d1501d3a6e246b5806645ff5de9890c460",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": null
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        104,
+        706.55,
+        136.35,
+        720
+      ]
+    ]
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before shaded after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6b41555346648a513b8c979cecaed06f44483541f0d801344f83e8d18e9db2c4",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": null
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": []
+  },
+  {
+    "name": "odt-run-fill",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chcbpat1 shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6cdaf4c9cd90d3d52f46b7c92a322a7573d6065a46b054b6f4d799ebc1e54ccf",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": null
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        92.4,
+        721.55,
+        125.65,
+        735.3
+      ]
+    ]
+  },
+  {
+    "name": "odt-paragraph-fill",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Before shaded after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "a5a72efeae8454606ff4c2a60d70ddab1ad8014177b46dc140699766cc3dbde5",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        56.65,
+        721.55,
+        555.25,
+        735.35
+      ]
+    ]
+  },
+  {
+    "name": "odt-paragraph-pard",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Shaded paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Clear paragraph.\\par}",
+    "inputSHA256": "d4682865de42f27f8b74b5e48d17f0bceda83ccf4b2aebdc352e1859b6bf961d",
+    "paragraphs": [
+      {
+        "text": "Shaded paragraph.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Clear paragraph.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        56.65,
+        721.55,
+        555.25,
+        735.35
+      ]
+    ]
+  },
+  {
+    "name": "odt-paragraph-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Shaded \\plain\\f0\\fs24\\kerning0paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "f34d600b65283f691903b0156b02518bd5b54c886d2027d3f6115d5f314305a6",
+    "paragraphs": [
+      {
+        "text": "Shaded paragraph.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        56.65,
+        721.55,
+        555.25,
+        735.35
+      ]
+    ]
+  },
+  {
+    "name": "odt-paragraph-zero",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1\\cbpat0 Before shaded after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "94aef0a855208abed336c6fb59629bb1f21a94a1922d5ce005f0582a03b15c63",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        56.65,
+        721.55,
+        555.25,
+        735.35
+      ]
+    ]
+  },
+  {
+    "name": "odt-combined",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Before {\\chcbpat2 shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "a753ef8ab058089da2b31ccfa6a81519ce8659cba6ac133b21f414eb0817584d",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": "#ffdcb4"
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        56.65,
+        721.55,
+        555.25,
+        735.35
+      ]
+    ]
+  },
+  {
+    "name": "odt-highlight-control",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\highlight1 shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "5093dbb193383d6fa4c8297056249cb633bf44090ac1aea2ff6fe61740fa16ca",
+    "paragraphs": [
+      {
+        "text": "Before shaded after.",
+        "fill": null
+      },
+      {
+        "text": "Second visible.",
+        "fill": null
+      }
+    ],
+    "pdf": [
+      [
+        92.4,
+        721.55,
+        125.65,
+        735.3
+      ]
+    ]
+  }
+]

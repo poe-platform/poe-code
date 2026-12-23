@@ -9810,6 +9810,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "complex") {
                 return { exitCode: 0, stdout: "Add\nConjugate\nDivide\nMagnitudePhase\nMultiply\nRealImaginary\nSubtract\n", stderr: "" };
             }
+            if (listType === "datatype") {
+                return { exitCode: 0, stdout: "Byte\nLong\nShort\nString\n", stderr: "" };
+            }
             if (listType === "boolean") {
                 return { exitCode: 0, stdout: "False\nTrue\n0\n1\n", stderr: "" };
             }

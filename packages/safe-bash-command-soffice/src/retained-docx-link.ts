@@ -68,3 +68,29 @@ export async function resolveDocxLink(storage: PagedStorage, target: SofficeSnap
   }
   return {position, size};
 }
+
+/** Resolve a buffered external relationship with the retained resolver's URI rules. */
+export function resolveDocxLinkSync(target: string, inputPath: string): string {
+  if (!target || target[0] === "#") return target;
+  for (let at = 0; at < target.length; at++) {
+    const byte = target.charCodeAt(at), first = at === 0;
+    if (byte === 58 && !first) return target;
+    if (!(byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || !first && (byte >= 48 && byte <= 57 || byte === 43 || byte === 45 || byte === 46))) break;
+  }
+  const network = target.startsWith("//"), start = network ? 2 : target.startsWith("/") ? 1 : 0;
+  const segments = start ? [] : inputPath.slice(1, inputPath.lastIndexOf("/") + 1).split("/").slice(0, -1).map(part => `${encodeURIComponent(part)}/`);
+  let end = start;
+  while (end < target.length && target[end] !== "?" && target[end] !== "#") end++;
+  const parts = target.slice(start, end).split("/");
+  for (const [index, part] of parts.entries()) {
+    const dots = part.replaceAll("%2e", ".").replaceAll("%2E", "."), slash = index < parts.length - 1;
+    if (dots === "..") segments.length = Math.max(network ? 1 : 0, segments.length - 1);
+    else if (dots !== "." && (part.length || slash)) segments.push(part + (slash ? "/" : ""));
+  }
+  let path = network ? "file://" : "file:///";
+  for (const byte of new TextEncoder().encode(segments.join(""))) {
+    const char = String.fromCharCode(byte);
+    path += byte <= 32 || byte >= 127 || '"<>`{}\\'.includes(char) ? `%${byte.toString(16).toUpperCase().padStart(2, "0")}` : char;
+  }
+  return path + target.slice(end);
+}

@@ -1,3 +1,4 @@
+import {resolveDocxLinkSync} from "./retained-docx-link.js";
 import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
 import {rtfDocxSection} from "./rtf-docx-section.js";
 import {rtfColumns} from "./rtf-columns.js";
@@ -165,7 +166,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1, wordCount?: number): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, inputPath?: string, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1, wordCount?: number): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
   let hasWordCount = false;
   const entries = readZipArchiveEntries(zipBytes);
@@ -193,7 +194,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const attribute = (name: string) => rel.attributes.find(attr => attr.localName === name)?.value;
       const id = attribute("Id"), target = attribute("Target");
       if (!id || !target) continue;
-      if (attribute("TargetMode") === "External" && attribute("Type")?.endsWith("/hyperlink")) hyperlinks.set(id, target);
+      if (attribute("TargetMode") === "External" && attribute("Type")?.endsWith("/hyperlink")) hyperlinks.set(id, pdf && inputPath ? resolveDocxLinkSync(target, inputPath) : target);
       let first = 0;
       while (target[first] === "/") first++;
       const rawTarget = target.slice(first);
@@ -614,7 +615,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const source = customMark === undefined ? automaticNotes++ : automaticNotes, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
       const number = eachPage ? footnoteNumbers?.get(source) ?? startNumber : source + startNumber;
       const marker = customMark?.text ?? formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
-      if (eachPage || hasNotePageCount) renumberFootnotes ??= (numbers, pageCount) => parseDocxBlocks(zipBytes, outputFormat, numbers, pageCount).blocks;
+      if (eachPage || hasNotePageCount) renumberFootnotes ??= (numbers, pageCount) => parseDocxBlocks(zipBytes, outputFormat, inputPath, numbers, pageCount).blocks;
       usedNotes.set(id, marker);
       let text = "";
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;
@@ -1679,7 +1680,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       }
     }
     // Import the final digits before line fitting, including multi-digit totals.
-    return parseDocxBlocks(zipBytes, outputFormat, footnoteNumbers, notePageCount, words);
+    return parseDocxBlocks(zipBytes, outputFormat, inputPath, footnoteNumbers, notePageCount, words);
   }
   return { blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, word97Header, word97Footer, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
 }
@@ -6935,7 +6936,7 @@ function* runSofficeSteps(
       } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        let docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt") : undefined;
+        let docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined, resolvePath(cwd, inputPath)) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt") : undefined;
         if (docx && "pageReferences" in docx && docx.pageReferences) {
           const referencePages = new Map<string, number>();
           let layout = parseRtfBlocks(inputBytes, true);

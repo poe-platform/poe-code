@@ -350,6 +350,8 @@ import {
   createMediaAstRegistry,
   createSyntheticMp4,
   decodeH264Samples,
+  decodeVp8Samples,
+  decodeVp9Samples,
   decodeAacTrack,
   decodeMp3Track,
   parseAdtsStream,
@@ -1210,14 +1212,21 @@ async function ensureDecodedFrames(
           keyframe: sample.isKeyframe, offset: sample.offset
         };
       }
-    } else {
+    } else if (track.codecDescriptions[0]?.codecName === "vp8") {
+      yield* decodeVp8Samples(track.samples, width, height, ts, budget, signal);
+    } else if (track.codecDescriptions[0]?.codecName === "vp9") {
+      yield* decodeVp9Samples(track.samples, width, height, ts, budget, signal);
+    } else if (track.codecDescriptions[0]?.codecName === "h264" ||
+      ["avc1", "avc3"].includes(track.codecDescriptions[0]?.formatFourCC ?? "")) {
       yield* decodeH264Samples(track.samples, track.codecDescriptions, width, height, ts);
+    } else {
+      throw new Error(`Unsupported video decoder: ${track.codecDescriptions[0]?.codecName ?? "unknown"}`);
     }
   })();
   for (const frame of decoded) {
     await yieldTurn(signal);
     signal?.throwIfAborted();
-    if (!track.decodedVideoFrames) budget.recordFrame(frame.width, frame.height);
+    if (!track.decodedVideoFrames && !["vp8", "vp9"].includes(track.codecDescriptions[0]?.codecName ?? "")) budget.recordFrame(frame.width, frame.height);
     // Retained keyframes and B-frame references can precede the visible interval.
     // Keep media timestamps: filters and serializers still apply the edit list.
     const pts = Math.round(frame.ptsSeconds * ts);

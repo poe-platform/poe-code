@@ -98,9 +98,9 @@ it(`rejects unsupported ${kind} crop rectangles, fills and reflections atomicall
     ['<a:srcRect l="25000"/><a:srcRect/>', "", "<a:fillRect/>"],
     ['<a:srcRect l="25000"/>', "", '<a:fillRect l="1"/>'],
     ['<a:srcRect l="25000"/>', "", "<a:tile/>"],
-    ['<a:srcRect l="25000"/>', 'flipH="1"', "<a:fillRect/>"],
-    ['<a:srcRect l="25000"/>', 'flipV="1"', "<a:fillRect/>"],
-    ['<a:srcRect l="25000"/>', 'flipH="1" flipV="1"', "<a:fillRect/>"],
+    ['<a:srcRect l="25000"/>', 'flipH="yes"', "<a:fillRect/>"],
+    ['<a:srcRect l="25000"/>', 'flipV="yes"', "<a:fillRect/>"],
+    ['<a:srcRect l="25000"/>', 'flipH="1" flipV="yes"', "<a:fillRect/>"],
     ['<a:srcRect l="25000"/>', 'rot="5400000"', "<a:fillRect/>"]
   ]) {
     const input = fixture(kind, crop, transform, fill), previous = encode("existing PDF"), fs = createMemoryFuseFileSystem();

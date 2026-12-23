@@ -66,8 +66,13 @@ export async function externalizeRetainedInlineImages(document: PdfRetainedDocum
           for (const entry of event.dict.entries) {
             const key = keys[entry.key.decoded] ?? entry.key.decoded;
             let item = entry.value;
-            if (key === "ColorSpace" && item.kind === "name") item = cosName(colors[item.decoded] ?? item.decoded);
-            else if (key === "Filter" && item.kind === "name") item = cosName(filters[item.decoded] ?? item.decoded);
+            if (key === "ColorSpace" && item.kind === "name") {
+              if (colors[item.decoded]) item = cosName(colors[item.decoded]!);
+              else if (!["DeviceGray", "DeviceRGB", "DeviceCMYK", "Pattern"].includes(item.decoded)) {
+                const colorSpaces = await dictionary(dictGet(resources!.value, "ColorSpace"));
+                if (colorSpaces) item = dictGet(colorSpaces.value, item.decoded) ?? item;
+              }
+            } else if (key === "Filter" && item.kind === "name") item = cosName(filters[item.decoded] ?? item.decoded);
             dictSet(value, key, item);
           }
           const reference = await store.allocate(), data = event.data;

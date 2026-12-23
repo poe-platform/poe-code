@@ -9,7 +9,7 @@ import type { FuseDirectoryCreation, FuseFileSystem } from "@poe-code/safe-fs/co
 import {statFusePath,readFuseFile,writeFuseFile,resolveFusePublicationTarget,scopeFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
 import { X11_NAMED_COLORS } from "./named-colors.js";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
-import { identifyVerboseDetails, identifyVerboseFormat } from "./identify-verbose.js";
+import { identifyVerboseDetails, identifyVerboseFormat, imageCompression, imageInterlace } from "./identify-verbose.js";
 import { dashStrokePolygons, polygonFillCoverage, type DrawPoint } from "./draw-dash.js";
 import { boundaryCoverage, boundaryEdges, roundRectanglePoints, type BoundaryPoint } from "./draw-boundary.js";
 import { gaussianKernelWeights, laplacianKernel } from "./named-kernel.js";
@@ -2016,7 +2016,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const pngColor = meta.properties?.["png:IHDR.color-type-orig"];
   const pngGray = pngColor === "0" || pngColor === "4";
   const space = meta.magickColorspace ?? (meta.space === "b-w" || meta.space === "grey16" ? meta.gamma === 1 ? "LinearGray" : "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB");
-  const compression = context.compression ?? (meta.format === "tiff" ? ({ 1: "None", 3: "Fax", 4: "Group4", 5: "LZW", 6: "JPEG", 7: "JPEG", 8: "Zip", 32773: "RLE", 32946: "Zip", 34676: "RLE" } as Record<number, string>)[meta.tiffCompression ?? 1] : undefined) ?? (meta.tgaCompression === "rle" ? "RLE" : undefined) ?? ({ ppm: "Undefined", webp: "Undefined", png: "Zip", jpeg: "JPEG", gif: "LZW", heic: "HEVC", heif: "HEVC", avif: "AV1" } as Partial<Record<ImageFormat, string>>)[meta.format] ?? "None";
+  const compression = imageCompression(meta, context.compression);
   const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
   // Native formats page dimensions as unsigned 64-bit size_t values.
   const pageWidth = page.width < 0 ? Number(BigInt.asUintN(64, BigInt(page.width))).toExponential(16) : String(page.width);
@@ -2055,7 +2055,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     magick: short.m!,
     version: MAGICK_VERSION,
     directory: short.d!, basename: short.t!, extension: short.e!,
-    interlace: Object.entries(meta.properties ?? {}).find(([key]) => key.toLowerCase() === "interlace")?.[1] ?? context.interlace ?? (meta.isProgressive ? meta.format.toUpperCase() : "None"),
+    interlace: imageInterlace(meta, context.interlace),
     scenes: short.n!,
     profiles: [...(meta.photoshop ? ["8bim"] : []), ...(meta.app1 ? ["app1"] : []), ...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
     gamma: String(Number((meta.gamma ?? 1 / 2.2).toPrecision(6))),

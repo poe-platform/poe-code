@@ -1,8 +1,16 @@
-import type { ImageMetadata, RgbaImage } from "@poe-code/image-ast/portable";
+import type { ImageFormat, ImageMetadata, RgbaImage } from "@poe-code/image-ast/portable";
 import { readExifTextProperties } from "./exif-text.js";
 import { readIccText } from "./icc-text.js";
 import { histogramColorNames } from "./histogram-color-names.js";
 import { histogramLine } from "./text-output.js";
+
+export function imageCompression(meta: Pick<ImageMetadata, "format" | "tiffCompression" | "tgaCompression">, compression?: string): string {
+    return compression ?? (meta.format === "tiff" ? ({ 1: "None", 3: "Fax", 4: "Group4", 5: "LZW", 6: "JPEG", 7: "JPEG", 8: "Zip", 32773: "RLE", 32946: "Zip", 34676: "RLE" } as Record<number, string>)[meta.tiffCompression ?? 1] : undefined) ?? (meta.tgaCompression === "rle" ? "RLE" : undefined) ?? ({ ppm: "Undefined", webp: "Undefined", png: "Zip", jpeg: "JPEG", gif: "LZW", heic: "HEVC", heif: "HEVC", avif: "AV1" } as Partial<Record<ImageFormat, string>>)[meta.format] ?? "None";
+}
+
+export function imageInterlace(meta: Pick<ImageMetadata, "format" | "properties" | "isProgressive">, interlace?: string): string {
+    return Object.entries(meta.properties ?? {}).find(([key]) => key.toLowerCase() === "interlace")?.[1] ?? interlace ?? (meta.isProgressive ? meta.format.toUpperCase() : "None");
+}
 
 // Use the same property expansion as -format, including bounded stored pixel reads.
 export function identifyVerboseFormat(meta: ImageMetadata, channelCount: string): string {

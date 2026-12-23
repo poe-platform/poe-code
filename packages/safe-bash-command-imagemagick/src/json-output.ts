@@ -1,10 +1,10 @@
 import { stringify } from "yaml";
 import type { RgbaImage } from "@poe-code/image-ast/portable";
-import { imageFormatDescriptions } from "./identify-verbose.js";
+import { imageFormatDescriptions, imageCompression, imageInterlace } from "./identify-verbose.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -48,6 +48,8 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             depth: Number(properties["bit-depth"]),
             gamma: Number((image.gamma ?? 1 / 2.2).toPrecision(6)),
             pixels: image.width * image.height,
+            compression: imageCompression(image, source?.compression),
+            interlace: imageInterlace(image, source?.interlace),
             ...statistics,
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),
             pageGeometry: image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 },

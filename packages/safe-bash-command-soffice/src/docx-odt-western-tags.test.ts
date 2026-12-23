@@ -78,7 +78,7 @@ function check(output: Uint8Array, tag: string) {
   // The Japanese channel stays independent of the Western tag.
   for (const style of styles) for (const node of style.children) {
     if (attr(node, "language-asian")) assert.equal(attr(node, "language-asian"), "ja");
-    assert.equal(attr(node, "language-complex"), undefined);
+    if (attr(node, "language-complex")) assert.equal(attr(node, "language-complex"), "ar");
   }
 }
 

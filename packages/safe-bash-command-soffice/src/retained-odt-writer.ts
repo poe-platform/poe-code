@@ -35,14 +35,15 @@ const namespaces = 'xmlns:field="urn:openoffice:names:experimental:ooo-ms-intero
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
 
-function odtLanguage(value: string | undefined, asian = false): string {
+function odtLanguage(value: string | undefined, suffix: "" | "-asian" | "-complex" = ""): string {
   if (!value) return "";
-  const suffix = asian ? "-asian" : "", namespace = asian ? "style" : "fo";
+  const namespace = suffix ? "style" : "fo";
   let locale: Intl.Locale;
   try {locale = new Intl.Locale(value);} catch {return ` style:rfc-language-tag${suffix}="${escape(value)}"`;}
   // Word infers a country for a bare language. Keep scripts, variants and
   // extensions in the full ODF tag instead of treating them as a country.
-  const country = locale.region ?? (value === locale.language ? locale.maximize().region : undefined);
+  // Word resolves bare Arabic to Saudi Arabia; CLDR maximization chooses Egypt.
+  const country = locale.region ?? (value === "ar" ? "SA" : value === locale.language ? locale.maximize().region : undefined);
   return ` ${namespace}:language${suffix}="${escape(locale.language)}" ${namespace}:country${suffix}="${escape(country ?? "none")}"` +
     (locale.script ? ` style:script${suffix}="${escape(locale.script)}"` : "") +
     (value !== locale.language && value !== `${locale.language}-${locale.region}` ? ` style:rfc-language-tag${suffix}="${escape(value)}"` : "");
@@ -449,6 +450,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const brackets = docxCombineBrackets[active.combineBrackets ?? "none"];
           const language = active.characterStyleLanguage ? undefined : active.language;
           const languageAsian = active.characterStyleLanguageAsian ? undefined : active.languageAsian;
+          const languageComplex = active.characterStyleLanguageComplex ? undefined : active.languageComplex;
           const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
           const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
           properties = (active.characterStyleItalic ? "" : `fo:font-style="${active.italic ? "italic" : "normal"}" style:font-style-asian="${active.italic ? "italic" : "normal"}"`) +
@@ -476,7 +478,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.underline && active.underlineColor && !active.characterStyleUnderlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
             (active.characterStyleStrike ? "" : ` style:text-line-through-style="${active.strike ? "solid" : "none"}" style:text-line-through-type="${active.strike === "double" ? "double" : active.strike ? "single" : "none"}"`) + (active.characterStyleSmallCaps ? "" : active.smallCaps ? ' fo:font-variant="small-caps"' : active.characterStyleSmallCaps === false ? ' fo:font-variant="normal"' : "") +
             (active.characterStyleCaps ? "" : active.caps ? ' fo:text-transform="uppercase"' : active.characterStyleCaps === false ? ' fo:text-transform="none"' : "") +
-            odtLanguage(language) + odtLanguage(languageAsian, true) +
+            odtLanguage(language) + odtLanguage(languageAsian, "-asian") + odtLanguage(languageComplex, "-complex") +
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
               active.characterStyleVerticalAlign && !nextRepeatedEndnote ? "" :
               active.baselineReset ? ' style:text-position="0% 100%"' :
@@ -1485,16 +1487,18 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
     const emittedCharacterStyles = new IntegerTable(storage);
-    for (let offset = 0; definitions && offset < definitions.size; offset += 146) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 154) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 146), view = new DataView(bytes.buffer, bytes.byteOffset, 146);
+      const bytes = await storage.read(definitions.position + offset, 154), view = new DataView(bytes.buffer, bytes.byteOffset, 154);
       const combine = bytes[136]!;
       const brackets = docxCombineBrackets[Object.keys(docxCombineBrackets)[bytes[137]! - 1] ?? "none"];
       const borderKey = view.getBigUint64(126), border = unpackRunBorder(borderKey);
       const sizeCs = view.getUint16(134) / 2;
       const languagePosition = view.getFloat64(102);
       const languageAsianPosition = view.getFloat64(138);
+      const languageComplexPosition = view.getFloat64(146);
       const languageAsian = languageAsianPosition ? new TextDecoder().decode(await storage.read(languageAsianPosition, (await storage.read(languageAsianPosition - 1, 1))[0]!)) : undefined;
+      const languageComplex = languageComplexPosition ? new TextDecoder().decode(await storage.read(languageComplexPosition, (await storage.read(languageComplexPosition - 1, 1))[0]!)) : undefined;
       const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
       const strike = bytes[101]!;
       const outline = bytes[95]! >> 4 & 3;
@@ -1521,7 +1525,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const asianFont = view.getFloat64(79) ? new TextDecoder().decode(await storage.read(view.getFloat64(71), view.getFloat64(79))) : "";
       const complexFont = view.getFloat64(118) ? new TextDecoder().decode(await storage.read(view.getFloat64(110), view.getFloat64(118))) : "";
       const properties = (combine ? ` style:text-combine="${combine === 2 ? "lines" : "none"}"` : "") +
-        (brackets ? ` style:text-combine-start-char="${escape(brackets[0]!)}" style:text-combine-end-char="${escape(brackets[1]!)}"` : "") + (italicCs ? ` style:font-style-complex="${italicCs === 2 ? "italic" : "normal"}"` : "") + (sizeCs ? ` style:font-size-complex="${sizeCs}pt"` : "") + (emphasis >= 0 ? ` style:text-emphasize="${["none", "dot above", "circle above", "accent above", "dot below"][emphasis]}"` : "") + (border ? odtRunBorder(border) : borderKey === noRunBorder ? ' loext:border="none" loext:padding="0pt"' : "") + odtLanguage(language) + odtLanguage(languageAsian, true) + (emboss || imprint ? ` style:font-relief="${imprint === 2 ? "engraved" : emboss === 2 ? "embossed" : "none"}"` : "") + (shadow ? ` fo:text-shadow="${shadow === 2 ? "1pt 1pt" : "none"}"` : "") + (rotation ? ` style:text-rotation-angle="${rotation === 2 ? 90 : 0}" style:text-rotation-scale="line-height"` : "") + (outline ? ` style:text-outline="${outline === 2 ? "true" : "false"}"` : "") + (strike ? ` style:text-line-through-style="${strike > 1 ? "solid" : "none"}" style:text-line-through-type="${strike === 3 ? "double" : strike === 2 ? "single" : "none"}"` : "") + (caps ? ` fo:text-transform="${caps === 2 ? "uppercase" : "none"}"` : "") + (shading ? ` fo:background-color="${shading === 1 ? "transparent" : `#${(shading - 2).toString(16).padStart(6, "0")}`}"` : "") + (verticalAlign ? ` style:text-position="${verticalAlign === 3 ? "0% 100%" : `${verticalAlign === 1 ? "super" : "sub"} 58%`}"` : "") + (smallCaps ? ` fo:font-variant="${smallCaps === 2 ? "small-caps" : "normal"}"` : "") + (hidden ? ` text:display="${hidden === 2 ? "none" : "true"}"` : "") + (scale ? ` style:text-scale="${scale}%"` : "") + (spacing !== undefined ? ` fo:letter-spacing="${spacing ? `${spacing / 20}pt` : "normal"}"` : "") + (kerning ? ` style:letter-kerning="${kerning === 2 ? "true" : "false"}"` : "") + (asianFont ? ` style:font-family-asian="${escape(asianFont)}"` : "") + (complexFont ? ` style:font-family-complex="${escape(complexFont)}"` : "") + (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (boldCs ? ` style:font-weight-complex="${boldCs === 2 ? "bold" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
+        (brackets ? ` style:text-combine-start-char="${escape(brackets[0]!)}" style:text-combine-end-char="${escape(brackets[1]!)}"` : "") + (italicCs ? ` style:font-style-complex="${italicCs === 2 ? "italic" : "normal"}"` : "") + (sizeCs ? ` style:font-size-complex="${sizeCs}pt"` : "") + (emphasis >= 0 ? ` style:text-emphasize="${["none", "dot above", "circle above", "accent above", "dot below"][emphasis]}"` : "") + (border ? odtRunBorder(border) : borderKey === noRunBorder ? ' loext:border="none" loext:padding="0pt"' : "") + odtLanguage(language) + odtLanguage(languageAsian, "-asian") + odtLanguage(languageComplex, "-complex") + (emboss || imprint ? ` style:font-relief="${imprint === 2 ? "engraved" : emboss === 2 ? "embossed" : "none"}"` : "") + (shadow ? ` fo:text-shadow="${shadow === 2 ? "1pt 1pt" : "none"}"` : "") + (rotation ? ` style:text-rotation-angle="${rotation === 2 ? 90 : 0}" style:text-rotation-scale="line-height"` : "") + (outline ? ` style:text-outline="${outline === 2 ? "true" : "false"}"` : "") + (strike ? ` style:text-line-through-style="${strike > 1 ? "solid" : "none"}" style:text-line-through-type="${strike === 3 ? "double" : strike === 2 ? "single" : "none"}"` : "") + (caps ? ` fo:text-transform="${caps === 2 ? "uppercase" : "none"}"` : "") + (shading ? ` fo:background-color="${shading === 1 ? "transparent" : `#${(shading - 2).toString(16).padStart(6, "0")}`}"` : "") + (verticalAlign ? ` style:text-position="${verticalAlign === 3 ? "0% 100%" : `${verticalAlign === 1 ? "super" : "sub"} 58%`}"` : "") + (smallCaps ? ` fo:font-variant="${smallCaps === 2 ? "small-caps" : "normal"}"` : "") + (hidden ? ` text:display="${hidden === 2 ? "none" : "true"}"` : "") + (scale ? ` style:text-scale="${scale}%"` : "") + (spacing !== undefined ? ` fo:letter-spacing="${spacing ? `${spacing / 20}pt` : "normal"}"` : "") + (kerning ? ` style:letter-kerning="${kerning === 2 ? "true" : "false"}"` : "") + (asianFont ? ` style:font-family-asian="${escape(asianFont)}"` : "") + (complexFont ? ` style:font-family-complex="${escape(complexFont)}"` : "") + (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (boldCs ? ` style:font-weight-complex="${boldCs === 2 ? "bold" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") +
         (underline === 3 ? ' style:text-underline-mode="skip-white-space" style:text-overline-mode="skip-white-space" style:text-line-through-mode="skip-white-space"' : "") +
         (underlineColor ? ` style:text-underline-color="#${(underlineColor - 1).toString(16).padStart(6, "0")}"` : "") +

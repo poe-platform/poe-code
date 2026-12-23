@@ -1,0 +1,23 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "evidenceSha256": "6c33f7553c1b9fc1789ba41241e107748ec03f086951abc618ea1eae2f149323",
+  "source": "docx-language-export/complex-<input>-{direct,inherited,nested}.docx; recorded WASM ODT exports and DOCX rereads",
+  "cases": [
+    {
+      "input": "ar-SA",
+      "tag": "ar-SA"
+    },
+    {
+      "input": "ar",
+      "tag": "ar-SA"
+    },
+    {
+      "input": "ks-Arab-IN",
+      "tag": "ks-Arab-IN"
+    },
+    {
+      "input": "ar-SA-u-nu-latn",
+      "tag": "ar-SA-u-nu-latn"
+    }
+  ]
+}

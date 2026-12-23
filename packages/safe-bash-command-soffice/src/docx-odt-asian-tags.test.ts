@@ -80,7 +80,7 @@ function check(output: Uint8Array, tag: string) {
   for (const style of styles) for (const node of style.children) {
     if (attr(node, "language")) assert.equal(attr(node, "language"), "tr");
     if (attr(node, "country")) assert.equal(attr(node, "country"), "TR");
-    assert.equal(attr(node, "language-complex"), undefined);
+    if (attr(node, "language-complex")) assert.equal(attr(node, "language-complex"), "ar");
   }
 }
 

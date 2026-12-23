@@ -9920,6 +9920,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "orientation") {
                 return { exitCode: 0, stdout: "TopLeft\nTopRight\nBottomRight\nBottomLeft\nLeftTop\nRightTop\nRightBottom\nLeftBottom\n", stderr: "" };
             }
+            if (listType === "pixeltrait") {
+                return { exitCode: 0, stdout: "Blend\nCopy\nUpdate\n", stderr: "" };
+            }
             if (listType === "pixelmask") {
                 return { exitCode: 0, stdout: "R\nRead\nW\nWrite\n", stderr: "" };
             }

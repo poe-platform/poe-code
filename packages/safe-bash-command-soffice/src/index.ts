@@ -5533,12 +5533,12 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
           offset = style.end;
           continue;
         }
-        const field = authoredFonts && (style.documentField?.name === "bookmark-page" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
+        const field = authoredFonts && (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
         if (!field && !style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
         if (uri && (style.start > offset || (field ? (field.name === "form-text" || field.name === "sequence") ? citation?.name !== field.name || citation.id !== field.id : field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }
         text += escapeText(value.slice(offset, style.start), offset);
         if ((field || style.uri) && !uri) {
-          citation = field; uri = field ? `rtf-${field.name === "sequence" ? "sequence" : field.name === "form-text" ? "formtext" : "citation"}:${blockIndex}:${styleIndex}${row === undefined ? "" : `:${row}:${column}`}` : style.uri!;
+          citation = field; uri = field ? `rtf-${field.name === "sequence" ? "sequence" : (field.name === "form-text" || field.name === "bookmark-ref") ? "formtext" : "citation"}:${blockIndex}:${styleIndex}${row === undefined ? "" : `:${row}:${column}`}` : style.uri!;
           endLink = "</a>";
           let appearance = field?.name === "bibliography-mark" && b.kind === "paragraph" ? b.paragraphFont : undefined;
           if (field?.name === "bibliography-mark" && paragraphs) {
@@ -5556,8 +5556,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
             text += `<span${appearance.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(appearance.sourceFontFamily)}"` : ""}${appearance.size !== undefined ? ` data-rtf-font-size="${appearance.size}pt"` : ""}${appearance.color ? ` data-rtf-color="${appearance.color === "auto" ? "auto" : `#${appearance.color}`}"` : ""}${appearance.autoKerning !== undefined ? ` data-rtf-auto-kerning="${appearance.autoKerning}"` : ""}>${appearance.bold ? "<b>" : ""}${appearance.italic ? "<i>" : ""}`;
             endLink += `${appearance.italic ? "</i>" : ""}${appearance.bold ? "</b>" : ""}</span>`;
           }
-          text += `<a href="${escapeHtmlText(uri)}"${field ? ` data-rtf-${field.name === "sequence" ? "sequence" : field.name === "form-text" ? "formtext" : "citation"}="true"` : ""}>`;
-          if (field?.name === "form-text" || field?.name === "sequence") {
+          text += `<a href="${escapeHtmlText(uri)}"${field ? ` data-rtf-${field.name === "sequence" ? "sequence" : (field.name === "form-text" || field.name === "bookmark-ref") ? "formtext" : "citation"}="true"` : ""}>`;
+          if (field?.name === "bookmark-ref" || field?.name === "form-text" || field?.name === "sequence") {
             let end = style.end;
             for (let at = styleIndex + 1; at < styles!.length && styles![at]!.documentField?.name === field.name && styles![at]!.documentField?.id === field.id && styles![at]!.start === end; at++) end = styles![at]!.end;
             // Keep empty fields through HTML normalization. The ODT writer
@@ -5700,13 +5700,16 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
   const paragraphStyles = new Map<number, Extract<RtfTextStep, {kind: "paragraph-style"}>>();
-  const citations = new Map<number, {name: "bibliography-mark"; id: number; fixed: boolean; identifier: string}>();
+  const fields = new Map<number, DocxDocumentField>();
   let uriText = "";
   const dropdownFields = new Map<number, {selection: number; choices: string[]}>();
   let choices: string[] = [], choice = "";
   const sequenceCounters = new Map<string, number>();
   const listState = new Map<number, number>();
   let list: RtfList | undefined;
+  const referenceGroups: number[] = [], referenceLists = new Map<number, number>(), referenceFonts = new Set<number>();
+  const referenceStarts = new Map<string, number>(), referenceTargets = new Map<string, {start: number; end: number}>();
+  let referenceSource = "", referenceName = "", referenceValue = "";
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt, html), blocks: DocBlock[] = [];
   let pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   let labelOffset = 0;
@@ -5754,11 +5757,11 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
-      styles: styles.filter(style => empty && (pdf || editable === "docx") || style.start < value.length || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
+      styles: styles.filter(style => empty && (pdf || editable === "docx") || style.start < value.length || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
       ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
@@ -5835,7 +5838,31 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
-      if (step.kind === "bookmark-text") bookmarkName += step.value;
+      if (step.kind === "reference-scan") {
+        const part = step.step;
+        if (part.kind === "read") {next = steps.next(rtfBytes[part.position]); continue;}
+        if (part.kind === "group-read") {next = steps.next(referenceGroups[part.index]); continue;}
+        if (part.kind === "list-read") {next = steps.next(referenceLists.get(part.index)); continue;}
+        if (part.kind === "font-exists") {next = steps.next(Number(referenceFonts.has(part.index))); continue;}
+        if (part.kind === "font-write") referenceFonts.add(part.index);
+        else if (part.kind === "group-write") referenceGroups[part.index] = part.value;
+        else if (part.kind === "list-write") referenceLists.set(part.index, part.value);
+        else if (part.kind === "bookmark-text") referenceName += part.value;
+        else if (part.kind === "bookmark-end") {
+          if (part.start) referenceStarts.set(referenceName, referenceSource.length);
+          else {
+            const start = referenceStarts.get(referenceName);
+            if (start !== undefined) referenceTargets.set(referenceName, {start, end: referenceSource.length});
+          }
+          referenceName = "";
+        }
+      } else if (step.kind === "reference-source") referenceSource += step.value;
+      else if (step.kind === "reference-length") {
+        const target = referenceTargets.get(step.name);
+        referenceValue = target ? referenceSource.slice(target.start, target.end) : "";
+        next = steps.next(target ? referenceValue.length : -1); continue;
+      } else if (step.kind === "reference-character") {next = steps.next(referenceValue.charCodeAt(step.index)); continue;}
+      else if (step.kind === "bookmark-text") bookmarkName += step.value;
       else if (step.kind === "bookmark-end") {
         if (inRow) throw new Error("Unsupported RTF bookmark in a table");
         if (bookmarkName) bookmarks.push({offset: text.length, name: bookmarkName, start: step.start});
@@ -5881,7 +5908,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         if (step.valid) dropdownFields.set(step.index, {selection: step.selection, choices});
         choices = []; choice = "";
       }
-      else if (step.kind === "citation") citations.set(step.index, {name: "bibliography-mark", id: step.index, fixed: false, identifier: step.instruction});
+      else if (step.kind === "document-field") fields.set(step.field.id, step.field);
       else if (step.kind === "uri-text") uriText += step.value;
       else if (step.kind === "uri-end") { if (step.valid && uriText) uris.set(step.index, uriText); uriText = ""; }
       else if (step.kind === "list-write") listState.set(step.index, step.value);
@@ -5893,6 +5920,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       }
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "page-size") Object.assign(pageSize, step.value);
+      else if (step.kind === "font-exists") {next = steps.next(Number(fonts.has(step.index))); continue;}
       else if (step.kind === "font-write") { fonts.set(step.index, step.value); fontNames.set(step.index, step.name); }
       else if (step.kind === "color-write") colors.set(step.index, step.value);
       else if (step.kind === "header" || step.kind === "footer") {
@@ -5958,7 +5986,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       }
       else if (step.kind === "text" && !emptyParagraph && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
         table = undefined;
-        if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
+        if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
           blocks.push({kind: "paragraph", text, ...(bookmarks.length ? {bookmarks} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl,
             indent: {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20}, alignment, spaceBefore, spaceAfter,
             ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}),
@@ -5969,19 +5997,19 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
-      else if (step.kind === "text" && (txt || step.sequenceField || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || (pdf || editable) && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
+      else if (step.kind === "text" && (txt || fields.has(step.uri) || step.sequenceField || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || (pdf || editable) && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
         const sourceFontFamily = fontNames.get(step.font);
         const fontFamilyCs = fontNames.get(step.fontCs) ?? "Noto Sans";
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
-        text += emptyParagraph ? "" : !pdf && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : pdf && step.caps ? docxDisplayUppercase(step.value) : step.value;
+        text += emptyParagraph ? "" : !pdf && !fields.has(step.uri) && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : pdf && step.caps ? docxDisplayUppercase(step.value) : step.value;
         const verticalAlign = editable !== undefined && !inRow ? step.script === 1 ? "superscript" : step.script === 2 ? "subscript" : undefined : undefined;
         const {size, baselineRise} = step.position ? {size: step.size, ...docxPosition(step.position, step.size, step.bold, step.italic, fontFamily)} : step.script && !verticalAlign ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = pdf && step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const language = rtfLanguages[step.languageId], languageAsian = rtfLanguages[step.languageAsianId];
-        const previous = styles.at(-1), uri = pdf && step.pageReference ? `#${step.pageReference.target}` : uris.get(step.uri), documentField: DocxDocumentField | undefined = step.pageReference ? {name: "bookmark-page", fixed: false, ...step.pageReference} : step.sequenceField ?? step.formField ?? citations.get(step.uri);
+        const previous = styles.at(-1), uri = pdf && step.pageReference ? `#${step.pageReference.target}` : uris.get(step.uri), documentField: DocxDocumentField | undefined = step.pageReference ? {name: "bookmark-page", fixed: false, ...step.pageReference} : step.sequenceField ?? step.formField ?? fields.get(step.uri);
         if (pdf && step.listLabel && list?.levels[list.level]?.alignment)
           labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, fontFamily, step.autoKerning) * (list.levels[list.level]!.alignment === 1 ? 10 : 20));
         const rtfNoLigatures = pdf && !inRow ? !!step.characterSpacing : undefined;
@@ -6060,7 +6088,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "", runOpening = '<w:r><w:t xml:space="preserve">';
-      if (rtf && b.styles?.some(style => style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
@@ -6092,7 +6120,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(choices[selection]!)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
             continue;
           }
-          const field = (style.documentField?.name === "bookmark-page" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
+          const field = (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontCs = style.fontFamilyCs;
           const fontSize = !style.position && !style.ruby && style.size === 11 ? undefined : style.size;
@@ -6105,7 +6133,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += docxRubyMarkup(ruby, ruby?.id === style.ruby?.id ? style.ruby : undefined);
             if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
               if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? esc(` SEQ ${field.sequence} \\* ARABIC `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-ref" ? esc(` REF ${field.target.includes(" ") ? '"' + field.target + '"' : field.target} \\h `) : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? esc(` SEQ ${field.sequence} \\* ARABIC `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
               documentField = field;
             }
             if (uri !== style.uri) {

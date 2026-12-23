@@ -19,6 +19,11 @@ export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atnd
 export type RtfTextStep =
   | {readonly kind: "sequence"; readonly name: string}
   | {readonly kind: "page-reference"; readonly target: string}
+  | {readonly kind: "reference-scan"; readonly step: RtfTextStep}
+  | {readonly kind: "reference-source"; readonly value: string}
+  | {readonly kind: "reference-ready"}
+  | {readonly kind: "reference-length"; readonly name: string}
+  | {readonly kind: "reference-character"; readonly index: number}
   | {readonly kind: "bookmark-text"; readonly value: string}
   | {readonly kind: "bookmark-end"; readonly start: boolean}
   | {readonly kind: "comment-destination"; readonly destination: RtfCommentDestination; readonly active: boolean}
@@ -42,7 +47,7 @@ export type RtfTextStep =
   | { readonly kind: "dropdown-text"; readonly value: string }
   | { readonly kind: "dropdown-entry-end" }
   | { readonly kind: "dropdown-end"; readonly index: number; readonly selection: number; readonly valid: boolean }
-  | { readonly kind: "citation"; readonly index: number; readonly instruction: string }
+  | { readonly kind: "document-field"; readonly field: Extract<DocxDocumentField, {name: "bibliography-mark" | "bookmark-ref"}> }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
@@ -54,6 +59,7 @@ export type RtfTextStep =
   | { readonly kind: "cell-edge"; readonly value: number }
   | { readonly kind: "header" | "footer"; readonly active: boolean }
   | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom" | "header" | "footer"; readonly value: number }
+  | { readonly kind: "font-exists"; readonly index: number }
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
@@ -65,6 +71,8 @@ const digit = (byte: number | undefined): boolean => byte !== undefined && byte 
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
 export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false, html = false): Generator<RtfTextStep, void, number | undefined> {
+  let referenceScanned = false;
+  let referenceField = 0, referenceTarget = "";
   let bookmarkDepth = 0, bookmarkStart = false, bookmarkText = "";
   let annotationDepth = 0, commentDepth = 0, commentDestination: RtfCommentDestination = "annotation", commentText = "";
   function* flushComment(): Generator<RtfTextStep, void, number | undefined> {
@@ -191,7 +199,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       }
     }
     if (docxBodyField(citationInstruction) === "CITATION")
-      yield {kind: "citation", index: field, instruction: citationInstruction};
+      yield {kind: "document-field", field: {name: "bibliography-mark", id: field, fixed: false, identifier: citationInstruction}};
+    const target = rtfReferenceInstruction(citationInstruction);
+    if (target !== undefined && !storyDepth && !inRow) {
+      referenceField = field; referenceTarget = target;
+      yield {kind: "document-field", field: {name: "bookmark-ref", id: field, fixed: false, target}};
+      if (pdf) {uriText = "#" + target; localTarget = hasTarget = true; instructionState = "done";}
+    }
     if (uriText) yield {kind: "uri-text", value: localTarget ? uriText : encodeURI(uriText).replaceAll("%25", "%")};
     yield {kind: "uri-end", index: field, valid: (instructionState === "done" || instructionState === "unquoted") && (!localTarget || hasTarget)};
   }
@@ -200,7 +214,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let picture: {depth: number; format: "png" | "jpeg" | undefined; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number; crop: [number, number, number, number]} | undefined;
   let sequenceField: Extract<DocxDocumentField, {name: "sequence"}> | undefined, sequenceValue = "1";
   let resultDepth = 0, resultEmitted = false;
-  let resultField: "SEQ" | "PAGE" | "NUMPAGES" | "FORMTEXT" | "FORMCHECKBOX" | "PAGEREF" = "PAGE";
+  let resultField: "SEQ" | "PAGE" | "NUMPAGES" | "FORMTEXT" | "FORMCHECKBOX" | "PAGEREF" | "REF" = "PAGE";
   let resultChecked = false;
   let pageReference: {id: number; target: string} | undefined, referenceValue = "1";
   // Definitions, overrides, counters and scoped selection live in caller storage.
@@ -276,6 +290,33 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (resultDepth && resultField !== "FORMTEXT" && (resultField !== "SEQ" || pdf)) {
       if (resultEmitted) return;
       resultEmitted = true;
+      if (resultField === "REF") {
+        if (!referenceScanned) {
+          // Forward references use source text, independently of PDF replacements.
+          const scan = rtfTextSteps(size, false, "docx");
+          let item = scan.next(), value = "";
+          while (!item.done) {
+            const part = item.value;
+            if (part.kind === "text") {value += part.value; item = scan.next();}
+            else {
+              if ((part.kind === "bookmark-text" || part.kind === "bookmark-end") && value) {
+                yield {kind: "reference-source", value}; value = "";
+              }
+              item = scan.next(yield {kind: "reference-scan", step: part});
+            }
+            if (value.length >= 1024) {yield {kind: "reference-source", value}; value = "";}
+          }
+          if (value) yield {kind: "reference-source", value};
+          yield {kind: "reference-ready"}; referenceScanned = true;
+        }
+        const length = (yield {kind: "reference-length", name: referenceTarget}) ?? -1;
+        const depth = resultDepth; resultDepth = 0;
+        if (length < 0) yield* text("Error: Reference source not found.");
+        else for (let index = 0; index < length; index++)
+          yield* text(String.fromCharCode((yield {kind: "reference-character", index})!));
+        resultDepth = depth;
+        return;
+      }
       value = resultField === "SEQ" ? sequenceValue : resultField === "PAGEREF" ? referenceValue : resultField === "FORMCHECKBOX" ? pdf ? "\ufffc" : "" : "1";
       pageField = resultField === "SEQ" || resultField === "FORMCHECKBOX" || resultField === "PAGEREF" ? undefined : resultField;
     }
@@ -773,6 +814,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             if (!pdf) yield* text("");
           }
           if (pageReference?.id === field) {resultDepth = depth; resultEmitted = false; resultField = "PAGEREF";}
+          if (pdf && field === referenceField) {resultDepth = depth; resultField = "REF"; resultEmitted = false;}
+          else if (editable && field === referenceField) yield* text("");
           if ((pdf || editable !== undefined) && field === dropdownField) { yield* text("\ufffc", undefined, false, field); hidden = true; }
         }
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
@@ -849,6 +892,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (word === "fonttbl") fontTableDepth = depth;
         if (word === "deff" && Number.isSafeInteger(parameter) && parameter >= 0) defaultFont = font = parameter;
         if ((word === "f" || word === "af" && !fontTableDepth) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0 && (!hidden || fontTableDepth)) {
+          // Undefined alternate faces must not replace the declared body face.
+          if (word === "af" && !(yield {kind: "font-exists", index: parameter})) continue;
           if (complexRun && !fontTableDepth) fontCs = parameter; else font = parameter;
           if (fontTableDepth) { fontName = ""; fontClass = 0; }
         }
@@ -1011,7 +1056,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (instructionDepth && byte !== undefined && byte !== 13 && byte !== 10) {
       yield* text(latin1[byte]!);
     } else if (colorTableDepth && byte === 59) {
-      yield { kind: "color-write", index: colorIndex++, value: red * 65536 + green * 266 + blue };
+      yield { kind: "color-write", index: colorIndex++, value: red * 65536 + green * 256 + blue };
       red = green = blue = 0;
     } else if (fontTableDepth && byte !== undefined) {
       if (byte === 59) {
@@ -1031,4 +1076,25 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};
   // Document paper controls keep their authored axes, including in landscape.
   yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
+}
+
+/** Bookmark-text REF only; page, number and other switches remain opaque. */
+function rtfReferenceInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256 || instruction.includes("\0")) return;
+  const source = instruction.trim();
+  if (source.slice(0, 3).toUpperCase() !== "REF" || !source[3] || source[3]!.trim()) return;
+  let offset = 3;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  const quoted = source[offset] === '"';
+  if (quoted) offset++;
+  let name = "";
+  while (offset < source.length && (quoted ? source[offset] !== '"' : !!source[offset]!.trim())) {
+    const char = source[offset++]!;
+    if (char === "\\" || char === '"') return;
+    name += char;
+  }
+  if (!name || quoted && source[offset++] !== '"') return;
+  const switches = docxFieldWords(source.slice(offset));
+  if (switches.length && !(switches.length === 1 && switches[0] === "\\h")) return;
+  return name;
 }

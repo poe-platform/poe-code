@@ -537,7 +537,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         const [, blockIndex, styleIndex] = href.split(":");
         const block = blocks[Number(blockIndex)], sourceStyles = block?.styles, value = block?.text;
         const style = sourceStyles?.[Number(styleIndex)], field = style?.documentField;
-        if (href !== `rtf-${field?.name === "sequence" ? "sequence" : "formtext"}:${Number(blockIndex)}:${Number(styleIndex)}` || block?.kind !== "paragraph" || value === undefined || (field?.name !== "form-text" && field?.name !== "sequence")) throw new Error("Unsupported RTF ODT text field carrier");
+        if (href !== `rtf-${field?.name === "sequence" ? "sequence" : "formtext"}:${Number(blockIndex)}:${Number(styleIndex)}` || block?.kind !== "paragraph" || value === undefined || (field?.name !== "bookmark-ref" && field?.name !== "form-text" && field?.name !== "sequence")) throw new Error("Unsupported RTF ODT text field carrier");
         let end = style!.end;
         for (let at = Number(styleIndex) + 1; at < sourceStyles!.length && sourceStyles![at]!.documentField?.name === field.name && sourceStyles![at]!.documentField?.id === field.id && sourceStyles![at]!.start === end; at++) end = sourceStyles![at]!.end;
         const cache = value.slice(style!.start, end);
@@ -546,6 +546,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           sequences.add(field.sequence);
           return `<text:sequence text:name="${escape(field.sequence)}" text:ref-name="ref${field.id}" text:formula="ooow:${escape(field.sequence)}+1" style:num-format="1">${cache ? content : ""}</text:sequence>`;
         }
+        if (field.name === "bookmark-ref") return `<text:bookmark-ref text:reference-format="text" text:ref-name="${escape(field.target)}">${cache ? content : ""}</text:bookmark-ref>`;
         formText = true;
         return `<field:fieldmark-start field:type="vnd.oasis.opendocument.field.FORMTEXT"/><field:fieldmark-separator/>${cache ? content : ""}<field:fieldmark-end/>`;
       }
@@ -610,6 +611,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
   if (!tables.next().done) throw new Error("RTF ODT table mismatch");
+  if (formText || checkbox || dropdowns) root = {...root, attributes: [...root.attributes, {name: "xmlns:field", localName: "field", namespace: "http://www.w3.org/2000/xmlns/", value: "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0"}]};
   for (const [paragraph, marks] of bookmarkParagraphs) {
     const parsed = parseXml(tag(root, serialize(paragraph)), {retainContent: true}).children[0]!;
     replacements.set(paragraph, rtfOdtBookmarks(parsed, marks, signal));
@@ -663,7 +665,6 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   if (!formatted && !sized && !margined && !tabDistance && !header && !footer) return bytes;
   if (formatted || tabbed) {
     if (sequences.size) root = {...root, attributes: [...root.attributes, {name: "xmlns:ooow", localName: "ooow", namespace: "http://www.w3.org/2000/xmlns/", value: "http://openoffice.org/2004/writer"}]};
-    if (formText || checkbox || dropdowns) root = {...root, attributes: [...root.attributes, {name: "xmlns:field", localName: "field", namespace: "http://www.w3.org/2000/xmlns/", value: "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0"}]};
     replacements.set(automatic, tag(automatic, [...listStyles.values()].join("") + automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...rubyStyles].map(([alignment, name]) => `<style:style style:name="${name}" style:family="ruby"><style:ruby-properties style:ruby-align="${alignment}" style:ruby-position="above"/></style:style>`).join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...textFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }

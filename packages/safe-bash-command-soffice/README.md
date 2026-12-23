@@ -93,6 +93,9 @@ DOCX and ODT, and retain their labels in PDF and TXT. Authored starting values
 continue across items in the same list. Alphabetic labels repeat after z (aa, bb, …),
 and cached list labels are ignored. Legacy RTF numbering preserves literal text
 before and after the number, including parenthesized labels such as `(1)`.
+RTF bookmark-text references stay live in DOCX and ODT while keeping their cached
+text. PDF evaluates the bookmarked text and links to its destination; TXT keeps
+the cached text.
 Legacy list labels retain their `\pnf` font selection in DOCX, ODT, and PDF
 without changing the body font.
 RTF HTML exports preserve footnote references and their separate note bodies,

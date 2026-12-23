@@ -12,6 +12,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "form-text"; form?: Partial<Record<"name" | "Content" | "Help" | "Hint" | "Type", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "alphabetical-index-mark"; key: string} |
   {name: "bibliography-mark"; identifier: string} |
+  {name: "bookmark-ref"; target: string} |
   {name: "table-formula"; formula: string; result?: string} |
   {name: "variable-set"; variable: string; value: string; cache?: import("./retained-input.js").SofficeSnapshot} |
   {name: "variable-input"; variable: string; description: string} |

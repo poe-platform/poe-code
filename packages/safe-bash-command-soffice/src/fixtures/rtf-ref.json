@@ -1,0 +1,550 @@
+[
+  {
+    "name": "docx-plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: Final wording.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "14ef1a8707bccab77b43b2ba1ea89079eddbc9e2b5421eb816c3c2026716ba69",
+    "paragraphs": [
+      "Reference: Final wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": []
+  },
+  {
+    "name": "docx-ref-current",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst REF Target}{\\fldrslt Final wording}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "4bb0c0255489cedbd6760f04c844a52ae8cc7450c5b5d5dc8b21d5aa5e8306f4",
+    "paragraphs": [
+      "Reference: Final wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [
+      " REF Target \\h "
+    ],
+    "fields": [
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "begin"
+        },
+        "text": ""
+      },
+      {
+        "kind": "instrText",
+        "attributes": {
+          "space": "preserve"
+        },
+        "text": " REF Target \\h "
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "separate"
+        },
+        "text": ""
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "end"
+        },
+        "text": ""
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          122.19300079345703,
+          72.0,
+          182.40699768066406,
+          85.45001220703125
+        ],
+        "page": 0,
+        "to": [
+          103.95,
+          98.900028
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "docx-ref-stale",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst REF Target}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "b563d64c061d35e5dd6f0b8c346e00ae29413092db66cb9cfde655fbedea4fd4",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [
+      " REF Target \\h "
+    ],
+    "fields": [
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "begin"
+        },
+        "text": ""
+      },
+      {
+        "kind": "instrText",
+        "attributes": {
+          "space": "preserve"
+        },
+        "text": " REF Target \\h "
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "separate"
+        },
+        "text": ""
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "end"
+        },
+        "text": ""
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          122.19300079345703,
+          72.0,
+          182.40699768066406,
+          85.45001220703125
+        ],
+        "page": 0,
+        "to": [
+          103.95,
+          98.900028
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "docx-ref-quoted",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst REF \"Target\"}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "3ea9a90df7b769fd209ad3f1d403267c23763c60ce8820b484055c4c16c89e42",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [
+      " REF Target \\h "
+    ],
+    "fields": [
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "begin"
+        },
+        "text": ""
+      },
+      {
+        "kind": "instrText",
+        "attributes": {
+          "space": "preserve"
+        },
+        "text": " REF Target \\h "
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "separate"
+        },
+        "text": ""
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "end"
+        },
+        "text": ""
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          122.19300079345703,
+          72.0,
+          182.40699768066406,
+          85.45001220703125
+        ],
+        "page": 0,
+        "to": [
+          103.95,
+          98.900028
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "docx-ref-link",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst REF Target \\\\h}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "f907dbbb441cdefecd3bf23283bee0329842a8d418d11a08935b30b43cb41b1a",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [
+      " REF Target \\h "
+    ],
+    "fields": [
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "begin"
+        },
+        "text": ""
+      },
+      {
+        "kind": "instrText",
+        "attributes": {
+          "space": "preserve"
+        },
+        "text": " REF Target \\h "
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "separate"
+        },
+        "text": ""
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "end"
+        },
+        "text": ""
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          122.19300079345703,
+          72.0,
+          182.40699768066406,
+          85.45001220703125
+        ],
+        "page": 0,
+        "to": [
+          103.95,
+          98.900028
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "docx-ref-locked",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field\\fldlock{\\*\\fldinst REF Target}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "0a039803303404f70e0ab7bf2ec9edcc5bc2624d8459a2aab0f9655dd279f26d",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [
+      " REF Target \\h "
+    ],
+    "fields": [
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "begin"
+        },
+        "text": ""
+      },
+      {
+        "kind": "instrText",
+        "attributes": {
+          "space": "preserve"
+        },
+        "text": " REF Target \\h "
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "separate"
+        },
+        "text": ""
+      },
+      {
+        "kind": "fldChar",
+        "attributes": {
+          "fldCharType": "end"
+        },
+        "text": ""
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          122.19300079345703,
+          72.0,
+          182.40699768066406,
+          85.45001220703125
+        ],
+        "page": 0,
+        "to": [
+          103.95,
+          98.900028
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "odt-plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: Final wording.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "dc4aed00c30fd1799477aea74d523a9185b546afb03b01c476d1e6766cb49332",
+    "paragraphs": [
+      "Reference: Final wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": []
+  },
+  {
+    "name": "odt-ref-current",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst REF Target}{\\fldrslt Final wording}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "98088af17c7176ac37a68ce985719d52e6f50765867b08b9865207072996d416",
+    "paragraphs": [
+      "Reference: Final wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [
+      {
+        "kind": "bookmark-ref",
+        "attributes": {
+          "reference-format": "text",
+          "ref-name": "Target"
+        },
+        "text": "Final wording"
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          111.64299774169922,
+          56.70001220703125,
+          179.35699462890625,
+          70.5
+        ],
+        "page": 0,
+        "to": [
+          92.35,
+          84.29999
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "odt-ref-stale",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst REF Target}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "7af42b78f73375a75e3b1aaf537266f6b8e819e7dbdc2fb3141fe75d258ab6c0",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [
+      {
+        "kind": "bookmark-ref",
+        "attributes": {
+          "reference-format": "text",
+          "ref-name": "Target"
+        },
+        "text": "Earlier wording"
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          111.64299774169922,
+          56.70001220703125,
+          179.35699462890625,
+          70.5
+        ],
+        "page": 0,
+        "to": [
+          92.35,
+          84.29999
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "odt-ref-quoted",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst REF \"Target\"}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "c18ce86ebaff7dd7fc8bd7e03e7f61ed22fff87e10112b289e54defe74aa041b",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [
+      {
+        "kind": "bookmark-ref",
+        "attributes": {
+          "reference-format": "text",
+          "ref-name": "Target"
+        },
+        "text": "Earlier wording"
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          111.64299774169922,
+          56.70001220703125,
+          179.35699462890625,
+          70.5
+        ],
+        "page": 0,
+        "to": [
+          92.35,
+          84.29999
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "odt-ref-link",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst REF Target \\\\h}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "544a784acba48341c946ea05c34354c3fdb8ba101b16ea1dd2bed43e58f11b8c",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [
+      {
+        "kind": "bookmark-ref",
+        "attributes": {
+          "reference-format": "text",
+          "ref-name": "Target"
+        },
+        "text": "Earlier wording"
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          111.64299774169922,
+          56.70001220703125,
+          179.35699462890625,
+          70.5
+        ],
+        "page": 0,
+        "to": [
+          92.35,
+          84.29999
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  },
+  {
+    "name": "odt-ref-locked",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field\\fldlock{\\*\\fldinst REF Target}{\\fldrslt Earlier wording}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "3f62c407ab5f9367db65f34ef37aa6bd2fbac39d9694b04d8084a84ba214e718",
+    "paragraphs": [
+      "Reference: Earlier wording.",
+      "Middle paragraph.",
+      "Before Final wording after."
+    ],
+    "instructions": [],
+    "fields": [
+      {
+        "kind": "bookmark-ref",
+        "attributes": {
+          "reference-format": "text",
+          "ref-name": "Target"
+        },
+        "text": "Earlier wording"
+      }
+    ],
+    "pdfText": "Reference: Final wording.\nMiddle paragraph.\nBefore Final wording after.\n",
+    "pdfLinks": [
+      {
+        "kind": 1,
+        "xref": 4,
+        "from": [
+          111.64299774169922,
+          56.70001220703125,
+          179.35699462890625,
+          70.5
+        ],
+        "page": 0,
+        "to": [
+          92.35,
+          84.29999
+        ],
+        "zoom": 0.0,
+        "id": ""
+      }
+    ]
+  }
+]

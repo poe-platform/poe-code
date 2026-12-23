@@ -62,10 +62,13 @@ export function command(name: string, limits: TableTextLimits, handler: (context
       return result;
     }
     catch (error) {
+      let failure = error;
+      try {
+        if (budget?.hasPendingOutput()) await budget.flushOutput();
+      } catch (flushError) { failure = flushError; }
       if (budget?.executionFailure) throw budget.executionFailure.reason;
       context.signal.throwIfAborted();
-      if (budget?.hasPendingOutput()) await budget.flushOutput();
-      await diagnostic(context, error);
+      await diagnostic(context, failure);
       return { exitCode: 1 };
     } finally { budget?.dispose(); }
   } };
@@ -170,8 +173,9 @@ export class Budget {
     if (this.outUsed === 0) return;
     this.checkExecution();
     this.firstFlushed = true;
-    const slice = this.copy([this.outBuf.subarray(0, this.outUsed)], this.outUsed);
+    const used = this.outUsed;
     this.outUsed = 0;
+    const slice = this.copy([this.outBuf.subarray(0, used)], used);
     try { await writeBytes(this.context.stdout, slice, this.context.signal); }
     finally { this.releaseBytes(slice); }
   }

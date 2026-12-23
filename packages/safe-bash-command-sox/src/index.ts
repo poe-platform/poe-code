@@ -427,6 +427,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
           const option = separator < 0 ? arg : arg.slice(0, separator);
+          if (pending.endian !== undefined && ["-x", "-B", "-L", "--endian"].includes(option))
+            throw new Error("only one endian option per file is allowed");
           if (option === "--help-effect") {
             const name = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!name) throw new Error("Missing --help-effect name");

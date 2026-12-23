@@ -55,7 +55,7 @@ it("writes the PCM16 fixture as big-endian RIFX in the virtual workspace", async
 it("keeps ordinary copy, explicit little endian, and help working", async () => {
   const { fs, context, stdout, stderr } = await fixture();
   const command = createSoxCommand();
-  for (const options of [[], ["-L"], ["-B", "-L"]]) {
+  for (const options of [[], ["-L"]]) {
     expect(await command.execute({ ...context, args: ["in.wav", ...options, "copy.wav"] }))
       .toEqual({ exitCode: 0 });
     expect(decodePcm(await readFuseFile(fs, "/copy.wav"))).toEqual(pcm);

@@ -114,8 +114,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let width = 612, height = 792, landscape = false;
   let defaultTabStop: number | undefined = 36;
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
-  let instructionState: "keyword" | "space" | "target" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
+  let instructionState: "keyword" | "space" | "target" | "switch" | "local-space" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
   let keywordLength = 0, escaped = false, uriText = "", citationInstruction = "";
+  let localTarget = false, hasTarget = false;
   let entryDepth = 0, entryText = "", entryCount = 0, dropdownField = 0;
   function* flushEntry(): Generator<RtfTextStep, void, number | undefined> {
     if (entryText) { yield {kind: "dropdown-text", value: entryText}; entryText = ""; }
@@ -132,9 +133,18 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       return;
     }
     if (instructionState === "space") { instructionState = whitespace ? "target" : "invalid"; return; }
+    if (instructionState === "done" && !hasTarget && !localTarget) {
+      if (whitespace) return;
+      instructionState = value === "\\" ? "switch" : "invalid"; return;
+    }
+    if (instructionState === "switch") { instructionState = value === "l" ? "local-space" : "invalid"; return; }
+    if (instructionState === "local-space") {
+      instructionState = whitespace ? "target" : "invalid";
+      localTarget = true; uriText = "#"; return;
+    }
     if (instructionState === "target") {
       if (whitespace) return;
-      if (value === "\\") { instructionState = "invalid"; return; }
+      if (value === "\\") { instructionState = localTarget ? "invalid" : "switch"; return; }
       instructionState = value === '"' ? "quoted" : "unquoted";
       if (instructionState === "quoted") return;
     }
@@ -143,11 +153,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     // protect a quote from closing the target; their backslashes remain in it.
     if (!escaped && (instructionState === "quoted" ? value === '"' : whitespace)) { instructionState = "done"; return; }
     escaped = !escaped && value === "\\";
-    uriText += value;
+    uriText += value; hasTarget = true;
     const unit = value.charCodeAt(value.length - 1);
     if (uriText.length >= 1024) {
       const end = uriText.length - (unit >= 0xd800 && unit <= 0xdbff ? 1 : 0);
-      yield {kind: "uri-text", value: encodeURI(uriText.slice(0, end)).replaceAll("%25", "%")}; uriText = uriText.slice(end);
+      yield {kind: "uri-text", value: localTarget ? uriText.slice(0, end) : encodeURI(uriText.slice(0, end)).replaceAll("%25", "%")}; uriText = uriText.slice(end);
     }
   }
   function* finishUri(): Generator<RtfTextStep, void, number | undefined> {
@@ -158,8 +168,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
     if (docxBodyField(citationInstruction) === "CITATION")
       yield {kind: "citation", index: field, instruction: citationInstruction};
-    if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
-    yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
+    if (uriText) yield {kind: "uri-text", value: localTarget ? uriText : encodeURI(uriText).replaceAll("%25", "%")};
+    yield {kind: "uri-end", index: field, valid: (instructionState === "done" || instructionState === "unquoted") && (!localTarget || hasTarget)};
   }
   let styleRun = "";
   let stylesheetDepth = 0, paragraphStyle: Extract<RtfTextStep, {kind: "paragraph-style"}> | undefined;
@@ -701,7 +711,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (word === "field" && !hidden) field = ++fieldCount;
         if (word === "fldinst" && field && !uriInstructionDepth) {
           formFieldType = -1; formFieldResult = 0; entryCount = 0;
-          uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; citationInstruction = ""; rubyInstruction = ""; hidden = true;
+          uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; localTarget = false; hasTarget = false; uriText = ""; citationInstruction = ""; rubyInstruction = ""; hidden = true;
         }
         if (word === "formfield" && fieldDepth && uriInstructionDepth && !formFieldDepth) {
           formFieldDepth = depth; formFieldType = -1; formFieldResult = 0;

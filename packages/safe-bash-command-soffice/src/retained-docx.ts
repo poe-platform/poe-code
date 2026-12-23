@@ -203,7 +203,17 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size) {
             if (uri) yield encoder.encode("</w:hyperlink>");
             uri = run.uri;
-            if (uri) yield encoder.encode(`<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${++linkCount}">`);
+            if (uri) {
+              if ((await storage.read(uri.position, 1))[0] === 35) {
+                yield encoder.encode('<w:hyperlink w:anchor="');
+                const target = new TextDecoder("utf-8", {ignoreBOM: true});
+                for (let offset = 1; offset < uri.size; offset += 2048) {
+                  signal.throwIfAborted();
+                  yield encoder.encode(escape(target.decode(await storage.read(uri.position + offset, Math.min(2048, uri.size - offset)), {stream: true})).replaceAll('"', "&quot;"));
+                }
+                yield encoder.encode(escape(target.decode()).replaceAll('"', "&quot;") + '">');
+              } else yield encoder.encode(`<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${++linkCount}">`);
+            }
           }
           pageField = run.pageField;
           if (pageField) yield encoder.encode(`<w:fldSimple w:instr="${pageField}" w:dirty="true">`);
@@ -296,7 +306,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         for await (const run of text.styles(snapshot, block)) {
           if (uri?.position === run.uri?.position && uri?.size === run.uri?.size) continue;
           uri = run.uri;
-          if (!uri) continue;
+          if (!uri || (await storage.read(uri.position, 1))[0] === 35) continue;
           yield encoder.encode(`<Relationship Id="link${++id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="`);
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           for (let offset = 0; offset < uri.size; offset += 2048) {

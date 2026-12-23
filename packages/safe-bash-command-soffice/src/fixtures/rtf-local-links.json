@@ -1,0 +1,160 @@
+[
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before target after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second paragraph.\\par}",
+    "inputSHA256": "aabf4648507352d69c855c73435d47ccbaa83611d017c48eef44c2204ffea459",
+    "paragraphs": [
+      "Before target after.",
+      "Second paragraph."
+    ],
+    "links": []
+  },
+  {
+    "name": "docx-forward",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Read {\\field{\\*\\fldinst HYPERLINK \\\\l \"Target\"}{\\fldrslt Jump to target}} now.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "6c5c2dc400aa8de8c8a5ab88915b0d6773d94f4c85560c5590a0a9b0cb1d94e5",
+    "paragraphs": [
+      "Read Jump to target now.",
+      "Middle paragraph.",
+      "Before target after."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "docx-backward",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Read {\\field{\\*\\fldinst HYPERLINK \\\\l \"Target\"}{\\fldrslt Jump to target}} now.\\par}",
+    "inputSHA256": "6f0aef30f45b33abc655af37560403855f9daf4076566b6ede5a204917869113",
+    "paragraphs": [
+      "Before target after.",
+      "Middle paragraph.",
+      "Read Jump to target now."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before target after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second paragraph.\\par}",
+    "inputSHA256": "ba4390a15899cf7f7dae2d4a8406e855bc165d5a8d203a39d8a4ea29ded82288",
+    "paragraphs": [
+      "Before target after.",
+      "Second paragraph."
+    ],
+    "links": []
+  },
+  {
+    "name": "odt-forward",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Read {\\field{\\*\\fldinst HYPERLINK \\\\l \"Target\"}{\\fldrslt Jump to target}} now.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "23be4cc28c4f38ae1a861a3e447337f38d335578c20825d76b5ff6158bf5ca16",
+    "paragraphs": [
+      "Read Jump to target now.",
+      "Middle paragraph.",
+      "Before target after."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "odt-backward",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Read {\\field{\\*\\fldinst HYPERLINK \\\\l \"Target\"}{\\fldrslt Jump to target}} now.\\par}",
+    "inputSHA256": "34b0fd5ba11422a47f1dc852a77b40ba3f6f07c0d841f4f9f336f1a53944f23c",
+    "paragraphs": [
+      "Before target after.",
+      "Middle paragraph.",
+      "Read Jump to target now."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "docx-forward-empty",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Read {\\field{\\*\\fldinst HYPERLINK \"\" \\\\l \"Target\"}{\\fldrslt Jump to target}} now.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "01ae40888a4db7acfb57e52c0aa7134b3d504b08054f353bc78b17febb8fa87e",
+    "paragraphs": [
+      "Read Jump to target now.",
+      "Middle paragraph.",
+      "Before target after."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "docx-forward-unquoted",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Read {\\field{\\*\\fldinst HYPERLINK \\\\l Target}{\\fldrslt Jump to target}} now.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "f700de1df8843abbf9334a29392b62230255ef36e1750e41654eb29b667e0719",
+    "paragraphs": [
+      "Read Jump to target now.",
+      "Middle paragraph.",
+      "Before target after."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "odt-forward-empty",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Read {\\field{\\*\\fldinst HYPERLINK \"\" \\\\l \"Target\"}{\\fldrslt Jump to target}} now.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "0126bc3a917f164e082505282985252460bf1836e9f7f5fb803a76586c72750b",
+    "paragraphs": [
+      "Read Jump to target now.",
+      "Middle paragraph.",
+      "Before target after."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  },
+  {
+    "name": "odt-forward-unquoted",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Read {\\field{\\*\\fldinst HYPERLINK \\\\l Target}{\\fldrslt Jump to target}} now.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}target{\\*\\bkmkend Target} after.\\par}",
+    "inputSHA256": "8bb1e3f19d1b5a9f052a94c814b51404de07ef448535c16fbad81d4f325794e3",
+    "paragraphs": [
+      "Read Jump to target now.",
+      "Middle paragraph.",
+      "Before target after."
+    ],
+    "links": [
+      {
+        "label": "Jump to target",
+        "target": "#Target"
+      }
+    ]
+  }
+]

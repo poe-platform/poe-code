@@ -2974,6 +2974,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           && nativeLink.end > (hardBreakStyles.get(lineIndex)?.end ?? end) ? nativeLink.source : undefined;
         if (interiorSource === undefined) finishJoinedLink();
         const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}) => {
+          // The buffered renderer has no named destinations; unresolved local
+          // links must not become external URI actions.
+          if (annotation.uri.startsWith("#")) return;
           const {uri, rect} = annotation;
           const full = interiorSource !== undefined && rect[0] === Math.round(left() * 20) / 20 - 0.007
             && rect[2] === Math.round((left() + contentWidth()) * 20) / 20 + 0.057;
@@ -4834,7 +4837,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               paintedX = paintStartX + docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, 0, integerPaintWidths) * scale;
             }
             paintedSize = size;
-            if (active?.uri) page.addLinkAnnotation({uri: active.uri,
+            if (active?.uri && !active.uri.startsWith("#")) page.addLinkAnnotation({uri: active.uri,
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
             if (active?.underline === 1 || active?.underline === 2 || active?.underline === 3) {
               const preceding = styles[styleIndex - 1], following = styles[styleIndex + 1];
@@ -6008,7 +6011,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             if (uri !== style.uri) {
               if (uri) runs += "</w:hyperlink>";
               uri = style.uri;
-              if (uri) {
+              if (uri?.startsWith("#")) runs += `<w:hyperlink w:anchor="${esc(uri.slice(1)).replaceAll('"', "&quot;")}">`;
+              else if (uri) {
                 const id = `link${++linkCount}`;
                 relationships += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${esc(uri).replaceAll('"', "&quot;")}"/>`;
                 runs += `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}">`;

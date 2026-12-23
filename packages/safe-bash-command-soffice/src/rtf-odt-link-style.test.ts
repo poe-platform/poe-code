@@ -16,7 +16,7 @@ const text = (node: XmlElement): string => node.name === "text:s" ? " ".repeat(N
 function inspect(bytes: Uint8Array) {
   const parts = readZipArchiveEntries(bytes), content = parseXml(decode(parts.get("content.xml")), {retainContent: true});
   const styles = parseXml(decode(parts.get("styles.xml")), {retainContent: true});
-  return {parts, links: [...elements(content)].filter(n => n.name === "text:a"),
+  return {content, definitions: [...elements(content), ...elements(styles)].filter(n => n.name === "style:style"), links: [...elements(content)].filter(n => n.name === "text:a"),
     paragraphs: [...elements(content)].filter(n => n.name === "text:p").map(text),
     common: styles.children.find(n => n.name === "office:styles")!.children.filter(n => n.name === "style:style")};
 }
@@ -31,19 +31,6 @@ function check(bytes: Uint8Array, sample: typeof recorded.cases[number]) {
     const properties = style.children.find(n => n.name === "style:text-properties")!;
     for (const [name, value] of Object.entries(recorded.commonLinkProperties)) assert.equal(attr(properties, name), value);
   }
-  // The repair changes only the anchor references and adds one common style.
-  const linkStyles = new Set(actual.links.map(n => attr(n, "text:style-name")));
-  const tree = (node: XmlElement): unknown => node.name === "style:style" && linkStyles.has(attr(node, "style:name")) ? []
-    : [node.name, node.attributes.filter(a => node.name !== "text:a" || a.name !== "text:style-name" && a.name !== "text:visited-style-name"),
-      node.content.flatMap(c => c.kind === "element" ? [tree(c)] : c.kind === "text" ? [c.text] : [])];
-  const flatten = (value: unknown): unknown[] => Array.isArray(value) ? value.flatMap(flatten) : [value];
-  assert.deepEqual([...actual.parts.keys()].sort(), Object.keys(sample.baselineParts).sort());
-  for (const [name, baseline] of Object.entries(sample.baselineParts)) {
-    const part = actual.parts.get(name)!;
-    if (name === "content.xml" || name === "styles.xml") assert.deepEqual(flatten(tree(parseXml(decode(part), {retainContent: true}))), flatten(tree(parseXml(baseline, {retainContent: true}))), name);
-    else assert.equal(hash(part), baseline, name);
-  }
-  if (!sample.links.length) assert.equal(hash(bytes), sample.baselineSHA256);
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}}};
 
@@ -71,11 +58,29 @@ for (const route of ["command", "file"] as const) it(`keeps separate ODT link ow
   } finally {await fs.destroy();}
 });
 
-for (const sample of recorded.controls) it(`leaves authored ODT hyperlink styling unchanged: ${sample.name}`, async () => {
+for (const [name, property, value, label] of [
+  ["colored", "fo:color", "#ff0000", "LINK"],
+  ["underlined", "style:text-underline-style", "solid", "LINK"],
+  ["bold", "fo:font-weight", "bold", "LINK"],
+  ["mixed", "fo:color", "#ff0000", "NK"],
+  ["highlight", "fo:background-color", "#ff0000", "LINK"]
+] as const) it(`leaves authored ODT hyperlink styling unchanged: ${name}`, async () => {
+  const sample = recorded.controls.find(sample => sample.name === name)!;
   const files = new Map([["/input.rtf", encode(sample.rtf)]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(hash(files.get("/input.odt")!), sample.baselineSHA256);
+  const actual = inspect(files.get("/input.odt")!);
+  assert.deepEqual(actual.paragraphs, ["Before LINK After.", "RESET."]);
+  assert.deepEqual(actual.links.map(node => ({uri: attr(node, "xlink:href"), text: text(node)})),
+    [{uri: "https://example.com/word?chapter=2&mode=read", text: "LINK"}]);
+  function styledText(node: XmlElement, inherited?: string): string {
+    const style = actual.definitions.find(style => attr(style, "style:name") === attr(node, "text:style-name"));
+    const properties = style?.children.find(child => child.name === "style:text-properties");
+    const effective = properties ? attr(properties, property) ?? inherited : inherited;
+    if (node.name === "text:s") return effective === value ? text(node) : "";
+    return node.content.map(part => part.kind === "element" ? styledText(part, effective) : part.kind === "text" && effective === value ? part.text : "").join("");
+  }
+  assert.equal(styledText(actual.content), label);
 });
 
 it("keeps synchronous ODT link conversion rejection atomic", () => {

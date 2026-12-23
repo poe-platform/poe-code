@@ -58,8 +58,9 @@ it("uses paragraph metrics for an all-blank first line while preserving the styl
 });
 it("keeps tall blank metrics after automatic wrapping", async () => {
   const body = `<text:p text:style-name="P">AAAA AAAA AAAA AAAA C${bigSpace}D</text:p>`;
-  const enabled = (await convert(document(body, "true", 208)))!;
-  const disabled = (await convert(document(body, "false", 208)))!;
+  // Leave room for C, the 36pt blank, and D together after the first wrap.
+  const enabled = (await convert(document(body, "true", 224)))!;
+  const disabled = (await convert(document(body, "false", 224)))!;
   assert.deepEqual(enabled, disabled);
   assert.ok(new Set(enabled.glyphs.map(g => g.baselineY)).size > 1);
   const c = enabled.glyphs.find(g => g.unicode === "C")!, d = enabled.glyphs.find(g => g.unicode === "D")!;

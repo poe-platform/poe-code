@@ -872,7 +872,10 @@ function fdctFloat(block: Float64Array, quant: Uint8Array, out: Int32Array): voi
   for (let i = 0; i < 64; i++) {
     const zig = INV_ZIGZAG[i]!;
     const reciprocal = f(1 / (quant[zig]! * AAN_FLOAT[i >> 3]! * AAN_FLOAT[i & 7]! * 8));
-    out[zig] = Math.trunc(f(f(FDCT_FLOAT[i]! * reciprocal) + f(16384.5))) - 16384;
+    // libjpeg's SIMD quantizer rounds directly to nearest, ties to even.
+    // Adding 16384.5 first loses low bits near half-integer boundaries.
+    const value = f(FDCT_FLOAT[i]! * reciprocal), rounded = Math.round(value);
+    out[zig] = value === rounded - 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
   }
 }
 

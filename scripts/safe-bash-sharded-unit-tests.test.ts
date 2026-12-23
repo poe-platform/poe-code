@@ -48,7 +48,6 @@ describe("package Node test CLI", () => {
 
   it.each([
     ["--test-name-pattern=real", "src/a.test.ts"],
-    ["src/a.test.ts", "--test-concurrency=4"],
     ["src/*.test.ts"],
     ["src/missing.test.ts"],
     ["/repo/packages/safe-bash/src/a.test.ts"],
@@ -67,7 +66,18 @@ describe("package Node test CLI", () => {
     expect(await runNodeTestFiles({ root, args, fileSystem, env,
       spawn: (...call: unknown[]) => { calls.push(call); return { status: 7 }; }
     })).toBe(7);
-    expect(calls).toEqual([[process.execPath, ["--import", "tsx", "--test", ...args], { cwd: root, stdio: "inherit", env }]]);
+    expect(calls).toEqual([[process.execPath, ["--import", "tsx", "--test", "--test-concurrency=1", ...args], { cwd: root, stdio: "inherit", env }]]);
+  });
+
+  it.each([
+    ["--test-concurrency=4", "src/*.test.ts"],
+    ["--test-concurrency", "4", "src/*.test.ts"]
+  ])("preserves explicit Node concurrency %j", async (...args) => {
+    const calls: string[][] = [];
+    expect(await runNodeTestFiles({ root, args, fileSystem: createSafeBashFixture(),
+      spawn: (_command: string, childArgs: string[]) => { calls.push(childArgs); return { status: 0 }; }
+    })).toBe(0);
+    expect(calls).toEqual([["--import", "tsx", "--test", ...args]]);
   });
 
   it("rejects empty arguments before starting a child", async () => {

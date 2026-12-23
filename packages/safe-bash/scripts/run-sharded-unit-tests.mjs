@@ -380,7 +380,11 @@ export async function runNodeTestFiles({ root, args, fileSystem = fs, env = proc
     && fileSystem.statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()
     && fileSystem.realpathSync(path.join(root, file)) === path.join(root, file));
   if (canonical) return runSafeBashShardedUnitTests({ root, files: args, fileSystem, env, spawn, cacheStore: null });
-  const result = await (spawn ?? spawnSync)(process.execPath, ["--import", "tsx", "--test", ...args],
+  const hasExplicitConcurrency = args.some(
+    arg => arg === "--test-concurrency" || arg.startsWith("--test-concurrency=")
+  );
+  const concurrencyArgs = hasExplicitConcurrency ? [] : ["--test-concurrency=1"];
+  const result = await (spawn ?? spawnSync)(process.execPath, ["--import", "tsx", "--test", ...concurrencyArgs, ...args],
     { cwd: root, stdio: "inherit", env });
   if (result.error) throw result.error;
   return result.status ?? 1;

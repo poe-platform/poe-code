@@ -56,6 +56,7 @@ import { docxImageFlip } from "./docx-image-flip.js";
 import {docxImageEffects} from "./docx-image-effects.js";
 import {docxImageBrightness} from "./docx-image-brightness.js";
 import {docxImageContrast} from "./docx-image-contrast.js";
+import {docxImageColorChange} from "./docx-image-color-change.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import {docxImageDuotone} from "./docx-image-duotone.js";
@@ -2377,6 +2378,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     } finally { await imageRels.xml.close(); }
                     let media = target ? await names.get(await literal(target)) : undefined;
                     if (!media) throw new Error(`Missing referenced DOCX ${kind} image`);
+                    if (documentBlocks.preserveTextCase) media = await docxImageColorChange(story, drawing, media, storage, signal);
                     const duotone = !pdf && documentBlocks.preserveTextCase ? await docxImageDuotone(story, drawing) : undefined;
                     if (duotone) media = await retainImageTone(storage, {...media, width, height}, signal, duotone);
                     let name: SofficeSnapshot | undefined, title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;
@@ -3289,6 +3291,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           let media = source && chart ? {...source, chart: {theme: fontTheme}} : source;
           if (!media && documentBlocks) throw new Error(chart ? "Missing referenced DOCX chart" : "Missing referenced DOCX image");
           if (media && documentBlocks) {
+            if (documentBlocks.preserveTextCase) media = await docxImageColorChange(xml, drawing, media, storage, signal);
             const pagePosition = await retainedDocxImageAnchor(xml, drawing);
             if (inCell && pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative table image");
             if (inCell && pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative table image");

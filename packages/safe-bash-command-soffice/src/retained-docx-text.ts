@@ -27,7 +27,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxIndexInstruction, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxSectionInstruction, docxIndexInstruction, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -828,6 +828,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
+          const section = documentBlocks?.preserveTextCase ? docxSectionInstruction(instruction) : undefined;
+          if (section !== undefined) {
+            formText = true;
+            const previous = simpleDocument;
+            simpleDocument = {name: "section", instruction: section, id: run.first, fixed: false};
+            const start = length;
+            yield* content(run);
+            if (length === start) yield run;
+            simpleDocument = previous;
+            continue;
+          }
           const field = docxBodyField(instruction);
           if (field === "NUMWORDS" && documentBlocks?.preserveTextCase) {
             const previous = simpleDocument;
@@ -1089,7 +1100,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
         if (type === "end" && pdf && (previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
-        if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
+        if (type === "end" && (previous?.name === "form-text" || previous?.name === "section" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (type === "separate" && legacyCheckbox && fields.legacyCheckbox === legacyCheckbox.id) {
           checkbox = legacyCheckbox.checked;
@@ -1169,7 +1180,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         evaluatedSequence = documentField.id;
         span = autoNumberDisplay;
       }
-      else if (fieldEnd || name === "fldSimple" && (documentField?.name === "word-count" || documentField?.name === "bibliography-mark" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "variable-get")) span = {position: 0, size: 0};
+      else if (fieldEnd || name === "fldSimple" && (documentField?.name === "section" || documentField?.name === "word-count" || documentField?.name === "bibliography-mark" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "variable-get")) span = {position: 0, size: 0};
       else if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");

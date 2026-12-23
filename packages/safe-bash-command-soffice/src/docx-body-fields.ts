@@ -5,6 +5,7 @@ export interface DocxConditionalInstruction {
 }
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
+  {name: "section"; instruction: string} |
   {name: "bookmark-page"; target: string} |
   {name: "form-checkbox"; checked?: boolean} |
   {name: "form-dropdown"; entries: import("./retained-input.js").SofficeSnapshot; selected: number; form: Partial<Record<"name" | "Help" | "Hint", import("./retained-input.js").SofficeSnapshot>>} |
@@ -23,6 +24,11 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
+
+/** SECTION is an unhandled Word field: preserve its instruction and cached text. */
+export function docxSectionInstruction(instruction: string): string | undefined {
+  if (instruction.length <= 256 && docxFieldWords(instruction)[0]?.toUpperCase() === "SECTION") return instruction.trim();
+}
 
 /** Writer imports the complete XE operand as one primary key, not a hierarchy. */
 export function docxIndexInstruction(instruction: string): string | undefined {
@@ -474,6 +480,8 @@ export class DocxBodyFields {
       this.result = true;
       const assignment = this.stringAssignment;
       if (assignment) { this.document = assignment; this.suppress = true; return false; }
+      const section = docxSectionInstruction(this.instruction);
+      if (section !== undefined) { this.document = {name: "section", instruction: section, id: this.id, fixed: false}; return false; }
       // Keep the current result separate from the form's default and prompts.
       if (this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMTEXT") { this.document = {name: "form-text", id: this.id, fixed: false}; return false; }
       const field = docxBodyField(this.instruction);

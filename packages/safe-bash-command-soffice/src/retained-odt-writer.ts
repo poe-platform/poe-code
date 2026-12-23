@@ -35,6 +35,10 @@ const namespaces = 'xmlns:field="urn:openoffice:names:experimental:ooo-ms-intero
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
 
+function odtSectionStart(instruction: string): string {
+  return '<field:fieldmark-start field:type="vnd.oasis.opendocument.field.UNHANDLED"><field:param field:name="vnd.oasis.opendocument.field.code" field:value="' + escape(instruction).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;") + '"/><field:param field:name="vnd.oasis.opendocument.field.id" field:value="65"/></field:fieldmark-start><field:fieldmark-separator/>';
+}
+
 function odtLanguage(value: string | undefined, suffix: "" | "-asian" | "-complex" = ""): string {
   if (!value) return "";
   const namespace = suffix ? "style" : "fo";
@@ -566,9 +570,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
         }
         if (documentField?.id !== active?.documentField?.id) {
-          if (documentField) await append(output, documentField.name === "form-text" ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
+          if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section") ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField?.name === "form-text") {
+          if (documentField?.name === "section") {
+            await append(output, odtSectionStart(documentField.instruction));
+          } else if (documentField?.name === "form-text") {
             await append(output, '<field:fieldmark-start field:type="vnd.oasis.opendocument.field.FORMTEXT"');
             const attribute = async (value: SofficeSnapshot) => {
               const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -790,7 +796,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(output, `<text:alphabetical-index-mark text:string-value=" " text:key1="${key}"/>`);
         }
         // Empty citations and field caches still own a semantic anchor, including at paragraph end.
-        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "word-count" || run.value.documentField?.name === "bibliography-mark" || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get")) {
+        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "section" || run.value.documentField?.name === "word-count" || run.value.documentField?.name === "bibliography-mark" || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get")) {
           // At a shared text offset, XML position orders empty anchors and pictures.
           if (run.value.endnote) await insertPictures(run.value.endnote.source);
           await activate(run.value);
@@ -850,7 +856,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await insertPictures();
       await close();
       await finishRuby();
-      if (documentField) await append(output, documentField.name === "form-text" ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
+      if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section") ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
       if (odtControl) await append(output, "</loext:content-control>");
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
@@ -869,7 +875,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       ruby = undefined;
     };
     for (const part of parts) {
-      if (textProperties && (!("text" in part) || part.paragraphEnd || part.bookmarks || ruby?.id !== part.ruby?.id || part.ruby?.annotation || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
+      if (textProperties && (!("text" in part) || part.section || part.paragraphEnd || part.bookmarks || ruby?.id !== part.ruby?.id || part.ruby?.annotation || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
         await append(masters, "</text:span>" + (characterStyle ? "</text:span>" : "") + (storyHref ? "</text:a>" : "")); textProperties = ""; characterStyle = undefined; storyHref = undefined;
       }
       if (ruby && (!("text" in part) || part.paragraphEnd || part.ruby?.id !== ruby.id)) await finishRuby();
@@ -911,6 +917,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       } else if ("text" in part) {
         // The paragraph container already represents this retained terminator.
         if (part.paragraphEnd) continue;
+        if (part.section) {
+          await append(masters, part.section.end ? "<field:fieldmark-end/>" : odtSectionStart(part.section.instruction));
+          continue;
+        }
         if (part.bookmarks) {
           for await (const mark of readBookmarkRanges(storage, signal, part.bookmarks)) {
             await append(masters, `<text:${mark.kind} text:name="`);

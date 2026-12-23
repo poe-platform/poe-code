@@ -2320,7 +2320,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       pagePosition = {...pagePosition, behindText: true};
                     }
                     let inline = 0, blips = 0, id: string | undefined;
-                    let width = 432, height = 226.8;
+                    let width = 432, height = 226.8, transforms = 0, flipHorizontal = false;
                     let margins: RetainedImage["margins"];
                     for await (const item of story.elements(drawing.open + 1, drawing.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
                       const name = await story.name(item.name);
@@ -2339,6 +2339,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       const attributes: Record<string, string | undefined> = {};
                       for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
                         attributes[key] = await value(story, item, key);
+                      if (name === "xfrm" && paragraphPictures === "all" && !pdf && !pagePosition) {
+                        if (++transforms > 1) throw new Error("Unsupported DOCX image reflection");
+                        flipHorizontal = docxImageFlip(attributes.flipH);
+                        // Only the editable ODT route retains this effect. Keep all
+                        // other transforms and export routes under story validation.
+                        attributes.flipH = undefined;
+                      }
                       // Inline PDF and editable ODT stories preserve source cropping.
                       if ((name !== "anchor" || !pagePosition) && (name !== "srcRect" || !pdf && !documentBlocks.preserveTextCase || pagePosition))
                         validateDocxStoryImageElement(name, key => attributes[key]);
@@ -2369,7 +2376,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                     const crop = (pdf || documentBlocks.preserveTextCase) && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
                     if (crop?.some(edge => edge < 0)) throw new Error("Unsupported DOCX header/footer image crop: negative source edge");
-                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop);
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

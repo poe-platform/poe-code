@@ -110,7 +110,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image; margins?: OdtImageMargins; pagePosition?: RetainedImage["pagePosition"]; crop?: RetainedImage["crop"]};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image; margins?: OdtImageMargins; pagePosition?: RetainedImage["pagePosition"]; crop?: RetainedImage["crop"]; flipHorizontal?: boolean};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -146,7 +146,7 @@ export class DocxStoryContent<Image = never> {
     for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1, "decimal", false, retainedStoryWidth)) this.bounds.endLine(line.height);
     this.parts.push({row: cells, ...(continuesTable ? {continuesTable: true} : {})});
   }
-  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image, pagePosition?: RetainedImage["pagePosition"], margins?: OdtImageMargins, crop?: RetainedImage["crop"]): void {
+  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image, pagePosition?: RetainedImage["pagePosition"], margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false): void {
     if (this.field) {
       if (!this.field.result) throw new Error("Invalid DOCX header/footer field instruction content");
       return;
@@ -155,7 +155,7 @@ export class DocxStoryContent<Image = never> {
     if (pagePosition) {
       if (++this.floatingImages > 1024) throw new Error("DOCX header/footer floating picture limit exceeded");
     } else this.bounds.addImage(image, width, height, margins);
-    this.parts.push({image, width, height, ...(margins ? {margins} : {}), ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {}), ...(crop ? {crop} : {})});
+    this.parts.push({image, width, height, ...(flipHorizontal ? {flipHorizontal} : {}), ...(margins ? {margins} : {}), ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {}), ...(crop ? {crop} : {})});
   }
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
     if (this.field) {

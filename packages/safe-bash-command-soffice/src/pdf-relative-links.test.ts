@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {posix} from "node:path";
 import {it} from "node:test";
 import {PDFDocument, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, decodePDFRawStream} from "pdf-lib";
+import {parseContentOperators, serializeCosNodeBytes} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli} from "./index.js";
@@ -67,7 +68,11 @@ it(`exports recorded relative file links from ${directory}${name}`, async t => {
         const content = page.node.lookup(PDFName.of("Contents"));
         const control: unknown = baseline.getPage(index).node.lookup(PDFName.of("Contents"));
         assert.ok(content instanceof PDFRawStream && control instanceof PDFRawStream);
-        assert.deepEqual(decodePDFRawStream(content).decode(), decodePDFRawStream(control).decode());
+        // Empty JSON enables tags; the painting operators still match plain PDF.
+        const painting = (stream: PDFRawStream) => [...parseContentOperators(decodePDFRawStream(stream).decode())]
+          .filter(command => !["BDC", "BMC", "EMC"].includes(command.operator))
+          .map(({operator, operands}) => [operator, operands.map(operand => serializeCosNodeBytes(operand))]);
+        assert.deepEqual(painting(content), painting(control));
       }
       assert.deepEqual(await readFuseFile(fs, source), input);
     }

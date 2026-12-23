@@ -130,7 +130,7 @@ for (const route of ["sync", "async", "command"] as const) {
   }
   it(`honors true/false UseTaggedPDF on the reported DOCX (${route})`, async () => {
     for (const value of ["true", true, "false", false, undefined]) {
-      const bytes = await convert(value === "true" ? fixture : document(paragraph("Tagged paragraph")), value === undefined ? {} : {UseTaggedPDF: {type: "boolean", value}});
+      const bytes = await convert(value === "true" ? fixture : document(paragraph("Tagged paragraph")), value === undefined ? {PageRange: "1"} : {UseTaggedPDF: {type: "boolean", value}});
       if (value === "true" || value === true) assert.deepEqual(await inspect(bytes), [{role: "P", page: 0, text: value === "true" ? "Tagged PDF marker" : "Tagged paragraph"}]);
       else {
         const pdf = await PDFDocument.load(bytes);
@@ -149,13 +149,13 @@ for (const route of ["sync", "async", "command"] as const) {
     });
   it(`keeps wrapped paragraphs together and preserves page appearance (${route})`, async () => {
     const input = document(paragraph("Wrapped paragraph ".repeat(25), '<w:shd w:val="clear" w:fill="FFFF00"/>'));
-    const tagged = await convert(input, {UseTaggedPDF: true}), plain = await convert(input, {});
+    const tagged = await convert(input, {UseTaggedPDF: true}), plain = await convert(input, {UseTaggedPDF: false});
     assert.equal((await inspect(tagged)).length, 1);
     assert.deepEqual(PdfDocument.load(tagged).getPage(0).renderToPng(), PdfDocument.load(plain).getPage(0).renderToPng());
   });
   for (const range of [undefined, "2,1,2"]) it(`connects image Figure roles and source alternative text (${route}, ${range ?? "all pages"})`, async () => {
     const input = imageDocument(), filter = range ? {PageRange: range} : {};
-    const tagged = await convert(input, {...filter, UseTaggedPDF: true}), plain = await convert(input, filter);
+    const tagged = await convert(input, {...filter, UseTaggedPDF: true}), plain = await convert(input, {...filter, UseTaggedPDF: false});
     const order = range ? [[2, 3, 4], [0, 1], [2, 3, 4]] : [[0, 1], [2, 3, 4]];
     assert.deepEqual(await inspect(tagged), order.flatMap((images, page) => images.flatMap(index => [
       {role: "P", page, text: `Before ${index}`},

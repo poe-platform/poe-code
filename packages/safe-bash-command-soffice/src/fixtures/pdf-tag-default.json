@@ -1,0 +1,48 @@
+{
+  "renderer": "@matbee/libreoffice-converter 2.7.2 / LibreOffice WASM 24.8.8",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "source": "links.docx",
+      "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+      "format": "pdf:writer_pdf_Export:{}",
+      "referenceSHA256": "19dd30171a3a0fd89e8b01d5de675e92fb20e770a97321d47b7a7f393e397643",
+      "tagged": true,
+      "marked": true,
+      "pages": [
+        {
+          "text": "Sibling manual\nNested manual\nShared appendix\nAbsolute reference\nWeb reference\nReport page\nInternal summary\nSummary target",
+          "mcids": 8
+        }
+      ]
+    },
+    {
+      "source": "links.odt",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "format": "pdf:writer_pdf_Export:{}",
+      "referenceSHA256": "141ffdadc0248c71ecf1f034c126b811a9fc4481f105367b58f14d34992ad7e5",
+      "tagged": true,
+      "marked": true,
+      "pages": [
+        {
+          "text": "Sibling manual\nNested manual\nShared appendix\nAbsolute reference\nWeb reference\nReport page\nInternal summary\nSummary target",
+          "mcids": 8
+        }
+      ]
+    },
+    {
+      "source": "links-external.odt",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "format": "pdf:writer_pdf_Export:{}",
+      "referenceSHA256": "042a7b05388515da26ab91145cca98402c67cc9514d262f725c62d83c175d04e",
+      "tagged": true,
+      "marked": true,
+      "pages": [
+        {
+          "text": "Sibling manual\nNested manual\nShared appendix\nAbsolute reference\nWeb reference\nReport page\nInternal summary\nSummary target",
+          "mcids": 8
+        }
+      ]
+    }
+  ]
+}

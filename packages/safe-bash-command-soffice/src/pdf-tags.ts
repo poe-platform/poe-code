@@ -5,7 +5,9 @@ export function useTaggedPdf(filterOptions?: string): boolean {
   if (pdfaPart(filterOptions)) return true;
   if (!filterOptions?.trim().startsWith("{")) return false;
   try {
-    const option = JSON.parse(filterOptions).UseTaggedPDF;
+    const options = JSON.parse(filterOptions);
+    if (Object.keys(options).length === 0) return true;
+    const option = options.UseTaggedPDF;
     const value = option && typeof option === "object" ? option.value : option;
     return value === true || value === "true";
   } catch { return false; }

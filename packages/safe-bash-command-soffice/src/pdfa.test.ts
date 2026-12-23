@@ -64,7 +64,7 @@ for (const part of [1, 2, 3]) for (const route of ["sync", "async", "retained", 
         assert.ok(descriptor.has(PDFName.of("FontFile2")) || descriptor.has(PDFName.of("FontFile3")));
       }
     }
-    const plain = await convert({}), ordinary = await PDFDocument.load(plain);
+    const plain = await convert({UseTaggedPDF: false}), ordinary = await PDFDocument.load(plain);
     assert.equal(ordinary.catalog.has(PDFName.of("OutputIntents")), false);
     assert.equal(ordinary.catalog.has(PDFName.of("StructTreeRoot")), false);
     assert.equal(PdfDocument.load(bytes).extractText(), PdfDocument.load(plain).extractText());

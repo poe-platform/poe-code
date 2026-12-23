@@ -6602,7 +6602,11 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       if ((typeof style.highlight !== "string" && style.fontFamily === undefined && style.color === undefined && style.size === undefined && !style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
       if (style.start > offset) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset, style.start))}</w:t></w:r>`;
       const font = editableFontFamily(style.fontFamily);
-      runs += `<w:r><w:rPr>${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>` : ""}${style.color !== undefined ? `<w:color w:val="${style.color}"/>` : ""}${style.size !== undefined ? `<w:sz w:val="${style.size * 2}"/>` : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}${typeof style.highlight === "string" ? `<w:shd w:val="clear" w:fill="${style.highlight}"/>` : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
+      // HTML keeps 80% script height; DOCX stores size and displacement in whole half-points.
+      const escapement = style.htmlEscapement;
+      const size = escapement ? Math.round(escapement.size * 80 / 50) : style.size !== undefined ? style.size * 2 : undefined;
+      const position = escapement ? Math.sign(escapement.percent) * Math.round(escapement.size * Math.abs(escapement.percent) / 50) : undefined;
+      runs += `<w:r><w:rPr>${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>` : ""}${style.color !== undefined ? `<w:color w:val="${style.color}"/>` : ""}${position !== undefined ? `<w:position w:val="${position}"/>` : ""}${size !== undefined ? `<w:sz w:val="${size}"/>` : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}${typeof style.highlight === "string" ? `<w:shd w:val="clear" w:fill="${style.highlight}"/>` : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
       offset = style.end;
     }
     if (offset < text.length) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset))}</w:t></w:r>`;

@@ -1,0 +1,192 @@
+[
+  {
+    "name": "default-plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "default-super",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <sup>Target</sup> After.</p></body></html>",
+    "inputSHA256": "42e3f692ec7ba10c2ca7081649a5e4ca866a9b5e338529cfb91f14b10b87e4cb",
+    "runs": [
+      {
+        "text": "Before ",
+        "position": 0,
+        "size": 24
+      },
+      {
+        "text": "Target",
+        "position": 8,
+        "size": 19
+      },
+      {
+        "text": " After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "default-sub",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <sub>Target</sub> After.</p></body></html>",
+    "inputSHA256": "5ab4eea45a08241b974f14c67f340ce8052b7cc36cc28b7df73640586b01eb01",
+    "runs": [
+      {
+        "text": "Before ",
+        "position": 0,
+        "size": 24
+      },
+      {
+        "text": "Target",
+        "position": -2,
+        "size": 19
+      },
+      {
+        "text": " After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "default-adjacent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <sup>Tar</sup><sub>get</sub> After.</p></body></html>",
+    "inputSHA256": "93d9a6dd988aefad364fd947cd79e73aaaca7bf6f526b60166e2ef56442ffb08",
+    "runs": [
+      {
+        "text": "Before ",
+        "position": 0,
+        "size": 24
+      },
+      {
+        "text": "Tar",
+        "position": 8,
+        "size": 19
+      },
+      {
+        "text": "get",
+        "position": -2,
+        "size": 19
+      },
+      {
+        "text": " After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "default-plain-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span>Target</span> After.</p></body></html>",
+    "inputSHA256": "d64301e9d96089d66bd5e35f0914b6fb3ffd149d2ad380949a9887f616733cdc",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "calibri-plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Calibri\">Before Target After.</p></body></html>",
+    "inputSHA256": "89322faeab36f1ff8b98adc477cc0ba74815814b7e1ea6c9b40a33149d2bac95",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "calibri-super",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Calibri\">Before <sup>Target</sup> After.</p></body></html>",
+    "inputSHA256": "04eca0cab207d08684c5c098e6efb72bcfe65fa2f29c8d1e9edc446410530aa8",
+    "runs": [
+      {
+        "text": "Before ",
+        "position": 0,
+        "size": 24
+      },
+      {
+        "text": "Target",
+        "position": 8,
+        "size": 19
+      },
+      {
+        "text": " After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "calibri-sub",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Calibri\">Before <sub>Target</sub> After.</p></body></html>",
+    "inputSHA256": "f307c39e06eae0fa44d316325f5afeccf7089d1f1f6270f10e9e9299f5b7ab50",
+    "runs": [
+      {
+        "text": "Before ",
+        "position": 0,
+        "size": 24
+      },
+      {
+        "text": "Target",
+        "position": -2,
+        "size": 19
+      },
+      {
+        "text": " After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "calibri-adjacent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Calibri\">Before <sup>Tar</sup><sub>get</sub> After.</p></body></html>",
+    "inputSHA256": "d5620cb57d1303511543ae87b8e75b7f1488d254969bb5c1fedebd74040b644f",
+    "runs": [
+      {
+        "text": "Before ",
+        "position": 0,
+        "size": 24
+      },
+      {
+        "text": "Tar",
+        "position": 8,
+        "size": 19
+      },
+      {
+        "text": "get",
+        "position": -2,
+        "size": 19
+      },
+      {
+        "text": " After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "name": "calibri-plain-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Calibri\">Before <span>Target</span> After.</p></body></html>",
+    "inputSHA256": "0dad54ceeea58ef84d8ddbe503a3636e3a647ecf5d27d7e8d1a156f0e1ec0f18",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "position": 0,
+        "size": 24
+      }
+    ]
+  }
+]

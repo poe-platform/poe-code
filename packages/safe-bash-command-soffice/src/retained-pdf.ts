@@ -1601,6 +1601,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let shrinkLines = !!text.justifyLinesWithShrinking && bodyFit && (alignment === "both" || alignment === "distribute") && !bidi;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
+    const tabCompatibility = text.alignTabStopPosition !== false;
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false, hasPreservedSpaces = false;
     let underlineStyle: typeof paragraphStyle, uniformUnderline = true, uniformUnderlineFont = true, hasControlUnderline = false, underlineEnd = 0;
@@ -2010,8 +2011,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
         }
         if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && breakableSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
-          if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
-          if (tabNumber) for (const decimal of tabDecimals) decimal.width ??= spanUnits + (spanUnits ? gapUnits : 0) + wordUnits;
+          if (tabCompatibility && tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
+          if (tabCompatibility && tabNumber) for (const decimal of tabDecimals) decimal.width ??= spanUnits + (spanUnits ? gapUnits : 0) + wordUnits;
           const joinedPrefix = joinedSpace ? joinedWordUnits + wordUnits : 0;
           const joinedMaximum = joinedWordMaximum ?? lineMaximum(count === 0);
           if (odtBodyPaint && active?.preserveSpace && character === " ") {
@@ -2209,14 +2210,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Word decimal tabs anchor the first non-digit after a number,
           // allowing comma/apostrophe grouping across run and stream boundaries.
           const digit = character >= "0" && character <= "9";
-          // Writer checks the authored delimiter first, then numeric suffixes.
+          // Writer checks the authored delimiter first, then numeric suffixes
+          // unless ODT explicitly disables AlignTabStopPosition compatibility.
           // Comma decimals use dot grouping; other delimiters keep comma/apostrophe.
           if (tab >= 0) for (const decimal of tabDecimals) {
             const grouping = decimal.character === "," ? character === "." : character === "," || character === "'";
-            if (decimal.width === undefined && (character === decimal.character || tabNumber && !digit && !grouping))
+            if (decimal.width === undefined && (character === decimal.character || tabCompatibility && tabNumber && !digit && !grouping))
               decimal.width = spanUnits + (spanUnits ? gapUnits : 0) + wordUnits;
           }
-          if (wordDecimal === undefined && (character === "." || tabNumber && !digit && character !== "," && character !== "'")) wordDecimal = wordUnits;
+          if (wordDecimal === undefined && (character === "." || tabCompatibility && tabNumber && !digit && character !== "," && character !== "'")) wordDecimal = wordUnits;
           if (tab >= 0 && digit) tabNumber = true;
           wordBytes += bytes; wordUnits += units;
           terminalKern = invisible || image || math || rotation ? 0 : Math.max(0, -tracking);

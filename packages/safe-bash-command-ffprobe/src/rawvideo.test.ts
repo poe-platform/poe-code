@@ -20,6 +20,39 @@ async function run(bytes: Uint8Array, options: string[] = [], pipe = false) {
   return { ...result, stdout, stderr };
 }
 
+// Native FFprobe 7.0.2 recordings for 3x5 RGB24 and YUV420P, with 9–11 frames.
+const recordedTimes = [
+  { rate: "48000/1001", times: ["0.000000", "0.020854", "0.041708", "0.062562", "0.083417", "0.104271",
+    "0.125125", "0.145979", "0.166833", "0.187688", "0.208542", "0.229396"] },
+  { rate: "24", times: ["0.000000", "0.041667", "0.083333", "0.125000", "0.166667", "0.208333",
+    "0.250000", "0.291667", "0.333333", "0.375000", "0.416667", "0.458333"] },
+  { rate: "24000/1001", times: ["0.000000", "0.041708", "0.083417", "0.125125", "0.166833", "0.208542",
+    "0.250250", "0.291958", "0.333667", "0.375375", "0.417083", "0.458792"] }
+];
+
+for (const [pixelFormat, frameBytes] of [["rgb24", 45], ["yuv420p", 27]] as const) {
+  for (const count of [9, 10, 11]) {
+    it.each(recordedTimes)(`matches recorded rawvideo times at $rate (${pixelFormat}, ${count} frames)`, async ({ rate, times }) => {
+      const result = await run(Uint8Array.from({ length: frameBytes * count }, (_, index) => index % 256), [
+        "-pixel_format", pixelFormat, "-video_size", "3x5", "-framerate", rate, "-show_entries",
+        "stream=duration_ts,duration:format=duration:packet=pts,dts,pts_time,dts_time,duration,duration_time,pos,size:frame=pts,pkt_dts,best_effort_timestamp,pts_time,pkt_dts_time,best_effort_timestamp_time,duration,duration_time,pkt_pos,pkt_size"
+      ]);
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        streams: [{ duration_ts: count, duration: times[count] }],
+        format: { duration: times[count] },
+        packets_and_frames: times.slice(0, count).flatMap((time, pts) => [
+          { type: "packet", pts, dts: pts, pts_time: time, dts_time: time, duration: 1,
+            duration_time: times[1], pos: String(pts * frameBytes), size: String(frameBytes) },
+          { type: "frame", pts, pkt_dts: pts, best_effort_timestamp: pts, pts_time: time,
+            pkt_dts_time: time, best_effort_timestamp_time: time, duration: 1,
+            duration_time: times[1], pkt_pos: String(pts * frameBytes), pkt_size: String(frameBytes) }
+        ])
+      });
+    });
+  }
+}
+
 for (const pipe of [false, true]) for (const tail of [false, true]) {
   it(`probes raw RGB packets independently of decoding (pipe=${pipe}, tail=${tail})`, async () => {
     const bytes = Uint8Array.from({ length: tail ? 74 : 72 }, (_, i) => i < 72 ? (i * 7 + 11) % 256 : 90);

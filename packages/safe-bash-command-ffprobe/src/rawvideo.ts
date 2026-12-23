@@ -20,19 +20,21 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
   if (!Number.isSafeInteger(frameBytes)) throw new Error("Invalid rawvideo frame size");
   const [numerator, denominator] = parseRawVideoRate(videoRateAliases.get(frameRate ?? "") ?? frameRate ?? "25");
   const fps = numerator / denominator;
+  // Match FFprobe's tick * av_q2d(time_base), without inverting rounded fps.
+  const timeBase = denominator / numerator;
   const seekable = !isStdin(filename);
   const bitRate = String(Math.round(frameBytes * fps * 8));
   const packets = Math.ceil(bytes.length / frameBytes), frames = Math.floor(bytes.length / frameBytes);
   budget.checkSamples(packets);
   const durationTicks = Math.round(bytes.length / frameBytes);
-  const duration = (durationTicks / fps).toFixed(6);
+  const duration = (durationTicks * timeBase).toFixed(6);
   function* packetRows() {
     for (let index = 0; index < packets; index++) {
       budget.checkCpu();
-      const time = (index / fps).toFixed(6);
+      const time = (index * timeBase).toFixed(6);
       const size = Math.min(frameBytes, bytes.length - index * frameBytes);
       yield { codec_type: "video" as const, stream_index: 0, pts: index, pts_time: time, dts: index, dts_time: time,
-        duration: 1, duration_time: (1 / fps).toFixed(6), pos: String(index * frameBytes),
+        duration: 1, duration_time: timeBase.toFixed(6), pos: String(index * frameBytes),
         size: String(size), flags: size === frameBytes ? "K__" : "K_C" };
     }
   }
@@ -41,7 +43,7 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
       if (Number(packet.size) !== frameBytes) continue;
       yield { media_type: "video", stream_index: 0, key_frame: 1, pts: packet.pts, pts_time: packet.pts_time,
         pkt_dts: packet.dts, pkt_dts_time: packet.dts_time, best_effort_timestamp: packet.pts,
-        best_effort_timestamp_time: packet.pts_time, duration: 1, duration_time: (1 / fps).toFixed(6),
+        best_effort_timestamp_time: packet.pts_time, duration: 1, duration_time: packet.duration_time,
         pkt_pos: packet.pos, pkt_size: packet.size, width, height, pix_fmt: pixelFormat, pict_type: "I" };
     }
   }

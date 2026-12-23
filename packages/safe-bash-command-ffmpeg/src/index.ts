@@ -12004,7 +12004,7 @@ export function evalSyncFfmpeg(
     if (outPlugin?.id === "ffmetadata") metaTags = orderFfmetadataReplacements(metaTags, sourceMetadata, metadata);
     workingDoc = { ...workingDoc, faststart, metadata: metaTags, tracks: applyStreamDispositions(applyStreamMetadata(mapStreamMetadata(workingDoc.tracks, loadedDocs, streamMetadataMaps), streamMetadata, suppressStreamLanguages), streamDispositions, outPlugin?.id, defaultMode) };
     if (outPlugin?.id === "mp4" || outPlugin?.id === "mov") {
-      workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode) : removeTimecode(workingDoc.tracks) };
+      workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode, videoTrackTimescale) : removeTimecode(workingDoc.tracks) };
     }
     workingDoc = applyDisplayAspects(workingDoc, displayAspects);
     workingDoc = applyOutputColors(workingDoc, outputColors);
@@ -24888,7 +24888,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   ...(track.timecodeTrackId === undefined ? {} : { timecodeTrackId: ids.get(track.timecodeTrackId)! })
                 })) };
               }
-              workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode) : removeTimecode(workingDoc.tracks) };
+              workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode, videoTrackTimescale) : removeTimecode(workingDoc.tracks) };
             }
 
             if (encoderStatsTarget !== undefined && videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video")) {

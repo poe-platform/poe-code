@@ -1,7 +1,7 @@
 import type { MediaTrack } from "@poe-code/mp4-ast";
 
 /** Author the QuickTime timecode sample description and frame-number packet. */
-export function authorTimecode(tracks: readonly MediaTrack[], globalTimecode: string | undefined): readonly MediaTrack[] {
+export function authorTimecode(tracks: readonly MediaTrack[], globalTimecode: string | undefined, videoTrackTimescale = 0): readonly MediaTrack[] {
   const generated: MediaTrack[] = [];
   let nextId = Math.max(0, ...tracks.map(track => track.id)) + 1;
   const output = tracks.map(track => {
@@ -24,23 +24,30 @@ export function authorTimecode(tracks: readonly MediaTrack[], globalTimecode: st
     const frameNumber = ((hours! * 3600 + minutes! * 60 + seconds!) * fps + frames!) -
       (drop ? (fps / 15) * (totalMinutes - Math.floor(totalMinutes / 10)) : 0);
     if (!Number.isSafeInteger(frameNumber) || frameNumber > 2147483647) throw new Error(`Invalid timecode ${value}`);
+    // Keep the nominal label rate above independent of output-clock rounding.
+    const timescale = videoTrackTimescale || track.timescale;
+    const lastSample = track.samples.at(-1);
+    const mediaDuration = lastSample
+      ? lastSample.dts + lastSample.duration - track.samples[0]!.dts
+      : track.duration;
+    const trackDuration = Math.round(mediaDuration * timescale / track.timescale);
     const entry = new Uint8Array(36);
     const view = new DataView(entry.buffer);
     view.setUint32(0, entry.length);
     entry.set([116, 109, 99, 100], 4); // tmcd
     view.setUint16(14, 1); // data reference index
     view.setUint32(20, drop ? 1 : 0);
-    view.setUint32(24, track.timescale);
-    view.setUint32(28, duration);
+    view.setUint32(24, timescale);
+    view.setUint32(28, Math.round(duration * timescale / track.timescale));
     view.setUint8(32, fps);
     const data = new Uint8Array(4);
     new DataView(data.buffer).setInt32(0, frameNumber);
     const id = nextId++;
     generated.push({
       id, type: "data", handlerType: "tmcd", handlerName: "TimeCodeHandler",
-      timescale: track.timescale, duration: track.duration, language: track.language, enabled: true,
+      timescale, duration: trackDuration, language: track.language, enabled: true,
       codecDescriptions: [{ formatFourCC: "tmcd", codecName: "unknown", rawStsdEntryBytes: entry }],
-      samples: [{ data, size: 4, dts: 0, pts: 0, cts: 0, duration: track.duration, isKeyframe: true, sampleDescriptionIndex: 1 }]
+      samples: [{ data, size: 4, dts: 0, pts: 0, cts: 0, duration: trackDuration, isKeyframe: true, sampleDescriptionIndex: 1 }]
     });
     return { ...track, timecodeTrackId: id };
   });

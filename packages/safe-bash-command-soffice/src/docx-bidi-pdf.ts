@@ -2,6 +2,7 @@ import {paintOdtPictureGlow} from "./odt-picture-glow.js";
 import {paintOdtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
 import {paintOdtPictureFrame} from "./odt-picture-borders.js";
 import {docxImageRotationMatrix} from "./docx-image-rotation.js";
+import { pictureOpacity } from "./pdf-image-opacity.js";
 import {docxLiteralPdfFont, docxFitWidth, docxTypographicSpaces} from "./docx-pdf-font.js";
 import {docxNumberingTabUnderlineWidth} from "./docx-tab-stops.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
@@ -408,6 +409,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
     const {bytes, width, height, margins, crop} = image;
     const left = x + offset + (margins?.left ?? 0), bottom = y + (margins?.bottom ?? 0);
     if (image.textFrame) {image.textFrame.x = left; image.textFrame.y = bottom + height; continue;}
+    if (image.opacity === 0) continue;
     const embedded = bytes[0] === 0x89 && bytes[1] === 0x50 ? doc.embedPng(bytes) : doc.embedJpg(bytes);
     const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (image.flipHorizontal ? -1 : 1);
     const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
@@ -419,6 +421,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       ]});
       page.setContentAst(nodes);
     }
+    pictureOpacity(page, image.opacity);
     paintOdtPictureFrame(page, image.frameBorders, left, bottom, width, height, image.frameShadow, image.framePadding);
     paintOdtPictureGlow(doc, page, image.drawGlow, left, bottom, width, height);
     paintOdtPictureDrawShadow(doc, page, image.drawShadow, left, bottom, width, height);

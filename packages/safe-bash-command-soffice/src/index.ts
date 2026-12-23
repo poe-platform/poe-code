@@ -101,6 +101,8 @@ import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix, docxInlineImageMargins } from "./docx-image-rotation.js";
+import { pictureOpacity } from "./pdf-image-opacity.js";
+import { docxImageOpacity } from "./docx-image-opacity.js";
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
@@ -1484,6 +1486,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (pdf && transforms.length > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
           const rotation = pdf ? docxImageRotation(transforms[0] && attribute(transforms[0], "rot")) : 0;
           imageMargins = docxInlineImageMargins(width, height, rotation, imageMargins);
+          let opacity: number | undefined;
+          if (rotation && inline) for (const blip of pptxElements(run, "blip"))
+            for (const effect of blip.children.filter(child => child.localName === "alphaModFix"))
+              opacity = docxImageOpacity(attribute(effect, "amt"));
           const flipHorizontal = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipH"));
           const flipVertical = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipV"));
           let crop: DocBlock["crop"];
@@ -1503,13 +1509,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
           if (outputFormat === "doc" || inline && mixedPictures && !flipHorizontal && !flipVertical) {
             styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily, characterSpacing,
-              image: {bytes: imageBytes, width, height, margins: imageMargins, crop, rotation}});
+              image: {bytes: imageBytes, width, height, margins: imageMargins, crop, rotation, opacity}});
             text += "\ufffc";
             continue;
           }
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined, ...(inline ? {paragraphFont, lineSpacing} : {})});
+          blocks.push({kind: "image", imageBytes, imageOpacity: opacity, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined, ...(inline ? {paragraphFont, lineSpacing} : {})});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, characterStyle, hidden, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, linkSource, linkBold})));
         if (pdf && uri && linkSource !== undefined && text.length > textStart) {
           const previous = hyperlinkRanges.at(-1);
@@ -1894,19 +1900,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   docxGridBody(layout, currentSize.lineGrid);
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
-  const pictureOpacity = (opacity: number | undefined) => {
-    if (opacity === undefined || opacity === 1) return;
-    const resources = page.getResourcesDict();
-    const states = doc.cos.resolveDict(dictGet(resources, "ExtGState")) ?? cosDict({});
-    const name = `PictureAlpha${Math.round(opacity * 100)}`;
-    dictSet(states, name, cosDict({ca: cosNumber(opacity)}));
-    dictSet(resources, "ExtGState", states);
-    const nodes = page.getContentAst(), image = nodes.pop()!;
-    nodes.push({kind: "graphics-group", ops: [
-      {kind: "state-op", operator: "gs", operands: [cosName(name)]}, image
-    ]});
-    page.setContentAst(nodes);
-  };
   let columnTop = layout.top, columnBottom = layout.top, lineNumber = currentSize.lineNumbering?.start ?? 0;
   const addPage = () => {
     if (doc.pageCount && currentSize.lineNumbering?.restart === "newPage") lineNumber = 0;
@@ -2190,7 +2183,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ]});
         page.setContentAst(nodes);
       }
-      pictureOpacity(block.imageOpacity);
+      pictureOpacity(page, block.imageOpacity);
       paintOdtPictureFrame(page, block.frameBorders, imageLeft, imageTop - h, w, h, block.frameShadow, block.framePadding);
       paintOdtPictureGlow(doc, page, block.drawGlow, imageLeft, imageTop - h, w, h);
       paintOdtPictureDrawShadow(doc, page, block.drawShadow, imageLeft, imageTop - h, w, h);
@@ -4124,7 +4117,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     ]});
                     page.setContentAst(nodes);
                   }
-                  pictureOpacity(active.image.opacity);
+                  pictureOpacity(page, active.image.opacity);
                   paintOdtPictureFrame(page, active.image.frameBorders, imageLeft, imageBottom, width, height, active.image.frameShadow, active.image.framePadding);
                   paintOdtPictureGlow(doc, page, active.image.drawGlow, imageLeft, imageBottom, width, height);
                   paintOdtPictureDrawShadow(doc, page, active.image.drawShadow, imageLeft, imageBottom, width, height);

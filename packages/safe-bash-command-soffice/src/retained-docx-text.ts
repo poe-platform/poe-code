@@ -60,6 +60,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import {docxImageThreshold} from "./docx-image-threshold.js";
 import { docxImageRotation, docxInlineImageMargins } from "./docx-image-rotation.js";
+import { docxImageOpacity } from "./docx-image-opacity.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxLineGrid } from "./docx-line-grid.js";
 import { docxLineNumbering, docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
@@ -3342,6 +3343,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             }
             if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
+            // Unrotated Writer pictures ignore alphaModFix; rotated pictures use Draw opacity.
+            let opacity: number | undefined;
+            if (pdf && rotation && !pagePosition)
+              for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
+                for await (const effect of xml.elements(blip.open + 1, blip.end, ["alphaModFix"], true)) {
+                  const range = await xml.attribute(effect, "amt");
+                  let value: string | undefined;
+                  if (range) {
+                    if (range.length > 64) throw new Error("Invalid DOCX picture opacity");
+                    value = "";
+                    for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                  }
+                  opacity = docxImageOpacity(value);
+                }
             const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins, 1, "decimal", signal, pdf ? undefined : retainedStoryWidth).contentWidth;
             if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
             if (pdf) margins = docxInlineImageMargins(width, height, rotation, margins);
@@ -3380,10 +3395,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing, rotation) : undefined;
             if (inline && (margins || pagePosition)) {
-              const image = await literal(JSON.stringify({...media, monochromeThreshold, brightness, contrast, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
+              const image = await literal(JSON.stringify({...media, opacity, monochromeThreshold, brightness, contrast, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage({...media, name, monochromeThreshold, brightness, contrast, opacity: effects?.opacity}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
+            } else await documentBlocks.addImage({...media, name, monochromeThreshold, brightness, contrast, opacity: effects?.opacity ?? opacity}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

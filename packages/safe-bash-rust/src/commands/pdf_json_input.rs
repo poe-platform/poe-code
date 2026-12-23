@@ -5,7 +5,12 @@ use super::{
     pdf_string,
 };
 use mcp_protocol_rust::json::{self, Value as J};
-use std::{borrow::Cow, collections::BTreeMap, fmt::Write as _, io::Write};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, HashMap},
+    fmt::Write as _,
+    io::Write,
+};
 const LARGE: &str = "PDF output byte limit exceeded";
 const BAD: &str = "invalid PDF object graph";
 fn object_like(v: &J) -> bool {
@@ -45,7 +50,26 @@ fn pdf_name(units: &[u16]) -> Vec<u8> {
     }
     out.into_bytes()
 }
-fn cos(v: &J) -> Result<Value<'static>, String> {
+fn cos(v: &J, memory: &super::Memory) -> Result<Value<'static>, String> {
+    if let Some(memory) = memory {
+        // Keep converted objects charged after the temporary JSON tree is freed.
+        // A node covers minimum Vec capacity, sorting scratch, and a BTree node
+        // (up to 11 entries plus its edge) even for a one-property dictionary.
+        let node = 12 * size_of::<(Cow<'_, [u8]>, Value<'_>, usize)>();
+        let bytes = match v {
+            // UTF-8 conversion (up to 3 bytes/unit), PDF name escaping (5),
+            // cloned dictionary keys and UTF-16/hex encoding, including growth
+            // overlap, fit within 32 bytes per source UTF-16 unit.
+            J::String(s) => s.len().saturating_mul(32),
+            J::Array(a) => a.len().saturating_mul(node),
+            J::Object(entries) => entries.iter().fold(0usize, |n, (key, _)| {
+                n.saturating_add(node)
+                    .saturating_add(key.len().saturating_mul(32))
+            }),
+            _ => 0,
+        };
+        memory.reserve(node.saturating_add(bytes))?;
+    }
     let w = |s: Vec<u8>| Value::Word(s.into());
     Ok(match v {
         J::Null => w(b"null".to_vec()),
@@ -124,7 +148,7 @@ fn cos(v: &J) -> Result<Value<'static>, String> {
                 }
             }
         }
-        J::Array(a) => Value::Array(a.iter().map(cos).collect::<Result<_, _>>()?),
+        J::Array(a) => Value::Array(a.iter().map(|v| cos(v, memory)).collect::<Result<_, _>>()?),
         J::Object(entries) => {
             let mut dict: super::Dict = vec![];
             let mut keys = BTreeMap::new();
@@ -143,7 +167,7 @@ fn cos(v: &J) -> Result<Value<'static>, String> {
                     usize::from(k.first() == Some(&47))
                 };
                 let k = pdf_name(&k[skip..]);
-                let v = cos(v)?;
+                let v = cos(v, memory)?;
                 if let Some(&i) = keys.get(&k) {
                     let (_, old): &mut (_, Value) = &mut dict[i];
                     *old = v
@@ -155,6 +179,44 @@ fn cos(v: &J) -> Result<Value<'static>, String> {
             Value::Dict(dict)
         }
     })
+}
+
+fn parser_allocation(input: &[u8]) -> usize {
+    // Count source bytes inside strings separately, without allocating or
+    // validating JSON. The existing parser remains the grammar authority.
+    let (mut quoted, mut escaped) = (false, false);
+    let (mut units, mut structure) = (0usize, 0usize);
+    for &byte in input {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'"' {
+                quoted = false;
+                continue;
+            } else if byte == b'\\' {
+                escaped = true;
+            }
+            units += 1;
+        } else if !matches!(byte, b' ' | b'\t' | b'\r' | b'\n') {
+            structure += 1;
+            quoted = byte == b'"';
+        }
+    }
+    // Each source byte bounds one UTF-16 unit: 3 capacities during Vec growth
+    // (old + replacement = 6 bytes), plus the parser's cloned object key (2).
+    // Each non-string byte conservatively bounds a value/property/container.
+    // Cover Vec growth and the explicit parser stack, plus HashMap buckets
+    // (key, index, control byte), minimum capacity and rehash overlap. Charging
+    // punctuation too covers minimum allocations for tiny/empty containers.
+    let node = 3
+        * (size_of::<J>()
+            + size_of::<(json::JsonString, J)>()
+            + size_of::<HashMap<json::JsonString, usize>>()
+            + size_of::<json::JsonString>())
+        + 8 * (size_of::<(json::JsonString, usize)>() + 1);
+    units
+        .saturating_mul(8)
+        .saturating_add(structure.saturating_mul(node))
 }
 
 struct Object<'a> {
@@ -173,7 +235,12 @@ pub(in super::super) struct JsonDocument<'a> {
     external_bytes: usize,
 }
 impl<'a> JsonDocument<'a> {
-    pub(in super::super) fn from_pdf(bytes: &'a [u8], password: &str, memory: super::Memory, limits: &crate::ShellLimits) -> Result<Self, String> {
+    pub(in super::super) fn from_pdf(
+        bytes: &'a [u8],
+        password: &str,
+        memory: super::Memory,
+        limits: &crate::ShellLimits,
+    ) -> Result<Self, String> {
         let (mut o, trailer) = index(bytes, password, true, limits, memory.clone())?;
         let mut doc = Self {
             memory,
@@ -225,8 +292,25 @@ impl<'a> JsonDocument<'a> {
         read: &mut impl FnMut(&str) -> Result<Option<Vec<u8>>, String>,
         limit: usize,
     ) -> Result<(), String> {
-        if let Some(memory) = &self.memory { memory.reserve(input.len().saturating_mul(256))?; }
-        let input = String::from_utf8_lossy(input.strip_prefix(&[239, 187, 191]).unwrap_or(input));
+        let memory = self.memory.clone();
+        let input = input.strip_prefix(&[239, 187, 191]).unwrap_or(input);
+        // Lossy normalization can expand a byte to three UTF-8 bytes; account
+        // for old/new String capacity before allocating it. Valid UTF-8 borrows.
+        let _normalized = memory
+            .as_ref()
+            .map(|m| {
+                m.reserve_temporary(if std::str::from_utf8(input).is_err() {
+                    input.len().saturating_mul(9)
+                } else {
+                    0
+                })
+            })
+            .transpose()?;
+        let input = String::from_utf8_lossy(input);
+        let _parsed = memory
+            .as_ref()
+            .map(|m| m.reserve_temporary(parser_allocation(input.as_bytes())))
+            .transpose()?;
         let root = json::parse(
             input.as_bytes(),
             json::Limits {
@@ -249,31 +333,50 @@ impl<'a> JsonDocument<'a> {
         let mut root_ref = None;
         if let J::Object(entries) = section {
             for (key, entry) in entries {
+                let _key = memory
+                    .as_ref()
+                    .map(|m| m.reserve_temporary(key.len().saturating_mul(9)))
+                    .transpose()?;
                 let key = String::from_utf16_lossy(key);
                 if key == "trailer" {
                     if let Some(v) = entry.get("value") {
-                        let v = cos(v)?;
+                        let v = cos(v, &memory)?;
                         root_ref = v.get(b"Root").and_then(Value::reference).or(root_ref);
                         self.info = v.get(b"Info").and_then(Value::reference).or(self.info)
                     }
                     continue;
                 }
                 let Some(id) = reference(&key) else { continue };
+                if let Some(memory) = &memory {
+                    memory.reserve(12 * size_of::<(usize, Object<'_>)>())?;
+                }
                 if let Some(stream) = entry.get("stream").filter(|v| object_like(v)) {
                     for name in ["data", "datafile"] {
-                        if stream.get(name).is_some_and(|value| !matches!(value, J::String(_))) {
+                        if stream
+                            .get(name)
+                            .is_some_and(|value| !matches!(value, J::String(_)))
+                        {
                             return Err(format!("\"stream.{name}\" must be a string"));
                         }
                     }
                     if stream.get("data").is_some() && stream.get("datafile").is_some() {
-                        return Err("\"stream\" must have exactly one of \"data\" or \"datafile\"".into());
+                        return Err(
+                            "\"stream\" must have exactly one of \"data\" or \"datafile\"".into(),
+                        );
                     }
-                    let dict = match stream.get("dict").map(cos).transpose()? {
+                    let dict = match stream.get("dict").map(|v| cos(v, &memory)).transpose()? {
                         Some(Value::Dict(d)) => d,
                         _ => vec![],
                     };
                     let data = if let Some(J::String(s)) = stream.get("data") {
-                        let mut data = vec![];
+                        // At most three decoded bytes per four source units,
+                        // including unpadded input. Allocate once, while the
+                        // source UTF-16 tree and previous graph remain charged.
+                        let capacity = s.len() / 4 * 3 + s.len() % 4 * 3 / 4;
+                        if let Some(memory) = &memory {
+                            memory.reserve(capacity)?;
+                        }
+                        let mut data = Vec::with_capacity(capacity);
                         let (mut acc, mut bits) = (0u16, 0);
                         let (mut characters, mut padding) = (0, 0);
                         for &c in s {
@@ -316,6 +419,10 @@ impl<'a> JsonDocument<'a> {
                         }
                         Cow::Owned(data)
                     } else if let Some(J::String(path)) = stream.get("datafile") {
+                        let _path = memory
+                            .as_ref()
+                            .map(|m| m.reserve_temporary(path.len().saturating_mul(9)))
+                            .transpose()?;
                         let name = String::from_utf16_lossy(path);
                         let bytes = read(&name)?
                             .ok_or_else(|| format!("cannot open stream datafile {name}"))?;
@@ -329,14 +436,16 @@ impl<'a> JsonDocument<'a> {
                         self.objects
                             .get_mut(&id.0)
                             .and_then(|o| o.data.take())
-                            .ok_or("new \"stream\" must have exactly one of \"data\" or \"datafile\"")?
+                            .ok_or(
+                                "new \"stream\" must have exactly one of \"data\" or \"datafile\"",
+                            )?
                     };
                     self.put(id, Value::Dict(dict), Some(data))
                 } else if let Some(v) = entry.get("value") {
                     if *v == J::Null {
                         self.objects.remove(&id.0);
                     } else {
-                        self.put(id, cos(v)?, None)
+                        self.put(id, cos(v, &memory)?, None)
                     }
                 }
             }
@@ -361,11 +470,15 @@ impl<'a> JsonDocument<'a> {
         if size > limit / 20 {
             return Err(LARGE.into());
         }
-        if let Some(memory) = &self.memory { memory.reserve(size.saturating_mul(128))?; }
+        if let Some(memory) = &self.memory {
+            memory.reserve(size.saturating_mul(128))?;
+        }
         let mut rows = vec![(0, 65535); size];
         let mut out = b"%PDF-1.7\n%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n".to_vec();
         for (n, o) in self.objects {
-            if let Some(memory) = &self.memory { memory.reserve(o.value.allocation_bytes())?; }
+            if let Some(memory) = &self.memory {
+                memory.reserve(o.value.allocation_bytes())?;
+            }
             rows[n] = (out.len(), o.id.1);
             writeln!(out, "{n} {} obj", o.id.1).unwrap();
             if let Some(data) = o.data {
@@ -567,4 +680,218 @@ fn syntax(input: &str, e: json::Error) -> String {
     };
     let c = String::from_utf16_lossy(&[input[pos..].encode_utf16().next().unwrap()]);
     format!("Unexpected token '{c}', {excerpt} is not valid JSON")
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+    use crate::budget::alloc::AllocationGuard;
+    mod fixture {
+        include!("../../tests/fixtures/qpdf-json-admission.rs");
+    }
+
+    #[test]
+    fn exact_eight_mib_image_update_fits_with_live_operands() {
+        let samples = fixture::samples();
+        let input = fixture::update(&samples);
+        let hash = |bytes: &[u8]| {
+            safe_bash_checksum_engine::sha256_bytes(bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        };
+        assert_eq!(
+            hash(fixture::INPUT),
+            "fddc9e5cb19ebff4ffa7927f3f5f55ac24c9350f0e8ebabf2d4fd12b7903f950"
+        );
+        assert_eq!(input.len(), 11_185_095);
+        assert_eq!(
+            hash(input.as_bytes()),
+            "5b83671623a13af57b150f10cb486eda2caf6626c464e28a94f1c7a335ea62c6"
+        );
+        assert_eq!(
+            hash(&samples),
+            "4adba8e8bec75580fe30cea0a0f177df597a5a1b5437d996ace32d8474fc91c8"
+        );
+        for limit in [128 << 20, 1 << 20] {
+            let guard = AllocationGuard::new(limit);
+            let operands = guard.scope();
+            if limit == 128 << 20 {
+                // The command's source/read buffers remain live during apply.
+                operands.reserve(32 << 20).unwrap();
+            }
+            let mut doc = JsonDocument::from_pdf(
+                fixture::INPUT,
+                "",
+                Some(guard.scope()),
+                &Default::default(),
+            )
+            .unwrap();
+            let result = doc.apply(input.as_bytes(), &mut |_| unreachable!(), 16 << 20);
+            if limit == 128 << 20 {
+                result.unwrap();
+                assert_eq!(doc.objects[&5].data.as_deref().unwrap(), samples);
+                let image = &doc.objects[&5].value;
+                for (key, value) in [
+                    (b"Width".as_slice(), 2048.),
+                    (b"Height", 4096.),
+                    (b"BitsPerComponent", 8.),
+                ] {
+                    assert_eq!(image.get(key).and_then(Value::number), Some(value));
+                }
+                for (key, value) in [
+                    (b"Type".as_slice(), b"/XObject".as_slice()),
+                    (b"Subtype", b"/Image"),
+                    (b"ColorSpace", b"/DeviceGray"),
+                    (b"Interpolate", b"false"),
+                    (b"Intent", b"/RelativeColorimetric"),
+                ] {
+                    assert_eq!(image.get(key).and_then(Value::word), Some(value));
+                }
+                let mut decode = vec![];
+                encode(image.get(b"Decode").unwrap(), &mut decode).unwrap();
+                assert_eq!(decode, b"[ 0 1 ]");
+                assert!(image.get(b"Filter").is_none());
+                assert_eq!(doc.root, Some((1, 0)));
+                assert_eq!(doc.info, Some((7, 0)));
+                let original =
+                    JsonDocument::from_pdf(fixture::INPUT, "", None, &Default::default()).unwrap();
+                for id in [1, 2, 3, 4, 6, 7] {
+                    let mut before = vec![];
+                    let mut after = vec![];
+                    encode(&original.objects[&id].value, &mut before).unwrap();
+                    encode(&doc.objects[&id].value, &mut after).unwrap();
+                    assert_eq!(after, before);
+                    assert_eq!(doc.objects[&id].data, original.objects[&id].data);
+                }
+                assert!(guard.current_bytes() < 42 << 20);
+            } else {
+                assert!(result.is_err());
+                assert!(doc.memory.as_ref().unwrap().failed());
+            }
+            drop(doc);
+            drop(operands);
+            assert_eq!(guard.current_bytes(), 0);
+        }
+    }
+
+    #[test]
+    fn string_payload_and_small_nodes_have_different_admission_costs() {
+        let payload = "A".repeat(64 * 1024);
+        let input = format!(r#"{{"objects":{{"obj:1 0 R":{{"stream":{{"data":"{payload}"}}}}}}}}"#);
+        let guard = AllocationGuard::new(1 << 20);
+        let memory = guard.scope();
+        let mut doc = JsonDocument {
+            memory: Some(memory.clone()),
+            ..Default::default()
+        };
+        doc.apply(input.as_bytes(), &mut |_| panic!("inline stream"), 1 << 20)
+            .unwrap();
+        assert_eq!(doc.objects[&1].data.as_deref().unwrap(), vec![0; 48 * 1024]);
+        // The parsed UTF-16 string is gone, but the decoded stream is still owned.
+        assert!(guard.current_bytes() >= 48 * 1024);
+        assert!(guard.current_bytes() < 128 * 1024);
+        drop(doc);
+        drop(memory);
+        assert_eq!(guard.current_bytes(), 0);
+
+        let nodes = format!(
+            r#"{{"objects":{{}},"ignored":[{}null]}}"#,
+            "null,".repeat(input.len() / 5)
+        );
+        let mut doc = JsonDocument {
+            memory: Some(guard.scope()),
+            ..Default::default()
+        };
+        assert!(
+            doc.apply(nodes.as_bytes(), &mut |_| unreachable!(), 1 << 20)
+                .is_err()
+        );
+        assert!(doc.memory.as_ref().unwrap().failed());
+        drop(doc);
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn parser_admission_releases_on_syntax_error_and_respects_other_owners() {
+        let input = format!(
+            r#"{{"objects":{{}},"ignored":"{}"}}"#,
+            "x".repeat(64 * 1024)
+        );
+        let guard = AllocationGuard::new(1 << 20);
+        let other = guard.scope();
+        other.reserve(768 * 1024).unwrap();
+        let mut doc = JsonDocument {
+            memory: Some(guard.scope()),
+            ..Default::default()
+        };
+        assert!(
+            doc.apply(input.as_bytes(), &mut |_| unreachable!(), 1 << 20)
+                .is_err()
+        );
+        assert!(doc.memory.as_ref().unwrap().failed());
+        drop(doc);
+        assert_eq!(guard.current_bytes(), 768 * 1024);
+        drop(other);
+        let mut doc = JsonDocument {
+            memory: Some(guard.scope()),
+            ..Default::default()
+        };
+        let error = doc
+            .apply(
+                &input.as_bytes()[..input.len() - 2],
+                &mut |_| unreachable!(),
+                1 << 20,
+            )
+            .unwrap_err();
+        assert!(error.contains("Unterminated string"), "{error}");
+        assert!(!doc.memory.as_ref().unwrap().failed());
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn escaped_strings_and_lossy_utf8_keep_parser_semantics_and_release_scratch() {
+        let escaped = format!(
+            r#"{{"objects":{{}},"ignored":"{}"}}"#,
+            r#"\\\"{{}},\uD800 Ω"#.repeat(1024)
+        );
+        for input in [escaped.as_bytes(), b"{\"objects\":{},\"ignored\":\"\xff\"}"] {
+            let guard = AllocationGuard::new(1 << 20);
+            let mut doc = JsonDocument {
+                memory: Some(guard.scope()),
+                ..Default::default()
+            };
+            doc.apply(input, &mut |_| unreachable!(), 1 << 20).unwrap();
+            assert_eq!(guard.current_bytes(), 0);
+        }
+    }
+
+    #[test]
+    fn converted_strings_are_admitted_while_the_json_source_is_live() {
+        let input = format!(
+            r#"{{"objects":{{"obj:1 0 R":{{"value":"u:{}"}}}}}}"#,
+            "x".repeat(64 * 1024)
+        );
+        for limit in [1 << 20, 4 << 20] {
+            let guard = AllocationGuard::new(limit);
+            let mut doc = JsonDocument {
+                memory: Some(guard.scope()),
+                ..Default::default()
+            };
+            let result = doc.apply(input.as_bytes(), &mut |_| unreachable!(), 1 << 20);
+            if limit == 1 << 20 {
+                assert!(result.is_err());
+                assert!(doc.memory.as_ref().unwrap().failed());
+            } else {
+                result.unwrap();
+                let Value::String { bytes, .. } = &doc.objects[&1].value else {
+                    panic!("PDF string")
+                };
+                assert_eq!(bytes, &vec![b'x'; 64 * 1024]);
+                assert!(guard.current_bytes() >= bytes.len());
+            }
+            drop(doc);
+            assert_eq!(guard.current_bytes(), 0);
+        }
+    }
 }

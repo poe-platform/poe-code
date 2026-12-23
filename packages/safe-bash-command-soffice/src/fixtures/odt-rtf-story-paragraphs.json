@@ -1,0 +1,118 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "recording": "ODT-to-RTF exports reread to DOCX. Every nonempty repeated story agrees; shared empty first-story parts excluded. Newlines are inline breaks; array entries are paragraphs.",
+  "cases": [
+    {
+      "name": "align-left",
+      "inputSha256": "05076fe386075255c64d0d2b4b2070f5dbf30a93e5dd57fe1eb29764559a449f",
+      "referenceSha256": "854493ea4da4f301982a478c717ab5ff6966f9ecd40937d8b803f67b95689cb8",
+      "rereadSha256": "c549818f4c8128e900fb1844ca0e6165c1edb2dc6d26675e025b6501f375a0aa",
+      "alignment": "left",
+      "header": [
+        "HDR marker"
+      ],
+      "footer": [
+        "FTR marker"
+      ]
+    },
+    {
+      "name": "align-center",
+      "inputSha256": "b974ff6ae0e769e3a2fa7ecc1fcd7cb41c69f4144473cda2d8dd94295d4dff53",
+      "referenceSha256": "8909e55cd72bc9a110ffedceeb71ab2cbdc3446004f0afc7f049d00f74d00cde",
+      "rereadSha256": "06820c4672535fe7a25393683fe55be7249b138e9e71be03c219dfcfde434be3",
+      "alignment": "center",
+      "header": [
+        "HDR marker"
+      ],
+      "footer": [
+        "FTR marker"
+      ]
+    },
+    {
+      "name": "align-right",
+      "inputSha256": "e763ab5deb3c5f7f9805e33195897fcb4c3841ea8e7ccfcabab1b5937c828e41",
+      "referenceSha256": "d2c0b76fdd1ddb044e954109ae0b9da666fee6eb5eef8196542cb0ed43eee71a",
+      "rereadSha256": "be36436d837a9cf156d428ad35447f764775d2f6df5b60e62e9403a93fe37454",
+      "alignment": "right",
+      "header": [
+        "HDR marker"
+      ],
+      "footer": [
+        "FTR marker"
+      ]
+    },
+    {
+      "name": "paragraphs",
+      "inputSha256": "104441ef26b3ea0aaa1e0141b04b515718b0641f87741f0681bbbed7047a7d4c",
+      "referenceSha256": "e5776c472b41bd4e12d43245de1fc8623d6ca4fa0ca760dea9d7b4214a04b245",
+      "rereadSha256": "6fbd44c76523bf1b6be12993dae59041641262cd65fc33c1cd08567144f19bad",
+      "alignment": "left",
+      "header": [
+        "HDR One",
+        "HDR Two"
+      ],
+      "footer": [
+        "FTR One",
+        "FTR Two"
+      ]
+    },
+    {
+      "name": "linebreak",
+      "inputSha256": "354ca8cc2da9c77d1caf7819695717f66adf52d60c2be6fee35ffd752a8b46ab",
+      "referenceSha256": "7a15180582f1d612e981cf9515f9a324e214280f9a4ba338f824d8832d79ceac",
+      "rereadSha256": "c0daa7c29ab0e0b44d1cd5d7e52cc8fa7ca51a38f40464b2301c1854bbd5fa42",
+      "alignment": "left",
+      "header": [
+        "HDR One\nHDR Two"
+      ],
+      "footer": [
+        "FTR One\nFTR Two"
+      ]
+    },
+    {
+      "name": "blank-paragraph",
+      "inputSha256": "ae953fa5e13fe078193aa0e96a685fcfe2cdc7b91fe75875645ef86965babe58",
+      "referenceSha256": "b71d623b2e7e4dbaf18117b8bc82b901455ff9be6592a8c80d979a834ee2a60b",
+      "rereadSha256": "c95ea86a5869376e1b98bf8ed26b91440d2c859744dc7b9b36cb0ed927796a17",
+      "alignment": "left",
+      "header": [
+        "HDR One",
+        "",
+        "HDR Two"
+      ],
+      "footer": [
+        "FTR One",
+        "",
+        "FTR Two"
+      ]
+    },
+    {
+      "name": "double-linebreak",
+      "inputSha256": "422001355191d1ab66f022ab9359ebfdcf337a511a267d1b83dd510ee7b5b60a",
+      "referenceSha256": "c4a6adb30d5b67b205a76388e38efbbff1b17aaf2361ac2f4a917cabdd703d61",
+      "rereadSha256": "1988bd3b39149a4f35d4d0c0896bde6650e25bb56e2ee730931320f5c1c806e5",
+      "alignment": "left",
+      "header": [
+        "HDR One\n\nHDR Two"
+      ],
+      "footer": [
+        "FTR One\n\nFTR Two"
+      ]
+    },
+    {
+      "name": "mixed",
+      "inputSha256": "d37979d019cc6cbabf8dd9973432e1d66d454ce03649fb991dd81910a5cbc1e0",
+      "referenceSha256": "7f569e3b73bf7dfac49470b9d7ae6dd8347bcf24949dc415c5c891787c4bc42c",
+      "rereadSha256": "dfb7f48933cd3c900368d60ba5e389b7b1cc82f0cdf1d273175e52d0d36d6522",
+      "alignment": "left",
+      "header": [
+        "HDR One\nHDR Two",
+        "HDR Three"
+      ],
+      "footer": [
+        "FTR One\nFTR Two",
+        "FTR Three"
+      ]
+    }
+  ]
+}

@@ -107,7 +107,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
     // boundaries, even when bidi resolves them LTR. Use the current run's
     // resolved complex face/size, including language-specific defaults.
     const complexScript: boolean = isComplexScript(cp) || char === " " && !!selected[rendered.length - 1]?.complexScript;
-    const complex = isComplexScript(cp) || char === " " && complexScript && (style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans" || style === selected[rendered.length - 1]?.style && style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
+    const complex = isComplexScript(cp) || char === " " && complexScript && (style?.fontFamilyCs !== undefined || style === selected[rendered.length - 1]?.style && style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
     const hebrew: boolean = cp >= 0x590 && cp <= 0x5ff || char === " " && complex && previousHebrew && style === previousStyle;
     previousHebrew = hebrew; previousStyle = style;
     const display = style?.smallCaps ? docxDisplayUppercase(char, style.turkishCase) : char;
@@ -125,6 +125,16 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
     const simple = emojiFonts.get(i) ?? attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", complexFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     let font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
+    // Keep primary line metrics independent of the fallback used to draw glyphs.
+    // Authored ffi may use NotoSerif's outline without enlarging the selected
+    // Western face's line band, just as on the unshaped plain-text path.
+    const primaryFont = complexScript && style?.fontFamilyCs
+      ? docxEmbeddedFont(style.boldCs ? style.italicCs ? "BoldItalic" : "Bold" : style.italicCs ? "Italic" : "Regular", docxRunFont(style.fontFamilyCs))
+      : cp === 0xfb03 && display === char ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : undefined;
+    if (complex && primaryFont?.getGlyphId(cp)) {
+      // Arabic keeps Writer's synthesized italic, independently of its selected family.
+      font = !hebrew && style?.italicCs ? docxEmbeddedFont(style.boldCs ? "Bold" : "Regular", docxRunFont(style.fontFamilyCs)) : primaryFont;
+    }
     if (isLatinMark(cp) && !font.getGlyphId(cp)) {
       const fallback = docxEmbeddedFont(bold ? italic ? "UnicodeBoldItalic" : "UnicodeBold" : italic ? "UnicodeItalic" : "Unicode");
       // A mark needs the base and any preceding marks in the same font for
@@ -149,12 +159,6 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
     const size = attached?.size ?? docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && !hebrew && style?.italicCs ? 0.3462535606 : 0;
-    // Keep primary line metrics independent of the fallback used to draw glyphs.
-    // Authored ffi may use NotoSerif's outline without enlarging the selected
-    // Western face's line band, just as on the unshaped plain-text path.
-    const primaryFont = complexScript && style?.fontFamilyCs
-      ? docxEmbeddedFont(style.boldCs ? style.italicCs ? "BoldItalic" : "Bold" : style.italicCs ? "Italic" : "Regular", docxRunFont(style.fontFamilyCs))
-      : cp === 0xfb03 && display === char ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : undefined;
     // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);
@@ -219,13 +223,17 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       // Numeric script overrides stop at the embedding boundary; a following
       // Latin segment keeps the space's original Western font and metrics.
       const trailing = i > start && char === " " && selected[i - 1]?.complexScript && style === selected[i - 1]?.style
-        && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
+        && (style?.fontFamilyCs !== undefined && style.fontFamilyCs !== "Noto Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
       // Neutral spaces inside a resolved RTL segment use its authored CTL face,
       // including the logical space before Hebrew/Arabic. Keep omitted-font fallback.
-      const rtlSpace = char === " " && level % 2 === 1 && (style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans");
+      const rtlSpace = char === " " && level % 2 === 1 && style?.fontFamilyCs !== undefined;
       if (!item.font || item.complexScript || control(char.codePointAt(0)!)
         || !(rtlSpace || trailing || char !== " " && level > 0 && !latin)) continue;
       item.font = char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : docxEmbeddedFont(rtlSpace && hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
+      if (style?.fontFamilyCs) {
+        const font = docxEmbeddedFont(rtlSpace && hebrew && style.italicCs ? style.boldCs ? "BoldItalic" : "Italic" : style.boldCs ? "Bold" : "Regular", docxRunFont(style.fontFamilyCs));
+        if (font.getGlyphId(char.codePointAt(0)!)) item.font = font;
+      }
       item.size = docxScript(style?.sizeCs ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign,
         style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;
       item.skew = !(rtlSpace && hebrew) && style?.italicCs ? 0.3462535606 : 0;

@@ -11672,7 +11672,7 @@ export class Runtime {
         if (localDeclaration && name === "BASH_SOURCE") {
           // Call frames own this stack; rejecting a local must not discard the source line.
           const compound = context[declarationArrays]?.get(declarationOffset + declarationIndex);
-          if (compound) {
+          if (compound?.kind === "compound") {
             for (const entry of compound.entries) {
               await this.valueWord(compoundEntryWords.get(entry) ?? entry.value, state, context, true);
             }

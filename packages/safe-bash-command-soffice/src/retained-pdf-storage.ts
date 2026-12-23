@@ -621,7 +621,10 @@ export class RetainedPdf {
     for (const [field, value] of values.entries()) await this.annotations.set(BigInt(this.annotationCount * 6 + field), BigInt(value));
     this.annotationCount++;
   }
-  async link(uri: {position: number; size: number}, rect: readonly number[]): Promise<void> {
+  async link(uri: {position: number; size: number; anchor?: {position: number; size: number; atEnd?: boolean}}, rect: readonly number[]): Promise<void> {
+    // Paired automatic note links record their own destination at the final
+    // painted selection, including shaping, pagination and frame transforms.
+    if (uri.anchor) await this.bookmark(uri.anchor, rect[uri.anchor.atEnd ? 2 : 0]!, rect[3]!);
     const values = [uri.position, uri.size, ...rect.map(value => Math.round(value * 1_000_000))];
     for (const [field, value] of values.entries()) await this.links.set(BigInt(this.linkCount * 6 + field), BigInt(value));
     this.linkCount++;

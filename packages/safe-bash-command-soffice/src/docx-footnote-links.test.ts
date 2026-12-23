@@ -48,7 +48,7 @@ function linkedText(display: Awaited<ReturnType<typeof convert>>, target = uri) 
 for (const route of ["command", "async", "file"] as const) it(`keeps exactly the external footnote label clickable through ${route}`, async () => {
   const display = await convert(input, route);
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Body before 1 Body afterDestination text1 Note before Open reference Note after");
-  assert.deepEqual(display.annotations.map(link => link.uri), [uri]);
+  assert.deepEqual(display.annotations.filter(link => link.uri && !link.uri.startsWith("#")).map(link => link.uri), [uri]);
   assert.deepEqual(linkedText(display), ["Open reference"]);
 });
 
@@ -64,7 +64,7 @@ it("retains one link per wrapped footnote line across authored style changes and
   assert.ok(labels.length >= 3, "wrapped label and separate link have their own rectangles");
   assert.equal(labels.slice(0, -1).map(label => label.trim()).join(" "), label);
   assert.equal(labels.at(-1), "Second");
-  assert.ok(display.annotations.every(link => link.uri === uri));
+  assert.ok(display.annotations.filter(link => link.uri && !link.uri.startsWith("#")).every(link => link.uri === uri));
   const glyph = display.glyphs.find(glyph => glyph.unicode === "O" && glyph.baselineY < 200)!;
   assert.deepEqual(glyph.color, {r: 0x12 / 255, g: 0x34 / 255, b: 0x56 / 255});
 });
@@ -74,7 +74,7 @@ it("keeps a shaped footnote label clickable with a streamed UTF-8 URI", async ()
   parts.set("word/_rels/footnotes.xml.rels", encode(decode(parts.get("word/_rels/footnotes.xml.rels")).replace(uri, target.replaceAll("&", "&amp;"))));
   parts.set("word/footnotes.xml", encode(decode(parts.get("word/footnotes.xml")).replace("Open reference", "Open שָׁלוֹם reference")));
   const display = await convert(createStoredZipArchive(Object.fromEntries(parts)));
-  assert.deepEqual(display.annotations.map(link => link.uri), [target]);
+  assert.deepEqual(display.annotations.filter(link => link.uri && !link.uri.startsWith("#")).map(link => link.uri), [target]);
   const label = linkedText(display, target)[0]!;
   assert.ok(label.startsWith("Open ") && label.endsWith(" reference"), label);
   assert.ok(label.includes("ש") && label.includes("ם"), label);
@@ -85,7 +85,7 @@ it("keeps adjacent footnote destinations separate", async () => {
   parts.set("word/_rels/footnotes.xml.rels", encode(decode(parts.get("word/_rels/footnotes.xml.rels")).replace("</Relationships>", `<Relationship Id="second" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${target}" TargetMode="External"/></Relationships>`)));
   parts.set("word/footnotes.xml", encode(decode(parts.get("word/footnotes.xml")).replace("</w:hyperlink>", '</w:hyperlink><w:hyperlink r:id="second"><w:r><w:t>Second</w:t></w:r></w:hyperlink>')));
   const display = await convert(createStoredZipArchive(Object.fromEntries(parts)));
-  assert.deepEqual(display.annotations.map(link => link.uri), [uri, target]);
+  assert.deepEqual(display.annotations.filter(link => link.uri && !link.uri.startsWith("#")).map(link => link.uri), [uri, target]);
   assert.deepEqual(linkedText(display), ["Open reference"]);
   assert.deepEqual(linkedText(display, target), ["Second"]);
 });

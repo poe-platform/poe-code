@@ -75,9 +75,9 @@ function check(output: Uint8Array, tag: string) {
   assert.deepEqual(runs, [{text: "Before idi ", tag}, {text: "istanbul", tag: "en-US"}, {text: " after.", tag}]);
   const metadata = parseXml(decode(parts.get("meta.xml")), {retainContent: true});
   assert.equal([...elements(metadata)].find(node => node.localName === "language")?.text, "de-DE");
-  // Western locale serialization must not replace either script-specific channel.
+  // The Japanese channel stays independent of the Western tag.
   for (const style of styles) for (const node of style.children) {
-    assert.equal(attr(node, "language-asian"), undefined);
+    if (attr(node, "language-asian")) assert.equal(attr(node, "language-asian"), "ja");
     assert.equal(attr(node, "language-complex"), undefined);
   }
 }

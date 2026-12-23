@@ -47,7 +47,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 }
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, implicitPdfDefaults = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{defaultAsianSize: number; noteLabelFonts: {footnote: {active: bigint; inheritedUnderline: bigint | undefined}; endnote: {active: bigint; inheritedUnderline: bigint | undefined}}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleSizesCs: IntegerTable; characterStyleFonts: IntegerTable; characterStyleAsianFonts: IntegerTable; characterStyleComplexFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleBoldsCs: IntegerTable; characterStyleItalics: IntegerTable; characterStyleItalicsCs: IntegerTable; characterStyleKernings: IntegerTable; characterStyleSpacings: IntegerTable; characterStyleScales: IntegerTable; characterStyleCombines: IntegerTable; characterStyleShadings: IntegerTable; characterStyleBorders: IntegerTable; characterStyleStrikes: IntegerTable; characterStyleHidden: IntegerTable; characterStyleCaps: IntegerTable; characterStyleImprints: IntegerTable; characterStyleEmbosses: IntegerTable; characterStyleShadows: IntegerTable; characterStyleEmphases: IntegerTable; characterStyleSmallCaps: IntegerTable; characterStyleOutlines: IntegerTable; characterStyleRotations: IntegerTable; characterStyleVerticalAligns: IntegerTable; characterStyleLanguages: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, implicitPdfDefaults = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{defaultAsianSize: number; noteLabelFonts: {footnote: {active: bigint; inheritedUnderline: bigint | undefined}; endnote: {active: bigint; inheritedUnderline: bigint | undefined}}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleSizesCs: IntegerTable; characterStyleFonts: IntegerTable; characterStyleAsianFonts: IntegerTable; characterStyleComplexFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleBoldsCs: IntegerTable; characterStyleItalics: IntegerTable; characterStyleItalicsCs: IntegerTable; characterStyleKernings: IntegerTable; characterStyleSpacings: IntegerTable; characterStyleScales: IntegerTable; characterStyleCombines: IntegerTable; characterStyleShadings: IntegerTable; characterStyleBorders: IntegerTable; characterStyleStrikes: IntegerTable; characterStyleHidden: IntegerTable; characterStyleCaps: IntegerTable; characterStyleImprints: IntegerTable; characterStyleEmbosses: IntegerTable; characterStyleShadows: IntegerTable; characterStyleEmphases: IntegerTable; characterStyleSmallCaps: IntegerTable; characterStyleOutlines: IntegerTable; characterStyleRotations: IntegerTable; characterStyleVerticalAligns: IntegerTable; characterStyleLanguages: IntegerTable; characterStyleLanguagesAsian: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; languagesAsian: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
   // Formatted exports need implicit kerning even when no run property is authored.
   let found = pdf;
   for (const source of [xml, styles]) {
@@ -79,9 +79,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const shading = new IntegerTable(storage), shadingScopes = new IntegerTable(storage);
     const borders = new IntegerTable(storage), borderScopes = new IntegerTable(storage);
     const languages = new IntegerTable(storage), languageScopes = new IntegerTable(storage);
-    const language = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
+    const languagesAsian = new IntegerTable(storage), languageAsianScopes = new IntegerTable(storage);
+    const language = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined, slot = "val") => {
       const property = pdf && await child(owner, properties, "lang");
-      const value = property && await attribute(owner, property, "val");
+      const value = property && await attribute(owner, property, slot);
       if (!value) return undefined;
       const bytes = new TextEncoder().encode(await small(owner.text(value)));
       if (!bytes.length || bytes.length > 128) return 0n;
@@ -262,7 +263,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let defaultBoldCs = false;
     let defaultItalicCs = false;
     let defaultTurkish = false;
-    let defaultLanguage = 0n;
+    let defaultLanguage = 0n, defaultLanguageAsian = 0n;
     let defaultSpacing: number | undefined;
     let defaultDoubleStrike = false, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultBorder = 0n;
     let defaultShading: bigint | undefined;
@@ -283,6 +284,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       defaultItalicCs = !!italicCs && await enabled(definitions, italicCs);
       defaultTurkish = await turkish(definitions, properties) ?? false;
       defaultLanguage = await language(definitions, properties) ?? 0n;
+      defaultLanguageAsian = await language(definitions, properties, "eastAsia") ?? 0n;
       defaultDoubleStrike = await doubleStrike(definitions, properties) ?? false;
       defaultBorder = await runBorder(definitions, properties) ?? 0n;
       defaultShading = await runShading(definitions, properties);
@@ -348,7 +350,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const entry = id && await names.get(await retain(owner.text(id)));
       return entry && definitions ? definitions.node(entry.position) : undefined;
     };
-    const characterStyles = new IntegerTable(storage), characterStyleColors = new IntegerTable(storage), characterStyleSizes = new IntegerTable(storage), characterStyleSizesCs = new IntegerTable(storage), characterStyleFonts = new IntegerTable(storage), characterStyleAsianFonts = new IntegerTable(storage), characterStyleComplexFonts = new IntegerTable(storage), characterStyleUnderlines = new IntegerTable(storage), characterStyleBolds = new IntegerTable(storage), characterStyleBoldsCs = new IntegerTable(storage), characterStyleItalics = new IntegerTable(storage), characterStyleItalicsCs = new IntegerTable(storage), characterStyleKernings = new IntegerTable(storage), characterStyleSpacings = new IntegerTable(storage), characterStyleScales = new IntegerTable(storage), characterStyleCombines = new IntegerTable(storage), characterStyleShadings = new IntegerTable(storage), characterStyleBorders = new IntegerTable(storage), characterStyleStrikes = new IntegerTable(storage), characterStyleHidden = new IntegerTable(storage), characterStyleCaps = new IntegerTable(storage), characterStyleImprints = new IntegerTable(storage), characterStyleEmbosses = new IntegerTable(storage), characterStyleShadows = new IntegerTable(storage), characterStyleEmphases = new IntegerTable(storage), characterStyleSmallCaps = new IntegerTable(storage), characterStyleOutlines = new IntegerTable(storage), characterStyleRotations = new IntegerTable(storage), characterStyleVerticalAligns = new IntegerTable(storage), characterStyleLanguages = new IntegerTable(storage), retainedCharacterStyles = new IntegerTable(storage);
+    const characterStyles = new IntegerTable(storage), characterStyleColors = new IntegerTable(storage), characterStyleSizes = new IntegerTable(storage), characterStyleSizesCs = new IntegerTable(storage), characterStyleFonts = new IntegerTable(storage), characterStyleAsianFonts = new IntegerTable(storage), characterStyleComplexFonts = new IntegerTable(storage), characterStyleUnderlines = new IntegerTable(storage), characterStyleBolds = new IntegerTable(storage), characterStyleBoldsCs = new IntegerTable(storage), characterStyleItalics = new IntegerTable(storage), characterStyleItalicsCs = new IntegerTable(storage), characterStyleKernings = new IntegerTable(storage), characterStyleSpacings = new IntegerTable(storage), characterStyleScales = new IntegerTable(storage), characterStyleCombines = new IntegerTable(storage), characterStyleShadings = new IntegerTable(storage), characterStyleBorders = new IntegerTable(storage), characterStyleStrikes = new IntegerTable(storage), characterStyleHidden = new IntegerTable(storage), characterStyleCaps = new IntegerTable(storage), characterStyleImprints = new IntegerTable(storage), characterStyleEmbosses = new IntegerTable(storage), characterStyleShadows = new IntegerTable(storage), characterStyleEmphases = new IntegerTable(storage), characterStyleSmallCaps = new IntegerTable(storage), characterStyleOutlines = new IntegerTable(storage), characterStyleRotations = new IntegerTable(storage), characterStyleVerticalAligns = new IntegerTable(storage), characterStyleLanguages = new IntegerTable(storage), characterStyleLanguagesAsian = new IntegerTable(storage), retainedCharacterStyles = new IntegerTable(storage);
     const characterStyleDefinitions = new RetainedSpans(storage, context.signal);
     const characterStyle = async (selected: RetainedXmlNode | undefined) => {
       let first = 0;
@@ -376,7 +378,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const asianFontPosition = asianFont.length ? await storage.append(asianFont) : 0;
         const complexFont = new TextEncoder().encode(await fontFamily(definitions, properties, "cs") ?? "");
         const complexFontPosition = complexFont.length ? await storage.append(complexFont) : 0;
-        const bytes = new Uint8Array(138), view = new DataView(bytes.buffer);
+        const bytes = new Uint8Array(146), view = new DataView(bytes.buffer);
         // The combine flag and brackets form one item, including authored resets.
         const authoredCombine = await combine(definitions, properties);
         bytes[136] = authoredCombine === undefined ? 0 : authoredCombine ? 2 : 1;
@@ -384,6 +386,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         view.setUint16(134, Number(await size(definitions, properties, "szCs") ?? 0n));
         view.setBigUint64(126, await runBorder(definitions, properties) ?? 0n);
         view.setFloat64(102, Number(await language(definitions, properties) ?? 0n));
+        view.setFloat64(138, Number(await language(definitions, properties, "eastAsia") ?? 0n));
         const authoredStrike = await child(definitions, properties, "strike");
         const authoredDoubleStrike = await doubleStrike(definitions, properties);
         // 0 omitted, 1 off, 2 single, 3 double; dstrike owns the shared item.
@@ -451,7 +454,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       }
       return first;
     };
-    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading, activeBorder = defaultBorder, activeDoubleStrike = defaultDoubleStrike, activeTurkish = defaultTurkish, activeSizeCs = defaultSizeCs, activeItalicCs = defaultItalicCs, activeBoldCs = defaultBoldCs, activeUnderline = defaultUnderline, activeBrackets = defaultBrackets, activeRotation = defaultRotation, activeLanguage = defaultLanguage) => {
+    const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading, activeBorder = defaultBorder, activeDoubleStrike = defaultDoubleStrike, activeTurkish = defaultTurkish, activeSizeCs = defaultSizeCs, activeItalicCs = defaultItalicCs, activeBoldCs = defaultBoldCs, activeUnderline = defaultUnderline, activeBrackets = defaultBrackets, activeRotation = defaultRotation, activeLanguage = defaultLanguage, activeLanguageAsian = defaultLanguageAsian) => {
       let boldDefined = false, italicDefined = false, smallCapsDefined = false, capsDefined = false, strikeDefined = false, embossDefined = false, outlineDefined = false, shadowDefined = false, imprintDefined = false;
       let inheritedHidden: boolean | undefined;
       let inheritedPosition: number | undefined;
@@ -464,7 +467,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedRotation: bigint | undefined;
       let inheritedSizeCs: bigint | undefined;
       let inheritedTurkish: boolean | undefined;
-      let inheritedLanguage: bigint | undefined;
+      let inheritedLanguage: bigint | undefined, inheritedLanguageAsian: bigint | undefined;
       let inheritedDoubleStrike: boolean | undefined;
       let inheritedStrike: boolean | "double" | undefined;
       let inheritedSingleStrike: boolean | undefined;
@@ -498,6 +501,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (italicCs && await enabled(definitions, italicCs)) activeItalicCs = !activeItalicCs;
         inheritedTurkish ??= await turkish(definitions, properties);
         inheritedLanguage ??= await language(definitions, properties);
+        inheritedLanguageAsian ??= await language(definitions, properties, "eastAsia");
         const styleDoubleStrike = await doubleStrike(definitions, properties);
         if (pdf && inheritedStrike === undefined && styleDoubleStrike !== undefined)
           inheritedStrike = styleDoubleStrike ? "double" : false;
@@ -606,7 +610,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       // Only paragraph/table properties merge paint; character items replace it.
       if (inheritedUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph ? activeUnderline : activeUnderline & ~((1n << 25n) - 1n | (1n << 30n)));
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
-      return {inheritedCombine, inheritedBoldCs, inheritedItalicCs, inheritedSizeCs, inheritedRelief, inheritedShadow, inheritedOutline, inheritedSingleStrike, inheritedCase, inheritedVerticalAlign, inheritedHidden, colored, inheritedScale, inheritedSpacing, inheritedKerning, inheritedFont, inheritedAsianFont, inheritedComplexFont, inheritedPosition, inheritedLanguage, activeLanguage: inheritedLanguage ?? activeLanguage, activeRotation, inheritedRotation, inheritedEmphasis, inheritedShading, inheritedDoubleStrike, inheritedUnderline, inheritedSize, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, inheritedBorder, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
+      return {inheritedCombine, inheritedBoldCs, inheritedItalicCs, inheritedSizeCs, inheritedRelief, inheritedShadow, inheritedOutline, inheritedSingleStrike, inheritedCase, inheritedVerticalAlign, inheritedHidden, colored, inheritedScale, inheritedSpacing, inheritedKerning, inheritedFont, inheritedAsianFont, inheritedComplexFont, inheritedPosition, inheritedLanguage, activeLanguage: inheritedLanguage ?? activeLanguage, inheritedLanguageAsian, activeLanguageAsian: inheritedLanguageAsian ?? activeLanguageAsian, activeRotation, inheritedRotation, inheritedEmphasis, inheritedShading, inheritedDoubleStrike, inheritedUnderline, inheritedSize, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, inheritedBorder, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
     };
     // Writer resets generated note-number underline, weight and posture, then applies its dedicated
     // character style by canonical name, independently of placeholder binding.
@@ -646,6 +650,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let activeItalicCs = depth > 1 ? Boolean(await italicCsScopes.get(BigInt(depth - 1)) ?? BigInt(defaultItalicCs)) : defaultItalicCs;
       let activeSizeCs = depth > 1 ? await sizeCsScopes.get(BigInt(depth - 1)) ?? defaultSizeCs : defaultSizeCs;
       let activeLanguage = depth > 1 ? await languageScopes.get(BigInt(depth - 1)) ?? defaultLanguage : defaultLanguage;
+      let activeLanguageAsian = depth > 1 ? await languageAsianScopes.get(BigInt(depth - 1)) ?? defaultLanguageAsian : defaultLanguageAsian;
       let activeTurkish = depth > 1 ? Boolean(await turkishCaseScopes.get(BigInt(depth - 1)) ?? BigInt(defaultTurkish)) : defaultTurkish;
       let activeDoubleStrike = depth > 1 ? Boolean(await doubleStrikeScopes.get(BigInt(depth - 1)) ?? BigInt(defaultDoubleStrike)) : defaultDoubleStrike;
       let activeImprint = depth > 1 ? Boolean(await imprintScopes.get(BigInt(depth - 1)) ?? BigInt(defaultImprint)) : defaultImprint;
@@ -683,7 +688,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         explicitParagraphStyle = Boolean(selector);
         const tableSpacing = pdf ? await tableSpacings?.get(BigInt(node.name.start)) : undefined;
         const inherited = await inherit(paragraphStyle, paragraphDefaults, true, tableSpacing === undefined ? defaultSpacing : Number(tableSpacing) - 2147483648);
-        ({activeLanguage, activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
+        ({activeLanguage, activeLanguageAsian, activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
         // Retain only downward paragraph-style offsets; positive and character
         // style escapement have different import semantics. Store the percentage.
         // Resolve against the paragraph font before runs override its size.
@@ -722,6 +727,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeSizeCs) await sizesCs.set(BigInt(node.name.start), activeSizeCs);
         if (activeTurkish) await turkishCase.set(BigInt(node.name.start), 1n);
         if (activeLanguage) await languages.set(BigInt(node.name.start), activeLanguage);
+        if (activeLanguageAsian) await languagesAsian.set(BigInt(node.name.start), activeLanguageAsian);
         if (tableDoubleStrike ? tableDoubleStrike === 2n : activeDoubleStrike) await doubleStrikes.set(BigInt(node.name.start), 1n);
         if (activeSpacing !== undefined) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
         // Paragraph-mark formatting does not become the default for child runs.
@@ -738,7 +744,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         // Field anchors without an explicit paragraph style use document character
         // defaults, rather than the implicit Normal paragraph's character overrides.
         if (story && !explicitParagraphStyle && await child(document, node, "fldChar")) {
-          ({activeLanguage, activeRotation, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(undefined, defaults, true));
+          ({activeLanguage, activeLanguageAsian, activeRotation, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(undefined, defaults, true));
         }
         const properties = await child(document, node, "rPr");
         const selectedStyle = await lookup(document, await child(document, properties, "rStyle"));
@@ -746,7 +752,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         let inheritedRotation: bigint | undefined;
         let inheritedCombine: boolean | undefined;
         let inheritedSizeCs: bigint | undefined;
-        let inheritedLanguage: bigint | undefined;
+        let inheritedLanguage: bigint | undefined, inheritedLanguageAsian: bigint | undefined;
         let inheritedBoldCs: boolean | undefined;
         let inheritedSingleStrike: boolean | undefined;
         let inheritedOutline: boolean | undefined;
@@ -765,7 +771,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const paragraphBold = !!(active & 2n), paragraphItalic = !!(active & 4n);
         // Only nonzero direct positions suppress the paragraph fallback.
         if (await baseline(document, properties) !== undefined) activePosition = 0n;
-        ({inheritedCombine, inheritedBoldCs, inheritedRelief, activeLanguage, activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, inheritedItalicCs, inheritedRotation, inheritedDoubleStrike, inheritedSingleStrike, inheritedSize, inheritedSizeCs, inheritedShadow, inheritedCase, inheritedVerticalAlign, inheritedHidden, inheritedShading, inheritedEmphasis, inheritedBorder, colored, inheritedScale, inheritedSpacing, inheritedKerning, inheritedFont, inheritedAsianFont, inheritedComplexFont, inheritedUnderline, inheritedOutline, inheritedLanguage} = await inherit(selectedStyle, active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets, activeRotation, activeLanguage));
+        ({inheritedCombine, inheritedBoldCs, inheritedRelief, activeLanguage, activeLanguageAsian, activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, inheritedItalicCs, inheritedRotation, inheritedDoubleStrike, inheritedSingleStrike, inheritedSize, inheritedSizeCs, inheritedShadow, inheritedCase, inheritedVerticalAlign, inheritedHidden, inheritedShading, inheritedEmphasis, inheritedBorder, colored, inheritedScale, inheritedSpacing, inheritedKerning, inheritedFont, inheritedAsianFont, inheritedComplexFont, inheritedUnderline, inheritedOutline, inheritedLanguage, inheritedLanguageAsian} = await inherit(selectedStyle, active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets, activeRotation, activeLanguage, activeLanguageAsian));
         if (!boldDefined && tableBold) active = tableBold === 2n ? active | 2n : active & ~2n;
         if (!italicDefined && tableItalic) active = tableItalic === 2n ? active | 4n : active & ~4n;
         // Either stronger case tag replaces both table case flags, including an explicit false.
@@ -793,6 +799,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         activeTurkish = await turkish(document, properties) ?? activeTurkish;
         const directLanguage = await language(document, properties);
         activeLanguage = directLanguage ?? activeLanguage;
+        const directLanguageAsian = await language(document, properties, "eastAsia");
+        activeLanguageAsian = directLanguageAsian ?? activeLanguageAsian;
         const directDoubleStrike = await doubleStrike(document, properties);
         if (directDoubleStrike === false) active &= ~(1n << 42n);
         activeDoubleStrike = directDoubleStrike ?? (pdf && await child(document, properties, "strike") ? false : activeDoubleStrike);
@@ -870,6 +878,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (body && inheritedBoldCs !== undefined && !boldCs && activeBoldCs === inheritedBoldCs)
             await characterStyleBoldsCs.set(BigInt(content.name.start), 1n);
           if (body && inheritedLanguage && directLanguage === undefined) await characterStyleLanguages.set(BigInt(content.name.start), 1n);
+          if (body && inheritedLanguageAsian && directLanguageAsian === undefined) await characterStyleLanguagesAsian.set(BigInt(content.name.start), 1n);
           // Keep provenance, even when a direct override equals the style value.
           // A paragraph toggle keeps its resolved override, including false.
           if (body && (inheritedOutline !== undefined || directOutline)) await characterStyleOutlines.set(BigInt(content.name.start), !directOutline && !!(active & (1n << 62n)) === inheritedOutline ? 1n : 2n);
@@ -953,6 +962,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeSizeCs) await sizesCs.set(BigInt(node.name.start), activeSizeCs);
         if (activeTurkish) await turkishCase.set(BigInt(node.name.start), 1n);
         if (activeLanguage) await languages.set(BigInt(node.name.start), activeLanguage);
+        if (activeLanguageAsian) await languagesAsian.set(BigInt(node.name.start), activeLanguageAsian);
         if (activeDoubleStrike) await doubleStrikes.set(BigInt(node.name.start), 1n);
         if (activeBorder) await borders.set(BigInt(node.name.start), activeBorder);
         if (activeShading !== undefined) await shading.set(BigInt(node.name.start), activeShading);
@@ -981,6 +991,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await sizeCsScopes.set(BigInt(depth), activeSizeCs);
       await turkishCaseScopes.set(BigInt(depth), BigInt(activeTurkish));
       await languageScopes.set(BigInt(depth), activeLanguage);
+      await languageAsianScopes.set(BigInt(depth), activeLanguageAsian);
       await doubleStrikeScopes.set(BigInt(depth), BigInt(activeDoubleStrike));
       await borderScopes.set(BigInt(depth), activeBorder);
       // Scope zero is absent; one preserves an explicit no-paint reset.
@@ -995,7 +1006,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     }
     const definitionsSpan = await characterStyleDefinitions.finish();
     failed = false;
-    return {defaultAsianSize, noteLabelFonts, storyInheritedSizes, characterStyles, characterStyleColors, characterStyleSizes, characterStyleSizesCs, characterStyleFonts, characterStyleAsianFonts, characterStyleComplexFonts, characterStyleUnderlines, characterStyleBolds, characterStyleBoldsCs, characterStyleItalics, characterStyleItalicsCs, characterStyleKernings, characterStyleSpacings, characterStyleScales, characterStyleCombines, characterStyleStrikes, characterStyleShadings, characterStyleBorders, characterStyleHidden, characterStyleCaps, characterStyleImprints, characterStyleEmbosses, characterStyleShadows, characterStyleEmphases, characterStyleSmallCaps, characterStyleOutlines, characterStyleRotations, characterStyleVerticalAligns, characterStyleLanguages, characterStyleDefinitions: definitionsSpan, positions, rotations, combineBrackets, underlines, runs: runProperties, paragraphStyles, spacing, shadows, imprints, emphasis, shading, borders, doubleStrikes, turkishCase, languages, sizesCs, italicsCs, boldsCs};
+    return {defaultAsianSize, noteLabelFonts, storyInheritedSizes, characterStyles, characterStyleColors, characterStyleSizes, characterStyleSizesCs, characterStyleFonts, characterStyleAsianFonts, characterStyleComplexFonts, characterStyleUnderlines, characterStyleBolds, characterStyleBoldsCs, characterStyleItalics, characterStyleItalicsCs, characterStyleKernings, characterStyleSpacings, characterStyleScales, characterStyleCombines, characterStyleStrikes, characterStyleShadings, characterStyleBorders, characterStyleHidden, characterStyleCaps, characterStyleImprints, characterStyleEmbosses, characterStyleShadows, characterStyleEmphases, characterStyleSmallCaps, characterStyleOutlines, characterStyleRotations, characterStyleVerticalAligns, characterStyleLanguages, characterStyleLanguagesAsian, characterStyleDefinitions: definitionsSpan, positions, rotations, combineBrackets, underlines, runs: runProperties, paragraphStyles, spacing, shadows, imprints, emphasis, shading, borders, doubleStrikes, turkishCase, languages, languagesAsian, sizesCs, italicsCs, boldsCs};
   } finally {
     try { await definitions?.close().catch(error => { if (!failed) throw error; }); }
     finally { await document.close().catch(error => { if (!failed) throw error; }); }

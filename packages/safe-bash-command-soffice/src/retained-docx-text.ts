@@ -608,6 +608,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let evaluatedConditional: number | undefined;
     let evaluatedFormula: number | undefined;
     let evaluatedSequence: number | undefined;
+    let wordCountField: number | undefined;
     let autoNumberDisplay: SofficeSnapshot | undefined;
     let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
@@ -828,6 +829,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             continue;
           }
           const field = docxBodyField(instruction);
+          if (field === "NUMWORDS" && documentBlocks?.preserveTextCase) {
+            const previous = simpleDocument;
+            simpleDocument = {name: "word-count", id: run.first, fixed: false};
+            const start = length;
+            yield* content(run);
+            if (length === start) yield run;
+            simpleDocument = previous;
+            continue;
+          }
           if (field === "CITATION" && documentBlocks) {
             const previous = simpleDocument;
             simpleDocument = {name: "bibliography-mark", id: run.first, fixed: false, identifier: instruction};
@@ -889,7 +899,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          if (!field || field === "CITATION" || field === "SEQ" || field === "MERGEFIELD" || field === "IF" || field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY" || !documentBlocks && field !== "PAGE" && field !== "NUMPAGES") { yield* content(run); continue; }
+          if (!field || field === "NUMWORDS" || field === "CITATION" || field === "SEQ" || field === "MERGEFIELD" || field === "IF" || field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY" || !documentBlocks && field !== "PAGE" && field !== "NUMPAGES") { yield* content(run); continue; }
         }
         yield run;
       }
@@ -1077,7 +1087,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           customPdfStyles = undefined;
         }
-        if (type === "end" && (previous?.fixed || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
+        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
         if (type === "end" && pdf && (previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
@@ -1092,6 +1102,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
         if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
+      if (fields.document?.name === "word-count" && !documentBlocks?.preserveTextCase) fields.document = undefined;
       const activeDocument = fieldEnd ?? simpleDocument ?? fields.document;
       const documentField = documentBlocks || activeDocument?.name === "table-formula" ? activeDocument : undefined;
       if (documentField?.name === "variable-get") variableReference = true;
@@ -1119,7 +1130,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let span: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
-      if (dropdownDisplay) span = dropdownDisplay;
+      if (documentField?.name === "word-count" && documentBlocks?.preserveTextCase) {
+        // Count a live statistic as one numeric token, independent of a stale,
+        // empty or split cache. The ODT writer supplies its document-wide value.
+        span = fieldEnd || wordCountField === documentField.id ? {position: 0, size: 0} : await literal("0");
+        wordCountField = documentField.id;
+      }
+      else if (dropdownDisplay) span = dropdownDisplay;
       else if (documentField?.name === "alphabetical-index-mark") { span = {position: 0, size: 0}; indexMark = true; }
       else if (documentField?.name === "variable-set") { span = {position: 0, size: 0}; hiddenAssignment = true; }
       else if (pdfStringReferences && documentField?.name === "variable-get") {
@@ -1152,7 +1169,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         evaluatedSequence = documentField.id;
         span = autoNumberDisplay;
       }
-      else if (fieldEnd || name === "fldSimple" && (documentField?.name === "bibliography-mark" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "variable-get")) span = {position: 0, size: 0};
+      else if (fieldEnd || name === "fldSimple" && (documentField?.name === "word-count" || documentField?.name === "bibliography-mark" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "variable-get")) span = {position: 0, size: 0};
       else if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
@@ -1481,7 +1498,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Literal field caches have one outer ODT span. Resolve
           // its style at closure: the last simple cache run, or complex end marker.
           // Update the retained record in place so split caches stay bounded.
-          if ((documentField?.fixed || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-get") && documentBlocks?.preserveTextCase) {
+          if ((documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-get") && documentBlocks?.preserveTextCase) {
             if (fixedStyle?.id !== documentField.id) {
               fixedStyle = {id: documentField.id, position: storage.allocate(120), start: length};
               await styles.add({position: fixedStyle.position, size: 120});

@@ -8,7 +8,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "bookmark-page"; target: string} |
   {name: "form-checkbox"; checked?: boolean} |
   {name: "form-dropdown"; entries: import("./retained-input.js").SofficeSnapshot; selected: number; form: Partial<Record<"name" | "Help" | "Hint", import("./retained-input.js").SofficeSnapshot>>} |
-  {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
+  {name: "word-count" | "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"; form?: Partial<Record<"name" | "Content" | "Help" | "Hint" | "Type", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "alphabetical-index-mark"; key: string} |
   {name: "bibliography-mark"; identifier: string} |
@@ -382,7 +382,7 @@ export function docxPropertyInstruction(instruction: string): string | undefined
 }
 
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "CITATION" | "SEQ" | "MERGEFIELD" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "CITATION" | "SEQ" | "MERGEFIELD" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "NUMWORDS" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
   if (docxMergefieldInstruction(instruction)) return "MERGEFIELD";
   if (docxFillinInstruction(instruction) !== undefined) return "FILLIN";
@@ -399,7 +399,7 @@ export function docxBodyField(instruction: string): false | "CITATION" | "SEQ" |
     if (property === "LASTSAVEDBY") words.splice(0, 2, "DOCPROPERTY LASTSAVEDBY");
     if (property === "REVISIONNUMBER") words.splice(0, 2, "REVNUM");
   }
-  return (words[0] === "PAGE" || words[0] === "NUMPAGES" || words[0] === "KEYWORDS" || words[0] === "TITLE" || words[0] === "SUBJECT" || words[0] === "REVNUM" || words[0] === "COMMENTS" || words[0] === "AUTHOR" || words[0] === "LASTSAVEDBY" || words[0] === "DOCPROPERTY LASTSAVEDBY") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
+  return (words[0] === "PAGE" || words[0] === "NUMPAGES" || words[0] === "NUMWORDS" || words[0] === "KEYWORDS" || words[0] === "TITLE" || words[0] === "SUBJECT" || words[0] === "REVNUM" || words[0] === "COMMENTS" || words[0] === "AUTHOR" || words[0] === "LASTSAVEDBY" || words[0] === "DOCPROPERTY LASTSAVEDBY") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
 }
 
 export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" {
@@ -477,6 +477,7 @@ export class DocxBodyFields {
       // Keep the current result separate from the form's default and prompts.
       if (this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMTEXT") { this.document = {name: "form-text", id: this.id, fixed: false}; return false; }
       const field = docxBodyField(this.instruction);
+      if (field === "NUMWORDS") { this.document = {name: "word-count", id: this.id, fixed: false}; return false; }
       if (field === "CITATION") { this.document = {name: "bibliography-mark", id: this.id, fixed: false, identifier: this.instruction}; return false; }
       if (field === "FILLIN") { this.document = {name: "text-input", id: this.id, fixed: false, description: docxFillinInstruction(this.instruction)!}; return false; }
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }

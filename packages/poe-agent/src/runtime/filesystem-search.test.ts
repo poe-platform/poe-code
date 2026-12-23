@@ -1,5 +1,5 @@
 import { mkdirFusePath, writeFuseFile, symlinkFusePath } from '@poe-platform/safe-fs/core';
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { globFileSystem, searchFileSystem } from "./filesystem-search.js";
 
@@ -29,4 +29,23 @@ it("searches directly through native filesystem authority", async () => {
   expect(await searchFileSystem(options, fs)).toBe("./match.txt:1:needle\n./match.txt:3:needle");
   expect(await searchFileSystem({ ...options, outputMode: "count" }, fs)).toBe("2");
   expect(await searchFileSystem({ ...options, pattern: "absent" }, fs)).toBe("(no matches)");
+});
+
+vi.mock("@poe-platform/safe-bash/search", () => {
+  throw new Error("Poe Agent must not load the full Safe Bash runtime for grep");
+});
+
+it("searches virtual files without loading Safe Bash", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/a.txt", new TextEncoder().encode("héllo needle\nother\nneedle\n"));
+    const options = { pattern: "needle", path: "/work", lineNumbers: true, ignoreCase: false, signal: new AbortController().signal };
+    expect(await searchFileSystem({ ...options, outputMode: "content" }, fs)).toBe("./a.txt:1:héllo needle\n./a.txt:3:needle");
+    expect(await searchFileSystem({ ...options, outputMode: "count" }, fs)).toBe("2");
+    expect(await searchFileSystem({ ...options, pattern: "missing", outputMode: "count" }, fs)).toBe("0");
+    expect(await searchFileSystem({ ...options, outputMode: "files_with_matches" }, fs)).toBe("./a.txt");
+    await expect(searchFileSystem({ ...options, pattern: "[", outputMode: "content" }, fs)).rejects.toThrow("grep failed");
+    await expect(searchFileSystem({ ...options, outputMode: "content", signal: AbortSignal.abort(new Error("cancel search")) }, fs)).rejects.toThrow("cancel search");
+  } finally { await fs.destroy(); }
 });

@@ -5,7 +5,6 @@ import {
   createMemoryFuseFileSystem,
   FsError,
   getFuseRuntimeIdentity,
-  mkdirFusePath,
   readFuseFile,
   readFuseFileStream,
   removeFusePath,
@@ -20,10 +19,6 @@ import {
   readFuseFile as publicRead,
   type FuseFileSystem as PublicFileSystem
 } from "@poe-platform/safe-fs/core";
-import { Shell } from "poe-code/safe-bash/shell";
-import { baseAgentCommands } from "@poe-platform/safe-bash/registry";
-import { trashCommands } from "@poe-platform/safe-bash/commands/trash";
-import { makeFsModule, run } from "poe-code/safe-js/core";
 import { createConfigStore, defineScope } from "poe-code/config";
 
 for (const [specifier, exports] of [["poe-code/safe-fs", rootExports], ["poe-code/safe-fs/core", coreExports]] as const) {
@@ -34,7 +29,6 @@ for (const [specifier, exports] of [["poe-code/safe-fs", rootExports], ["poe-cod
   }
 }
 
-export { Shell, makeFsModule };
 export const fs: FuseFileSystem = createMemoryFuseFileSystem();
 const publicFs: PublicFileSystem = fs;
 try {
@@ -117,92 +111,7 @@ try {
   if (stored.consumer?.value !== "updated") {
     throw new Error("Root configuration did not write to public SafeFS");
   }
-  const guest = await run(`
-    import * as fs from "fs";
-    const contents = await fs.readFile("/after", "utf8");
-    await fs.writeFile("/safejs-before", contents);
-    await fs.rename("/safejs-before", "/safejs-created");
-    return contents;
-  `, { modules: { fs: makeFsModule({ adapter: publicFs }) } });
-  if (!guest.ok || guest.returnValue !== "FUSE consumer") {
-    throw new Error(`Root SafeJS could not use public SafeFS: ${JSON.stringify(guest)}`);
-  }
-  if (new TextDecoder().decode(await publicRead(publicFs, "/safejs-created")) !== "FUSE consumer") {
-    throw new Error("SafeJS did not write and rename the file on public SafeFS");
-  }
-  // The host owns trash storage. Ordinary rm must never invoke these hooks,
-  // even while the explicit trash plugin is installed on the same shell.
-  // Restore through a backing directory, outside the shell's virtual device root.
-  await mkdirFusePath(publicFs, "/trash");
-  const trashDirectory = await publicFs.lookup(publicFs.root, new TextEncoder().encode("trash"));
-  const trashCalls: string[] = [];
-  publicFs.trashPut = async (parent, name) => {
-    assert.equal(parent, publicFs.root);
-    assert.equal(new TextDecoder().decode(name), "trash-file");
-    trashCalls.push("put");
-    await renameFusePath(publicFs, "/trash-file", "/trashed-file");
-  };
-  publicFs.trashList = async directory => {
-    assert.equal(directory, trashDirectory.ino);
-    trashCalls.push("list");
-    return [{ item: "trashed-file", path: "/trash-file", deletionDate: "2026-12-01" }];
-  };
-  publicFs.trashRestore = async (directory, item) => {
-    assert.equal(directory, trashDirectory.ino);
-    assert.equal(item, "trashed-file");
-    trashCalls.push("restore");
-    await renameFusePath(publicFs, "/trashed-file", "/trash-file");
-  };
-  const shell = new Shell({ fs: publicFs });
-  try {
-    const result = await shell.exec('value=$(< /after); [[ "$value" == "FUSE consumer" ]] && : > /shell-created');
-    if (result.exitCode !== 0 || result.stdout !== "" || result.stderr !== "") {
-      throw new Error(`Root shell could not use public SafeFS: ${JSON.stringify(result)}`);
-    }
-    assert.equal((await publicRead(publicFs, "/shell-created")).byteLength, 0);
-
-    shell.use(baseAgentCommands()).use(trashCommands({ replace: true }));
-    await writeFuseFile(publicFs, "/remove-file", new TextEncoder().encode("remove"));
-    await mkdirFusePath(publicFs, "/remove-directory/nested", { recursive: true });
-    await writeFuseFile(publicFs, "/remove-directory/nested/file", new TextEncoder().encode("remove tree"));
-    for (const [command, filename] of [
-      ["rm /remove-file", "/remove-file"],
-      ["rm -rf /remove-directory", "/remove-directory"]
-    ] as const) {
-      const removed = await shell.exec(command);
-      assert.equal(removed.exitCode, 0, `${command}: ${removed.stderr}`);
-      assert.equal(removed.stdout, "", command);
-      assert.equal(removed.stderr, "", command);
-      assert.deepEqual(trashCalls, [], "Ordinary rm must not invoke trash");
-      await assert.rejects(publicRead(publicFs, filename),
-        error => error instanceof PublicFsError && error.code === "ENOENT", "Ordinary rm must remove " + filename);
-    }
-    await writeFuseFile(publicFs, "/trash-file", new TextEncoder().encode("restore me"));
-    const trashed = await shell.exec("trash-put /trash-file");
-    assert.equal(trashed.exitCode, 0, trashed.stderr);
-    assert.deepEqual(trashCalls, ["put"], "Explicit trash must invoke filesystem trash");
-    await assert.rejects(publicRead(publicFs, "/trash-file"),
-      error => error instanceof PublicFsError && error.code === "ENOENT");
-    assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/trashed-file")), "restore me");
-    const listed = await shell.exec("trash-list", { cwd: "/trash" });
-    assert.equal(listed.exitCode, 0, listed.stderr);
-    assert.ok(listed.stdout.includes("2026-12-01") && listed.stdout.includes("/trash-file"),
-      "Trash listing must expose the retained entry");
-    const restored = await shell.exec("trash-restore trashed-file", { cwd: "/trash" });
-    assert.equal(restored.exitCode, 0, restored.stderr);
-    assert.deepEqual(trashCalls, ["put", "list", "restore"]);
-    assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/trash-file")), "restore me");
-    await removeFusePath(publicFs, "/trash-file");
-  } finally {
-    await shell.dispose();
-    await publicFs.forget(trashDirectory.ino, 1);
-  }
-  // Disposing a shell must leave its caller-owned filesystem usable.
-  if ((await publicRead(publicFs, "/shell-created")).byteLength !== 0) {
-    throw new Error("Shell redirection did not create an empty file on public SafeFS");
-  }
-
-  const expectedNames = ["after", "config.json", "safejs-created", "shell-created", "trash"];
+  const expectedNames = ["after", "config.json"];
   const directory = await fs.opendir(fs.root);
   try {
     assert.deepEqual(await publicFs.readdir(fs.root, directory, 0n, 0), { entries: [], eof: false },
@@ -380,11 +289,9 @@ try {
     await fs.forget(original.ino, 1);
   }
   await removeFusePath(fs, "/backup");
-  await removeFusePath(fs, "/shell-created");
-  await removeFusePath(fs, "/safejs-created");
   await removeFusePath(fs, "/after");
   await removeFusePath(fs, "/config.json");
-  for (const filename of ["/before", "/after", "/backup", "/shell-created", "/safejs-before", "/safejs-created", "/config.json"]) {
+  for (const filename of ["/before", "/after", "/backup", "/config.json"]) {
     try {
       await readFuseFile(fs, filename);
     } catch (error) {

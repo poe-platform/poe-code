@@ -25,7 +25,6 @@
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.12",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
-    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
     "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "fast-glob": "^3.3.3",
     "ipaddr.js": "^2.5.0",
@@ -34,7 +33,8 @@
     "shell-quote": "^1.10.0",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
     "turndown": "^7.2.4",
-    "@mixmark-io/domino": "2.2.0"
+    "@mixmark-io/domino": "2.2.0",
+    "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.41"
   },
   "devDependencies": {
     "@types/shell-quote": "^1.7.5",

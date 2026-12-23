@@ -120,7 +120,7 @@ jobs:
           JS
           npm pack "$artifact/package" --ignore-scripts --pack-destination "$artifact"
           mkdir "$artifact/consumer"
-          cp packages/safe-fs/tests/packed-runtime-smoke.mjs "$artifact/consumer/smoke.mjs"
+          cp scripts/fixtures/packed-root-smoke.mjs "$artifact/consumer/smoke.mjs"
           cd "$artifact/consumer"
           npm init --yes
           npm install --ignore-scripts --no-audit --no-fund "$artifact"/*.tgz

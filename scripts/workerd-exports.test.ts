@@ -19,14 +19,10 @@ it.each(["./safe-fs", "./safe-fs/core"])("resolves %s to the portable publisher 
   expect(resolve(entry, ["types", "workerd", "import"])).toBe(entry.types.browser);
   expect(entry).toEqual(canonicalFsExports[route]);
 });
-it.each(["./safe-js", "./safe-js/core", "./safejs", "./safejs/core", "./safe-js/workerd"])("resolves %s to the workerd runtime and declarations", route => {
-  expect(resolve(root.exports[route], ["workerd", "worker", "import"])).toBe("./dist/published/safe-js/workerd.js");
-  expect(resolve(root.exports[route], ["types", "workerd", "import"])).toBe("./dist/types/safe-js/workerd.d.ts");
-});
 it("delegates filesystem platform selection to its required public peer", () => {
   const version = root.peerDependencies["@poe-platform/safe-fs"];
   expect(valid(version)).toBe(version);
-  expect(version).toBe(root.peerDependencies["@poe-platform/safe-bash"]);
+  expect(root.peerDependencies).not.toHaveProperty("@poe-platform/safe-bash");
   expect(root.peerDependenciesMeta?.["@poe-platform/safe-fs"]?.optional).not.toBe(true);
   expect(Object.keys(root.imports).some(key => key.startsWith("#safe-fs-"))).toBe(false);
 });

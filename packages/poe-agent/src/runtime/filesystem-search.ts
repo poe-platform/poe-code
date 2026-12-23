@@ -1,6 +1,5 @@
 import { posixPath as path, statFusePath, readFuseDirectory, type FuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
 import { Minimatch } from "minimatch";
-import { quote } from "shell-quote";
 import { hasOwnErrorCode } from "../error-codes.js";
 
 export async function globFileSystem(
@@ -59,7 +58,7 @@ export async function globFileSystem(
   return matches.sort();
 }
 
-/** Uses safe-bash's bounded rg implementation over the supplied byte filesystem. */
+/** Uses the standalone bounded rg command over the supplied byte filesystem. */
 export async function searchFileSystem(
   options: {
     pattern: string;
@@ -73,9 +72,7 @@ export async function searchFileSystem(
   fs: FuseFileSystem
 ): Promise<string> {
   options.signal.throwIfAborted();
-  const { Shell, createSearchCommands, createBoundedRegexProvider } =
-    await import("@poe-platform/safe-bash/search");
-  const provider = createBoundedRegexProvider();
+  const { createRgCommand } = await import("safe-bash-command-rg");
   const stat = await statFusePath(fs, options.path, { signal: options.signal });
   const cwd = stat.type === "directory" ? options.path : path.dirname(options.path);
   const target = stat.type === "directory" ? "." : path.basename(options.path);
@@ -88,17 +85,27 @@ export async function searchFileSystem(
   if (options.ignoreCase) args.push("-i");
   if (options.glob !== undefined) args.push("--glob", options.glob);
   args.push("--", options.pattern, target);
-  const shell = new Shell({ fs, cwd, deviceView: "provided", env: {} });
-  for (const command of createSearchCommands({ regexExecutor: provider })) shell.register(command);
+  const cleanup: (() => void | Promise<void>)[] = [];
+  const stdout = new TextDecoder();
+  const stderr = new TextDecoder();
+  let output = "";
+  let diagnostic = "";
   try {
-    const result = await shell.exec(quote(["rg", ...args]), { signal: options.signal });
-    if (result.exitCode > 1) throw new Error(`grep failed: ${result.stderr.trim()}`);
-    const output = result.stdout.trimEnd();
+    const result = await createRgCommand().execute({
+      command: "rg", args, cwd, fs, env: {}, signal: options.signal,
+      stdin: { async *[Symbol.asyncIterator]() {} },
+      stdout: { async write(bytes) { output += stdout.decode(bytes, { stream: true }); } },
+      stderr: { async write(bytes) { diagnostic += stderr.decode(bytes, { stream: true }); } },
+      registerCleanup: callback => { cleanup.push(callback); }
+    });
+    output = (output + stdout.decode()).trimEnd();
+    diagnostic += stderr.decode();
+    if (result.exitCode > 1) throw new Error(`grep failed: ${diagnostic.trim()}`);
     if (!output) return options.outputMode === "count" ? "0" : "(no matches)";
     return options.outputMode === "count"
       ? String(output.split("\n").reduce((sum, line) => sum + Number(line), 0))
       : output;
   } finally {
-    await shell.dispose();
+    for (const dispose of cleanup.reverse()) await dispose();
   }
 }

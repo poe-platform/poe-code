@@ -169,7 +169,7 @@ describe("packed smoke build selection", () => {
     }
   );
 
-  it.each(["valid", "filesystem any", "inode bigint", "handle identity", "shell any", "module any", "legacy FileSystem", "legacy FileDescriptor", "legacy FileSystemCapabilities"])(
+  it.each(["valid", "filesystem any", "inode bigint", "handle identity", "legacy FileSystem", "legacy FileDescriptor", "legacy FileSystemCapabilities"])(
     "checks emitted filesystem type safety: %s", async defect => {
       let checked = 0;
       spawnSync.mockImplementation((_binary: string, args: string[], options: { cwd: string }) => {
@@ -193,10 +193,7 @@ describe("packed smoke build selection", () => {
           }
           export declare const fs: ${defect === "filesystem any" ? "any" : "FuseFileSystem"};
           export declare function createMemoryFuseFileSystem(): FuseFileSystem;
-          export declare class Shell {
-            constructor(options: { fs: ${defect === "shell any" ? "any" : "FuseFileSystem"} });
-          }
-          export declare function makeFsModule(options: { adapter: ${defect === "module any" ? "any" : "FuseFileSystem"} }): object;
+
         `;
         const compilerOptions: ts.CompilerOptions = {
           strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022,

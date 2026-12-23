@@ -38,11 +38,10 @@ function getUnbundledWorkspaceDeps(pkg: PackageJson): string[] {
 }
 
 describe("standalone package publish metadata", () => {
-  it("installs the published SafeJS package and its own dependency graph", () => {
+  it("keeps SafeJS outside the Poe Code runtime", () => {
     const root = readPackageJson("package.json");
-    const installed = JSON.parse(fs.readFileSync(findPackageJSON("@poe-code/safe-js", import.meta.url)!, "utf8"));
-    expect(root.dependencies?.["@poe-code/safe-js"]).toBe(`https://registry.npmjs.org/${installed.name}/-/safe-js-${installed.version}.tgz`);
-    expect(fs.realpathSync(path.join(ROOT, "node_modules/@poe-code/safe-js"))).toContain("/node_modules/");
+    expect(root.dependencies).not.toHaveProperty("@poe-code/safe-js");
+    expect(root.bundleDependencies).not.toContain("@poe-code/safe-js");
   });
 
   it.each(["package.json", "packages/poe-agent/package.json"])(
@@ -175,40 +174,16 @@ describe("standalone package publish metadata", () => {
     expect(clientPackage.dependencies?.["mcp-oauth"]).toMatch(/^npm:@poe-platform\/mcp-oauth@\d+\.\d+\.\d+$/);
     expect(clientPackage.devDependencies?.["mcp-oauth"]).toBeUndefined();
   });
-  it.each(["shell", "registry", "full"])("publishes %s through a root-owned Node bundle", profile => {
-    const entry = readPackageJson("package.json").exports?.[`./safe-bash/${profile}`] as { import?: string };
-    expect(entry.import?.startsWith("./dist/")).toBe(true);
-  });
-
   it("keeps root poe-code exports focused on supported SDK surfaces", () => {
-    expect(Object.keys(readPackageJson("package.json").exports ?? {}).sort()).toEqual([
-      ".", "./agent", "./config", "./config/testing", "./credentials", "./memory", "./skills", "./csvkit", "./csvkit/codecs/python", "./csvkit/codecs/utf8", "./ssconvert",
-      "./safe-bash", "./safe-bash/contracts", "./safe-bash/contracts/*", "./safe-bash/commands/media", "./media", "./media/server",
-      "./safe-bash/graphviz",
-      "./safe-bash/ts-ast", "./safe-bash/ast-grep", "./safe-bash/commands/ast-grep",
-      "./safe-bash/audio-ast", "./safe-bash/commands/audio", "./safe-bash/commands/ffprobe", "./safe-bash/commands/sox", "./safe-bash/commands/soxi",
-      "./safe-bash/image-ast", "./safe-bash/pdf-ast", "./safe-bash/sharp", "./safe-bash/spreadsheet-ast",
-      "./safe-bash/shell",
-      "./safe-bash/registry",
-      "./safe-bash/full",
-      "./ssconvert/core", "./ssconvert/commands", "./ssconvert/formats/csv", "./ssconvert/formats/dbf", "./ssconvert/formats/html", "./ssconvert/formats/xlsx", "./ssconvert/formats/ods", "./ssconvert/formats/xls", "./ssconvert/formats/spreadsheetml",
+    const root = readPackageJson("package.json");
+    expect(Object.keys(root.exports ?? {}).sort()).toEqual([
+      ".", "./memory", "./agent", "./credentials", "./config", "./config/testing", "./skills",
       "./remote-execution", "./remote-execution/server", "./remote-execution/providers/*",
       "./safe-fs", "./safe-fs/core", "./safe-fs/node", "./safe-fs/node/filesystem",
-      "./safe-js", "./safe-js/core", "./safe-js/cli", "./safe-js/workerd", "./safejs", "./safejs/core", "./safejs/cli",
       "./safe-playwright", "./safe-playwright/adapter"
     ].sort());
-    const rootPackage = readPackageJson("package.json");
-    expect(rootPackage.exports?.["./ssconvert"]).toEqual({
-      types: "./dist/types/safe-bash/commands/ssconvert/index.d.ts",
-      import: "./dist/ssconvert/index.js"
-    });
-    expect(rootPackage.files).toContain("dist");
-    expect(rootPackage.files).toContain("!packages/*/dist/**/*.d.ts");
-    expect(rootPackage.exports?.["./ssconvert/commands"]).toEqual({
-      types: "./dist/types/safe-bash/commands/ssconvert/commands.d.ts",
-      import: "./dist/ssconvert/commands.js"
-    });
-    expect(rootPackage.files).not.toContain("packages/safe-bash-command-ssconvert/dist/**/*.d.ts");
+    expect(root.files).toContain("dist");
+    expect(root.files).toContain("!packages/*/dist/**/*.d.ts");
   });
 
   it("publishes the superintendent MCP server bin with the root package", () => {
@@ -266,26 +241,8 @@ describe("standalone package publish metadata", () => {
     expect(rootPackage.devDependencies?.["@poe-code/agent-script"]).toBeUndefined();
     expect(rootPackage.files).toContain("dist");
     expect(rootPackage.files).not.toContain("packages/safe-js/dist");
-    expect(rootPackage.exports?.["./safe-js"]).toEqual({
-      types: {
-        workerd: "./dist/types/safe-js/workerd.d.ts",
-        browser: "./dist/types/safe-fs/node-unavailable.d.ts",
-        default: "./dist/types/safe-js/index.d.ts"
-      },
-      workerd: "./dist/published/safe-js/workerd.js",
-      browser: null,
-      import: "./dist/shared/safe-js/index.js"
-    });
-    expect(rootPackage.exports?.["./safe-js/workerd"]).toEqual({
-      types: {
-        workerd: "./dist/types/safe-js/workerd.d.ts",
-        browser: "./dist/types/safe-fs/node-unavailable.d.ts",
-        default: "./dist/types/safe-js/workerd.d.ts"
-      },
-      workerd: "./dist/published/safe-js/workerd.js",
-      browser: null,
-      import: "./dist/published/safe-js/workerd.js"
-    });
+    expect(rootPackage.exports).not.toHaveProperty("./safe-js");
+    expect(rootPackage.exports).not.toHaveProperty("./safe-js/workerd");
     expect(rootPackage.files).not.toContain("packages/safe-js/dist");
     expect(rootPackage.files).not.toContain("packages/agent-script/dist");
     expect(safejsPackage).toMatchObject({

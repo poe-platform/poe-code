@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { Volume } from 'memfs';
 import { expect, it } from 'vitest';
 
-it.each(['media', 'remote-execution'])('exposes the %s server declarations only to Node consumers', owner => {
+it.each(['remote-execution'])('exposes the %s server declarations only to Node consumers', owner => {
   const importer = fileURLToPath(new URL('./consumer.mts', import.meta.url));
   const options: ts.CompilerOptions = { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
   const nodeDeclaration = fileURLToPath(new URL(`../../dist/${owner}-server.d.ts`, import.meta.url));

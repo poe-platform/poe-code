@@ -3,10 +3,9 @@ import { expect, it } from 'vitest';
 import { collectPackageFiles } from '../packages/package-lint/src/bundle-policy.js';
 import { memLintFs } from '../packages/package-lint/src/fixtures.js';
 
-it('ships the shell opt-in without publishing agent harness commands', () => {
+it('keeps standalone shell and agent harness commands outside Poe Code', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  expect(manifest.exports).toHaveProperty('./safe-bash');
-  expect(manifest.exports).toHaveProperty('./safe-bash/commands/media');
+  expect(manifest.exports).not.toHaveProperty('./safe-bash');
   expect(Object.keys(manifest.exports).filter(key => key.includes('agent-harness'))).toEqual([]);
   expect(Object.keys(manifest.bin).filter(key => key.startsWith('poe-safe'))).toEqual([]);
   expect(manifest.files.filter((file: string) => !file.startsWith('!') && file.includes('/agent-harness/'))).toEqual([]);
@@ -35,16 +34,11 @@ it('ships published-package forwarders without independent workspace runtime cop
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const retained = [
     'dist/index.js',
-    'dist/pdf-ast.js',
-    'dist/csvkit/index.js',
-    'dist/types/pdf-ast/index.d.ts',
     'packages/superintendent/dist/mcp.js',
-    'dist/published/safe-bash/core.browser.js',
-    'dist/published/safe-bash/commands/media/index.browser.js',
-    'dist/published/safe-js/core.browser.js',
-    'dist/published/safe-js/workerd.js',
   ];
   const duplicates = [
+    'dist/codegen/agent-spawn-py-types.js',
+    'dist/codegen/agent-spawn-py-types.d.ts',
     'packages/safe-bash/dist/core.browser.js',
     'packages/safe-bash/dist/commands/media/index.browser.js',
     'packages/safe-js/dist/core.browser.js',
@@ -77,7 +71,22 @@ it('ships published-package forwarders without independent workspace runtime cop
     Object.fromEntries([...retained, ...duplicates].map(filename => ['/repo/' + filename, 'fixture']))
   ));
   expect([...files].sort()).toEqual(retained.sort());
-  for (const specifier of ['./safe-js/core', './safejs/core']) {
-    expect(files.has(manifest.exports[specifier].browser.slice(2))).toBe(true);
+});
+
+it('keeps standalone execution and document runtimes out of Poe Code', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const removed = [
+    '@poe-code/safe-js', '@poe-platform/safe-bash',
+    '@poe-code/pdf-ast', '@poe-code/image-ast', '@poe-code/spreadsheet-ast',
+    'safe-bash-command-csvkit', 'safe-bash-command-xan',
+    'safe-bash-command-exiftool', 'safe-bash-media-engine'
+  ];
+  for (const name of removed) {
+    expect(manifest.dependencies, name).not.toHaveProperty(name);
+    expect(manifest.peerDependencies, name).not.toHaveProperty(name);
+    expect(manifest.bundleDependencies, name).not.toContain(name);
+  }
+  for (const prefix of ['./safe-js', './safejs', './safe-bash', './csvkit', './ssconvert', './media']) {
+    expect(Object.keys(manifest.exports).filter(key => key === prefix || key.startsWith(prefix + '/'))).toEqual([]);
   }
 });

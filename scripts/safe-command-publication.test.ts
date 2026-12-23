@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { resolveCommandExportBuilds } from "./safe-command-publication.mjs";
 
 describe("declarative command export recipes", () => {
@@ -36,19 +35,4 @@ describe("declarative command export recipes", () => {
     invalid.poeCode.publication.commandExports["./commands/example"].source = entry;
     expect(() => resolveCommandExportBuilds("/repo", invalid, {}, [], { alias: {}, external: [], recipes: invalid.poeCode.publication.commandExports })).toThrow("Invalid command publication source");
   });
-});
-
-
-it("exposes graphviz through the root package and portable build", async () => {
-  const root = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const { build } = await import("esbuild");
-  expect(root.exports["./safe-bash/graphviz"]).toEqual({
-    types: "./dist/types/safe-bash/commands/graphviz/index.d.ts",
-    import: "./dist/published/safe-bash/commands/graphviz/index.browser.js",
-  });
-  const result = await build({ stdin: { contents: 'export * from "poe-code/safe-bash/graphviz";', resolveDir: process.cwd() },
-    bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true,
-    loader: { ".wasm": "copy" }, outdir: "out/graphviz-publication" });
-  expect(Object.keys(result.metafile!.inputs).some(file => file.startsWith("node_modules/"))).toBe(true);
-  expect(Object.keys(result.metafile!.inputs).filter(file => file.startsWith("packages/"))).toEqual([]);
 });

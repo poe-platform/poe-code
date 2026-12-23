@@ -11,7 +11,7 @@ import memoryPlugin from "./plugins/poe-agent-plugin-memory.js";
 import { toAcpModelResponse } from "./testing/model-response.js";
 
 // Load virtual grep before the file-operation deadlines start.
-import "@poe-platform/safe-bash/search";
+import "safe-bash-command-rg";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 async function workspace(text = "virtual needle\n") {

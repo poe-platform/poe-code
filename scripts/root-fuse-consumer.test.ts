@@ -3,13 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 afterEach(() => {
   vi.doUnmock("poe-code/safe-fs");
   vi.doUnmock("poe-code/safe-fs/core");
-  vi.doUnmock("poe-code/safe-bash/shell");
-  vi.doUnmock("poe-code/safe-js/core");
   vi.doUnmock("poe-code/config");
   vi.resetModules();
 });
 
-it("uses the root shell with the canonical filesystem and retains caller ownership", async () => {
+it("uses the canonical filesystem and configuration from the root package", async () => {
   await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
 });
 
@@ -59,42 +57,6 @@ it.each([
     await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow(message);
   }
 );
-
-it.each([
-  ["rm /remove-file", "Ordinary rm must remove"],
-  ["rm -rf /remove-directory", "Ordinary rm must remove"],
-  ["trash-put /trash-file", "Explicit trash must invoke"]
-])("rejects a shell that reports success without performing %s", async (command, failure) => {
-  vi.doMock("poe-code/safe-bash/shell", async importOriginal => {
-    const original = await importOriginal<typeof import("poe-code/safe-bash/shell")>();
-    return {
-      ...original,
-      Shell: class extends original.Shell {
-        override exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
-          if (args[0] === command) return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
-          return super.exec(...args);
-        }
-      }
-    };
-  });
-  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow(failure);
-});
-
-it("rejects ordinary rm that invokes trash integration", async () => {
-  vi.doMock("poe-code/safe-bash/shell", async importOriginal => {
-    const original = await importOriginal<typeof import("poe-code/safe-bash/shell")>();
-    return {
-      ...original,
-      Shell: class extends original.Shell {
-        override async exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
-          if (args[0] === "rm /remove-file") await super.exec("trash-list", { cwd: "/trash" });
-          return super.exec(...args);
-        }
-      }
-    };
-  });
-  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Ordinary rm must not invoke trash");
-});
 
 it("rejects publication that ignores a stale revision", async () => {
   vi.doMock("poe-code/safe-fs/core", async importOriginal => {
@@ -352,46 +314,6 @@ it.each([
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow(message);
 });
 
-it("rejects a shell that cannot use the consumer's FUSE filesystem and disposes it", async () => {
-  const dispose = vi.fn(async () => {});
-  vi.doMock("poe-code/safe-bash/shell", () => ({
-    Shell: class {
-      exec = async () => ({ exitCode: 1, stdout: "", stderr: "foreign filesystem" });
-      dispose = dispose;
-    }
-  }));
-  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("foreign filesystem");
-  expect(dispose).toHaveBeenCalledOnce();
-});
-
-it("rejects a shell that reports success without writing to the shared filesystem", async () => {
-  const dispose = vi.fn(async () => {});
-  vi.doMock("poe-code/safe-bash/shell", () => ({
-    Shell: class {
-      exec = async () => ({ exitCode: 0, stdout: "", stderr: "" });
-      dispose = dispose;
-    }
-  }));
-  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toMatchObject({ code: "ENOENT" });
-  expect(dispose).toHaveBeenCalledOnce();
-});
-
-it("rejects SafeJS execution failures against the consumer's FUSE filesystem", async () => {
-  vi.doMock("poe-code/safe-js/core", async importOriginal => ({
-    ...await importOriginal<typeof import("poe-code/safe-js/core")>(),
-    run: async () => ({ ok: false, error: { message: "foreign filesystem" } })
-  }));
-  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("foreign filesystem");
-});
-
-it("rejects SafeJS success without writing to the shared filesystem", async () => {
-  vi.doMock("poe-code/safe-js/core", async importOriginal => ({
-    ...await importOriginal<typeof import("poe-code/safe-js/core")>(),
-    run: async () => ({ ok: true, returnValue: "FUSE consumer" })
-  }));
-  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toMatchObject({ code: "ENOENT" });
-});
-
 it("rejects configuration reads that ignore the shared filesystem", async () => {
   vi.doMock("poe-code/config", async importOriginal => ({
     ...await importOriginal<typeof import("poe-code/config")>(),
@@ -409,17 +331,4 @@ it("rejects configuration writes that report success without updating the shared
     }) })
   }));
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Root configuration did not write to public SafeFS");
-});
-
-it("accepts the current trash-list display while checking filesystem integration", async () => {
-  vi.doMock("poe-code/safe-bash/shell", async importOriginal => {
-    const original = await importOriginal<typeof import("poe-code/safe-bash/shell")>();
-    return { ...original, Shell: class extends original.Shell {
-      override async exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
-        const result = await super.exec(...args);
-        return args[0] === "trash-list" ? { ...result, stdout: "2026-12-01 /trash-file\n" } : result;
-      }
-    } };
-  });
-  await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
 });

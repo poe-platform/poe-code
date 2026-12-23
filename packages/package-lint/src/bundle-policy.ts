@@ -303,7 +303,7 @@ export function findBundleIssues(
   }
   if (exportKeys.some(key => !canonicalFsRoutes.some(route => route.key === key))) fail("invalid-canonical-export");
   for (const [key, expected] of Object.entries(safeJsExports)) {
-    if (JSON.stringify(exported[key]) !== JSON.stringify(expected))
+    if (Object.hasOwn(exported, key) && JSON.stringify(exported[key]) !== JSON.stringify(expected))
       fail("invalid-node-only-safejs-export", `poe-code${key.slice(1)}`);
   }
   const allInputs = [metafile.inputs, metafile.canonicalBundle?.metafile.inputs, metafile.browserCanonicalBundle?.metafile.inputs];

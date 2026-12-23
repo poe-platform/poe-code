@@ -6,7 +6,6 @@ import { resolveGithubWorkflowAssetCopies } from "./bundle-assets.mjs";
 import { versionGateSnippet } from "./node-version-gate.mjs";
 import { assertSafeBundleOutputs, assertSafeOutputDirectory } from "./guard-package-dist.mjs";
 import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds } from "./bundle-graph.mjs";
-import { publishSafeBashRuntime } from "./safe-bash-runtime.mjs";
 import { publishBundleOutputs } from "./publish-bundle.mjs";
 import { collectPackageFiles, findBundleIssues, canonicalFs, collectCanonicalDeclarations } from "../packages/package-lint/dist/bundle-policy.js";
 import { publishDeclarations } from "./publish-declarations.mjs";
@@ -143,7 +142,7 @@ async function getProviderEntryPoints(root) {
   };
 }
 
-const mainEntryPoints = ["index", "cli-entry", "safe-bash", "safe-bash-shell", "safe-bash-registry", "safe-bash-full", "safe-bash-worker-entry", "safe-bash-media", "media", "remote-execution", "media-server", "remote-execution-server"]
+const mainEntryPoints = ["index", "cli-entry", "remote-execution", "remote-execution-server"]
   .map(entry => path.join(rootDir, `src/${entry}.ts`));
 const mainBuild = await esbuild.build({
   entryPoints: mainEntryPoints,
@@ -384,10 +383,5 @@ for (const entry of providerOutputs) {
   }
 }
 await writeFile(path.join(rootDir, "dist/metafile.json"), JSON.stringify(metafile));
-
-await publishSafeBashRuntime(rootDir, await collectPackageFiles(rootDir, packageJson.files, {
-  readdir: (directory) => readdir(directory, { withFileTypes: true }),
-  stat
-}));
 
 console.log("Bundle complete: dist/index.js + dist/bin.cjs");

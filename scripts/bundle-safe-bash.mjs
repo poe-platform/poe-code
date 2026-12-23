@@ -6,7 +6,6 @@ import path from "node:path";
 import { canonicalXml } from "../packages/package-lint/dist/bundle-policy.js";
 import * as fileSystem from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
 import { portableLuaLibraries } from "../packages/safe-bash-command-pandoc/scripts/portable-lua.mjs";
 
 // Portable consumers cannot select ambient Node filesystem/process capabilities.
@@ -97,33 +96,6 @@ export function resolvePrivateCommandBuild(rootDir, profiles, workspaces, { alia
     platform: portable ? "browser" : "node", format: "esm", target: portable ? "es2022" : "node22", sourcemap: true, write: false,
     ...(portable ? { define: portableEnvironment, plugins: [portableLuaLibraries], conditions: ["workerd", "worker", "browser"] } : {}),
   };
-}
-
-export async function publishRootOptionalPackage(rootDir, files = fileSystem) {
-  const source = path.join(rootDir, "packages/safe-bash/dist/opt-in");
-  const output = path.join(rootDir, "dist/safe-bash-opt-in");
-  const copy = async (directory, destination) => {
-    await files.mkdir(destination, { recursive: true });
-    for (const entry of await files.readdir(directory, { withFileTypes: true })) {
-      const filename = path.join(directory, entry.name);
-      const target = path.join(destination, entry.name);
-      if (entry.isDirectory()) await copy(filename, target);
-      else {
-        let contents = await files.readFile(filename);
-        if (entry.name.endsWith(".js") || entry.name.endsWith(".d.ts")) {
-          contents = rewriteModuleSpecifiers(filename, contents.toString(), specifier => {
-            for (const name of ["safe-bash", "safe-fs"]) {
-              const prefix = "@poe-platform/" + name;
-              if (specifier === prefix || specifier.startsWith(prefix + "/")) return "poe-code/" + name + specifier.slice(prefix.length);
-            }
-            return specifier;
-          });
-        }
-        await files.writeFile(target, contents);
-      }
-    }
-  };
-  await copy(source, output);
 }
 
 export function resolveBrowserOpBuild(rootDir) {

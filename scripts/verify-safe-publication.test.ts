@@ -590,7 +590,7 @@ describe("public safe-package verification", () => {
 
   it.each(["safe-bash", "safe-js", "cohort"].flatMap(selectedPackage =>
     (selectedPackage === "cohort"
-      ? ["valid", "root filesystem any", "root shell any", "root module any", "toolcraft filesystem any", "installer filesystem any"]
+      ? ["valid", "root filesystem any", "toolcraft filesystem any", "installer filesystem any"]
       : ["valid", "filesystem any", "inode bigint", "handle identity", "consumer filesystem any", "legacy FileSystem", "legacy FileDescriptor", "legacy FileSystemCapabilities"])
       .map(defect => ({ selectedPackage, defect }))))(
     "type-checks installed declaration safety: $selectedPackage $defect", async ({ selectedPackage, defect }) => {
@@ -629,10 +629,6 @@ describe("public safe-package verification", () => {
           export declare function makeFsModule(options: { adapter: ${defect === "consumer filesystem any" ? "any" : "FuseFileSystem"} }): Shell;
           export declare function run(source: string, options: { modules: { fs: Shell } }): Promise<void>;
           export declare const rootFs: ${defect === "root filesystem any" ? "any" : "FuseFileSystem"};
-          export declare class RootShell {
-            constructor(options: { fs: ${defect === "root shell any" ? "any" : "FuseFileSystem"} });
-          }
-          export declare function rootFsModule(options: { adapter: ${defect === "root module any" ? "any" : "FuseFileSystem"} }): Shell;
           export declare const toolcraftFs: ${defect === "toolcraft filesystem any" ? "any" : "FuseFileSystem"};
           export declare const toolcraftPlugin: object;
           export declare const services: { terminalPilotInstaller?: { fs?: ${defect === "installer filesystem any" ? "any" : "FuseFileSystem"} } };
@@ -719,13 +715,11 @@ describe("public safe-package verification", () => {
       if (command === "npm" && args[0] === "install") expect(args).toContain(`poe-code@${rootVersion}`);
       if (args.at(-1) === "producer.mts") {
         expect(await context.files.readFile(join(options.cwd, "producer.mts"), "utf8"))
-          .toContain('export { fs as rootFs, Shell as RootShell, makeFsModule as rootFsModule } from "./root-fuse-consumer.mjs"');
+          .toContain('export { fs as rootFs } from "./root-fuse-consumer.mjs"');
       }
       if (args.at(-1) === "consumer.mts") {
         const text = await context.files.readFile(join(options.cwd, "consumer.mts"), "utf8");
         expect(text).toContain('const rootCanonical: FuseFileSystem = rootFs');
-        expect(text).toContain('new RootShell({ fs: canonical })');
-        expect(text).toContain('rootFsModule({ adapter: canonical })');
       }
       if (args.at(-1) === join(options.cwd, "root-fuse-consumer.mts")) {
         expect(await context.files.readFile(join(options.cwd, "root-fuse-consumer.mts"), "utf8"))

@@ -636,7 +636,7 @@ new Shell({ fs: toolcraftFs }).use(toolcraftPlugin);` : ""}
 ${withTerminalPilot ? `import { services } from "./terminal-pilot-consumer.mjs";
 export { services, terminalPilotGroup } from "./terminal-pilot-consumer.mjs";
 if (services.terminalPilotInstaller?.fs) new Shell({ fs: services.terminalPilotInstaller.fs });` : ""}
-${withPoeCode ? 'export { fs as rootFs, Shell as RootShell, makeFsModule as rootFsModule } from "./root-fuse-consumer.mjs";' : ""}
+${withPoeCode ? 'export { fs as rootFs } from "./root-fuse-consumer.mjs";' : ""}
 `);
         await files.writeFile(path.join(consumer, "consumer.mts"), `
 import { fs, consumer } from "./types/producer.mjs";
@@ -682,17 +682,12 @@ const installer: typeof services = { terminalPilotInstaller: { fs: canonical } }
 const invalidInstaller: typeof services = { terminalPilotInstaller: { fs: {} } };
 new Shell({ fs: installerFs });
 defineGroup({ name: "consumer", children: [terminalPilotGroup] });` : ""}
-${withPoeCode ? `import { rootFs, RootShell, rootFsModule } from "./types/producer.mjs";
+${withPoeCode ? `import { rootFs } from "./types/producer.mjs";
 const rootCanonical: FuseFileSystem = rootFs;
 new Shell({ fs: rootCanonical });
-new RootShell({ fs: canonical });
-rootFsModule({ adapter: canonical });
 // @ts-expect-error The root's emitted filesystem must reject incomplete adapters.
 const invalidRootFs: typeof rootFs = {};
-// @ts-expect-error The root Shell must reject incomplete filesystem adapters.
-new RootShell({ fs: {} });
-// @ts-expect-error The root SafeJS module must reject incomplete filesystem adapters.
-rootFsModule({ adapter: {} });` : ""}
+` : ""}
 `);
         const compile = ["--permission", "--allow-fs-read=" + consumer, "--allow-fs-write=" + consumer,
           path.join(consumer, "node_modules/typescript/bin/tsc6"), "--module", "NodeNext", "--target", "ES2022",

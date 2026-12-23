@@ -96,7 +96,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
       && maxResolution === 0 && !image.crop?.some(value => value !== 0)
       && Math.floor(400 * width * height / image.size) > targetRatio;
-    if (!image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (!image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
     // The decoder resolves CMYK inks to RGBA; encode those RGB samples, not CMYK.
     if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
@@ -112,7 +112,13 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const length = Math.min(4096, count - first), bytes = await storage.read(decoded.position + first * 4, length * 4);
     if (image.colorMode === "greyscale") grayscalePicturePixels(bytes);
     if (image.colorMode === "watermark") watermarkPicturePixels(bytes);
-    if (image.colorMode === "mono") monochromePicturePixels(bytes);
+    if (image.colorMode === "mono" || image.monochromeThreshold !== undefined) {
+      // DrawingML uses native mono mode at 50%; other values are truncated
+      // to an 8-bit threshold by LibreOffice before BitmapMonochromeFilter.
+      const threshold = image.monochromeThreshold === undefined || image.monochromeThreshold === 50000
+        ? 128 : Math.trunc(image.monochromeThreshold * 255 / 100000);
+      monochromePicturePixels(bytes, threshold);
+    }
     if (image.blue) bluePicturePixels(bytes, image.blue);
     if (image.gamma !== undefined && image.gamma !== 1) gammaPicturePixels(bytes, image.gamma);
     if (image.colorInversion) invertPicturePixels(bytes);

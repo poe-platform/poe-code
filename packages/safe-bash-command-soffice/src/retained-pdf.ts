@@ -5178,7 +5178,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await pdf.append("Q\n");
           } else {
-            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}:${run.softEdgeRadius ?? ""}`;
+            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}:${run.image.monochromeThreshold ?? ""}:${run.softEdgeRadius ?? ""}`;
             let image = storyImages.get(key);
             if (!image) {
               const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height, ...(run.softEdgeRadius === undefined ? {} : {softEdgeRadius: run.softEdgeRadius}), ...(run.crop ? {crop: run.crop} : {})}, signal, losslessImages, imageQuality, maxImageResolution);

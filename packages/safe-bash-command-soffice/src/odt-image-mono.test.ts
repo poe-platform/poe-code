@@ -60,12 +60,15 @@ for (const route of ["sync", "command"] as const) it(`resolves monochrome graphi
   ] as const) {
     const input = document(styles, automatic + '<style:style style:name="Standard" style:family="graphic"><style:graphic-properties draw:color-mode="standard"/></style:style>',
       `<text:p>${frame("Picture", anchor)}</text:p><text:p>${frame("Standard")}</text:p>`, media);
-    const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
+    const page = (await convert(input, route)).getPage(0), display = page.evaluateDisplayList();
     assert.equal(display.images.length, 2, name);
+    // Foreground page-anchored pictures can paint after inline content.
+    const picture = anchor === "page" ? display.images.findIndex(image => image.matrix[5] === page.height - 72 - 36) : 0;
+    assert.notEqual(picture, -1, "find the authored page position");
     const rgb = (index: number) => display.images[index]!.decodedRgba!.filter((_, i) => i % 4 !== 3);
-    assert.equal(hash(rgb(0)), reference.cases.find(value => value.kind === "png" && value.mode === (mono ? "mono" : "standard"))!.pixelsSHA256, name);
-    assert.equal(hash(rgb(1)), reference.cases[0]!.pixelsSHA256, "the same resource remains standard in another frame");
-    assert.deepEqual(display.images[0]!.matrix.slice(0, 4), [72, 0, 0, 36]);
+    assert.equal(hash(rgb(picture)), reference.cases.find(value => value.kind === "png" && value.mode === (mono ? "mono" : "standard"))!.pixelsSHA256, name);
+    assert.equal(hash(rgb(1 - picture)), reference.cases[0]!.pixelsSHA256, "the same resource remains standard in another frame");
+    assert.deepEqual(display.images[picture]!.matrix.slice(0, 4), [72, 0, 0, 36]);
     assert.deepEqual(readZipArchiveEntries(input).get("picture.png"), media);
   }
 });

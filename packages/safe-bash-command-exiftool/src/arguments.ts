@@ -13,6 +13,7 @@ export interface MetadataSource {
 }
 export interface Invocation {
   readonly echo: EchoMessage[];
+  readonly userParams: Map<string, string>;
   readonly tagExtensionFilters: { extension: string; include: boolean }[];
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
@@ -57,7 +58,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { echo, tagExtensionFilters: [], alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { echo, userParams: new Map(), tagExtensionFilters: [], alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, php: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -208,6 +209,13 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (arg === "-P" || option === "-preserve") { result.preserve = true; continue; }
     if (arg === "-p" || option === "-printformat") { result.template = value(); continue; }
     if (arg === "-G4") { result.groupFamily = 4; continue; }
+    if (option === "-userparam") {
+      const setting = value(), equals = setting.indexOf("=");
+      const name = (equals < 0 ? setting : setting.slice(0, equals)).toLowerCase();
+      if (!name) throw new Error("User parameter requires a name");
+      result.userParams.set(name, equals < 0 ? "1" : setting.slice(equals + 1));
+      continue;
+    }
     if (option === "-api") {
       const setting = value(), equals = setting.indexOf("=");
       const key = (equals < 0 ? setting : setting.slice(0, equals)).toLowerCase();
@@ -295,14 +303,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if ([result.html, result.argFormat, result.json, result.php, result.csv, result.binary, result.xml, result.tab || result.tabular, result.template !== undefined].filter(Boolean).length > 1) throw new Error("Conflicting ExifTool output modes");
   if ((result.html || result.argFormat || result.php || result.xml || result.tab || result.tabular || result.template !== undefined) && writing) throw new Error("Presentation modes require extraction");
   if (result.template !== undefined) {
-    const parts = parseTemplate(result.template);
+    const parts = parseTemplate(result.template, result.userParams);
     while (!parts.next().done) { /* Validate the entire template before acquiring files. */ }
   }
   return result;
 }
 
 /** Only literal text and admitted $Tag substitutions; never template files or expressions. */
-export function* parseTemplate(template: string): Generator<{ literal?: string; tag?: string }> {
+export function* parseTemplate(template: string, userParams?: ReadonlyMap<string, string>): Generator<{ literal?: string; tag?: string }> {
   let start = 0;
   for (let index = 0; index < template.length; index++) {
     if (template[index] !== "$") continue;
@@ -312,10 +320,11 @@ export function* parseTemplate(template: string): Generator<{ literal?: string; 
     const begin = ++index;
     while (index < template.length && ((template[index]! >= "A" && template[index]! <= "Z") || (template[index]! >= "a" && template[index]! <= "z") || (template[index]! >= "0" && template[index]! <= "9") || template[index] === "_" || braced && ":-".includes(template[index]!))) index++;
     const name = template.slice(begin, index);
+    const parameter = userParams?.get(name.toLowerCase());
     const tag = selectorName(name);
-    if (!tag || name.includes("*") || name.includes("?") || name.toLowerCase() === "all" || (braced && template[index] !== "}")) throw new Error("Only literal $Tag template substitutions are supported");
+    if ((!tag && parameter === undefined) || name.includes("*") || name.includes("?") || name.toLowerCase() === "all" || (braced && template[index] !== "}")) throw new Error("Only literal $Tag template substitutions are supported");
     if (braced) index++;
-    yield { tag }; start = index; index--;
+    yield parameter === undefined ? { tag: tag! } : { literal: parameter }; start = index; index--;
   }
   if (start < template.length) yield { literal: template.slice(start) };
 }

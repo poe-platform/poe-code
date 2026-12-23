@@ -1,7 +1,8 @@
+import { shellValueByteLength } from "safe-bash-contracts/value";
 import { matchesTag } from "./selectors.js";
 import { parseTemplate, type Invocation } from "./arguments.js";
 import type { MetadataTag } from "./png.js";
-import type { Resources } from "./resources.js";
+import { ResourceLimitError, type Resources } from "./resources.js";
 import { escapeValue } from "./escaping.js";
 import { encodeJsonScalar, encodePhpScalar, printable } from "./scalar.js";
 import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
@@ -192,13 +193,16 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     return parts.join("");
   }
   if (invocation.template !== undefined) {
-    const parts = parseTemplate(invocation.template);
+    const parts = parseTemplate(invocation.template, invocation.userParams);
     const result: string[] = [];
+    let outputBytes = 1;
     for (const part of parts) {
       resources.admit("work", tags.length * 32);
       const value = part.literal ?? tags.find(tag => part.tag !== undefined && matchesTag(part.tag, tag, resources))?.value ?? "-";
       resources.admit("retained", value.length * 8 + 64);
       resources.admit("work", value.length * 4);
+      outputBytes += shellValueByteLength(value);
+      if (outputBytes > resources.limits.maxOutputBytes - resources.usage.output) throw new ResourceLimitError("ExifTool output budget exceeded");
       result.push(part.literal !== undefined ? value : text(value));
     }
     return result.join("") + "\n";

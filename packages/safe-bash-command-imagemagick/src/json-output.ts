@@ -91,6 +91,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             matteColor: descriptionColor(image.matteColor ?? { r: 189, g: 189, b: 189, a: 255, depth: 16 }),
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),
             pageGeometry: image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 },
+            ...(source?.tileGeometry ? { tileGeometry: source.tileGeometry } : {}),
             ...(image.virtualCanvas && (image.virtualCanvas.x !== 0 || image.virtualCanvas.y !== 0) ? {
                 originGeometry: `${image.virtualCanvas.x >= 0 ? "+" : ""}${image.virtualCanvas.x}${image.virtualCanvas.y >= 0 ? "+" : ""}${image.virtualCanvas.y}`
             } : {}),

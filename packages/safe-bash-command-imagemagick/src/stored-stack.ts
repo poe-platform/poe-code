@@ -24,6 +24,7 @@ export interface MagickFormatContext {
     mtimeMs?: number;
     originalWidth?: number;
     originalHeight?: number;
+    tileGeometry?: { width: number; height: number; x: number; y: number };
     sceneIdx?: number;
     outputScene?: number;
     listIndex?: number;

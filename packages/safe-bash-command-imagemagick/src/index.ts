@@ -9718,7 +9718,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         if (c.cmyk) image = yield* fillCmykPixels(image, c.cmyk);
         if (c.magickColorspace) image = yield* setColorspacePixels(image, c.magickColorspace);
         if (c.lab) image = yield* fillLabPixels(image, c.lab);
-        return yield* applyMod([Object.assign(image, { [magickInput]: { filePath: baseToken.slice(baseToken.indexOf(":") + 1), inputFormat: baseToken.slice(0, baseToken.indexOf(":")).toUpperCase(), compression: "Undefined" } })]);
+        return yield* applyMod([Object.assign(image, { [magickInput]: { filePath: baseToken.slice(baseToken.indexOf(":") + 1), inputFormat: baseToken.slice(0, baseToken.indexOf(":")).toUpperCase(), compression: "Undefined", ...(state.hasSize ? { tileGeometry: { width: image.width, height: image.height, x: 0, y: 0 } } : {}) } })]);
     }
     if (lower.startsWith("gradient:") || lower.startsWith("radial-gradient:")) {
         validateGradientBoundingBox(state.sizeWidth, state.sizeHeight, state.gradientBoundingBox);
@@ -24440,6 +24440,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
   const hasAlpha=color.hasAlpha||color.a<255||colorStr.startsWith("#")&&[5,9,17].includes(colorStr.length)||colorStr.toLowerCase().includes("a(");
   image={...await createStoredCanvas(width,height,color,backend,signal,[color.r,color.g,color.b,color.a].some(value=>!Number.isInteger(value))),endian:"lsb",hasAlpha,...(!hasAlpha?{inactiveAlpha:false}:{}),...(lower==="null:"?{[magickInput]:{filePath:"null:",compression:"Undefined"}}:{bitsPerSample:state.inputDepth??16,[magickInput]:{filePath:baseToken.slice(baseToken.indexOf(":")+1),inputFormat:baseToken.slice(0,baseToken.indexOf(":")).toUpperCase(),compression:"Undefined"}})};
   if ("space" in color && color.space) image = { ...image, space: color.space, channels: hasAlpha ? 2 : 1 };
+  if (state.hasSize && lower !== "null:") image = { ...image, [magickInput]: { ...image[magickInput], tileGeometry: { width, height, x: 0, y: 0 } } };
   if (color.magickColorspace) {
    const colorspace = color.magickColorspace;
    image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, evaluate: true, apply: image => setColorspacePixels(image, colorspace) }, signal);

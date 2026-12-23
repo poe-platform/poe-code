@@ -1,0 +1,257 @@
+[
+  {
+    "args": [
+      "-size",
+      "3x2",
+      "xc:red"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "red": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        },
+        "tileGeometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "/in.ppm"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "red": {
+            "min": 0,
+            "max": 150,
+            "mean": 75,
+            "median": 60,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "green": {
+            "min": 10,
+            "max": 160,
+            "mean": 85,
+            "median": 70,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "blue": {
+            "min": 20,
+            "max": 170,
+            "mean": 95,
+            "median": 80,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "-size",
+      "3x1",
+      "xc:#8844ff80"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 1,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "alpha": {
+            "min": 32896,
+            "max": 32896,
+            "mean": 32896,
+            "median": 32896,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "red": {
+            "min": 34952,
+            "max": 34952,
+            "mean": 34952,
+            "median": 34952,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 17476,
+            "max": 17476,
+            "mean": 17476,
+            "median": 17476,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        },
+        "tileGeometry": {
+          "width": 3,
+          "height": 1,
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "xc:blue",
+      "xc:red"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 1,
+          "height": 1,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "red": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        }
+      },
+      {
+        "geometry": {
+          "width": 1,
+          "height": 1,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "red": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        }
+      }
+    ]
+  }
+]

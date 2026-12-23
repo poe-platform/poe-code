@@ -55,6 +55,7 @@ export class RetainedRtfText {
   private readonly paragraphBorders: IntegerTable;
   private readonly paragraphBorderWidths: IntegerTable;
   private readonly paragraphBorderSpaces: IntegerTable;
+  private readonly paragraphBorderColors: IntegerTable;
   private readonly paragraphFills: IntegerTable;
   private readonly hiddenMarks: IntegerTable;
   private readonly outlines: IntegerTable;
@@ -106,6 +107,7 @@ export class RetainedRtfText {
     this.paragraphBorders = new IntegerTable(storage);
     this.paragraphBorderWidths = new IntegerTable(storage);
     this.paragraphBorderSpaces = new IntegerTable(storage);
+    this.paragraphBorderColors = new IntegerTable(storage);
     this.paragraphFills = new IntegerTable(storage);
     this.hiddenMarks = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
@@ -165,6 +167,7 @@ export class RetainedRtfText {
     let paragraphFill = 0, paragraphBorders = 0;
     let paragraphBorderWidths: readonly number[] = [];
     let paragraphBorderSpaces: readonly number[] = [];
+    let paragraphBorderColors: readonly number[] = [];
     let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let outlineLevel = 0;
@@ -307,6 +310,7 @@ export class RetainedRtfText {
           for (let edge = 0; edge < 4; edge++) if (paragraphBorders & (1 << edge)) {
             await this.paragraphBorderWidths.set(BigInt(this.count * 4 + edge), BigInt(paragraphBorderWidths[edge] ?? 8));
             if (paragraphBorderSpaces[edge]) await this.paragraphBorderSpaces.set(BigInt(this.count * 4 + edge), BigInt(paragraphBorderSpaces[edge]!));
+            if (paragraphBorderColors[edge]) await this.paragraphBorderColors.set(BigInt(this.count * 4 + edge), BigInt(paragraphBorderColors[edge]!));
           }
         }
         if (paragraphFill) await this.paragraphFills.set(BigInt(this.count), BigInt(paragraphFill));
@@ -694,6 +698,7 @@ export class RetainedRtfText {
         paragraphBorders = step.paragraphBorders ?? 0;
         paragraphBorderWidths = step.paragraphBorderWidths ?? [];
         paragraphBorderSpaces = step.paragraphBorderSpaces ?? [];
+        paragraphBorderColors = step.paragraphBorderColors ?? [];
         paragraphFill = step.paragraphFill ?? 0;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         direction = step.direction; alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
@@ -876,12 +881,13 @@ export class RetainedRtfText {
   async paragraphBox(snapshot: RetainedTextSnapshot, index: number) {
     const block = snapshot.firstBlock + index, edges = Number(await this.paragraphBorders.get(BigInt(block))) || 0;
     if (!edges) return undefined;
-    const widths = [], spaces = [];
+    const widths = [], spaces = [], colors = [];
     for (let edge = 0; edge < 4; edge++) {
       widths.push(Number(await this.paragraphBorderWidths.get(BigInt(block * 4 + edge)) ?? 8n));
       spaces.push(Number(await this.paragraphBorderSpaces.get(BigInt(block * 4 + edge)) ?? 0n));
+      colors.push(Number(await this.paragraphBorderColors.get(BigInt(block * 4 + edge)) ?? 0n));
     }
-    return rtfParagraphBox(edges, widths, spaces);
+    return rtfParagraphBox(edges, widths, spaces, colors);
   }
   async paragraphFill(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
     const value = Number(await this.paragraphFills.get(BigInt(snapshot.firstBlock + index)));

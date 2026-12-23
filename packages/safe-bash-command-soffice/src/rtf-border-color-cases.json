@@ -1,0 +1,96 @@
+[
+  {
+    "name": "docx-colored",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf1 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "b90f40d7be345309bc42821e441031be6801f33b27dd6fa3fd5a66afb06947f5",
+    "outputSHA256": "a6b313e95eca957522e95056675ed2be0524c60040f838d6326a079549ea7fac",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "1E50B4"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ]
+  },
+  {
+    "name": "docx-top",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "7f2085748c8fab91b19b075b2d94ed525e20625e19bc901f94365ae28ad4e2b4",
+    "outputSHA256": "a5f9619c3ae112bd7f31b2a97425b35a7f583eb818d1ed4b8f94133ddd73a08f",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ]
+  },
+  {
+    "name": "odt-colored",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf1 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6d6d6fbdea9b75ffb79f6aa7179d081db4a6f7f636df7020824eb705986899e5",
+    "outputSHA256": "ee37e0cab87079c69ad64ff6dda473af9b3cd59ff529d6dc166d9b92da08a784",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "0.99pt solid #1e50b4",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ]
+  },
+  {
+    "name": "odt-top",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "b541b9db924b4826f68003e753a3c49eb5abf9c3b23b12301a50c5a6ed6b31fc",
+    "outputSHA256": "6fff907cad7e385c46774e99d7d184ca4a64a9bbe6d01c511a31e92c1e31a109",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "0.99pt solid #000000",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ]
+  }
+]

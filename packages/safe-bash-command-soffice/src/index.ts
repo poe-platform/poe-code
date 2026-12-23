@@ -5863,7 +5863,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     }
     if (step.kind === "text" && !story) { list = step.list;
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
-      paragraphBox = rtfParagraphBox(step.paragraphBorders ?? 0, step.paragraphBorderWidths ?? [], step.paragraphBorderSpaces ?? []);
+      paragraphBox = rtfParagraphBox(step.paragraphBorders ?? 0, step.paragraphBorderWidths ?? [], step.paragraphBorderSpaces ?? [], step.paragraphBorderColors);
       paragraphFill = step.paragraphFill ? (step.paragraphFill - 1).toString(16).padStart(6, "0") : undefined;
       outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "sequence") {

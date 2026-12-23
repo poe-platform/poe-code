@@ -53,11 +53,11 @@ for (const route of routes) for (const [name, markerItalic, bodyItalic] of [
 
 function document() {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (italic: string) => `<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="space"/><w:rPr>${italic}</w:rPr></w:lvl>`;
+  const level = (italic: string) => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="space"/><w:rPr>${italic}</w:rPr></w:lvl>`;
   const paragraph = (id: number, style = "") => `<w:p><w:pPr><w:numPr><w:numId w:val="${id}"/></w:numPr>${style}</w:pPr><w:r><w:rPr><w:i w:val="0"/></w:rPr><w:t>Body</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, '<w:pStyle w:val="Child"/>')}${paragraph(2)}${paragraph(3)}${paragraph(1)}</w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:i/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:i w:val="true"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:i/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:i w:val="0"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level("")}</w:abstractNum><w:abstractNum w:abstractNumId="2">${level('<w:i w:val="0"/>')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/>${level('<w:i w:val="true"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level('<w:i w:val="off"/>')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
@@ -69,7 +69,7 @@ for (const route of routes) it(`resolves default, basedOn and level override ita
   for (const [index, italic] of [true, false, true, false, true].entries()) {
     const line = lines[index]!;
     assert.ok(line.every(g => g.fontSize === 11));
-    for (const glyph of line.slice(0, 3)) assert.equal(glyph.fontName, italic ? "LiberationSans-Italic" : "LiberationSans");
+    for (const glyph of line.slice(0, 3)) assert.equal(glyph.fontName, italic ? "LiberationSans-Italic" : "LiberationSans", `line ${index}: ${glyph.unicode}`);
     for (const glyph of line.slice(3)) assert.equal(glyph.fontName, "LiberationSans");
   }
 });

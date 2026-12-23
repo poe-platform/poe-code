@@ -454,11 +454,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const bytes = new TextEncoder().encode(list.label);
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
-      if (endnotesStarted || !presentation && (list.numbering?.font !== undefined || list.numbering?.size !== undefined || list.numbering?.bold !== undefined)) {
-        // Authored list fonts, sizes and weight apply only to the label; story labels otherwise use the paragraph font.
+      if (endnotesStarted || !presentation && (list.numbering?.font !== undefined || list.numbering?.size !== undefined || list.numbering?.bold !== undefined || list.numbering?.italic !== undefined)) {
+        // Authored list font properties apply only to the label; story labels otherwise use the paragraph font.
         const style = new Uint8Array(120), view = new DataView(style.buffer);
         view.setFloat64(8, bytes.length);
-        view.setFloat64(16, Number(list.numbering?.bold ?? bold ?? heading)); view.setFloat64(24, Number(italic ?? false));
+        view.setFloat64(16, Number(list.numbering?.bold ?? bold ?? heading)); view.setFloat64(24, Number(list.numbering?.italic ?? italic ?? false));
         view.setFloat64(72, list.numbering?.size ?? size ?? bodyFontSize);
         style[89] = list.numbering?.font !== undefined ? docxFontFamilies.indexOf(odtFontFamily(list.numbering.font) ?? "Helvetica") + 1 : Number(await families.get(BigInt(element.open)) ?? 0n);
         if (list.numbering?.font !== undefined) {

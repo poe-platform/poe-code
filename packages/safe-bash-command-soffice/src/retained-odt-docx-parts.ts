@@ -138,7 +138,8 @@ export class OdtDocxParts {
     const font = bullet ? bullet.font ?? "Arial" : decimal?.font;
     const properties = (font ? `<w:rFonts w:ascii="${escapeHtmlText(font)}" w:hAnsi="${escapeHtmlText(font)}" w:cs="${escapeHtmlText(font)}"/>` : "") +
       (decimal?.size !== undefined ? `<w:sz w:val="${Math.max(1, Math.round(decimal.size * 2))}"/>` : "") +
-      (decimal?.bold === undefined ? "" : decimal.bold ? "<w:b/>" : '<w:b w:val="0"/>');
+      (decimal?.bold === undefined ? "" : decimal.bold ? "<w:b/>" : '<w:b w:val="0"/>') +
+      (decimal?.italic === undefined ? "" : decimal.italic ? "<w:i/>" : '<w:i w:val="0"/>');
     const bytes = new TextEncoder().encode(`<w:lvl w:ilvl="${level}"><w:start w:val="${start}"/><w:numFmt w:val="${bullet ? "bullet" : decimal!.format}"/><w:suff w:val="${separator === "\t" ? "tab" : separator === " " ? "space" : "nothing"}"/><w:lvlText w:val="${escapeHtmlText(label)}"/><w:lvlJc w:val="left"/><w:pPr>${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}<w:ind w:left="${left}" ${first < 0 ? `w:hanging="${-first}"` : `w:firstLine="${first}"`}/></w:pPr>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}</w:lvl>`);
     await this.numbering.set(index, BigInt(await this.storage.append(bytes)));
     await this.numbering.set(index + 1n, BigInt(bytes.length));

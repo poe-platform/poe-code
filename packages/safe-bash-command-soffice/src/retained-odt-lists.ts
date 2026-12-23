@@ -7,7 +7,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; pattern?: string; font?: string; bold?: boolean; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; pattern?: string; font?: string; bold?: boolean; italic?: boolean; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -60,7 +60,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; bold?: boolean; size?: number; relativeSize?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
+      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; bold?: boolean; italic?: boolean; size?: number; relativeSize?: number; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
@@ -79,6 +79,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
             }
             if (resolved.size !== undefined) rule.size = resolved.size;
             if (resolved.bold !== undefined) rule.bold = resolved.bold;
+            if (resolved.italic !== undefined) rule.italic = resolved.italic;
           }
           for await (const properties of owner.elements(level.open + 1, level.end, ["text-properties"], true)) {
             const name = await key(owner, properties, "font-name");
@@ -133,7 +134,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         if (!header && rule && rule.bullet === undefined && (!numbering || start !== undefined)) {
           const id = previous && start === undefined ? Number(await sequences.get(BigInt(previous.position * 3 + 1))) : ++listId;
           const initial = previous && start === undefined ? Number(await sequences.get(BigInt(previous.position * 3 + 2))) : counter;
-          numbering = {format: rule.format, id, level: depth, start: initial, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {}), ...(rule.bold !== undefined ? {bold: rule.bold} : {})};
+          numbering = {format: rule.format, id, level: depth, start: initial, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {}), ...(rule.bold !== undefined ? {bold: rule.bold} : {}), ...(rule.italic !== undefined ? {italic: rule.italic} : {})};
         }
         yield* walk(child.open + 1, child.end, presentation, depth + 1, name, rule ? {
           ...(!header && rule.relativeSize !== undefined ? {relativeSize: rule.relativeSize} : {}),

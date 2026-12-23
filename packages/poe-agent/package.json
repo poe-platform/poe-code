@@ -31,7 +31,7 @@
     "minimatch": "^10.2.6",
     "openai": "^6.34.0",
     "shell-quote": "^1.10.0",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
+    "tiny-mcp-client": "https://registry.npmjs.org/tiny-mcp-client/-/tiny-mcp-client-1.0.18.tgz",
     "turndown": "^7.2.4",
     "@mixmark-io/domino": "2.2.0",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.41"

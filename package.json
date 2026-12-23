@@ -627,8 +627,7 @@
     "@poe-code/agent-harness-tools": {
       "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40"
     },
-    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server",
-    "tiny-mcp-client": "$tiny-mcp-client"
+    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server"
   },
   "name": "poe-code",
   "types": "./dist/index.d.ts",

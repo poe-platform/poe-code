@@ -4954,10 +4954,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const layoutPageCount = pdf.pageCount + skippedEmptyPages;
   // Rebuild both citations and note lines: changed marker/field widths participate in
   // wrapping and pagination, rather than being replaced in the painted PDF.
-  if (changedFootnotes && text.renumberFootnotes && footnoteNumbers) {
+  if ((changedFootnotes || layoutPageCount !== storyPageCount) && text.renumberFootnotes && footnoteNumbers) {
     signal.throwIfAborted();
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
-    const next = await text.renumberFootnotes(footnoteNumbers);
+    const next = await text.renumberFootnotes(footnoteNumbers, layoutPageCount);
     return retainTextPdf(storage, next.text, next.snapshot, title, context, filterOptions, layoutPageCount, fieldValues, footnotePass + 1, sourceOdt);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.

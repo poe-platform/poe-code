@@ -103,7 +103,7 @@ for (const kind of ["footnote", "endnote"]) it(`keeps literal 99 in a plain ${ki
 for (const mode of ["malformed", "storage", "output limit", "cancel publication"] as const) it(`keeps note PAGE PDF output atomic on ${mode}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), scratch = new Set<unknown>();
   const parts = readZipArchiveEntries(source("footnote", "simple"));
-  if (mode === "malformed") parts.set("word/footnotes.xml", encode(decode(parts.get("word/footnotes.xml")!).replace('w:instr=" PAGE "', 'w:instr="NUMPAGES"')));
+  if (mode === "malformed") parts.set("word/footnotes.xml", encode(decode(parts.get("word/footnotes.xml")!).replace('w:instr=" PAGE "', 'w:instr="DATE"')));
   const input = createStoredZipArchive(Object.fromEntries(parts)), saved = encode("previous PDF");
   let diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
@@ -136,7 +136,7 @@ it("rejects note fields atomically in the legacy synchronous converter", () => {
   const input = source("footnote"), previous = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", previous]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "/source.docx"], files);
   assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("Unsupported DOCX footnote content: fldChar"), result.stderr);
+  assert.ok(result.stderr.includes("Unsupported DOCX footnote field"), result.stderr);
   assert.deepEqual(files.get("/source.pdf"), previous);
   assert.deepEqual(files.get("/source.docx"), input);
 });

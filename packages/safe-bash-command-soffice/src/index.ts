@@ -2,6 +2,7 @@ import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character
 import {rtfDocxSection} from "./rtf-docx-section.js";
 import {rtfColumns} from "./rtf-columns.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, rtfDocxStyleMetadata, type RtfStyle} from "./rtf-styles.js";
+import {docxNotePageCount} from "./docx-note-page-count.js";
 import {footnoteTableRow, footnoteTableLines, type FootnoteCell} from "./docx-footnote-table.js";
 import { docxGridBody, docxGridLine } from "./docx-line-grid.js";
 import {rtfRevisionDate, rtfRevisionAttributes, type RtfRevision} from "./rtf-revisions.js";
@@ -164,7 +165,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
@@ -412,7 +413,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
   const htmlNotes = new Map<string, NonNullable<NonNullable<DocBlock["styles"]>[number]["htmlNote"]>>();
   const resolveNotes = new Map<string, (reference: XmlElement, customMark?: DocxNoteLabel) => string>();
-  let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
+  let renumberFootnotes: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined;
   let remainingNotes = 0, pendingFootnotes: FootnoteLine<Uint8Array>[] = [];
   let noteSeparatorHeight = 0;
   for (const kind of ["footnote", "endnote"] as const) {
@@ -554,6 +555,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           }
         }
       }
+      const hasNotePageCount = pdf && docxNotePageCount(note, notePageCount);
       let markers = 0;
       const pictures = new Map<XmlElement, {image: Uint8Array; width: number; height: number; margins: {left: number; right: number}}>();
       const visit = (element: XmlElement, parent?: XmlElement) => {
@@ -611,7 +613,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const source = customMark === undefined ? automaticNotes++ : automaticNotes, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
       const number = eachPage ? footnoteNumbers?.get(source) ?? startNumber : source + startNumber;
       const marker = customMark?.text ?? formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
-      if (eachPage) renumberFootnotes ??= numbers => parseDocxBlocks(zipBytes, outputFormat, numbers).blocks;
+      if (eachPage || hasNotePageCount) renumberFootnotes ??= (numbers, pageCount) => parseDocxBlocks(zipBytes, outputFormat, numbers, pageCount).blocks;
       usedNotes.set(id, marker);
       let text = "";
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;
@@ -1937,7 +1939,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes, referencePages}: {referencePages?: Map<string, number> | undefined; rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes, referencePages}: {referencePages?: Map<string, number> | undefined; rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
@@ -5350,10 +5352,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   }
   finishNotes(); finishColumnSeparators();
   const layoutPageCount = doc.pageCount + skippedEmptyPages;
-  if (changedFootnotes && renumberFootnotes) {
+  if ((changedFootnotes || layoutPageCount !== storyPageCount) && renumberFootnotes) {
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
-    return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
+    return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers, layoutPageCount), title,
       {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.

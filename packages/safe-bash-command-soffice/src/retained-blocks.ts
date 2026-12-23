@@ -75,7 +75,7 @@ export interface RetainedTextBlocks {
   readonly bodyGlyphOriginOffset?: number;
   readonly roundBodyFontHeight?: boolean;
   resolveFooterSequences?(pages: AsyncIterable<{block: number; row: number; section: number; sectionPage: number; page: number}>): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot} | undefined>;
-  renumberFootnotes?(numbers: import("@poe-code/safe-fs/storage").IntegerTable): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot}>;
+  renumberFootnotes?(numbers: import("@poe-code/safe-fs/storage").IntegerTable, pageCount: number): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot}>;
   readonly slidesAndNotes?: boolean;
   readonly documentKeywords?: {position: number; size: number} | undefined;
   readonly documentSubject?: {position: number; size: number} | undefined;

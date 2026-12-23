@@ -86,7 +86,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext & {readonly inputPath?: string}, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext & {readonly inputPath?: string}, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}, notePageCount = 1): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal), linkTips = new SpanMap(storage, signal), linkFrames = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -3097,7 +3097,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     pageField = docxPageInstruction(field.instruction);
                     field.emitted = true;
                   }
-                  if (pdf && pageField?.field === "NUMPAGES") throw new Error(`Unsupported DOCX ${kind} field`);
                   const turkishCase = Boolean(await noteRuns?.turkishCase.get(BigInt(element.name.start)));
                   let span = pageField ? await literal("1") : name === "t" ? await runText(noteXml, element) : name === "noBreakHyphen" ? await literal("\u2011") : name === "softHyphen" ? await literal("\u00ad") : name === "tab" ? tab : newline;
                   if (name === "t") {
@@ -3349,11 +3348,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               firstLine = 0;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
-            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "combineBrackets" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false, storyHref?: SofficeSnapshot, pageFieldFormat?: string) => {
+            const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "combineBrackets" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false, storyHref?: SofficeSnapshot, pageFieldFormat?: string, totalPages = false) => {
               const decoder = new TextDecoder("utf-8", {ignoreBOM: true}), style = {...complex, storyHref, combine, rotation, underlineColor, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline === 1 || underline === 2, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               if (pageFieldFormat) {
                 hasPageFields = true;
-                lines.addParagraphText(formatCounter(notePage, pageFieldFormat), {...style, smallCaps: false});
+                lines.addParagraphText(formatCounter(totalPages ? notePageCount : notePage, pageFieldFormat), {...style, smallCaps: false});
                 return;
               }
               for (let offset = start; offset < start + size;) {
@@ -3385,7 +3384,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 cursor = start + size;
                 continue;
               }
-              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87]!, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, (bytes[86]! & 127) === 2 ? "double" : Boolean(bytes[86]! & 127), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]! & 1), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload, Boolean(bytes[86]! & 128), view.getUint32(92) ? (view.getUint32(92) - 1).toString(16).padStart(6, "0") : undefined, Boolean(bytes[119]! & 16), Boolean(bytes[119]! & 32), view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, bytes[91]! & 3 ? bytes[91]! >> 2 ? docxPageNumberFormats[(bytes[91]! >> 2) - 1] : notePageFormat : undefined);
+              await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87]!, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, (bytes[86]! & 127) === 2 ? "double" : Boolean(bytes[86]! & 127), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]! & 1), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload, Boolean(bytes[86]! & 128), view.getUint32(92) ? (view.getUint32(92) - 1).toString(16).padStart(6, "0") : undefined, Boolean(bytes[119]! & 16), Boolean(bytes[119]! & 32), view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, bytes[91]! & 3 ? bytes[91]! >> 2 ? docxPageNumberFormats[(bytes[91]! >> 2) - 1] : (bytes[91]! & 3) === 2 ? "decimal" : notePageFormat : undefined, (bytes[91]! & 3) === 2);
               cursor = start + size;
             }
             await add(cursor, note.size - cursor);
@@ -3400,9 +3399,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (first && typeof first !== "string") first.content = {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!, bookmarks: (await noteBookmarks.get(key))!};
           if (eachPage && first && typeof first !== "string") first.numbering = {source: reference.name.start, value: resolved, start};
           if (hasPageFields && first && typeof first !== "string") first.pageField = {source: reference.name.start, value: notePage, format: notePageFormat};
-          if (eachPage || hasPageFields) documentBlocks.renumberFootnotes ??= async numbers => {
+          if (eachPage || hasPageFields) documentBlocks.renumberFootnotes ??= async (numbers, pageCount) => {
             const text = new RetainedOfficeBlocks(storage, signal);
-            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf, footerOrder);
+            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf, footerOrder, pageCount);
             return {text, snapshot: text.snapshot()};
           };
           return markerSpan;

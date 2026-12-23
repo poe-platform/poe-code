@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { renderRtf } from "safe-bash-command-unrtf";
+import { renderRtf, tokenizeRtf } from "safe-bash-command-unrtf";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -55,7 +55,18 @@ async function convert(input: Uint8Array, route: "command" | "file") {
         assert.ok(paragraph.includes(`{\\listtext\\f5\\fs${size * 2} `), paragraph);
         const body = paragraph.slice(paragraph.indexOf("}") + 1);
         assert.ok(body.includes("\\fs22\\"), body);
-        bodies.push(body);
+        // Empty formatting runs may retain the label size; compare only painted characters.
+        const characters: [number, number][] = [], sizes: number[] = [];
+        let fontSize = 24;
+        for await (const token of tokenizeRtf(toByteSource("{\\rtf1 " + body.slice(0, body.indexOf("\\par}")) + "}"), {signal: new AbortController().signal})) {
+          if (token.kind === "open") sizes.push(fontSize);
+          else if (token.kind === "close") fontSize = sizes.pop() ?? 24;
+          else if (token.kind === "control" && token.name === "fs") fontSize = token.parameter!;
+          else if (token.kind === "byte" && token.byte >= 32) characters.push([token.byte, fontSize]);
+        }
+        assert.ok(characters.length);
+        assert.ok(characters.every(([, size]) => size === 22));
+        bodies.push(characters);
       }
     }
     assert.deepEqual(bodies.slice(0, 2), bodies.slice(2));

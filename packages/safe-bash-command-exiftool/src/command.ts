@@ -1,5 +1,6 @@
 import { tagOutputExtension } from "./tag-output.js";
 import { renderDiff } from "./diff.js";
+import { Plot } from "./plot.js";
 import { importRecords } from "./imports.js";
 import { matchesTag } from "./selectors.js";
 import { formatDate } from "./date-format.js";
@@ -372,6 +373,7 @@ Limits:
         const json: string[] = [];
         const php: string[] = [];
         const xml: string[] = [];
+        const plot = invocation.plot ? new Plot(resources) : undefined;
         const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
         const assignment = invocation.assignments.length === 1 ? invocation.assignments[0] : undefined;
         if (assignment?.operation === "add" && Object.hasOwn(exiftoolRegistry.scalarShiftErrorGroups, assignment.name) && !isNumericShift(assignment.value)) {
@@ -452,7 +454,7 @@ Limits:
           let dump: string | undefined;
           try {
             if (invocation.textOut !== undefined) resources.admit("retained", 64);
-            report = invocation.textOut === undefined ? undefined : [];
+            report = invocation.textOut === undefined || plot ? undefined : [];
             if (invocation.sourceFile !== undefined) {
               file = outputPath(invocation.sourceFile, operand, 0, resources).path;
               if (file === "-") throw new Error("-srcfile requires an explicit VFS file");
@@ -635,6 +637,7 @@ Limits:
           const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
+          if (plot) { plot.add(chosen); continue; }
           if (invocation.tagOut) {
             let fileErrors = false;
             for (const tag of chosen) {
@@ -801,6 +804,29 @@ Limits:
             }
           }
         }
+        if (plot) {
+          if (!plot.samples) {
+            await output("Error: No numerical data to plot\n", true);
+            return await finish(1);
+          }
+          const svg = plot.render();
+          const bytes = new TextEncoder().encode(svg);
+          if (invocation.textOut === undefined) await writeBytes(stdout.output, bytes, context.signal);
+          else {
+            const path = virtualPath(context.cwd, invocation.textOut, resources);
+            try { await publication.publish(path, bytes, null, false); reports++; }
+            catch (error) {
+              if (!(error instanceof FsError) || error.code !== "EEXIST") throw error;
+              errors++;
+              await output("Error: Output file " + invocation.textOut + " already exists\n", true);
+            }
+          }
+          if (!invocation.quiet) {
+            await output(String(read).padStart(5) + " image files read\n", true);
+            if (invocation.textOut !== undefined) await output(String(reports).padStart(5) + " output files created\n", true);
+          }
+          return await finish(errors ? 1 : 0);
+        }
         if (invocation.json && !writing) await output("[" + json.join(",\n") + "]\n");
         if (invocation.php) {
           await output("Array(" + php.join(",\n") + ");\n");
@@ -866,6 +892,8 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    // Plots aggregate files and route their diagnostics separately from the SVG.
+    if (invocation.plot) return undefined;
     if (invocation.textOut !== undefined) return undefined;
     if (invocation.tagOut !== undefined) return undefined;
     // Alternate acquisition needs the bounded VFS path and its diagnostics.

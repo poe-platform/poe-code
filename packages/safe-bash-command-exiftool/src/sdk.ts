@@ -16,7 +16,7 @@ export interface ExiftoolInvocationOptions {
   readonly errorFile?: { readonly file: string; readonly overwrite?: boolean };
   /** Read this VFS source instead of each operand; accepts filename formats such as %f.jpg (-srcfile). */
   readonly sourceFile?: string;
-  /** Write one plain text report per input, refusing existing files (-w / -textOut). */
+  /** Write text reports per input, or one named SVG with plot; refuse existing files (-w / -textOut). */
   readonly textOut?: string;
   /** Append to existing text reports (-w+). */
   readonly appendTextOut?: boolean;
@@ -51,6 +51,8 @@ export interface ExiftoolInvocationOptions {
   readonly language?: "en" | "fr";
   /** JPEG HTML byte dump; true uses the TIFF header origin, a number selects the file offset. */
   readonly htmlDump?: true | number;
+  /** Plot numeric tags across inputs as one SVG (-plot); textOut selects its filename. */
+  readonly plot?: boolean;
   /** Windows Latin1 (cp1252) output; JSON and XML remain UTF-8. */
   readonly latin?: boolean;
   readonly filenameCharset?: "UTF8";
@@ -98,7 +100,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["plot", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -138,6 +140,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   for (const extension of options.tagExtensions ?? []) { append("-Wext"); append(extension); }
   for (const extension of options.excludedTagExtensions ?? []) { append("--Wext"); append(extension); }
   if (options.diff !== undefined) { append("-diff"); append(options.diff); }
+  if (options.plot) append("-plot");
   if (options.verbose !== undefined) {
     if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");
     append("-v", String(options.verbose));

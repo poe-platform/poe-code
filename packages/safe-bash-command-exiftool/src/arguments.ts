@@ -28,6 +28,7 @@ export interface Invocation {
   dateFormat?: string;
   language?: "en" | "fr";
   htmlDump?: true | number;
+  plot?: boolean;
   diff?: string;
   preserve?: boolean;
   fast?: 2;
@@ -64,6 +65,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-plot") { result.plot = true; continue; }
     if (["-W", "-W!", "-W+"].includes(arg) || ["-tagout", "-tagout!", "-tagout+"].includes(option)) {
       if (result.tagOut !== undefined) throw new Error("Repeated -W options are not yet supported");
       const format = value();
@@ -258,6 +260,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.plot && (writing || result.appendTextOut || result.overwriteTextOut || result.tagOut || result.diff !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Plot requires numeric metadata extraction");
   if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires text or binary extraction from explicit files");
   if (result.textOut !== undefined && (writing || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.files.includes("-"))) throw new Error("-w currently requires plain text extraction from explicit files");
   if (result.diff !== undefined) {

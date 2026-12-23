@@ -18,6 +18,7 @@ export type ImageFormat =
   | "vips"
   | "dds"
   | "sgi"
+  | "rla"
   | "palm"
   | "otb"
   | "fits"
@@ -397,7 +398,7 @@ export interface CompositeLayer {
 
 export interface SharpInputOptions {
   /** Select signatureless input explicitly. */
-  readonly format?: "dcm" | "jbig" | "pix" | "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv" | "cut" | "sct" | "tim" | "xcf";
+  readonly format?: "rla" | "dcm" | "jbig" | "pix" | "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv" | "cut" | "sct" | "tim" | "xcf";
   /** Explicit virtual filesystem for path inputs and outputs. */
   readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;

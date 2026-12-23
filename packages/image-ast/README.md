@@ -45,6 +45,8 @@ PCX inputs support 1-bit monochrome, four 1-bit indexed planes with a 16-color h
 Sun raster output preserves alpha as 32-bit ARGB, including RGB under transparent pixels; images without alpha use packed monochrome, 8-bit indexed color for palette images, or 24-bit RGB with aligned rows.
 JBIG1 input supports one bi-level plane at a single resolution, two-line or three-line templates, typical prediction, and horizontal template moves at stripe starts. Use `{ format: "jbig" }` for ambiguous input. Progressive layers, multiple planes, variable heights, and vertical template moves are rejected. Retained decoding reads and writes bounded chunks with cancellation and pixel-limit checks.
 
+RLA inputs support 8-bit RGB with an optional 8-bit matte channel, including partial and zero alpha. Scanline offsets and bottom-up rows are respected; cropped active windows, auxiliary channels, float samples, higher depths, and multiple images are rejected.
+
 VIPS inputs support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA samples in either byte order. Retained decoding reads bounded chunks and reserves decoded storage before reading pixels.
 XCF input reads GIMP v0 files with one visible, full-opacity RGB or RGBA layer covering the canvas, using planar RLE tiles. Partial alpha and colors under transparent pixels are preserved. Masks, multiple layers, indexed colors, newer precision variants, and other compression modes are unsupported.
 

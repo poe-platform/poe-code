@@ -93,7 +93,7 @@ it.each([8, 16])("checks %i-bit SGI pixel limits before allocation, cancellation
   const controller = new AbortController(); controller.abort(new Error("cancelled"));
   await expect(decodeImageToStorage(source(bytes), storage, controller.signal)).rejects.toThrow("cancelled");
   const short = source(bytes);
-  short.read.mockImplementation(async (offset, length) => bytes.subarray(offset, offset + length - Number(length > 108)));
+  short.read.mockImplementation(async (offset, length) => bytes.subarray(offset, offset + length - Number(length === bytes.length)));
   await expect(decodeImageToStorage(short, storage, signal)).rejects.toThrow("Truncated SGI");
 });
 

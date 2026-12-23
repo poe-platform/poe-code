@@ -1,3 +1,4 @@
+import { isRlaBytes, readRlaHeader, decodeRlaImage } from "./rla-input.js";
 import { isDcmBytes, readDcmHeader, decodeDcmImage } from "./dcm-input.js";
 import { isXcfBytes, readXcfHeader, decodeXcfImage } from "./xcf-input.js";
 import { isJbigBytes, readJbigHeader, decodeJbigImage } from "./jbig-input.js";
@@ -123,6 +124,7 @@ export function detectImageFormat(bytes: Uint8Array): ImageFormat {
   if (isJp2Bytes(bytes)) throw new UnsupportedImageFormat();
   if (isDpxBytes(bytes)) return "dpx";
   if (isDdsBytes(bytes)) return "dds";
+  if (isRlaBytes(bytes)) return "rla";
   if (isSgiBytes(bytes)) return "sgi";
   if (isSixelBytes(bytes)) return "sixel";
   if (isVipsBytes(bytes)) return "vips";
@@ -242,6 +244,7 @@ export function readImageMetadata(
     case "jbig": meta = readJbigHeader(bytes, bytes.length, options).metadata; break;
     case "pix": meta = readPixMetadata(bytes, bytes.length, options); break;
     case "sf3": meta = readSf3Metadata(bytes); break;
+    case "rla": meta = readRlaHeader(bytes).metadata; break;
     case "sgi": meta = readSgiHeader(bytes).metadata; break;
     case "otb": meta = readOtbHeader(bytes).metadata; break;
     case "sixel": meta = readSixelMetadata(bytes, options); break;
@@ -528,6 +531,7 @@ export function decodeImage(
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;
     case "sf3": decoded = decodeSf3Image(bytes, options); break;
+    case "rla": decoded = decodeRlaImage(bytes, options); break;
     case "sgi": decoded = decodeSgiImage(bytes, options); break;
     case "dpx": decoded = decodeDpxImage(bytes, options); break;
     case "vips": decoded = decodeVipsImage(bytes, options); break;

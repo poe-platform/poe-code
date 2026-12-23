@@ -1,3 +1,4 @@
+import { isRlaBytes, readRlaHeader } from "./rla-input.js";
 import { isDcmBytes, readDcmFromSource } from "./dcm-input.js";
 import { isXcfBytes, readXcfFromSource } from "./xcf-input.js";
 import { isJbigBytes, readJbigHeader } from "./jbig-input.js";
@@ -127,6 +128,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(options?.format === "dcm" || isDcmBytes(prefix))metadata=(await readDcmFromSource(source,signal,options)).metadata;
+ else if(options?.format === "rla" || isRlaBytes(prefix))metadata=readRlaHeader(await source.read(0,Math.min(740,source.size),{signal}),source.size).metadata;
  else if(options?.format === "sf3" || isSf3Bytes(prefix))metadata=readSf3Metadata(prefix,source.size);
  else if(isXcfBytes(prefix))metadata=(await readXcfFromSource(source,signal,options)).metadata;
  else if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;

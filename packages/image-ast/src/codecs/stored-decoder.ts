@@ -1,3 +1,4 @@
+import { isRlaBytes, decodeRlaToStorage } from "./rla-input.js";
 import { isDcmBytes, decodeDcmToStorage } from "./dcm-input.js";
 import { isXcfBytes, decodeXcfToStorage } from "./xcf-input.js";
 import { isJbigBytes, decodeJbigToStorage } from "./jbig-input.js";
@@ -72,6 +73,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  signal.throwIfAborted();
  if(options?.format === "dcm")return decodeDcmToStorage;
  if(options?.format === "xcf")return decodeXcfToStorage;
+ if(options?.format === "rla")return decodeRlaToStorage;
  if(options?.format === "jbig")return decodeJbigToStorage;
  if(options?.format === "sf3")return decodeSf3ToStorage;
  if(options?.format === "pix")return decodePixToStorage;
@@ -93,6 +95,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(isMatBytes(prefix))return decodeMatToStorage;
  if(isDdsBytes(prefix))return decodeDdsToStorage;
  if(isSixelBytes(prefix))return decodeSixelToStorage;
+ if(isRlaBytes(prefix))return decodeRlaToStorage;
  if(isSgiBytes(prefix))return decodeSgiToStorage;
  if(isDpxBytes(prefix))return decodeDpxToStorage;
  if(isVipsBytes(prefix))return decodeVipsToStorage;

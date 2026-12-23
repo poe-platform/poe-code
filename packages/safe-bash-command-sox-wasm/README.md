@@ -42,7 +42,9 @@ on stdout, then exit with status 1 without reading input or starting a worker.
 Audio invocations use a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. `fir` and `fir -` read whitespace-separated coefficients from stdin; inline coefficients also work. FIR invocations stage file writes within the memory and file budgets, preserving existing outputs when coefficient reads, filtering, or cancellation fail. AU annotations
 retain UTF-8 text in `soxi -a`, `sox --i -a`, and full reports; output limits count
-encoded bytes, including the final newline. `limits`
+encoded bytes, including the final newline. MP3 inspection uses libid3tag to display
+title, artist, album, track, year, genre, and disc fields while omitting non-display
+ID3 fields and preserving the source tags. `limits`
 accepts `memoryBytes`, `maxInputBytes`, `maxOutputBytes`, `maxFileBytes`,
 `maxOpenFiles`, `maxOperations`, and `timeoutMs`. Defaults include a 256 MiB Wasm
 memory ceiling, 512 MiB I/O and file-write budgets, 64 open files, one million

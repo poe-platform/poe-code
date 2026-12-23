@@ -159,6 +159,11 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           if [ "$PACKAGE" = safe-bash-compression-engine ]; then rustup target add wasm32-wasip1; fi
+      - name: Install ID3 table generator
+        if: inputs.package == 'safe-bash-command-sox-wasm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gperf
       - name: Install native filesystem headers
         if: inputs.package == 'safe-fs'
         run: |

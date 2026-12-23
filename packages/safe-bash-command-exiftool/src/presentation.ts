@@ -199,7 +199,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     for (const part of parts) {
       resources.admit("work", tags.length * 32);
       const selected = part.literal ?? tags.find(tag => part.tag !== undefined && matchesTag(part.tag, tag, resources))?.value;
-      if (selected === undefined && !invocation.missing) {
+      if (selected === undefined && !invocation.missing && !invocation.ignoreMinorErrors) {
         if (invocation.quiet >= 2) return "";
         const prefix = "Warning: [Minor] Tag '", suffix = "' not defined - ";
         const length = prefix.length + part.tag!.length + suffix.length + file.length + 1;
@@ -209,7 +209,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
         if (bytes > resources.limits.maxOutputBytes - resources.usage.output) throw new ResourceLimitError("ExifTool output budget exceeded");
         return { warning: prefix + part.tag + suffix + file + "\n" };
       }
-      const value = selected ?? "-";
+      const value = selected ?? (invocation.missing ? "-" : "");
       resources.admit("retained", value.length * 8 + 64);
       resources.admit("work", value.length * 4);
       outputBytes += shellValueByteLength(value);

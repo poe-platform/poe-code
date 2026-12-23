@@ -49,6 +49,54 @@
       "exitCode": 0,
       "stdout": "-\n",
       "stderr": ""
+    },
+    {
+      "name": "m",
+      "args": [
+        "-m",
+        "-p",
+        "$ISO | $LensModel | end",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "100 |  | end\n",
+      "stderr": ""
+    },
+    {
+      "name": "m-select",
+      "args": [
+        "-m",
+        "-s3",
+        "-LensModel",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "minor",
+      "args": [
+        "-ignoreMinorErrors",
+        "-p",
+        "$ISO | $LensModel | end",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "100 |  | end\n",
+      "stderr": ""
+    },
+    {
+      "name": "minor-select",
+      "args": [
+        "-ignoreMinorErrors",
+        "-s3",
+        "-LensModel",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
     }
   ]
 }

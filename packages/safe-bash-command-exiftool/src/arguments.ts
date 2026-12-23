@@ -46,6 +46,7 @@ export interface Invocation {
   unknown?: boolean;
   extractEmbedded?: boolean;
   quiet: number;
+  ignoreMinorErrors?: boolean;
   progress?: boolean;
   listFormats?: true | "writable";
   listGroups?: 0 | 1 | "deletable";
@@ -269,6 +270,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-a" || option === "-duplicates") { result.duplicates = true; continue; }
     if (option === "-b" || option === "-binary") { result.binary = true; continue; }
     if (option === "-f" || option === "-forceprint") { result.missing = true; continue; }
+    if (option === "-m" || option === "-ignoreminorerrors") { result.ignoreMinorErrors = true; continue; }
     if (["-s", "-ss", "-sss", "-s1", "-s2", "-s3", "-short", "-veryshort"].includes(option)) {
       shortLevel = arg === "-S" || option === "-s2" || option === "-veryshort" ? 2 : option === "-s1" ? 1 : option === "-s3" ? 3 : Math.min(3, shortLevel + (option === "-short" ? 1 : arg.length - 1));
       result.style = shortLevel >= 3 ? "values" : shortLevel === 2 ? "compact" : "short";

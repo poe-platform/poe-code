@@ -116,7 +116,7 @@ Use `-lang fr` (SDK: `language: "fr"`) for French ISO and Artist descriptions. `
 
 CSV defaults to commas. `-csvDelim STR` (SDK: `csvDelimiter`) selects another separator and accepts `\t`, `\n`, `\r` and `\\` escapes. Values containing the separator, quotes or line breaks are quoted; double quotes are forbidden in the separator.
 
-Extraction accepts the long aliases `-binary`, `-forcePrint`, `-duplicates`, `-short`, `-veryShort`, `-table`, `-xmlFormat`, and `--printConv` for `-b`, `-f`, `-a`, `-s`, `-S`, `-T`, `-X`, and `-n`. Long names are case-insensitive; repeated `-short` behaves like repeated `-s`. `-printFormat` and `-out` accept the same value as `-p` and `-o`.
+Extraction accepts the long aliases `-binary`, `-forcePrint`, `-duplicates`, `-short`, `-veryShort`, `-table`, `-xmlFormat`, and `--printConv` for `-b`, `-f`, `-a`, `-s`, `-S`, `-T`, `-X`, and `-n`. Long names are case-insensitive; repeated `-short` behaves like repeated `-s`. `-printFormat` and `-out` accept the same value as `-p` and `-o`. In literal `-p` templates, a missing tag normally warns and omits the line. Use `-m` or `-ignoreMinorErrors` (SDK: `ignoreMinorErrors: true`) to substitute an empty value, or `-f` to substitute `-`.
 
 WebP reads embedded EXIF, XMP and ICC chunks, including `-b -XMP` and `-b -ICC_Profile` extraction. Office ZIP documents expose custom properties alongside core and application metadata; select a custom property with `-XML:ProjectCode` (SDK: `tags: ["XML:ProjectCode"]`). ZIP metadata supports stored and deflated members and skips unrelated document content.
 

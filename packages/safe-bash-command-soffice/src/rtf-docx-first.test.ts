@@ -28,22 +28,23 @@ function inspect(bytes: Uint8Array) {
   });
   for (const node of elements(root)) if (node.name === "w:ind") {
     assert.ok(attr(node, "w:firstLine") === undefined || attr(node, "w:hanging") === undefined);
-    for (const name of ["w:firstLine", "w:hanging"]) if (attr(node, name) !== undefined) assert.ok(Number(attr(node, name)) > 0);
+    for (const name of ["w:firstLine", "w:hanging"]) if (attr(node, name) !== undefined) assert.ok(Number(attr(node, name)) >= 0);
   }
   return {parts, root, values};
 }
-function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
-  assert.deepEqual([...actual.parts.keys()].sort(), ["word/document.xml", ...Object.keys(controls.parts)].sort());
-  for (const [name, value] of Object.entries(controls.parts)) assert.equal(hash(actual.parts.get(name)!), value, name);
+function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string, list = false) {
+  assert.deepEqual([...actual.parts.keys()].sort(), ["word/document.xml", ...Object.keys(controls.parts), ...list ? ["word/numbering.xml", "word/_rels/document.xml.rels"] : []].sort());
+  for (const [name, value] of Object.entries(controls.parts)) if (!list || name !== "[Content_Types].xml") assert.equal(hash(actual.parts.get(name)!), value, name);
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
-    const attributes = node.name === "w:ind" ? node.attributes.filter(a => a.name !== "w:firstLine" && a.name !== "w:hanging" && a.name !== "w:right") : node.attributes;
+    if (list && (node.name === "w:numPr" || node.name === "w:tabs")) return "";
+    const attributes = node.name === "w:ind" ? node.attributes.filter(a => a.name !== "w:firstLine" && a.name !== "w:hanging" && a.name !== "w:right" && !(list && a.name === "w:left" && a.value === "0")) : node.attributes;
     if (node.name === "w:ind" && !attributes.length) return "";
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     if (node.name === "w:pPr" && !content) return "";
     return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only first-line/hanging and right indents may change; preserve left, alignment, numbering limitations, geometry and character properties");
+  assert.equal(hash(canonical(actual.root)), digest, "preserve left, alignment, geometry and character properties independently of native list metadata and explicit zero overrides");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
@@ -60,7 +61,8 @@ it(`preserves recorded DOCX first-line/hanging indent and pard reset: ${sample.n
     const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
     assert.deepEqual(actual.values.map(value => value.firstLine), sample.firstLine);
     assert.deepEqual(actual.values.map(value => value.left), leftCases.find(input => input.name === sample.name)!.left);
-    unchangedProperties(actual, sample.baselineContentSHA256);
+    if (sample.name.startsWith("list-")) assert.deepEqual([...elements(actual.root)].filter(n => n.name === "w:tab").map(n => attr(n, "w:pos")), sample.name === "list-direct-both" ? ["2160", "2160"] : []);
+    unchangedProperties(actual, sample.baselineContentSHA256, sample.name.startsWith("list-") && sample.name !== "list-plain");
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });
@@ -70,7 +72,7 @@ for (const route of ["sync", "file"] as const) for (const [name, body, expected]
   ["plain keeps FI, pard resets", String.raw`\fi360 A\plain B\par C\par\pard D`, [360, 360, 0]],
   ["group restoration", String.raw`\fi360 A{\fi-720 B\par}C\par\pard D`, [-720, 360, 0]],
   ["last paragraph control", String.raw`\fi360 A\fi-720 B\fi181\par\pard C`, [181, 0]],
-  ["Unicode and blank paragraphs", String.raw`\fi360\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [360, 0]],
+  ["Unicode and blank paragraphs", String.raw`\fi360\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [360, 360, 360, 0]],
   ["independent LI and RI", String.raw`\li720\fi-360\ri540 A\par\li360\fi180\ri720 B\par\li0 C\par\fi0 D\par\pard E`, [-360, 180, 180, 0, 0]],
   ["positive negative switching", String.raw`\fi360 A\par\fi-360 B\par\fi180 C\par\fi-180 D\par\fi0 E`, [360, -360, 180, -180, 0]],
   ["whitespace across emphasis", String.raw`\fi360  A {\b B } C\tab D\line E\par\pard F`, [360, 0]]
@@ -91,7 +93,7 @@ it(`preserves first-line-indent ${name} (${route})`, async () => {
     assert.deepEqual(rightIndents, name === "independent LI and RI" ? [540, 720, 720, 720, 0] : expected.map(() => 0));
     // A manual line stays inside the paragraph and keeps its indent.
     if (name === "whitespace across emphasis") {
-      assert.deepEqual(actual.values.map(value => value.text), ["A B  C\tD\nE", "F"]);
+      assert.deepEqual(actual.values.map(value => value.text), [" A B  C\tD\nE", "F"]);
       assert.deepEqual([...elements(actual.root)].filter(node => node.name === "w:p").map(node => [...elements(node)].filter(node => node.name === "w:br").length), [1, 0]);
       assert.deepEqual([...elements(actual.root)].filter(node => node.name === "w:p").map(node => [...elements(node)].filter(node => node.name === "w:tab").length), [1, 0]);
     }

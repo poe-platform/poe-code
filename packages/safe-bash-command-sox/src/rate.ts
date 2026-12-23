@@ -125,10 +125,14 @@ export function rateAudio(
   const transition = (stopband - passband) / (2 * scale * phases);
   const beta = kaiserBeta(attenuation, transition, cutoff);
   const estimate = ((0.0007528358 - 1.577737e-5 * beta) * beta + 0.6248022) * beta + 0.06186902;
+  // SoX's small-rational upsampler rounds taps on the expanded sample lattice.
+  // Power-of-two lattices align the half-length to L; others use 1 mod 4 taps.
+  const lattice = quality === "l" && step < 1 && numerator < 5 ? numerator : 1;
+  const modulo = lattice > 1 && (lattice & (lattice - 1)) === 0 ? 2 * lattice : 4;
   const radius = staged
     ? (Math.floor(estimate / transition) + 1) / 2 - 1 / numerator
-    : 2 * Math.floor((Math.ceil(estimate / transition + 1) + 2) / 4);
-  const windowRadius = radius + (staged ? 0.75 / numerator : 0.5);
+    : modulo * Math.floor((Math.ceil(estimate * lattice / transition + 1) + modulo - 2) / modulo) / (2 * lattice);
+  const windowRadius = radius + (staged ? 0.75 / numerator : 0.5 / lattice);
   check(Math.ceil(2 * radius + 1), 1);
   if (phase !== 50) {
     charge((2 * radius + 1) * 32);

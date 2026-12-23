@@ -7,7 +7,7 @@ import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs
 import { resolveGithubWorkflowAssetCopies } from "./bundle-assets.mjs";
 import { versionGateSnippet } from "./node-version-gate.mjs";
 import { assertSafeBundleOutputs, assertSafeOutputDirectory } from "./guard-package-dist.mjs";
-import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds } from "./bundle-graph.mjs";
+import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds, pinInstalledDependencies } from "./bundle-graph.mjs";
 import { publishBundleOutputs } from "./publish-bundle.mjs";
 import { collectPackageFiles, findBundleIssues, canonicalFs, collectCanonicalDeclarations } from "../packages/package-lint/dist/bundle-policy.js";
 import { publishDeclarations } from "./publish-declarations.mjs";
@@ -56,14 +56,32 @@ const portableWorkspaceGraph = await resolveBundleGraph(rootDir, packageJsons, u
 const portableConsumerGraph = resolveConsumerGraph(portableWorkspaceGraph, canonicalFs, sharedWorkspaces);
 workspaceAliases["safe-bash-command-rg"] = "#poe-code-search";
 portableConsumerGraph.alias["safe-bash-command-rg"] = "#poe-code-search";
+const installedExports = [];
+for (const directory of workspaceDirs.filter(directory => directory.isDirectory() && !packageJsons.some(pkg => pkg.dir === directory.name))) {
+  const prefix = "./dist/types/" + directory.name + "/";
+  if (!JSON.stringify(packageJson.exports).includes(prefix)) continue;
+  const source = JSON.parse(await readFile(path.join(packagesDir, directory.name, "package.json"), "utf8"));
+  const name = directory.name === "safe-fs" ? "@poe-platform/safe-fs" : source.name;
+  const installed = path.join(rootDir, "node_modules", name);
+  const pkg = JSON.parse(await readFile(path.join(installed, "package.json"), "utf8"));
+  const files = (await readdir(path.join(installed, "dist"), { recursive: true })).map(filename => "./dist/" + filename.split(path.sep).join("/"));
+  const declarations = Object.fromEntries(await Promise.all(files.filter(filename => filename.endsWith(".d.ts"))
+    .map(async filename => [filename, await readFile(path.join(installed, filename), "utf8")])));
+  installedExports.push({ dir: directory.name, name: directory.name === "safe-bash-contracts" ? "@poe-platform/safe-bash/contracts" : name, pkg, files, declarations });
+}
+const forwarders = publishedExportFiles(packageJson, installedExports);
+
+// Forwarded public packages keep their own runtime and conditional exports.
+const inlinedDependencies = packageJson.bundleDependencies.filter(name => !installedExports.some(owner => owner.name === name));
+
 const consumerBuildOptions = {
   alias: workspaceAliases,
-  external: [...externalDeps.filter(name => name !== "safe-bash-command-rg"), "#poe-code-search"],
+  external: [...externalDeps.filter(name => name !== "safe-bash-command-rg" && !inlinedDependencies.includes(name)), "#poe-code-search"],
   absWorkingDir: rootDir,
   metafile: true,
   minify: true,
   keepNames: true,
-  plugins: sharedRuntimePlugins
+  plugins: [...sharedRuntimePlugins, pinInstalledDependencies(rootDir, inlinedDependencies)]
 };
 const consumerBuilds = [];
 // Search keeps one portable runtime; unused shell engines stay out of the package.
@@ -111,21 +129,6 @@ for (const [profile, options] of Object.entries(resolveCanonicalFsBuilds(rootDir
   await publishBundleOutputs(result, { outdir: options.outdir, entryPoints: Object.values(options.entryPoints), workingDirectory: rootDir });
   canonicalBuilds[profile] = { entryPoints: Object.values(result.metafile.outputs).flatMap(output => output.entryPoint ? [output.entryPoint] : []), metafile: result.metafile };
 }
-
-const installedExports = [];
-for (const directory of workspaceDirs.filter(directory => directory.isDirectory() && !packageJsons.some(pkg => pkg.dir === directory.name))) {
-  const prefix = "./dist/types/" + directory.name + "/";
-  if (!JSON.stringify(packageJson.exports).includes(prefix)) continue;
-  const source = JSON.parse(await readFile(path.join(packagesDir, directory.name, "package.json"), "utf8"));
-  const name = directory.name === "safe-fs" ? "@poe-platform/safe-fs" : source.name;
-  const installed = path.join(rootDir, "node_modules", name);
-  const pkg = JSON.parse(await readFile(path.join(installed, "package.json"), "utf8"));
-  const files = (await readdir(path.join(installed, "dist"), { recursive: true })).map(filename => "./dist/" + filename.split(path.sep).join("/"));
-  const declarations = Object.fromEntries(await Promise.all(files.filter(filename => filename.endsWith(".d.ts"))
-    .map(async filename => [filename, await readFile(path.join(installed, filename), "utf8")])));
-  installedExports.push({ dir: directory.name, name: directory.name === "safe-bash-contracts" ? "@poe-platform/safe-bash/contracts" : name, pkg, files, declarations });
-}
-const forwarders = publishedExportFiles(packageJson, installedExports);
 
 // Plugin to strip shebangs from source files
 const stripShebangPlugin = {
@@ -302,6 +305,7 @@ await Promise.all(
 );
 
 const metafile = {
+  inlinedDependencies,
   inputs: Object.assign({}, ...consumerBuilds.map(result => result.metafile.inputs)),
   outputs: Object.assign({}, ...consumerBuilds.map(result => result.metafile.outputs)),
   canonicalBundle: canonicalBuilds.node,

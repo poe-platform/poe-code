@@ -3,6 +3,20 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
 import { selectConditionalTarget } from "./package-export-target.mjs";
 
+// Bundled workspace consumers resolve installed packages from the root just as
+// the published CLI does, rather than pulling in their older development pins.
+export function pinInstalledDependencies(rootDir, names) {
+  const pinned = {};
+  return { name: "root-installed-dependencies", setup(builder) {
+    builder.onResolve({ filter: /.*/ }, args => {
+      if (args.pluginData === pinned) return;
+      const name = args.path.split("/").slice(0, args.path.startsWith("@") ? 2 : 1).join("/");
+      if (!names.includes(name)) return;
+      return builder.resolve(args.path, { resolveDir: rootDir, kind: args.kind, pluginData: pinned, with: args.with });
+    });
+  } };
+}
+
 export function resolveSharedRuntimeBuilds(workspaceGraph, canonical, sharedWorkspaces) {
   const graph = resolveConsumerGraph(workspaceGraph, canonical);
   return sharedWorkspaces.filter(workspace => !workspace.specifier).map(({ directory, pkg, outdir = path.join(directory, "dist") }) => ({

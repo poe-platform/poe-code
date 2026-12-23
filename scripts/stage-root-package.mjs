@@ -54,6 +54,13 @@ export async function stageRootPackage(root, destination, dependencies) {
     return bundled;
   });
   dependencies = bundledRuntimeNodes(manifest, dependencies);
+  const metadata = path.join(root, "dist/metafile.json");
+  const inlined = fs.existsSync(metadata) ? JSON.parse(fs.readFileSync(metadata, "utf8")).inlinedDependencies ?? [] : [];
+  const bundled = manifest.bundleDependencies ?? manifest.bundledDependencies ?? [];
+  assert.ok(Array.isArray(inlined) && inlined.every(name => bundled.includes(name)), "Unexpected inlined dependency");
+  const retainedRuntime = new Set(bundledRuntimeNodes({ ...manifest,
+    bundleDependencies: bundled.filter(name => !inlined.includes(name))
+  }, dependencies).map(node => node.location));
   const published = structuredClone(runtime);
   for (const field of ["main", "types", "bin", "exports", "imports"]) {
     if (published[field]) published[field] = stagedTargets(published[field]);
@@ -90,10 +97,16 @@ export async function stageRootPackage(root, destination, dependencies) {
   finalizePublicPackage(destination, stagedDependencies);
   if (filesystemPeer) externalizeBundledFilesystem(path.join(destination, "dist"), filesystemPeer);
   const embedded = path.join(destination, "dist/node_modules");
+  const owners = dependencies.toSorted((left, right) => right.location.length - left.location.length);
   if (fs.existsSync(embedded)) for (const filename of fs.readdirSync(embedded, { recursive: true })) {
     if (![".js", ".mjs", ".cjs"].some(extension => filename.endsWith(extension))) continue;
     const target = path.join(embedded, filename);
     if (!fs.lstatSync(target).isFile()) continue;
+    const owner = owners.find(node => target.startsWith(path.join(destination, "dist", node.location) + path.sep));
+    if (owner && !retainedRuntime.has(owner.location)) {
+      fs.rmSync(target);
+      continue;
+    }
     const { code } = await transform(fs.readFileSync(target, "utf8"), {
       minifyWhitespace: true, minifySyntax: true, legalComments: "inline", sourcefile: filename
     });

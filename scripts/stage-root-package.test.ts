@@ -262,3 +262,33 @@ it("keeps unused dependency exports removable by browser bundlers", async () => 
   runInNewContext(result.outputFiles[0].text, context);
   expect(context.answer).toBe(42);
 });
+
+it("omits inlined runtime copies while retaining types, assets and shared external runtime dependencies", async () => {
+  const shared = "node_modules/shared";
+  const retained = "node_modules/retained";
+  vol.fromJSON({
+    "/repo/package.json": JSON.stringify({ ...manifest, bundleDependencies: ["internal", "retained"] }),
+    "/repo/dist/metafile.json": JSON.stringify({ inlinedDependencies: ["internal"] }),
+    "/repo/node_modules/internal/worker.mjs": "export const value = 1;",
+    "/repo/node_modules/internal/worker.cjs": "exports.value = 1;",
+    "/repo/node_modules/internal/template.md": "Runtime asset",
+    ["/repo/" + retained + "/package.json"]: JSON.stringify({ name: "retained", main: "index.js" }),
+    ["/repo/" + retained + "/index.js"]: 'exports.shared = require("shared");',
+    ["/repo/" + shared + "/package.json"]: JSON.stringify({ name: "shared", main: "index.js" }),
+    ["/repo/" + shared + "/index.js"]: "exports.value = 42;"
+  });
+  await stageRootPackage("/repo", "/stage", [
+    { ...dependencies[0], dependencies: { shared: "1.0.0" }, to: [shared] }, dependencies[1],
+    { location: retained, path: "/repo/" + retained, dependencies: { shared: "1.0.0" }, to: [shared] },
+    { location: shared, path: "/repo/" + shared, dependencies: {}, to: [] }
+  ]);
+  for (const filename of ["index.js", "worker.mjs", "worker.cjs"]) {
+    expect(fs.existsSync("/stage/dist/node_modules/internal/" + filename)).toBe(false);
+    expect(fs.existsSync("/repo/node_modules/internal/" + filename)).toBe(true);
+  }
+  for (const filename of ["package.json", "index.d.ts", "template.md", "LICENSE"]) {
+    expect(fs.readFileSync("/stage/dist/node_modules/internal/" + filename, "utf8"))
+      .toBe(fs.readFileSync("/repo/node_modules/internal/" + filename, "utf8"));
+  }
+  for (const filename of [retained, shared]) expect(fs.existsSync("/stage/dist/" + filename + "/index.js")).toBe(true);
+});

@@ -9,9 +9,41 @@ import { canonicalFs } from "../packages/package-lint/src/bundle-policy.js";
 
 import {
   findUnreachableBundleOutputs,
+  pinInstalledDependencies,
   resolveBundleGraph,
   resolveConsumerGraph
 } from "./bundle-graph.mjs";
+
+it.each(["selected", "@private/selected"])("shares the selected installed %s runtime across workspace imports", async name => {
+  const modules = {
+    "/repo/entry.js": `import { SharedError } from "${name}"; import { ChildError, unrelated } from "./workspace/child.js"; globalThis.result = [SharedError === ChildError, unrelated];`,
+    "/repo/workspace/child.js": `export { SharedError as ChildError } from "${name}/helper"; export { unrelated } from "selected-extra";`,
+    [`/repo/node_modules/${name}/index.js`]: 'export { SharedError } from "./helper.js";',
+    [`/repo/node_modules/${name}/helper.js`]: 'export class SharedError extends Error {} export function unused() { return "unused implementation"; }',
+    [`/repo/workspace/node_modules/${name}/helper.js`]: 'export class SharedError extends Error {}',
+    "/repo/workspace/node_modules/selected-extra/index.js": 'export const unrelated = "workspace dependency";',
+  };
+  const result = await build({
+    entryPoints: ["/repo/entry.js"], bundle: true, write: false, platform: "browser", format: "iife",
+    plugins: [pinInstalledDependencies("/repo", [name]), { name: "memory-packages", setup(builder) {
+      builder.onResolve({ filter: /.*/ }, args => {
+        const parts = args.path.split("/");
+        const count = args.path.startsWith("@") ? 2 : 1;
+        const filename = path.isAbsolute(args.path) ? args.path
+          : args.path.startsWith(".") ? path.resolve(args.resolveDir, args.path)
+          : path.join(args.resolveDir, "node_modules", ...parts.slice(0, count), (parts.slice(count).join("/") || "index") + ".js");
+        return { path: filename, namespace: "memory-packages" };
+      });
+      builder.onLoad({ filter: /.*/, namespace: "memory-packages" }, args => ({
+        contents: modules[args.path as keyof typeof modules], resolveDir: path.dirname(args.path)
+      }));
+    } }]
+  });
+  expect(result.outputFiles[0].text).not.toContain("unused implementation");
+  const context = createContext({ result: [] });
+  runInContext(result.outputFiles[0].text, context);
+  expect(Array.from(context.result)).toEqual([true, "workspace dependency"]);
+});
 
 it("uses the public command-contract owner for independently installed consumers", async () => {
   const graph = resolveConsumerGraph({ alias: {}, external: [] }, canonicalFs, [{

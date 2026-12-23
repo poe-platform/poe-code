@@ -109,10 +109,10 @@ test("general formatting admits stripped output at high precision", async () => 
   })).toEqual({ status: 0, stdout: "2.5\n", stderr: "" });
 });
 
-test("general formatting checks output admission before expansion", () => {
+test.each(["2.5", "-2.5"])("general formatting checks output admission before expanding %s", value => {
   const bigint = vi.spyOn(globalThis, "BigInt");
   try {
-    expect(() => portableLocale.formatNumber("-2.5", "C", "%.5000g", false, {
+    expect(() => portableLocale.formatNumber(value, "C", "%.5000g", false, {
       limits: { ...defaultLimits, maxOutputBytes: 0 }, step() {}, retain() {}
     })).toThrow("output byte budget exceeded");
     expect(bigint).not.toHaveBeenCalled();

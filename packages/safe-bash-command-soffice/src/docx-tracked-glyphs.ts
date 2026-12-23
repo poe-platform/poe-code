@@ -11,7 +11,7 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
   let painted = 0, previousCollision = false;
   let layout = 0, previousLayout = 0, previousWidth = 0, previousPaintWidth = 0, previous = "", offset = 0;
   return (character, kerning = 0, expansion = 0) => {
-    const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2009");
+    const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2004" || character === "\u2009");
     if (blankFace && (character === " " || syntheticSpace) && !blankMappings.has(blankFace)) blankMappings.set(blankFace, character);
     const collision = syntheticSpace && blankMappings.get(blankFace!) !== character;
     if (previous) {

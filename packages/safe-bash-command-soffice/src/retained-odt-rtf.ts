@@ -404,10 +404,9 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await picture({...part.image, width: part.width, height: part.height});
         continue;
       }
-      if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
-      if ("field" in part && part.field === "PAGE") {
+      if ("field" in part) {
         const format = part.pageFieldFormat === undefined ? "" : ["ARABIC", "roman", "ROMAN", "alphabetic", "ALPHABETIC"][docxPageNumberFormats.indexOf(part.pageFieldFormat)];
-        await append(`{\\field{\\*\\fldinst PAGE${format ? ` \\\\* ${format}` : ""}}{\\fldrslt 1}}`);
+        await append(`{\\field{\\*\\fldinst ${part.field}${format ? ` \\\\* ${format}` : ""}}{\\fldrslt 1}}`);
       }
       if ("alignment" in part) {
         const font = part.paragraphFont;

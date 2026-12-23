@@ -881,6 +881,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       let pageField = false, pageFieldFormat = 0, fieldEnd = at;
+      if (pageCount) for await (const field of index.elements(at, end, ["page-count"], true)) {
+        const format = await attribute(field, "num-format");
+        pageFieldFormat = format === undefined ? 0 : Math.max(0, ["1", "i", "I", "a", "A"].indexOf(format)) + 1;
+        break;
+      }
       let pageAdjustment: OdtPageField | undefined;
       let bibliography: SofficeSnapshot | undefined, bibliographyIdentifier: SofficeSnapshot | undefined;
       if ((bibliographyNumbers || !presentation && !bibliographyNumbered) && token.kind === "start-name" && await index.name(token.range) === "bibliography-mark") {
@@ -1273,9 +1278,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
             bytes[90] |= 64;
           }
-          bytes[91] = pageCount ? 2 : 0;
+          bytes[91] = pageCount ? 2 | (pageFieldFormat << 2) : 0;
           if (counted) bytes[90]! |= 2;
-          // Low bits identify PAGE; upper bits carry its per-field number format.
+          // Low bits identify the page field; upper bits retain explicit formats.
           if (pageField) {
             bytes[91] = 1 | (pageFieldFormat << 2);
           }

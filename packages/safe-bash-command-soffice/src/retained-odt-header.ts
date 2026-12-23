@@ -314,8 +314,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
                   for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
                   return value;
                 };
-                const format = name === "page-number" ? await attribute("num-format") : undefined;
+                const format = await attribute("num-format");
                 story.parts.push({field: name === "page-count" ? "NUMPAGES" : "PAGE", italic, underline, strike, smallCaps,
+                  ...(name === "page-count" && format === undefined ? {numberFormat: "section" as const} : {}),
                   ...(format === undefined ? {} : {pageFieldFormat: docxPageNumberFormats[Math.max(0, ["1", "i", "I", "a", "A"].indexOf(format))]}),
                   odtPageField: name === "page-number" ? odtPageField(await attribute("page-adjust"), await attribute("select-page")) : undefined});
               }

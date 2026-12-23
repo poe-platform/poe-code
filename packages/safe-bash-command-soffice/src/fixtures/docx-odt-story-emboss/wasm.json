@@ -1,0 +1,103 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOffice 24.8.8.0.0; git b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "513e82d496ab54277d16a528ebb87b4b48be5bb67f97e6f51e81f912bcff17a8",
+  "comparison": "Resolved story text properties from reference ODT exports. All four enabled cases agree with property-only repairs whose recorded full-page 144 dpi rereads are pixel-exact. Disabled relief is absent or none.",
+  "cases": [
+    {
+      "name": "header-on",
+      "region": "header",
+      "sha256": "dd0a2f3a8746c9e72d5a344c53d424bf455690e91304af74f7481578f4c14df2",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "sha256": "d656a4b8dae63160391e4830a931e92e893af82d39e2c242ba0b5ed556ca0057",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "sha256": "69b710cbd7d66bc38b1c5e37560740a20540c966df83303b86cf3798a5e56eec",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "sha256": "5c368d1db638bdc40eb298ed191a9936b6779d1057341b80cd8689fb836f25f6",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "sha256": "136df28a3054113bfa6bf1042f603c7cceb371d993bd70ef5f1ffbe1729bf70f",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "sha256": "933d0957d0a70976755926bb943912df5f7dabdb150e954bd8771e6f15c2090d",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "sha256": "242277ceda9ca73977d2c92eca3263e233ec554fedb166fa1c0f096fc69f8527",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "sha256": "c0dac2261d0b1c8c0275d0b6d56f870206afbdc2cca6389f45ce068945ef64fc",
+      "expected": {
+        "text": "Mixed Case",
+        "emboss": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      }
+    }
+  ]
+}

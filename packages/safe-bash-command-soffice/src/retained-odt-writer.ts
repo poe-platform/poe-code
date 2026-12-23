@@ -824,6 +824,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           (part.smallCaps ? ' fo:font-variant="small-caps"' : "") +
           (part.caps ? ' fo:text-transform="uppercase"' : "") +
           (part.outline ? ' style:text-outline="true"' : "") +
+          (part.emboss ? ' style:font-relief="embossed"' : "") +
           (size && (!part.inheritedSize || part.ruby) ? ` fo:font-size="${size}pt"` : "") +
           (part.position ? ` style:text-position="${part.position * 50 / (size ?? 11)}% 100%"` :
             part.baselineReset ? ' style:text-position="0% 100%"' :

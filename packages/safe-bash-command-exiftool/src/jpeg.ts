@@ -146,6 +146,20 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       }
     }
     traceTags = verbose !== undefined;
+    const p = part.payload;
+    if (part.marker === 232 && p[0] === 83 && p[1] === 80 && p[2] === 73 && p[3] === 70 && p[4] === 70 && p[5] === 0 && p[6] === 1 && p[7] === 2) {
+      // ExifTool's SPIFF 1.2 sample has two extra bytes before the dimensions.
+      if (p.length < 32) throw new Error("Truncated SPIFF header");
+      resources.admit("work", 32);
+      resources.admit("decoded", 52);
+      resources.admit("retained", 52);
+      const view = new DataView(p.buffer, p.byteOffset, p.length);
+      const offset = part.end - p.length;
+      add("ColorComponents", String(p[9]), "SPIFF", offset + 9);
+      add("ImageHeight", String(view.getUint32(12)), "SPIFF", offset + 12);
+      add("ImageWidth", String(view.getUint32(16)), "SPIFF", offset + 16);
+      add("BitsPerSample", String(p[21]), "SPIFF", offset + 21);
+    }
     if (encodingProcess !== undefined) {
       if (part.payload.length < 6) throw new Error("Truncated JPEG frame");
       const height = part.payload[1]! * 256 + part.payload[2]!;

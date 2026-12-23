@@ -20,7 +20,7 @@ for (const mode of ["sync", "command"] as const) for (const reference of referen
     const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/doc.docx", input);
-      const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
+      const args = ["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "--outdir", "/", "/doc.docx"];
       let stderr = "";
       const result = mode === "sync" ? runSofficeCliSync(args, files)
         : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),

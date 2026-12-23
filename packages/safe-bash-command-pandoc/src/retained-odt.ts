@@ -101,6 +101,10 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
           await sequence(literal(`<text:span text:style-name="${tag}">`), list(c, "inline"), literal("</text:span>"));
         else if (tag === "Code") await sequence(literal('<text:span text:style-name="Source_20_Text">'), {op: "escape", node: await at(c, 1), mode: "text"}, literal("</text:span>"));
         else if (tag === "Span") {
+          const id = c + 64;
+          if (await tree.smallText(id, 0) !== "") {
+            await add('<text:bookmark text:name="'); await escape(id); await add('"/>');
+          }
           let entry: Awaited<ReturnType<typeof odtSpanStyle>>;
           for await (const pair of tree.children(await at(c + 32, 2))) {
             if (await tree.smallText(pair + 32, 5) !== "style") continue;

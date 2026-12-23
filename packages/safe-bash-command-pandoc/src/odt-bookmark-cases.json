@@ -1,0 +1,171 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>plain</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\"'>Jump</span></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\"'>Destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [],
+    "links": []
+  },
+  {
+    "name": "paragraph-id",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>paragraph-id</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a href=\"#section\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>Jump</u></span></a></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"section\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>Destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "offset": 0
+      }
+    ],
+    "links": [
+      {
+        "href": "#section",
+        "paragraph": 0,
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "heading-id",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>heading-id</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a href=\"#section\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>Jump</u></span></a></p>\n<h1 style=\"margin-top:10pt;margin-bottom:6pt\"><a name=\"section\"></a><span style='color:#000000;font-size:18pt;font-family:\"Times New Roman\"'><b>Destination</b></span></h1>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "offset": 0
+      }
+    ],
+    "links": [
+      {
+        "href": "#section",
+        "paragraph": 0,
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "anchor-name",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>anchor-name</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a href=\"#section\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>Jump</u></span></a></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"section\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>Destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "offset": 0
+      }
+    ],
+    "links": [
+      {
+        "href": "#section",
+        "paragraph": 0,
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "anchor-id",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>anchor-id</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a href=\"#section\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>Jump</u></span></a></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"section\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>Destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "offset": 0
+      }
+    ],
+    "links": [
+      {
+        "href": "#section",
+        "paragraph": 0,
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "mixed",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>mixed</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a href=\"#first\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>First jump</u></span></a><span style='font-size:12pt;font-family:\"Times-Roman\"'> / </span><a href=\"#second\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>Second jump</u></span></a></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"first\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>First destination</span></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"second\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>Second destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "First jump / Second jump",
+      "First destination",
+      "Second destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "first",
+        "paragraph": 1,
+        "offset": 0
+      },
+      {
+        "name": "second",
+        "paragraph": 2,
+        "offset": 0
+      }
+    ],
+    "links": [
+      {
+        "href": "#first",
+        "paragraph": 0,
+        "text": "First jump"
+      },
+      {
+        "href": "#second",
+        "paragraph": 0,
+        "text": "Second jump"
+      }
+    ]
+  },
+  {
+    "name": "second-page",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>second-page</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a href=\"#section\"><span style='color:#000080;font-size:12pt;font-family:\"Times-Roman\"'><u>Jump</u></span></a></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"section\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>Destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "offset": 0
+      }
+    ],
+    "links": [
+      {
+        "href": "#section",
+        "paragraph": 0,
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "target-only",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>target-only</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\"'>Jump</span></p>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><a name=\"section\"></a><span style='font-size:12pt;font-family:\"Times-Roman\"'>Destination</span></p>\n</body></html>",
+    "paragraphs": [
+      "Jump",
+      "Destination"
+    ],
+    "bookmarks": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "offset": 0
+      }
+    ],
+    "links": []
+  }
+]

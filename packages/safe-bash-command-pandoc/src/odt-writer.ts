@@ -30,6 +30,7 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
         case "Strong": case "Emph": case "Strikeout": case "Superscript": case "Subscript": case "Underline": case "SmallCaps": output.push(`<text:span text:style-name="${node.t}">${await inlines(node.c)}</text:span>`); break;
         case "Code": output.push(`<text:span text:style-name="Source_20_Text">${text(node.c[1])}</text:span>`); break;
         case "Span": {
+          if (node.c[0][0]) output.push(`<text:bookmark text:name="${escaped(node.c[0][0])}"/>`);
           const style = node.c[0][2].find(([name]) => name === "style")?.[1];
           const entry = style === undefined ? undefined : await odtSpanStyle([style], ctx);
           if (entry === undefined) output.push(await inlines(node.c[1]));

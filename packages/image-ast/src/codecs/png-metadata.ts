@@ -342,6 +342,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     pos = dataStart + len + 4;
   }
   if (!hasEnd) throw new Error("Missing PNG IEND");
+  if (hasSrgb) gamma ??= 0.45455;
 
   if (orientation === undefined && xmp) orientation = parseXmpOrientation(xmp)?.orientation;
 

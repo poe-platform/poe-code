@@ -9800,6 +9800,13 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "compose") {
+                return {
+                    exitCode: 0,
+                    stdout: magickComposeNames.filter(name => !["Threshold", "CopyOpacity", "Add", "Subtract", "Minus", "Divide", "Undefined", "Source"].includes(name)).join("\n") + "\n",
+                    stderr: ""
+                };
+            }
             if (listType === "boolean") {
                 return { exitCode: 0, stdout: "False\nTrue\n0\n1\n", stderr: "" };
             }

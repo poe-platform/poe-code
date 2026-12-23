@@ -1,3 +1,4 @@
+import { isSfwBytes, decodeSfwToStorage } from "./sfw-input.js";
 import { isDjvuBytes, decodeDjvuToStorage } from "./djvu-input.js";
 import { isRlaBytes, decodeRlaToStorage } from "./rla-input.js";
 import { isDcmBytes, decodeDcmToStorage } from "./dcm-input.js";
@@ -73,6 +74,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
  if(options?.format === "dcm")return decodeDcmToStorage;
+ if(options?.format === "sfw")return decodeSfwToStorage;
  if(options?.format === "djvu")return decodeDjvuToStorage;
  if(options?.format === "xcf")return decodeXcfToStorage;
  if(options?.format === "rla")return decodeRlaToStorage;
@@ -90,6 +92,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(options?.format === "aai")return decodeAaiToStorage;
  const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");
+ if(isSfwBytes(prefix))return decodeSfwToStorage;
  if(isDjvuBytes(prefix))return decodeDjvuToStorage;
  if(isXcfBytes(prefix))return decodeXcfToStorage;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();

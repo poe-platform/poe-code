@@ -15,11 +15,23 @@ function text(node: XmlElement): string {
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 function inspect(output: Uint8Array) {
-  const content = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    return {text: text(span), properties: style.children.find(node => node.localName === "text-properties")!};
-  });
+  const parts = readZipArchiveEntries(output);
+  const root = parseXml(decode(parts.get("content.xml")), {retainContent: true});
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml")))), ...elements(root)].filter(node => node.localName === "style");
+  function locale(style: XmlElement | undefined, key: string): string | undefined {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, key)) ?? locale(styles.find(node => attr(node, "name") === attr(style, "parent-style-name")), key);
+  }
+  function* runs(node: XmlElement, language?: string, country?: string): Generator<{text: string; properties: XmlElement; language: string | undefined; country: string | undefined}> {
+    const style = styles.find(style => attr(style, "name") === attr(node, "style-name"));
+    language = locale(style, "language") ?? language;
+    country = locale(style, "country") ?? country;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      yield {text: text(node), properties: style!.children.find(node => node.localName === "text-properties")!, language, country};
+    } else for (const child of node.children) yield* runs(child, language, country);
+  }
+  return [...runs(root)];
 }
 function input(table = false, mode = "caps", language = "tr-TR", inheritance = "direct", decorated = true) {
   const flag = mode === "plain" ? "" : `<w:${mode}/>`;
@@ -35,8 +47,8 @@ function input(table = false, mode = "caps", language = "tr-TR", inheritance = "
 function check(output: Uint8Array, mode = "caps", language = "tr-TR", decorated = true) {
   const runs = inspect(output), turkish = language === "tr-TR";
   assert.equal(runs.map(run => run.text).join(""), "iı iı iı ");
-  assert.deepEqual(runs.map(run => attr(run.properties, "language")), turkish ? ["tr", "en", "tr"] : runs.map(() => "en"));
-  assert.deepEqual(runs.map(run => attr(run.properties, "country")), turkish ? ["TR", "US", "TR"] : runs.map(() => "US"));
+  assert.deepEqual(runs.map(run => run.language), turkish ? ["tr", "en", "tr"] : runs.map(() => "en"));
+  assert.deepEqual(runs.map(run => run.country), turkish ? ["TR", "US", "TR"] : runs.map(() => "US"));
   for (const {properties} of runs) {
     assert.equal(attr(properties, "text-transform"), mode === "caps" ? "uppercase" : undefined);
     assert.equal(attr(properties, "font-variant"), mode === "smallCaps" ? "small-caps" : undefined);
@@ -114,6 +126,6 @@ it("resolves defaults, paragraph and character language chains without using scr
   assert.equal(result.exitCode, 0, result.stderr);
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(run => run.text), Array(6).fill("iı"));
-  assert.deepEqual(runs.map(run => attr(run.properties, "language")), ["en", "tr", "en", "tr", "tr", "en"]);
-  assert.deepEqual(runs.map(run => attr(run.properties, "country")), ["US", "TR", "US", "TR", "TR", "US"]);
+  assert.deepEqual(runs.map(run => run.language), ["en", "tr", "en", "tr", "tr", "en"]);
+  assert.deepEqual(runs.map(run => run.country), ["US", "TR", "US", "TR", "TR", "US"]);
 });

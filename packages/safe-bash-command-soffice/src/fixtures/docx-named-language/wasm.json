@@ -1,0 +1,108 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "edit": "Change only common Effect language/country between tr/TR and en/US. Inherited and Child follow; direct-same and direct-opposite retain their language. Authored iı izmir and direct casing remain unchanged.",
+  "cases": [
+    {
+      "name": "tr-caps-inherited",
+      "sha256": "c88630b5943b20e875cbdd9e928f7726fb3bf43103deb4f05fbcbf8895112e9e",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "tr-caps-direct-same",
+      "sha256": "41ca4cbbb7b4f22dcfb9d711942faec5684d804175f312bcea441576c8c02630",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "tr-caps-direct-off",
+      "sha256": "745d7f21696c69daee0fbd01766ebaf2ec4028daa36a280777f5b60bfe61bfa7",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "tr-caps-child",
+      "sha256": "7a0ac2428b088a64cf8290e3ffaf549591613669915e51b0fa97459e9454bce0",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "en-caps-inherited",
+      "sha256": "ecf8f4103880f42c07c96bb948ec69d0c7010fa035d81b79ecedd6437af875c0",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "en-caps-direct-same",
+      "sha256": "4a75418597be7820fd317c008c5fc779bd35b0261ca52f74903b2dc017a6076c",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "en-caps-direct-off",
+      "sha256": "a6af20080124f4bb5c868265539133ecf867fe3ef762dc7323a77eabd22daf83",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "en-caps-child",
+      "sha256": "8ea6844e17ecb85462eff0cdbe6a0458e10e6950c52e6a6ad5da7b63046d1d67",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "tr-smallCaps-inherited",
+      "sha256": "7014076d947582ace901989d9cca226b6372526723f103ace0ec3936da9f7ec3",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "tr-smallCaps-direct-same",
+      "sha256": "89d5ef36be76efca5e637febdfd2dc2041683d6c97a98bbce0e8191bc55a0af6",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "tr-smallCaps-direct-off",
+      "sha256": "bd9b715b1fae192e34d2823b89f2b536bf8842181505f4c151cb5f8b0a46075b",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "tr-smallCaps-child",
+      "sha256": "30fb1766040625423fbf69a8d7cd82c7d1d3be03ad03fc1bcaa784adbc0b7c33",
+      "language": "tr",
+      "country": "TR"
+    },
+    {
+      "name": "en-smallCaps-inherited",
+      "sha256": "147e0d86f2d701dca449d5de604d2535358470754414ce2435a570701426617a",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "en-smallCaps-direct-same",
+      "sha256": "e205f304522b34ee985fc32738ba7507a6bd80d68e7f09fea8166075faff891d",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "en-smallCaps-direct-off",
+      "sha256": "c3a1507bbd8cc934c5bf213f9fc8bd4f3ad2dd5ed0a164ed840e9e0ee008a369",
+      "language": "en",
+      "country": "US"
+    },
+    {
+      "name": "en-smallCaps-child",
+      "sha256": "4043834ec8989bf4247e35ab996e286665d97fe2dd9f358939a58cdc4024ecd8",
+      "language": "en",
+      "country": "US"
+    }
+  ]
+}

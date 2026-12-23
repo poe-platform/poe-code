@@ -1,0 +1,40 @@
+{
+  "producer": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "records": [
+    {
+      "name": "links.odt",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "referenceSHA256": "a3c1da607aaaa7e8b595e0fd73407b51fea2f92c570bf96bd585cc5a7b79c230",
+      "pageSize": [
+        612,
+        792
+      ],
+      "text": "Sibling manualNested manualShared appendixAbsolute referenceWeb referenceReport pageInternal summarySummary target",
+      "destination": {
+        "page": 0,
+        "kind": "/XYZ",
+        "x": 56.7,
+        "y": 638.7,
+        "text": "Summary target"
+      }
+    },
+    {
+      "name": "links-external.odt",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "referenceSHA256": "b4101a3790773b48c7de42aac3f8d3b94fce50c57cabf3baffbfee372fb02346",
+      "pageSize": [
+        612,
+        792
+      ],
+      "text": "Sibling manualNested manualShared appendixAbsolute referenceWeb referenceReport pageInternal summarySummary target",
+      "destination": {
+        "page": 0,
+        "kind": "/XYZ",
+        "x": 56.7,
+        "y": 638.7,
+        "text": "Summary target"
+      }
+    }
+  ]
+}

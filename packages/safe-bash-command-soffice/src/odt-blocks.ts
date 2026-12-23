@@ -396,6 +396,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       let portionBoundaries: number[] = [];
+      let bookmarks: NonNullable<DocBlock["bookmarks"]> = [];
       type NamedHint = {style: XmlElement; parent: NamedHint | undefined};
       let namedHint: NamedHint | undefined, paintedHint: NamedHint | undefined;
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
@@ -412,8 +413,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
           end++;
         }
-        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(portionBoundaries.length ? {portionBoundaries: portionBoundaries.filter(at => at > trim && at < end).map(at => at - trim)} : {}), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
-        text = ""; styles = []; portionBoundaries = []; paintedHint = undefined; explicitTabs = false; ignoreLeadingSpace = true;
+        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(bookmarks.length ? {bookmarks: bookmarks.map(mark => ({...mark, offset: Math.max(trim, Math.min(end, mark.offset)) - trim}))} : {}), ...(portionBoundaries.length ? {portionBoundaries: portionBoundaries.filter(at => at > trim && at < end).map(at => at - trim)} : {}), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        text = ""; styles = []; portionBoundaries = []; bookmarks = []; paintedHint = undefined; explicitTabs = false; ignoreLeadingSpace = true;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
         if (word) {
@@ -452,6 +453,12 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (word && body && (element.localName === "bookmark" || element.localName === "bookmark-start")
+          && (element.namespace === "text" || element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")) {
+          const name = attribute(element, "name");
+          if (name) bookmarks.push({name, offset: text.length, start: true});
+          return;
+        }
         if (word && element.localName === "ruby") {
           if (ruby) throw new Error("Unsupported nested ODT ruby");
           let name = attribute(element, "style-name"), alignment: string | undefined, position: string | undefined;
@@ -525,10 +532,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const resolved = part.localName === "span" ? font(part, "text", format) : format;
               const spanStyle = part.localName === "span" ? stylesByName.get(`text:${attribute(part, "style-name")}`) : undefined;
               const parentHint = namedHint, parentUri = uri;
-              if (word && inputPath && part.localName === "a" && (part.namespace === "text" || part.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")) {
+              if (word && part.localName === "a" && (part.namespace === "text" || part.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")) {
                 const target = attribute(part, "href");
                 // ODT external references use the package's content.xml base.
-                uri = target && !target.startsWith("#") ? resolveDocxLinkSync(target, `${inputPath}/content.xml`) : undefined;
+                uri = target?.startsWith("#") ? body ? target : undefined
+                  : target && inputPath ? resolveDocxLinkSync(target, `${inputPath}/content.xml`) : undefined;
               }
               if (word && body && spanStyle && namedStyles.has(spanStyle)) namedHint = {style: spanStyle, parent: parentHint};
               inline(part, resolved);

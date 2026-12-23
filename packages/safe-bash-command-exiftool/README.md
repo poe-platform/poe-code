@@ -37,6 +37,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Read an alternate virtual file with `-srcfile other.jpg -ISO -Artist image.jpg`, or use `-srcfile %f.jpg` to expand each operand's base filename. Only the selected source is read; extraction preserves both files. SDK callers use `sourceFile: "other.jpg"` or `sourceFile: "%f.jpg"`. This profile supports one source format for extraction; repeated sources, stdin sources and writes with `-srcfile` are rejected.
+
 Select tags by name, group, or wildcard: `-EXIF:Artist`, `-XMP:all`, and `-GPS*`. `-x XMP:Title` excludes a matching group/tag; `-j -G1` qualifies JSON keys such as `IFD0:Artist`. GPS extraction remains available through `-GPSLatitude` and related tags.
 
 `-php` emits selected metadata as PHP array text, retaining numeric values such as ISO and quoting filenames and descriptive strings. Strings escape PHP interpolation and control characters. `-q` suppresses the multi-file summary on stderr. SDK callers use `format: "php"`; extraction leaves input files unchanged.

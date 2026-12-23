@@ -16,6 +16,7 @@ export interface Invocation {
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   separator?: string;
+  sourceFile?: string;
   listJoin?: string;
   dateFormat?: string;
   language?: "en" | "fr";
@@ -53,6 +54,12 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-srcfile") {
+      if (result.sourceFile !== undefined) throw new Error("Repeated -srcfile options are not yet supported");
+      result.sourceFile = value();
+      if (!result.sourceFile || result.sourceFile === "-") throw new Error("-srcfile requires an explicit VFS file");
+      continue;
+    }
     if (["-ext", "-extension", "--ext", "--extension"].includes(option)) {
       result.extensionFilters.push({ extension: value(), include: !option.startsWith("--") });
       continue;
@@ -198,6 +205,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.sourceFile !== undefined && writing) throw new Error("-srcfile currently requires extraction");
   if (result.verbose && (writing || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Verbose output currently requires JPEG text extraction");
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
   if (!result.files.length && !result.listFormats) throw new Error("No file specified");

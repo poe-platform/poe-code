@@ -8,6 +8,8 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** Read this VFS source instead of each operand; accepts filename formats such as %f.jpg (-srcfile). */
+  readonly sourceFile?: string;
   /** Process only these extensions, ignoring case and a leading dot (-ext). */
   readonly extensions?: readonly string[];
   /** Skip these extensions (--ext); "*" matches all and "." matches no extension. */
@@ -73,7 +75,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["verbose", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["sourceFile", "verbose", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -114,6 +116,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (options.fast !== 2) throw new TypeError("Unsupported ExifTool fast level");
     append("-fast2");
   }
+  if (options.sourceFile !== undefined) { append("-srcfile"); append(options.sourceFile); }
   for (const message of options.echo ?? []) {
     if (message.number !== 1 && message.number !== 2 && message.number !== 3 && message.number !== 4) throw new TypeError("Unsupported ExifTool echo number");
     append("-echo", String(message.number)); append(message.text);

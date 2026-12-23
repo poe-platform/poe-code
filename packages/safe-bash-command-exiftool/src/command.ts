@@ -417,11 +417,16 @@ Limits:
         const writing = invalidNumeric || invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
         const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
         let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0, textRead = 0;
-        for (const file of invocation.files) {
+        for (const operand of invocation.files) {
+          let file = operand;
           await yieldTurn(context.signal);
           context.signal.throwIfAborted();
           let tags: readonly MetadataTag[] = [];
           try {
+            if (invocation.sourceFile !== undefined) {
+              file = outputPath(invocation.sourceFile, operand, 0, resources).path;
+              if (file === "-") throw new Error("-srcfile requires an explicit VFS file");
+            }
             if (invocation.destination !== undefined && invocation.destination !== "-") publication.nextFile(file, resources);
             const { path, original, bytes } = await acquire(file);
             const exv = !bytes.length && file === "-" && (invocation.assignments.length > 0 || invocation.sources.length > 0);
@@ -738,7 +743,9 @@ export function evalSyncExiftool(
     let updated = 0, created = 0, unchanged = 0, textRead = 0;
     const pendingWrites: Array<{ path: string; bytes: Uint8Array }> = [];
 
-    for (const file of invocation.files) {
+    for (const operand of invocation.files) {
+      const file = invocation.sourceFile === undefined ? operand : outputPath(invocation.sourceFile, operand, 0, resources).path;
+      if (invocation.sourceFile !== undefined && file === "-") return undefined;
       const bytes = file === "-" ? inBytes : readFileSync?.(file);
       if (!bytes || !bytes.length || bytes.byteLength > 131072) return undefined;
       const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();

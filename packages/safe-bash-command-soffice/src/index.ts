@@ -6412,7 +6412,7 @@ function* runSofficeSteps(
         } else outBytes = isHtml || lowerIn.endsWith(".md") ? renderBlocksToText(blocks, isHtml && targetExt === "txt" ? "\n" : "\n\n") : inputBytes;
       }
 
-      if (targetExt === "txt" && filterNameRaw === "Text" &&
+      if (targetExt === "txt" && (filterNameRaw === "Text" || !filterNameRaw && lowerIn.endsWith(".rtf")) &&
         ![".pdf", ".xlsx", ".csv", ".ods", ".pptx", ".odp"].some(ext => lowerIn.endsWith(ext)) &&
         !(outBytes[0] === 0xef && outBytes[1] === 0xbb && outBytes[2] === 0xbf)) {
         const encoded = new Uint8Array(outBytes.length + 3);

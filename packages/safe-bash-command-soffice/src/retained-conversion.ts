@@ -342,7 +342,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         if (written !== size) throw new FsError("EIO", { message: "Text encoder returned fewer bytes than measured" });
         output = { position, size };
       }
-      if (format === "txt" && explicitFilter === "Text" &&
+      if (format === "txt" && (explicitFilter === "Text" || !explicitFilter && input.toLowerCase().endsWith(".rtf")) &&
         ![".xlsx", ".csv", ".ods", ".pptx", ".odp"].some(extension => input.toLowerCase().endsWith(extension))) {
         const prefix = new Uint8Array(await storage.read(output.position, Math.min(3, output.size)));
         if (!(prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf)) {

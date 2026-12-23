@@ -12,6 +12,7 @@ export interface MetadataSource {
   after: number;
 }
 export interface Invocation {
+  nextArgument?: number;
   readonly echo: EchoMessage[];
   readonly userParams: Map<string, string>;
   readonly userParamTags: Map<string, string>;
@@ -63,21 +64,25 @@ export interface Invocation {
   groupFamily: 1 | 3 | 4 | 8 | undefined;
   argFormat: boolean; html: boolean; php: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
 }
-export function parseArguments(args: readonly string[], limits: ResourceLimits, echo: EchoMessage[] = []): Invocation {
+export function parseArguments(args: readonly string[], limits: ResourceLimits, echo: EchoMessage[] = [], start = 0): Invocation {
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
-  for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
+  if (!start) for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
   const result: Invocation = { echo, userParams: new Map(), userParamTags: new Map(), tagExtensionFilters: [], alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, php: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
   let valueConvSelector = false;
-  for (let index = 0; index < args.length; index++) {
+  for (let index = start; index < args.length; index++) {
     const arg = args[index]!;
     const option = arg.toLowerCase();
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option.startsWith("-execute") && [...option.slice(8)].every(character => character >= "0" && character <= "9")) {
+      result.nextArgument = index + 1;
+      break;
+    }
     if (option === "-geotag" || option.startsWith("-geotag=")) {
       if (result.geotag !== undefined) throw new Error("Repeated -geotag options are not yet supported");
       result.geotag = option === "-geotag" ? value() : arg.slice(8);

@@ -228,7 +228,7 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
       };
       checkBudget();
       const resources = new Resources({ ...limits, signal: context.signal }, checkBudget, context.memoryBudget);
-      const publication = new Publication({ ...context, checkBudget });
+      let publication = new Publication({ ...context, checkBudget });
       const retainedInputs: ResolvedFusePath[] = [];
       let stdout: OutputOperation | undefined, stderr: OutputOperation | undefined;
       let failed = false, failure: unknown;
@@ -253,6 +253,10 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
       try {
         stdout = createOutputOperation(context, context.stdout);
         stderr = createOutputOperation(context, context.stderr);
+        let args: readonly string[] = context.args;
+        let nextArgument = 0;
+        let files = 0;
+        const run = async () => {
         let latinOutput = false;
         let report: string[] | undefined;
         const output = async (text: string, error = false): Promise<void> => {
@@ -263,6 +267,7 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
           await writeBytes(error ? stderr!.output : stdout!.output, (latinOutput && !error ? encodeLatin(text, resources) : new TextEncoder().encode(text)), context.signal);
         };
         if (context.args.length === 1 && ["--help", "-help", "-?"].includes(context.args[0]!)) {
+          nextArgument = args.length;
           await output(`Usage: exiftool [OPTIONS] [-TAG...] FILE...
        exiftool --help | -help | -?
 
@@ -321,6 +326,7 @@ Limits:
           return { exitCode: 0 };
         }
         if (context.args.length === 1 && (context.args[0] === "-ver" || context.args[0] === "--version")) {
+          nextArgument = args.length;
           await output(exiftoolRegistry.source.version + "\n");
           return { exitCode: 0 };
         }
@@ -348,6 +354,7 @@ Limits:
         let invocation;
         let argumentError: string | undefined;
         try {
+          if (!nextArgument) {
           const carrier = getCommandArguments(context);
           for (let index = 0; index < carrier.values.length; index++) {
             const extent = shellValueByteLength(carrier.values[index]!);
@@ -359,7 +366,11 @@ Limits:
               if (new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) !== context.args[index]) throw new Error("Argv Unicode mismatch");
             } catch { throw new Error("Only qualified UTF-8 argv is currently supported"); }
           }
-          invocation = parseArguments(await expandArgfiles(context.args, context, publication, resources), resources.limits, messages);
+          args = await expandArgfiles(context.args, context, publication, resources);
+          }
+          invocation = parseArguments(args, { ...resources.limits, maxFiles: resources.limits.maxFiles - files }, messages, nextArgument);
+          nextArgument = invocation.nextArgument ?? args.length;
+          files += invocation.files.length * (invocation.alternateFiles.length + 1) + Number(invocation.diff !== undefined) + Number(invocation.geotag !== undefined);
         } catch (error) {
           if (budgetFailure) throw budgetFailure.reason;
           if (resources.memoryFailure) throw resources.memoryFailure.reason;
@@ -369,6 +380,7 @@ Limits:
         }
         await echo();
         if (!invocation) {
+          nextArgument = args.length;
           await output("Error: " + argumentError + "\n", true);
           return await finish(1);
         }
@@ -896,7 +908,7 @@ Limits:
                 resources.admit("work", extent);
                 resources.admit("output", extent);
                 if (converted) resources.admit("retained", extent);
-                await writeBytes(stdout.output, converted ? (invocation.latin ? encodeLatin(tag.value, resources) : new TextEncoder().encode(tag.value)) : tag.raw, context.signal);
+                await writeBytes(stdout!.output, converted ? (invocation.latin ? encodeLatin(tag.value, resources) : new TextEncoder().encode(tag.value)) : tag.raw, context.signal);
               }
               else {
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
@@ -944,7 +956,7 @@ Limits:
           }
           const svg = plot.render();
           const bytes = new TextEncoder().encode(svg);
-          if (invocation.textOut === undefined) await writeBytes(stdout.output, bytes, context.signal);
+          if (invocation.textOut === undefined) await writeBytes(stdout!.output, bytes, context.signal);
           else {
             const path = virtualPath(context.cwd, invocation.textOut, resources);
             try { await publication.publish(path, bytes, null, false); reports++; }
@@ -994,6 +1006,17 @@ Limits:
         if (!invocation.quiet && writing && errors) await output(String(errors).padStart(5) + " files weren't updated due to errors\n", binaryOutput || importing);
         if (errorPath !== undefined && errorFiles.length) await publication.errorFile(errorPath, errorFiles, invocation.errorFile!.overwrite, resources);
         return await finish(errors ? 1 : 0);
+        };
+        let exitCode = 0;
+        do {
+          const result = await run();
+          exitCode ||= result.exitCode;
+          if (nextArgument < args.length) {
+            await publication.close();
+            publication = new Publication({ ...context, checkBudget });
+          }
+        } while (nextArgument < args.length);
+        return { exitCode };
       } catch (error) { failed = true; failure = error; throw error; }
       finally { await cleanup(); const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
     }),
@@ -1025,6 +1048,7 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    if (invocation.nextArgument !== undefined) return undefined;
     if (invocation.geotag !== undefined) return undefined;
     // Plots aggregate files and route their diagnostics separately from the SVG.
     if (invocation.plot) return undefined;

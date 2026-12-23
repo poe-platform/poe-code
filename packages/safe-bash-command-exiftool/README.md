@@ -32,6 +32,7 @@ flowchart LR
 | Read a PHP array | `exiftool -php -ISO -Artist /image.jpg` |
 | Read tab-separated labels and values | `exiftool -t -s -Title /image.png` |
 | Read a single value | `exiftool -n -s3 -ImageWidth /image.png` |
+| Run separate metadata reads | `exiftool -s3 -ISO image.jpg -execute12 -s3 -Artist other.jpg` |
 | Share options across reads | `exiftool -ISO image.jpg -execute -Artist other.jpg -common_args -s3` |
 | Run separate metadata reads | `exiftool -s3 -ISO image.jpg -execute12 -s3 -Artist other.jpg` |
 | Set a title         | `exiftool -Title=Example /image.png`     |
@@ -51,6 +52,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+Use `-execute` or `-execute` followed by digits to separate a finite sequence of invocations. Each boundary resets options and file operands; output stays in invocation order, and all invocations share the command's resource limits. These boundaries do not start a persistent process or emit stay-open readiness markers. The SDK accepts an array of invocation options in `createExiftoolArguments`, for example `[{ files: ["image.jpg"], tags: ["ISO"], style: "values" }, { files: ["other.jpg"], tags: ["Artist"], style: "values" }]`.
 
 Restore an explicit virtual file with `exiftool -restore_original image.jpg` or SDK `restoreOriginal: true`. Its `_original` backup replaces the file byte for byte and is consumed; a missing backup leaves the file unchanged. Restoration does not read image bytes and admits work, retained memory and report output before renaming.
 Append `-common_args` followed by shared options to apply them to each finite `-execute` read, or to a single read without `-execute`. The example above prints the ISO and artist values on separate lines. Shared arguments count toward the argument, work and memory limits each time they are applied; all reads share the same input and output budgets. SDK callers can pass an array to `createExiftoolArguments` with the same presentation options on each item. Common arguments cannot contain another `-common_args` or `-execute`, and argument files cannot introduce `-common_args`.

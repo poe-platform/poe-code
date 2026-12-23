@@ -121,18 +121,9 @@ export interface ExiftoolInvocationOptions {
  * Operands are always literal; option values never acquire flag authority.
  * Argument construction is a separate bounded operation from command execution.
  */
-export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
+export function createExiftoolArguments(input: ExiftoolInvocationOptions | readonly ExiftoolInvocationOptions[], engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["deleteOriginal", "extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
-  resources.admit("retained", 256);
-  for (const key in options) {
-    if (!Object.hasOwn(options, key)) continue;
-    resources.admit("work", key.length * 2 + supported.length);
-    resources.admit("retained", key.length * 2 + 32);
-    if (!supported.includes(key)) throw new TypeError("Unsupported ExifTool SDK option: " + key);
-  }
-  const count = options.files.length + ((options.extensions?.length ?? 0) + (options.excludedExtensions?.length ?? 0)) * 2 + (options.tags?.length ?? 0) + (options.excludedTags?.length ?? 0) * 2 + (options.assignments?.length ?? 0);
-  if (!Number.isSafeInteger(count) || count > resources.limits.maxArguments) throw new RangeError("ExifTool argument count exceeded");
+  const invocations: readonly ExiftoolInvocationOptions[] = Array.isArray(input) ? input : [input as ExiftoolInvocationOptions];
   resources.admit("retained", 256);
   const args: string[] = [];
   const append = (...parts: readonly string[]): void => {
@@ -147,6 +138,18 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     resources.admit("work", length * 4 + 32);
     args.push(parts.join(""));
   };
+  for (const [index, options] of invocations.entries()) {
+  if (index) append("-execute");
+  const supported = ["deleteOriginal", "extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  resources.admit("retained", 256);
+  for (const key in options) {
+    if (!Object.hasOwn(options, key)) continue;
+    resources.admit("work", key.length * 2 + supported.length);
+    resources.admit("retained", key.length * 2 + 32);
+    if (!supported.includes(key)) throw new TypeError("Unsupported ExifTool SDK option: " + key);
+  }
+  const count = options.files.length + ((options.extensions?.length ?? 0) + (options.excludedExtensions?.length ?? 0)) * 2 + (options.tags?.length ?? 0) + (options.excludedTags?.length ?? 0) * 2 + (options.assignments?.length ?? 0);
+  if (!Number.isSafeInteger(count) || count > resources.limits.maxArguments) throw new RangeError("ExifTool argument count exceeded");
   const userParams = new Map<string, string>();
   for (const parameter of options.userParams ?? []) {
     append("-userParam"); append(parameter);
@@ -293,12 +296,22 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   }
   for (const extension of options.extensions ?? []) { append("-ext"); append(extension); }
   for (const extension of options.excludedExtensions ?? []) { append("--ext"); append(extension); }
-  append("--");
-  for (const file of options.files) append(file);
+  if (invocations.length === 1) append("--");
+  for (const file of options.files) {
+    // A batch cannot use -- before a boundary; qualify option-looking filenames.
+    if (invocations.length > 1 && file.startsWith("-") && file !== "-") append("./", file);
+    else append(file);
+  }
+  }
   // Keep unsupported combination and stdin policy identical to CLI admission.
   resources.admit("retained", args.length * 128);
   resources.admit("work", resources.usage.decoded * 4 + args.length * 64);
-  parseArguments(args, resources.limits);
+  let nextArgument = 0, files = 0;
+  do {
+    const invocation = parseArguments(args, { ...resources.limits, maxFiles: resources.limits.maxFiles - files }, [], nextArgument);
+    nextArgument = invocation.nextArgument ?? args.length;
+    files += invocation.files.length * (invocation.alternateFiles.length + 1) + Number(invocation.diff !== undefined) + Number(invocation.geotag !== undefined);
+  } while (nextArgument < args.length);
   return createCommandArguments(args, {
     assertOpen() { engine.signal.throwIfAborted(); },
     reserve(bytes, slots) {

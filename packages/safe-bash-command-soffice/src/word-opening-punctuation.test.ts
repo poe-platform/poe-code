@@ -4,24 +4,26 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import reference from "./fixtures/word-opening-punctuation/wasm-lines.json" with {type: "json"};
 
 // Recorded WASM line partitions, not font-shape or vertical-metric parity.
+for (const route of ["command", "sync"] as const)
 for (const format of ["docx", "odt"])
 for (const sample of reference.samples)
-it(`keeps opening punctuation with following text: ${sample.name} (${format})`, async () => {
+it(`keeps opening punctuation with following text: ${sample.name} (${format}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/word-opening-punctuation/${sample.name}.${format}`, import.meta.url)));
-  const glyphs = await convert(input, format);
+  const glyphs = route === "sync" ? convertSync(input, format) : await convert(input, format);
   const lines = new Map<number, string>();
   for (const glyph of glyphs!) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
   assert.deepEqual([...lines.values()], sample.lines);
   assert.equal(glyphs!.map(glyph => glyph.unicode).join(""), sample.lines.join(""));
 });
 
+for (const route of ["command", "sync"] as const)
 for (const format of ["docx", "odt"])
-it(`keeps opening punctuation across styles and single-byte stream chunks (${format})`, async t => {
+it(`keeps opening punctuation across styles${route === "command" ? " and single-byte stream chunks" : ""} (${format}, ${route})`, async t => {
   const stream = RetainedOfficeBlocks.prototype.streamBlock;
   t.mock.method(RetainedOfficeBlocks.prototype, "streamBlock", async function*(this: RetainedOfficeBlocks, ...args: Parameters<typeof stream>) {
     for await (const bytes of stream.call(this, ...args)) for (const byte of bytes) yield Uint8Array.of(byte);
@@ -41,7 +43,8 @@ it(`keeps opening punctuation across styles and single-byte stream chunks (${for
       .replace("中文中文（中文中", '中文中文</text:span><text:span text:style-name="T2">（</text:span><text:span text:style-name="T1">中</text:span><text:span text:style-name="T2">文中');
   }
   entries.set(name, new TextEncoder().encode(xml));
-  const glyphs = await convert(createStoredZipArchive(Object.fromEntries(entries)), format);
+  const input = createStoredZipArchive(Object.fromEntries(entries));
+  const glyphs = route === "sync" ? convertSync(input, format) : await convert(input, format);
   const lines = new Map<number, string>();
   for (const glyph of glyphs!) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
   assert.deepEqual([...lines.values()], reference.samples[0]!.lines);
@@ -52,6 +55,39 @@ it(`preserves opening-punctuation output on ${failure}`, async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/word-opening-punctuation/paren.docx", import.meta.url)));
   await convert(input, "docx", failure);
 });
+
+for (const format of ["docx", "odt"])
+it(`keeps opening punctuation with inherited text properties (${format}, sync)`, async () => {
+  const entries = readZipArchiveEntries(new Uint8Array(await readFile(new URL(`./fixtures/word-opening-punctuation/paren.${format}`, import.meta.url))));
+  const name = format === "docx" ? "word/document.xml" : "content.xml";
+  let xml = new TextDecoder().decode(entries.get(name));
+  if (format === "docx") {
+    const properties = xml.slice(xml.indexOf("<w:rPr>"), xml.indexOf("</w:rPr>") + 8);
+    entries.set("word/styles.xml", new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Parent"><w:name w:val="Parent"/>${properties}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Parent"/></w:style></w:styles>`));
+    xml = xml.replace(properties, '<w:rPr><w:rStyle w:val="Child"/></w:rPr>');
+  } else {
+    const start = xml.indexOf('<style:style style:name="T1"'), end = xml.indexOf("</style:style>", start) + 14;
+    const parent = xml.slice(start, end).replace('style:name="T1"', 'style:name="Parent"');
+    xml = xml.slice(0, start) + parent + '<style:style style:name="T1" style:family="text" style:parent-style-name="Parent"/>' + xml.slice(end);
+  }
+  entries.set(name, new TextEncoder().encode(xml));
+  const glyphs = convertSync(createStoredZipArchive(Object.fromEntries(entries)), format);
+  const lines = new Map<number, string>();
+  for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()], reference.samples[0]!.lines);
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), reference.samples[0]!.lines.join(""));
+});
+
+function convertSync(input: Uint8Array, format: string) {
+  const sourcePath = `/input/input.${format}`, original = input.slice();
+  const files = new Map([[sourcePath, input]]);
+  const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "--outdir", "/output", sourcePath], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get(sourcePath), original);
+  const pdf = PdfDocument.load(files.get("/output/input.pdf")!);
+  assert.equal(pdf.pageCount, 1);
+  return pdf.getPage(0).evaluateDisplayList().glyphs;
+}
 
 async function convert(input: Uint8Array, format: string, failure?: "cancellation" | "output limit") {
   const fs = createMemoryFuseFileSystem(), original = input.slice();

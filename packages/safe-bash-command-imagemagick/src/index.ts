@@ -24011,13 +24011,19 @@ function* parseCompositeArgumentsSteps(argv: readonly string[]): Generator<void,
         else if (t === "-gravity" || t === "-geometry" || t === "-compose" || t === "-quality" || t === "-define" || t === "-resize" || t === "-fuzz" || t === "-depth" || t === "-endian" || t === "-interlace" || t === "-colorspace" || t === "-channel") {
             options.push(t, argv[++i] ?? "");
         }
+        else if (t === "-virtual-pixel") {
+            const method = argv[++i];
+            if (method === undefined) return { exitCode: 1, stdout: "", stderr: "composite: missing argument '-virtual-pixel'\n" };
+            if (!parseMagickVirtualPixel(method)) return { exitCode: 1, stdout: "", stderr: `composite: unrecognized virtual pixel method '${method}'\n` };
+            options.push(t, method);
+        }
         else if (t === "-limit") {
             const resource = argv[++i], value = argv[++i];
             if (resource === undefined || value === undefined)
                 return { exitCode: 1, stdout: "", stderr: "composite: missing argument '-limit'\n" };
             limits.push(t, resource, value);
         }
-        else if (t === "+channel") {
+        else if (t === "+channel" || t === "+virtual-pixel") {
             options.push(t);
         }
         else if (t === "-swap" || t === "+swap") {

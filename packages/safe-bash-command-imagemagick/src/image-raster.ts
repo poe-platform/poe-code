@@ -41,7 +41,7 @@ export function pngInputMetadata<T extends ImageMetadata & Pick<HueMetadata, "ma
 
 /** Raster file adapters keep PDF indexes and pixels in the caller's storage. */
 export async function decodeFileImage(source: ImageByteSource, storage: ImageByteStorage, filesystem: FuseFileSystem, cwd: string, signal: AbortSignal, options: SharpInputOptions, webpMetadata?: ImageMetadata): Promise<StoredRgbaImage> {
-    const metadata = rleMetadata(await source.read(0, Math.min(16, source.size), { signal }), source.size, options);
+    const metadata = webpMetadata ? undefined : rleMetadata(await source.read(0, Math.min(16, source.size), { signal }), source.size, options);
     if (metadata) {
         const position = storage.allocate(metadata.width * metadata.height * 4);
         const steps = rlePixelSteps(metadata.width, metadata.height, source.size);

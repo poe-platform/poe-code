@@ -1,0 +1,36 @@
+{
+  "source": "@matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8 WASM ODT export of the exact color-transformed whitespace control. Namespace-aware character/color extraction expands only text:s, text:tab and text:line-break; no whitespace normalization or visual/page/font qualification.",
+  "inputSHA256": "9c413cb9ff7fb714875b9742ecab4be2fded518491c083bf57b72864d3d756d4",
+  "referenceSHA256": "da0b3a7b0f0d6d808307f177a4a17385e3b152ca47013492bae6806cb06dcf56",
+  "paragraphs": [
+    [
+      {
+        "text": " BEFORE\u2006 \u2006 \u2006 ",
+        "color": "#cc0000"
+      },
+      {
+        "text": " SAMPLE\tX",
+        "color": "#0033cc"
+      },
+      {
+        "text": " ",
+        "color": "#cc0000"
+      },
+      {
+        "text": "AFTER ",
+        "color": "auto"
+      },
+      {
+        "text": " .",
+        "color": "#cc0000"
+      }
+    ],
+    [],
+    [
+      {
+        "text": "SECOND",
+        "color": "auto"
+      }
+    ]
+  ]
+}

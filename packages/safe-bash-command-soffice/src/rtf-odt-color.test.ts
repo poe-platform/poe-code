@@ -8,6 +8,7 @@ import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeFi
 import inputs from "./rtf-docx-family-cases.json" with {type: "json"};
 import recorded from "./rtf-odt-color-cases.json" with {type: "json"};
 import controls from "./rtf-odt-family-controls.json" with {type: "json"};
+import whitespace from "./rtf-odt-color-whitespace.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM ODT exports,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; no live reference tool.
@@ -83,11 +84,15 @@ for (const sample of controls.controls)
 it(`preserves normalized color ownership for ${sample.name}`, async () => {
   const input = encode(sample.rtf.replace("\\rtf1", String.raw`\rtf1{\colortbl;\red204\green0\blue0;\red0\green51\blue204;\red0\green0\blue0;\red1\green254\blue3;}`)
     .replaceAll("\\f0", "\\f0\\cf0").replaceAll("\\f1", "\\f1\\cf1").replaceAll("\\f2", "\\f2\\cf2").replaceAll("\\f3", "\\f3\\cf3").replaceAll("\\f4", "\\f4\\cf4"));
+  if (sample.name === "whitespace") assert.equal(createHash("sha256").update(input).digest("hex"), whitespace.inputSHA256);
   const rgb = new Map([["Calibri", "auto"], ["Arial", "#cc0000"], ["Courier New", "#0033cc"], ["Liberation Mono", "#000000"], ['ACME & "Sans" <One>', "#01fe03"]]);
   const files = new Map([["/input.rtf", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const expected = sample.paragraphs.map(runs => runs.flatMap(([text, family]) => [...text!].map(character => [character, family ? rgb.get(family) : "auto"])));
+  // The color-transformed whitespace input has its own qualified WASM export.
+  const expected = sample.name === "whitespace"
+    ? whitespace.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(character => [character, run.color])))
+    : sample.paragraphs.map(runs => runs.flatMap(([text, family]) => [...text!].map(character => [character, family ? rgb.get(family) : "auto"])));
   if (sample.name === "no-font-table") expected[0]!.unshift([" ", "auto"]);
   assert.deepEqual(colors(files.get("/input.odt")!), expected);
   assert.deepEqual(files.get("/input.rtf"), input);

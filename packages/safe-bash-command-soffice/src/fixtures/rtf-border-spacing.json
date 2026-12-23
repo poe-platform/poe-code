@@ -1,0 +1,200 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {}
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "docx-top",
+      "format": "docx",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "top": {
+              "val": "single",
+              "sz": "8",
+              "space": "0",
+              "color": "000000"
+            }
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "docx-spaced",
+      "format": "docx",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp80\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "top": {
+              "val": "single",
+              "sz": "8",
+              "space": "4",
+              "color": "000000"
+            }
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "docx-none",
+      "format": "docx",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrnone Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {}
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "docx-plain-keeps",
+      "format": "docx",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border \\plain\\f0\\fs22\\kerning1paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "top": {
+              "val": "single",
+              "sz": "8",
+              "space": "0",
+              "color": "000000"
+            }
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {}
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "odt-top",
+      "format": "odt",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "padding": "0in",
+            "border-left": "none",
+            "border-right": "none",
+            "border-top": "0.99pt solid #000000",
+            "border-bottom": "none"
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "odt-spaced",
+      "format": "odt",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp80\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "padding-left": "0in",
+            "padding-right": "0in",
+            "padding-top": "0.0555in",
+            "padding-bottom": "0in",
+            "border-left": "none",
+            "border-right": "none",
+            "border-top": "0.99pt solid #000000",
+            "border-bottom": "none"
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "odt-none",
+      "format": "odt",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrnone Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "padding": "0in",
+            "border": "none"
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    },
+    {
+      "name": "odt-plain-keeps",
+      "format": "odt",
+      "input": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border \\plain\\f0\\fs24\\kerning0paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "borders": [
+        {
+          "text": "Border paragraph.",
+          "properties": {
+            "padding": "0in",
+            "border-left": "none",
+            "border-right": "none",
+            "border-top": "0.99pt solid #000000",
+            "border-bottom": "none"
+          }
+        },
+        {
+          "text": "Second visible.",
+          "properties": {}
+        }
+      ]
+    }
+  ]
+}

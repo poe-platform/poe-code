@@ -3053,10 +3053,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (paragraphBox) {
           const x1 = left() + (block.indent?.left ?? 0), x2 = left() + contentWidth() - (block.indent?.right ?? 0);
           for (const [edge, fromX, fromY, toX, toY] of [
-            ["top", x1, boxTop - inset("top") / 2, x2, boxTop - inset("top") / 2],
-            ["right", x2 - inset("right") / 2, boxTop, x2 - inset("right") / 2, boxBottom],
-            ["bottom", x1, boxBottom + inset("bottom") / 2, x2, boxBottom + inset("bottom") / 2],
-            ["left", x1 + inset("left") / 2, boxTop, x1 + inset("left") / 2, boxBottom]
+            ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
+            ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxTop, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxBottom],
+            ["bottom", x1, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
+            ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxTop, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxBottom]
           ] as const) {
             const edgeBorder = paragraphBox.borders[edge];
             if (!edgeBorder || edge === "top" && lineIndex !== 0 || edge === "bottom" && !lastLine) continue;
@@ -5863,7 +5863,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     }
     if (step.kind === "text" && !story) { list = step.list;
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
-      paragraphBox = rtfParagraphBox(step.paragraphBorders ?? 0, step.paragraphBorderWidths ?? []);
+      paragraphBox = rtfParagraphBox(step.paragraphBorders ?? 0, step.paragraphBorderWidths ?? [], step.paragraphBorderSpaces ?? []);
       paragraphFill = step.paragraphFill ? (step.paragraphFill - 1).toString(16).padStart(6, "0") : undefined;
       outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "sequence") {

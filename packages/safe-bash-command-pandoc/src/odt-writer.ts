@@ -1,3 +1,4 @@
+import {odtFontSize, odtFontSizeStyle} from "./odt-font-size.js";
 import {odtBaseStyles, odtDocumentNamespaces, odtStylesDocument} from "./odt-styles.js";
 import {encodeXML} from "entities";
 import type {Block, Inline} from "./ast-types.js";
@@ -10,6 +11,7 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
   const mediaTypes = new Map<string, string>();
   const images = new Map<string, {name: string; width: number; height: number}>();
   const styles = new Map(odtBaseStyles);
+  const fontSizes = new Map<number, string>();
   let serial = 0;
   let noteSerial = 0;
   const escaped = (value: string): string => {
@@ -28,7 +30,18 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
         case "LineBreak": output.push("<text:line-break/>"); break;
         case "Strong": case "Emph": case "Strikeout": case "Superscript": case "Subscript": case "Underline": case "SmallCaps": output.push(`<text:span text:style-name="${node.t}">${await inlines(node.c)}</text:span>`); break;
         case "Code": output.push(`<text:span text:style-name="Source_20_Text">${text(node.c[1])}</text:span>`); break;
-        case "Span": case "Cite": output.push(await inlines(node.c[1])); break;
+        case "Span": {
+          const style = node.c[0][2].find(([name]) => name === "style")?.[1];
+          const size = style === undefined ? undefined : await odtFontSize([style], ctx);
+          if (size === undefined) output.push(await inlines(node.c[1]));
+          else {
+            let name = fontSizes.get(size);
+            if (!name) {const entry = odtFontSizeStyle(size, ctx); name = entry.name; fontSizes.set(size, name); styles.set(name, entry.xml);}
+            output.push(`<text:span text:style-name="${name}">${await inlines(node.c[1])}</text:span>`);
+          }
+          break;
+        }
+        case "Cite": output.push(await inlines(node.c[1])); break;
         case "Quoted": output.push((node.c[0] === "SingleQuote" ? "‘" : "“") + await inlines(node.c[1]) + (node.c[0] === "SingleQuote" ? "’" : "”")); break;
         case "Link": output.push(`<text:a xlink:type="simple" xlink:href="${escaped(node.c[2][0])}">${await inlines(node.c[1])}</text:a>`); break;
         case "Note": {

@@ -11,7 +11,7 @@ const para = (...c: Inline[]): Block => ({t: "Para", c});
 const row = (text: string): [Attr, [Attr, "AlignDefault", number, number, Block[]][]] => [attr, [[attr, "AlignDefault", 1, 1, [para(str(text)), para(str("tail"))]]]];
 const segment = (marker: number, data: number[]) => [255, marker, (data.length + 2) >>> 8, (data.length + 2) & 255, ...data];
 const picture = new Uint8Array([255,216,...segment(219,[0,...Array<number>(64).fill(1)]),...segment(192,[8,0,1,0,1,1,1,0x11,0]),...segment(196,[0,1,...Array<number>(15).fill(0),0,16,1,...Array<number>(15).fill(0),0]),...segment(218,[1,1,0,0,63,0]),0x3f,255,217]);
-const fontFixture: Block[] = [para({t: "Span", c: [["", [], [["font-family", "Zeta"], ["color", "#Ff0000"]]], [str("styled")]]})];
+const fontFixture: Block[] = [para({t: "Span", c: [["", [], [["font-family", "Zeta"], ["color", "#Ff0000"], ["style", "font-size:18pt"]]], [str("styled")]]})];
 const metadata = (blocks: Block[]) => blocks === fontFixture ? {"rtf-fonts": {t: "MetaList" as const, c: ["Zeta", "Alpha", "Zeta"].map(c => ({t: "MetaString" as const, c}))}} : {};
 const fixtures: Block[][] = [
   fontFixture,

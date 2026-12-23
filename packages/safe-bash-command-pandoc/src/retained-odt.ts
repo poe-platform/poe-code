@@ -1,3 +1,5 @@
+import {odtFontSize, odtFontSizeStyle} from "./odt-font-size.js";
+import {BackedTextSet} from "./backed-text-set.js";
 import {emitRetainedOutput} from "./retained-output-budgets.js";
 import type {prepareRetainedImageResources} from "./retained-image-resources.js";
 import {retainedImageLength} from "./image-dimensions.js";
@@ -21,6 +23,7 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
   const release = context.onClose(() => storage.close()), text = new BackedText(storage, units => context.cooperate(units));
   const mediaManifest = emptyText(), images = new IntegerTable(storage); let imageCount = 0;
   const content = emptyText(), styles = await text.from(odtBaseStyles.values());
+  const fontSizes = new BackedTextSet(storage, text);
   let top = 0, serial = 0, noteSerial = 0, failure: {reason: unknown} | undefined;
   const fail = (message: string, code: "E_PARSE" | "E_UNSUPPORTED_FEATURE" = "E_PARSE"): never => {throw new PandocError(code, "convert", message, "odt");};
   const add = async (value: string) => {await text.append(content, await text.from([value]));};
@@ -97,7 +100,24 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
         else if (["Strong", "Emph", "Strikeout", "Superscript", "Subscript", "Underline", "SmallCaps"].includes(tag))
           await sequence(literal(`<text:span text:style-name="${tag}">`), list(c, "inline"), literal("</text:span>"));
         else if (tag === "Code") await sequence(literal('<text:span text:style-name="Source_20_Text">'), {op: "escape", node: await at(c, 1), mode: "text"}, literal("</text:span>"));
-        else if (tag === "Span" || tag === "Cite") await push(list(await at(c, 1), "inline"));
+        else if (tag === "Span") {
+          let size: number | undefined;
+          for await (const pair of tree.children(await at(c + 32, 2))) {
+            if (await tree.smallText(pair + 32, 5) !== "style") continue;
+            size = await odtFontSize(tree.scalarChunks(await at(pair, 1)), context); break;
+          }
+          if (size === undefined) await push(list(await at(c, 1), "inline"));
+          else {
+            const key = String(size);
+            if (!await fontSizes.has(key)) {
+              const entry = odtFontSizeStyle(size, context);
+              await fontSizes.add(key); await text.append(styles, await text.from([entry.xml]));
+            }
+            const name = `FontSize${size}`.split("+").join("_");
+            await sequence(literal(`<text:span text:style-name="${name}">`), list(await at(c, 1), "inline"), literal("</text:span>"));
+          }
+        }
+        else if (tag === "Cite") await push(list(await at(c, 1), "inline"));
         else if (tag === "Quoted") {const single = await tagOf(c + 32) === "SingleQuote"; await sequence(literal(single ? "‘" : "“"), list(await at(c, 1), "inline"), literal(single ? "’" : "”"));}
         else if (tag === "Link") await sequence(literal('<text:a xlink:type="simple" xlink:href="'), {op: "escape", node: (await at(c, 2)) + 32}, literal('">'), list(await at(c, 1), "inline"), literal("</text:a>"));
         else if (tag === "Note") {

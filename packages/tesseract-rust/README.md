@@ -92,6 +92,8 @@ image and profile remain in the searchable PDF.
 Page selection retains all pages and reports skipped ranges in the sidecar.
 Rotation uses the bundled Tesseract orientation model and preserves the original
 PDF content, with the searchable text positioned in the corrected orientation.
+PDF pages with a nondefault `UserUnit` retain their physical scale, page boxes,
+and fitted text positions; oversampling and pixel limits use the physical size.
 
 Redo replaces invisible OCR while retaining visible text and images. It cannot
 be combined with deskew, final cleaning, or background removal. Text used as a

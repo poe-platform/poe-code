@@ -247,9 +247,12 @@ pub fn recognize_pdf(
             ));
         }
         let mut geometry = geometry(&doc, id)?;
-        let dpi = page_dpi(&doc, id)?.max(pdf_options.oversample).max(1);
-        let pixel_width = ((geometry[2] - geometry[0]) * f64::from(dpi) / 72.).ceil();
-        let pixel_height = ((geometry[3] - geometry[1]) * f64::from(dpi) / 72.).ceil();
+        let unit = user_unit(&doc, id)?;
+        let dpi = page_dpi(&doc, id, unit)?.max(pdf_options.oversample).max(1);
+        // The rasterizer uses physical DPI; the retained page uses PDF units.
+        let scale = 72. / (f64::from(dpi) * unit);
+        let pixel_width = ((geometry[2] - geometry[0]) / scale).ceil();
+        let pixel_height = ((geometry[3] - geometry[1]) / scale).ceil();
         if pixel_width * pixel_height > options.limits.max_pixels as f64 {
             return Err("PDF page pixel limit exceeded".into());
         }
@@ -378,7 +381,7 @@ pub fn recognize_pdf(
         }
         recognition.text.clear();
         recognition.hocr = String::new();
-        results.push((id, geometry, dpi, recognition));
+        results.push((id, geometry, scale, recognition));
     }
     if let Some(first) = skipped_from {
         append_skipped(&mut text, first, *pages.keys().last().unwrap());
@@ -388,7 +391,7 @@ pub fn recognize_pdf(
     }
     if !results.is_empty() {
         let font = PdfFont::new(&mut doc, &text)?;
-        for (id, rect, dpi, result) in results {
+        for (id, rect, scale, result) in results {
             remaining_time(options, started)?;
             let rotation = inherited(&doc, id, b"Rotate")?
                 .map(|value| value.as_i64())
@@ -430,7 +433,7 @@ pub fn recognize_pdf(
             // restoring the initial page transform and clipping state before the overlay.
             let prefix = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
             let mut content = b"\nQ\n".to_vec();
-            content.extend(font.overlay(&font_name, &result, rect, rotation, dpi)?);
+            content.extend(font.overlay(&font_name, &result, rect, rotation, scale)?);
             let suffix = doc.add_object(Stream::new(Dictionary::new(), content));
             let mut contents = vec![Object::Reference(prefix)];
             contents.extend(doc.get_page_contents(id).into_iter().map(Object::Reference));
@@ -527,7 +530,7 @@ fn append_skipped(text: &mut String, first: u32, last: u32) {
     }
 }
 
-fn page_dpi(doc: &Document, id: ObjectId) -> Result<u32, String> {
+fn page_dpi(doc: &Document, id: ObjectId, unit: f64) -> Result<u32, String> {
     fn scan(
         doc: &Document,
         data: &[u8],
@@ -651,7 +654,7 @@ fn page_dpi(doc: &Document, id: ObjectId) -> Result<u32, String> {
         doc,
         &doc.get_page_content(id).map_err(|e| e.to_string())?,
         &resources,
-        [1., 0., 0., 1., 0., 0.],
+        [unit, 0., 0., unit, 0., 0.],
         0,
     )?;
     Ok(if dpi > 0. { dpi.ceil() as u32 } else { 400 })
@@ -828,10 +831,23 @@ fn geometry(doc: &Document, id: ObjectId) -> Result<[f64; 4], String> {
     if !rect.iter().all(|v| v.is_finite()) || rect[2] <= rect[0] || rect[3] <= rect[1] {
         return Err("Invalid PDF page dimensions".into());
     }
-    if inherited(doc, id, b"UserUnit")?.is_some_and(|v| v.as_float().ok() != Some(1.)) {
-        return Err("PDF UserUnit values other than 1 are not supported".into());
-    }
     Ok(rect)
+}
+
+fn user_unit(doc: &Document, id: ObjectId) -> Result<f64, String> {
+    // UserUnit belongs to the page itself, unlike MediaBox and Rotate.
+    let page = doc.get_dictionary(id).map_err(|e| e.to_string())?;
+    let Ok(value) = page.get(b"UserUnit") else {
+        return Ok(1.);
+    };
+    let unit = doc
+        .dereference(value)
+        .and_then(|(_, value)| value.as_float())
+        .map_err(|_| "Invalid PDF UserUnit")?;
+    if !unit.is_finite() || unit <= 0. {
+        return Err("Invalid PDF UserUnit".into());
+    }
+    Ok(f64::from(unit))
 }
 
 fn numeric_fallback(c: char) -> Option<char> {
@@ -914,7 +930,7 @@ impl PdfFont {
         result: &Recognition,
         rect: [f64; 4],
         rotation: i64,
-        dpi: u32,
+        scale: f64,
     ) -> Result<Vec<u8>, String> {
         struct Word<'a> {
             line: [&'a str; 4],
@@ -939,7 +955,6 @@ impl PdfFont {
             });
         }
         let mut content = String::from("q\nBT\n3 Tr\n");
-        let scale = 72. / f64::from(dpi);
         for (index, line) in words.chunk_by_mut(|a, b| a.line == b.line).enumerate() {
             if index > 0 {
                 content.push_str("ET\nBT\n");
@@ -1070,7 +1085,7 @@ impl ImagePdf {
             artifacts: Vec::new(),
             diagnostics: String::new(),
         };
-        let overlay = font.overlay("OCR", &result, rect, 0, dpi)?;
+        let overlay = font.overlay("OCR", &result, rect, 0, 72. / f64::from(dpi))?;
         let stream = self.doc.add_object(Stream::new(Dictionary::new(), overlay));
         let mut contents: Vec<_> = self
             .doc
@@ -1110,6 +1125,27 @@ impl ImagePdf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn user_unit_is_page_local_and_must_be_positive_and_finite() {
+        let mut doc = Document::new();
+        let parent = doc.add_object(dictionary! { "UserUnit" => 2 });
+        let page = doc.add_object(dictionary! { "Parent" => parent });
+        assert_eq!(user_unit(&doc, page).unwrap(), 1.);
+        for value in [
+            Object::Integer(0),
+            Object::Integer(-1),
+            Object::Real(f32::INFINITY),
+            Object::Real(f32::NAN),
+            Object::string_literal("1.5"),
+        ] {
+            doc.get_dictionary_mut(page).unwrap().set("UserUnit", value);
+            assert_eq!(user_unit(&doc, page).unwrap_err(), "Invalid PDF UserUnit");
+        }
+        let unit = doc.add_object(Object::Real(1.5));
+        doc.get_dictionary_mut(page).unwrap().set("UserUnit", unit);
+        assert_eq!(user_unit(&doc, page).unwrap(), 1.5);
+    }
 
     #[test]
     fn arabic_overlay_uses_visual_order_without_reversing_latin_or_numbers() {
@@ -1171,7 +1207,7 @@ mod tests {
         let font = PdfFont::new(&mut doc, &result.text).unwrap();
         for rotation in [0, 90, 180, 270] {
             let overlay = font
-                .overlay("OCR", &result, [0., 0., 600., 600.], rotation, 72)
+                .overlay("OCR", &result, [0., 0., 600., 600.], rotation, 1.)
                 .unwrap();
             let operations = lopdf::content::Content::decode(&overlay)
                 .unwrap()
@@ -1324,7 +1360,7 @@ mod tests {
                 diagnostics: String::new(),
             };
             let overlay = font
-                .overlay("OCR", &result, [0., 0., 600., 110.], rotation, 72)
+                .overlay("OCR", &result, [0., 0., 600., 110.], rotation, 1.)
                 .unwrap();
             let operations = lopdf::content::Content::decode(&overlay).unwrap();
             let position = operations

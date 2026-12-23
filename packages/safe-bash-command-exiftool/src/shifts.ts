@@ -23,7 +23,7 @@ export function isNumericShift(value: string): boolean {
 }
 
 /** Scalar -= is conditional deletion; only date tags subtract a duration. */
-export function editScalar(current: string | undefined, assignment: { name: string; operation: "set" | "add" | "remove"; value: string }, onNonNumeric?: () => void): string | undefined {
+export function editScalar(current: string | undefined, assignment: { name: string; operation: "set" | "add" | "remove"; value: string; numeric?: boolean }, onNonNumeric?: () => void): string | undefined {
   const { name, operation, value } = assignment;
   if (operation === "set") return value || undefined;
   if (current === undefined) return undefined;
@@ -55,7 +55,12 @@ export function editScalar(current: string | undefined, assignment: { name: stri
     const day = [shifted.getUTCFullYear().toString().padStart(4, "0"), String(shifted.getUTCMonth() + 1).padStart(2, "0"), String(shifted.getUTCDate()).padStart(2, "0")].join(":");
     return day + " " + [shifted.getUTCHours(), shifted.getUTCMinutes(), shifted.getUTCSeconds()].map(n => String(n).padStart(2, "0")).join(":") + current.slice(19);
   }
-  if (operation === "remove") return current === value ? undefined : current;
+  if (operation === "remove") {
+    // FocalLength PrintConvInv removes the unit, preserving the numeric spelling.
+    const match = name === "FocalLength" && !assignment.numeric && value.endsWith("mm")
+      ? value.slice(0, -2).trimEnd() : value;
+    return current === match ? undefined : current;
+  }
   if (!isNumericShift(value)) throw new Error("Shift value for " + name + " is not a number");
   if (!isNumericShift(current)) { onNonNumeric?.(); return current; }
   const next = Number(current.replace(",", ".")) + Number(value.replace(",", "."));

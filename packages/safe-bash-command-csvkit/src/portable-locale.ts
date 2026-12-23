@@ -1,6 +1,6 @@
 import type { LocaleServices } from "./contracts.js";
 import { Decimal } from "./types/decimal.js";
-import { CsvkitBlocked, CsvkitOutputBudgetError } from "./errors.js";
+import { CsvkitBlocked, CsvkitDiagnostic, CsvkitOutputBudgetError } from "./errors.js";
 
 function groupInteger(value: string, grouping: boolean): string {
   if (!grouping) return value;
@@ -42,7 +42,7 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
     // Decimal patterns request grouping explicitly; printf uses the locale.
     if (locale === "C" || locale === "POSIX" || locale.startsWith("C.")) grouping = false;
     if (format === "%s") return value;
-    if (format.startsWith("%,")) format = "%" + format.slice(2);
+    if (format.startsWith("%,")) throw new CsvkitDiagnostic("TypeError: not enough arguments for format string");
     if (format === "%d" || format === "%i") {
       // Admit parsing and coefficient conversion before creating BigInts/text.
       budget?.step(value.length * value.length);

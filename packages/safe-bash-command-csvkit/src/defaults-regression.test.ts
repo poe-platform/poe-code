@@ -112,7 +112,7 @@ test.each([
 });
 
 
-test.each([[[], "1,230\n"], [["-G"], "1230\n"]] as const)("csvstat preserves integer zeroes with decimal patterns (%s)", async (args, stdout) => {
+test.each([[[], "1,23\n"], [["-G"], "123\n"]] as const)("csvstat strips terminal zeroes from decimal patterns (%s)", async (args, stdout) => {
   expect(await invoke("csvstat", "a\n1230\n", ["--min", "--decimal-format", "#,##0.###", ...args]))
     .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
 });
@@ -125,9 +125,31 @@ test("portable csvstat formats decimal scores without host locale bindings", asy
   expect(result.stdout).toContain("88.75");
 });
 
-test.each([[[], "1234.5\n"], [["-G"], "1234.5\n"]] as const)("portable csvstat keeps printf output ungrouped in the C locale (%s)", async (args, stdout) => {
-  expect(await invoke("csvstat", "score\n1234.5\n", ["--min", "--decimal-format", "%,.3f", ...args]))
-    .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
+// Recorded csvkit 2.2.0 / CPython 3.14.2 results, LC_ALL=C.
+test.each([
+  ["%,.3f", "None\n"],
+  ["%,.2e", "None\n"],
+  ["%,d", "None\n"],
+  ["%.3f", "1234.5\n"]
+])("portable csvstat preserves the per-statistic result for %s", async (format, stdout) => {
+  for (const args of [[], ["-G"], ["-y0"], ["-G", "-y0"]]) {
+    expect(await invoke("csvstat", "score\n1234.5\n", ["--min", "--decimal-format", format, ...args]))
+      .toEqual({ exitCode: 0, stdout, stderr: args.includes("-y0") ? "" : sniffWarning });
+  }
+});
+
+test("csvstat continues with other columns after a decimal format failure", async () => {
+  expect(await invoke("csvstat", "score,date\n1234.5,2026-12-18\n", ["-y0", "--min", "--decimal-format", "%,.3f"]))
+    .toEqual({ exitCode: 0, stdout: "  1. score: None\n  2. date: 2026-12-18\n", stderr: "" });
+});
+
+test("csvstat bounds the per-statistic failure output", async () => {
+  const result = await invoke("csvstat", "score\n1234.5\n", ["-y0", "--min", "--decimal-format", "%,.3f"], {}, {
+    limits: { maxOutputBytes: 4 }
+  });
+  expect(result.exitCode).toBe(78);
+  expect(result.stdout).toBe("");
+  expect(new TextEncoder().encode(result.stdout + result.stderr).length).toBeLessThanOrEqual(4);
 });
 
 test("portable csvsql executes a query with its default SQLite provider", async () => {

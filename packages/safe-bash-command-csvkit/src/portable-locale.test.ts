@@ -1,5 +1,6 @@
 import { test, expect, vi } from "vitest";
 import { portableLocale } from "./portable-locale.js";
+import { CsvkitDiagnostic } from "./errors.js";
 import { defaultLimits } from "./engine.js";
 
 test("portable C formatting rounds binary floats half-even and keeps fixed notation", () => {
@@ -23,8 +24,7 @@ test.each([
 });
 
 test.each(["C", "C.UTF-8", "C.utf8", "POSIX"])("portable printf formats omit C-locale grouping in %s", locale => {
-  expect(portableLocale.formatNumber("1234.5", locale, "%,.3f", true)).toBe("1234.500");
-  expect(portableLocale.formatNumber("1234.5", locale, "%,.3f", false)).toBe("1234.500");
+  expect(portableLocale.formatNumber("1234.5", locale, "%.3f", true)).toBe("1234.500");
   expect(portableLocale.formatNumber("-1234.5", locale, "%.3f", true)).toBe("-1234.500");
   expect(portableLocale.formatNumber("1234.5", locale, "%.3f", false)).toBe("1234.500");
   expect(portableLocale.formatNumber("-1234.5", locale, "%d", true)).toBe("-1234");
@@ -32,7 +32,7 @@ test.each(["C", "C.UTF-8", "C.utf8", "POSIX"])("portable printf formats omit C-l
 });
 
 test("portable printf formats retain explicit non-C grouping", () => {
-  expect(portableLocale.formatNumber("1234.5", "en_US", "%,.3f", true)).toBe("1,234.500");
+  expect(portableLocale.formatNumber("1234.5", "en_US", "%.3f", true)).toBe("1,234.500");
   expect(portableLocale.formatNumber("1234.5", "en_US", "%.3f", false)).toBe("1234.500");
   expect(portableLocale.formatNumber("-1234.5", "en_US", "%d", true)).toBe("-1,234");
   expect(portableLocale.formatNumber("-1234.5", "en_US", "%d", false)).toBe("-1234");
@@ -61,7 +61,7 @@ test.each([
 
 test("integer conversion aliases preserve precision and locale grouping", () => {
   expect(portableLocale.formatNumber("-9007199254740993.9", "en_US", "%i", true)).toBe("-9,007,199,254,740,993");
-  expect(portableLocale.formatNumber("12.9999999999999999", "C", "%,i", true)).toBe("12");
+  expect(portableLocale.formatNumber("12.9999999999999999", "C", "%i", true)).toBe("12");
 });
 
 test.each(["Infinity", "-Infinity", "NaN", "sNaN"])("integer formatting rejects %s", value => {
@@ -94,4 +94,11 @@ test("integer formatting admits the sign and grouping before expansion", () => {
   expect(portableLocale.formatNumber("-9007199254740993.9", "en_US", "%i", true, {
     ...budget, limits: { ...budget.limits, maxOutputBytes: 22 }
   })).toBe("-9,007,199,254,740,993");
+});
+
+test.each(["%,.3f", "%,.2e", "%,d"])("portable printf rejects the comma flag in %s", format => {
+  for (const grouping of [true, false]) {
+    expect(() => portableLocale.formatNumber("1234.5", "C", format, grouping))
+      .toThrow(new CsvkitDiagnostic("TypeError: not enough arguments for format string"));
+  }
 });

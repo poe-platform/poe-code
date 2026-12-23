@@ -117,7 +117,7 @@ function presentationFixture(extension: string): Uint8Array {
     "ppt/slides/slide1.xml": encode('<p:sld><p:sp><a:p><a:r><a:t>Title &amp; summary</a:t></a:r></a:p></p:sp><p:sp><a:p><a:r><a:t>First point</a:t></a:r></a:p><a:p><a:r><a:t>Second point</a:t></a:r></a:p></p:sp></p:sld>'),
     "ppt/slides/slide2.xml": encode('<p:sld><p:sp><a:p><a:r><a:t>Conclusion</a:t></a:r></a:p></p:sp></p:sld>')
   } : {
-    "content.xml": encode('<office:document><draw:page><text:h>Title &amp; summary</text:h><text:p>First point</text:p><text:p>Second point</text:p></draw:page><draw:page><text:h>Conclusion</text:h></draw:page></office:document>')
+    "content.xml": encode('<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><draw:page><text:h>Title &amp; summary</text:h><text:p>First point</text:p><text:p>Second point</text:p></draw:page><draw:page><text:h>Conclusion</text:h></draw:page></office:document>')
   });
 }
 

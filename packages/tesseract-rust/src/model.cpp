@@ -102,12 +102,30 @@ extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
 
 extern "C" char *PoeTesseractRender(void *handle, int format, int page) try {
   auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
-  // PAGE requires a nonempty name even when the image was supplied as bytes.
-  api->SetInputName("image");
   switch (format) {
     case 2: return api->GetAltoText(page);
     case 3: {
+      const std::string input_name = api->GetInputName() ? api->GetInputName() : "";
+      // PAGE inserts GetInputName verbatim into an XML attribute. Escape only
+      // for this renderer, retaining the original name for subsequent outputs.
+      std::string escaped;
+      for (char c : input_name) {
+        switch (c) {
+          case '&': escaped += "&amp;"; break;
+          case '<': escaped += "&lt;"; break;
+          case '>': escaped += "&gt;"; break;
+          case '"': escaped += "&quot;"; break;
+          case '\'': escaped += "&apos;"; break;
+          case '\t': escaped += "&#9;"; break;
+          case '\n': escaped += "&#10;"; break;
+          case '\r': escaped += "&#13;"; break;
+          default: escaped += c;
+        }
+      }
+      // PAGE also requires a nonempty name for unnamed byte inputs.
+      api->SetInputName(escaped.empty() ? "image" : escaped.c_str());
       std::unique_ptr<char[]> text(api->GetPAGEText(page));
+      api->SetInputName(input_name.c_str());
       if (!text) return nullptr;
       std::string output;
       if (page == 0) {

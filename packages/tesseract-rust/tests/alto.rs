@@ -53,7 +53,7 @@ fn alto_preserves_and_escapes_the_input_operand_with_or_without_page_xml() {
         assert_eq!(result.artifacts.len(), if page { 4 } else { 3 });
         if page {
             let xml = String::from_utf8_lossy(artifact("page.xml"));
-            assert!(xml.contains("imageFilename=\"image\""));
+            assert!(xml.contains(&format!("imageFilename=\"{escaped}\"")));
             assert!(xml.contains("HELLO WORLD 12345"));
             assert!(xml.ends_with("</Page>\n</PcGts>\n"));
         }

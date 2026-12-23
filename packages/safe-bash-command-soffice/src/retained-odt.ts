@@ -1822,9 +1822,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
     const asianFamilySize = Number(await runs?.asianFamilies.get(BigInt(offset * 2 + 1)) ?? 0n);
-    if (languages || properties || familySize || asianFamilySize) {
+    const complexFamilySize = Number(await runs?.complexFamilies.get(BigInt(offset * 2 + 1)) ?? 0n);
+    if (languages || properties || familySize || asianFamilySize || complexFamilySize) {
       await markup("<w:rPr>");
-      if (familySize || ordinaryParagraph || asianFamilySize) await markup("<w:rFonts");
+      if (familySize || ordinaryParagraph || asianFamilySize || complexFamilySize) await markup("<w:rFonts");
       if (familySize) {
         const family = await escaped({position: Number(await runs!.families.get(BigInt(offset * 2))), size: familySize}, true);
         await markup(' w:ascii="'); await add(family);
@@ -1837,7 +1838,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const family = await escaped({position: Number(await runs!.asianFamilies.get(BigInt(offset * 2))), size: asianFamilySize}, true);
         await markup(' w:eastAsia="'); await add(family); await markup('"');
       }
-      if (familySize || ordinaryParagraph || asianFamilySize) await markup("/>");
+      if (complexFamilySize) {
+        const family = await escaped({position: Number(await runs!.complexFamilies.get(BigInt(offset * 2))), size: complexFamilySize}, true);
+        await markup(' w:cs="'); await add(family); await markup('"');
+      }
+      if (familySize || ordinaryParagraph || asianFamilySize || complexFamilySize) await markup("/>");
       await markup(properties);
       if (languages) await markup(`<w:lang${languages}/>`);
       await markup("</w:rPr>");

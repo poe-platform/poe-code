@@ -1,0 +1,389 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "name": "arabic-family-both",
+      "sourceSha256": "79f77115397388265b938831a83e55b0e9e108264c1cc3a71a9ef727b50952f3",
+      "referenceSha256": "982d0a989a6cd5386f14cf8ade46d185122866c7a2d889aed2cc10b9c9b6cb52",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-family-complex",
+      "sourceSha256": "ea7178aa99df3292897b41468308bf9b279ce7ab4b268cd07dcdd48c18dd4f8b",
+      "referenceSha256": "ef2692070820fe5015c03c6b0178cd477353eeb71e500a496f3fc56c126a56d3",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-family-inherited",
+      "sourceSha256": "5d8fe0eca28979fed74e86ba64fe213c4282d1651f475f461b6339e9b13aa89d",
+      "referenceSha256": "896b165c8bcb3e436698bd6dc114dc83cefcf84354d3f3392f9178621b03566d",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-family-mixed",
+      "sourceSha256": "ac3711b62492c605969d66fc07a1cb7772aadda37884c1c233c60d891ec5b668",
+      "referenceSha256": "4907851adfc4928ef188e8fa5d0ab525ffbab2fdd72cbfecb9dfda16d1212dc9",
+      "paragraphs": [
+        [
+          [
+            "سلام ",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ],
+          [
+            "سلام",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-family-plain",
+      "sourceSha256": "ba265d2879347bae4e872bda244a752d47f4770959f2e3ac1bf4c89eb00c633a",
+      "referenceSha256": "a79e9d63292848d2c653de263b7e7df92e3c6bc1d9b25bac6972988d6dbb24d0",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-family-western",
+      "sourceSha256": "27f3d3dd6672e5cc949bb9430b066643100d98f2faaf14e82752c28d93eed45c",
+      "referenceSha256": "5ba9f024bb55a0da71a39ee2b63d813ecca0108c92accbc92e6e3ceae9612f4b",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-family-both",
+      "sourceSha256": "75fd3329929c4ef98a6900715e06a2f3f6603f0a8b296354ec5f0ec216aaa178",
+      "referenceSha256": "3c2f23d733f11c2a5e3f6ad805384e0bc6fbbb143dcd38cbc2c622e4e3cd7151",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-family-complex",
+      "sourceSha256": "693bad776958a450ca9975b2ea3596172243d1ef777a2ae38440335c86d0f934",
+      "referenceSha256": "3836f99c3fc7bda3b4e6b28d0a0c1b383cbaea8b5747b6a50067945b5c50baee",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-family-inherited",
+      "sourceSha256": "0b0dee361f09f1473af303c9d8e7683fea6bce75054263f0d5ae20f700a58075",
+      "referenceSha256": "d4d726278a1a75723b332a6c667d62dcf0b0c1a76e529304af48abfe65ec994e",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-family-mixed",
+      "sourceSha256": "93d759b39974b23ab1599c625669e62ac65e3ad17e80fe5169e8ab3286d4ed61",
+      "referenceSha256": "28f702222d63123436d6842333a3df515546a73e07affa122fcca65a29109391",
+      "paragraphs": [
+        [
+          [
+            "שלום ",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ],
+          [
+            "שלום",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans Mono"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-family-plain",
+      "sourceSha256": "90173ad32b7805249d2c76c1f4373d03b472bb465365f6f5f14580bc251178d8",
+      "referenceSha256": "284ada5a2b80ede69c77905d054c4e93cd8d8046da470c86bbb5726ddd1e1568",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            "DejaVu Sans",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-family-western",
+      "sourceSha256": "1bcbd6db52af1376e17b2508977e55da2e214adb68047b8df6232b89f5dc5934",
+      "referenceSha256": "fcd30001b97068567b8d08199bad2b0638f3982fa5365ebee833d00145079199",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            "DejaVu Sans Mono",
+            "Noto Sans CJK SC",
+            "DejaVu Sans"
+          ]
+        ]
+      ]
+    }
+  ]
+}

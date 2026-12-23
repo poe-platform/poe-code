@@ -19,7 +19,6 @@ function inspect(output: Uint8Array, expected: [string, string, string | undefin
     const fonts = run.children.find(node => node.localName === "rPr")?.children.find(node => node.localName === "rFonts");
     const text = [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join("");
     assert.equal(attr(fonts, "hAnsi"), attr(fonts, "ascii"));
-    assert.equal(attr(fonts, "cs"), undefined);
     actual.push(...Array.from(text, character => [character, attr(fonts, "ascii"), attr(fonts, "eastAsia")] as [string, string | undefined, string | undefined]));
   }
   assert.deepEqual(actual, expected.flatMap(([text, western, asian]) => Array.from(text, character => [character, western, asian])));

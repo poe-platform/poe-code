@@ -181,7 +181,10 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
           if (quote) yield '"';
           yield* quote ? replace(parts(field.value), '"', '""') : parts(field.value);
           if (quote) yield '"';
-        } else yield* replace(replace(replace(replace(parts(field.value), "\\", "\\\\"), "\n", "\\n"), "\r", "\\r"), separator, "\\" + separator);
+        } else {
+          const text = replace(replace(parts(field.value), "\\", "\\\\"), "\b", "\\b");
+          yield* replace(replace(replace(replace(text, "\f", "\\f"), "\n", "\\n"), "\r", "\\r"), separator, "\\" + separator);
+        }
       }
       yield "\n";
     } else if (format === "flat") {

@@ -1,0 +1,1242 @@
+{
+  "oracle": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "edf69abfd76b9a43a98be726344d583ab1ca61f61a4644ef493646336342f3f7",
+      "pdfSHA256": "cb38ef6b840b62c23e6cb4763b434f491dc81234bd0c6544577121b3a15e84b5",
+      "editableSHA256": "6304b5f095d7d3b644d7dd2eee9d6725e0affe234e2969853e276c804c17cb5b",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 72.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 72.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 72.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 72.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 72.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 72.1
+        }
+      ]
+    },
+    {
+      "name": "docx-physical-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\li720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\li720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "7225d1208dfee1063229f9fb01cd937ae888c1144e1e2370159836ad8a1f06d0",
+      "pdfSHA256": "79b8c575fb658c21ba9f6eec29fc015396a8b5247a8e3bbb872d343ba27ada20",
+      "editableSHA256": "8f468036ce7aa2a7659591dba65c6f1e6171752d707da053a71314b279f17f7c",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 108.1
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta",
+          "x": 108.1
+        },
+        {
+          "text": "theta iota kappa lambda mu.",
+          "x": 108.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 108.1
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 108.1
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 108.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "01dad99be85c962119b183aaef2b06245cd30af664b5056e587362ec496d9511",
+      "pdfSHA256": "865d185f2b2fca4ba7e89c55b7f149bd417bede8ca63a0a692431a840f2c0e49",
+      "editableSHA256": "cdb09deeda40801f1c6fbf88712ba41f27b9eab1ddde657bce41f81ba3f6f496",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 108.1
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta",
+          "x": 108.1
+        },
+        {
+          "text": "theta iota kappa lambda mu.",
+          "x": 108.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 108.1
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 108.1
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 108.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start-outdent",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin-240 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin-240 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "aaec61cf8ff22da756b35ac0457a43b2fd8ff28f1ca7aaa9da2c1ce565b3bdcc",
+      "pdfSHA256": "ec5bf043aa09f370b508fc333a0a2956f767bcf97c155b4c9ea432dfb7a9317f",
+      "editableSHA256": "a9d81a12371222ab4ef3746734d4f551cb6c377993834e060f576ff9ae8ef776",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": -12.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": -12.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 60.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 60.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 60.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 60.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 60.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 60.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start-zero",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\lin0 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\lin0 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "a61636149d8764259c60115a10af2b50ec74ea230c3e2e8f71a6674cf66f89ff",
+      "pdfSHA256": "84f749b4e670425a451783451b45d1bc50d7734cd7e3d32aceda30e8876fa789",
+      "editableSHA256": "64cbb03d212f32420d194501e15a3af947ffd9796aaf6b0506f22b333268f913",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 72.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 72.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 72.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 72.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 72.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 72.1
+        }
+      ]
+    },
+    {
+      "name": "docx-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\rin720\\pard First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\rin720\\pard Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "686eac47a6c29cb88e3ce27783fdf1ae3fe9f06128c72f436219f35a0e765b63",
+      "pdfSHA256": "ce5b629b808377a530b8152148a1dd8830b536d01200ffbd2f8d5e4eec35f634",
+      "editableSHA256": "6304b5f095d7d3b644d7dd2eee9d6725e0affe234e2969853e276c804c17cb5b",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 72.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 72.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 72.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 72.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 72.1
+        },
+        {
+          "text": "lambda mu.",
+          "x": 72.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start-firstline",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\fi360 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\fi360 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "f7e018270b3782b4c34fec7fecf3e4a2a060efb515e9d1e9d046f0c1dcfc9a1a",
+      "pdfSHA256": "49b852249e0b30eaae22f9c537e126ec413b50479424d565a3e384d0ce847fc2",
+      "editableSHA256": "bb89da05dafd45e1b50f40a0f4f4ca9247d469c57bd9d4d099aeb4661c045ba7",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 18.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 18.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 126.1
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 108.1
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 108.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 126.1
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 108.1
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 108.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start-hanging",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\fi-360 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\fi-360 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "76d2b15c70b4888f0a4302ff141a1fe96b1736c0a6c29816a807fe707bee750f",
+      "pdfSHA256": "bb6f8fe06238aed037077fe975423bd591d6922b1bedc096083ffc46cc19a582",
+      "editableSHA256": "6071ab9ff3dca06fa5d382817fc143dca5ab470e867c681d4532f7872790ebd7",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": -18.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": -18.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 90.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota",
+          "x": 108.1
+        },
+        {
+          "text": "kappa lambda mu.",
+          "x": 108.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 90.1
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta",
+          "x": 108.1
+        },
+        {
+          "text": "theta iota kappa lambda mu.",
+          "x": 108.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start-before-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\li1440 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\lin720\\li1440 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "adb908b3859b0a01d746bf9df4187d633e0ee6884d3033fa95904cbcde1e177f",
+      "pdfSHA256": "6d584091f7f909a5e7303b8f46a1c91d160f66c3e939a3bcff3ff1f53c57fac0",
+      "editableSHA256": "c15c253b4bb338d719a053443b2afbfda19e22a156d1da1e326509b9fe6bb248",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 72.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 72.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 144.1
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 144.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu.",
+          "x": 144.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha",
+          "x": 144.1
+        },
+        {
+          "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 144.1
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu.",
+          "x": 144.1
+        }
+      ]
+    },
+    {
+      "name": "docx-start-after-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\li1440\\lin720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\li1440\\lin720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "c1efbb8501bf0bfad8d4d7e1789e72a46cc46ad2abe96f26921cd79bab77b0b3",
+      "pdfSHA256": "3a1d3e1a5fbc1b4645f6d512a510fa6f17dabe5bd8065645f944f14454596929",
+      "editableSHA256": "8f468036ce7aa2a7659591dba65c6f1e6171752d707da053a71314b279f17f7c",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 108.1
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta",
+          "x": 108.1
+        },
+        {
+          "text": "theta iota kappa lambda mu.",
+          "x": 108.1
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 108.1
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 108.1
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 108.1
+        }
+      ]
+    },
+    {
+      "name": "docx-rtl-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\rtlpar First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\rtlpar Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "31520a11359a812a8e70f4b67b8f8c511b082b62ba10a640d2806388c0578290",
+      "pdfSHA256": "5024a55da86a266fe448516d4010763a4e5c0b0cdef8642ea7f759ccc96d4b8a",
+      "editableSHA256": "bf2fb6a95f159738f1d5a885fe0c92fb0343edf6c7f544881aa9bb790f1fec47",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 71.9
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 71.9
+        },
+        {
+          "text": "lambda mu",
+          "x": 75.1
+        },
+        {
+          "text": ".",
+          "x": 72.0
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 71.9
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 71.9
+        },
+        {
+          "text": "lambda mu",
+          "x": 75.1
+        },
+        {
+          "text": ".",
+          "x": 72.0
+        }
+      ]
+    },
+    {
+      "name": "docx-rtl-start",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\rtlpar\\lin720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql\\rtlpar\\lin720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "b7aabecf13aca9231eef92011d50021a2ff8915ca9452957094e9460c07e21bd",
+      "pdfSHA256": "c5b6ba1eb9858122eaad9950d21f70ff15c2e6e7d2cfb0cdf2bdbfd24f07516e",
+      "editableSHA256": "10e22594e789aecc14cff55c4e2a10ab535844d6390c548e9cdaedef2d72c1b0",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 71.9
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta",
+          "x": 71.9
+        },
+        {
+          "text": "theta iota kappa lambda mu",
+          "x": 75.1
+        },
+        {
+          "text": ".",
+          "x": 72.0
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 71.9
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 71.9
+        },
+        {
+          "text": "eta theta iota kappa lambda mu",
+          "x": 75.1
+        },
+        {
+          "text": ".",
+          "x": 72.0
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "4026104a76b40850d8b8ccc268f65da8311331f921b9b0e3afdad69c4409e83a",
+      "pdfSHA256": "d71d5cadd82dc336c5997d6f8d62eff3448ea979c11d670a5d6937d9aac9eb09",
+      "editableSHA256": "2621759deaaa7b05a68e09a4d4b38783c8b9826b7da1fa3116e4a983452e0127",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 56.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 56.8
+        }
+      ]
+    },
+    {
+      "name": "odt-physical-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\li720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\li720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "872fdac306ecfed5594058f178fc8c9a6e863d325361208ee7bec4548e3024ea",
+      "pdfSHA256": "fd4e5696f0db924b9c9779787cc1bb328893f6f7ca4fb10373c44e1ea7b4ee6c",
+      "editableSHA256": "67df03e2661ffbfdc3e77198fddb28fe6139f0f7dd7e135ce08d80ad47357b2a",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 92.8
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta",
+          "x": 92.8
+        },
+        {
+          "text": "iota kappa lambda mu.",
+          "x": 92.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 92.8
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 92.8
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 92.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "d2121fa9f1ae5e7a7926a33325bbb14ed125c1e8e2e70dc64cbdd59a6e14abb8",
+      "pdfSHA256": "b045c063e1d880cb8f9192a528bf5d2cb6b890e1b7fe9b3330e28fd26cb0102b",
+      "editableSHA256": "d48a2f65290c122f5b97dc27fa8ba1f69eaa7e2182a3f62407dc1a8cb7b76e0e",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 92.8
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta",
+          "x": 92.8
+        },
+        {
+          "text": "iota kappa lambda mu.",
+          "x": 92.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 92.8
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 92.8
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 92.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start-outdent",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin-240 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin-240 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "ac764e546953a69ef03fd6190b8c044b29a5f5b1d18f3309f6957c8afc5dcc21",
+      "pdfSHA256": "88c70ec81ad1f0839a20d009fcf7b5bc550ba126e77ee51fb53c4535f05b8589",
+      "editableSHA256": "2ef006562704073d34b123ea88a9f6a137fc3e8abfb35aa4abb9c6e97df72bae",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": -11.988,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": -11.988,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 44.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 44.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 44.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 44.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 44.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 44.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start-zero",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\lin0 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\lin0 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "928faae4421bb3e50867c781ae4a98ac99a39a3e217e2c3711dee0cd1a20cb7b",
+      "pdfSHA256": "53d22a7a26296f83a1dab8aa7e3960e61e75b406d3104ff29d1ad604e948cb52",
+      "editableSHA256": "7de5b91df25b65700af0335ce72ea05889230b8c5797d0fc944c59af605159dc",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 56.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 56.8
+        }
+      ]
+    },
+    {
+      "name": "odt-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\rin720\\pard First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\rin720\\pard Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "958b3e27bbdf8f1a4465b0886e693abc88c593cb4a91404921dda30ece160ab0",
+      "pdfSHA256": "b65d24bb5f7453e9f3065e0047a10e1a7667dea79d2db5486349dde191555ced",
+      "editableSHA256": "317bf05e9a3fb68432e41f163dae83ae57dea2a9f83f23c3c5fd062987ca7c12",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 56.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.8
+        },
+        {
+          "text": "lambda mu.",
+          "x": 56.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start-firstline",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\fi360 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\fi360 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "745158acea4c55facdec5cbc8e5f08c240e98b3d32ea887ec0c0fac8f9388165",
+      "pdfSHA256": "d9921c82ae2d8cd3b3d929ab6dc04e8e34d3972d6daa333b96233ffe3cbccaf3",
+      "editableSHA256": "cc9d012e33374f8c35f5db72e4101614982a065b0364fa4a7a9321df83a410b3",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 18.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 18.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 110.8
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 92.8
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 92.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 110.8
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 92.8
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 92.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start-hanging",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\fi-360 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\fi-360 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "7533ba28a49d475e03e4043878b0f46c0c165ccf05a47de6861c17fd250929e6",
+      "pdfSHA256": "969116e79e483740c00e4919dcd5eb1949dbec3c71cee4bb61a6dec8c142859e",
+      "editableSHA256": "c4d118dddda4b60972a318621e927cbf9fa80ded27ba3dbb52ab6a4fdd55ca6c",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": -18.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": -18.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 74.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota",
+          "x": 92.8
+        },
+        {
+          "text": "kappa lambda mu.",
+          "x": 92.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 74.8
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta",
+          "x": 92.8
+        },
+        {
+          "text": "iota kappa lambda mu.",
+          "x": 92.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start-before-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\li1440 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\lin720\\li1440 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "196ced0686547fca3ed2c7b1f4581d9dfeee76bfe0b7a2bb1a42ceb24b6a2810",
+      "pdfSHA256": "a3c45e91a9c58b656d01584e3c30bc098de2eed2853cd8cc6b7323b0e44e54de",
+      "editableSHA256": "ccb5ffc344e6759a866f9469d6dd4a49cb645130fc57a0f7ca56aafb2bb13a36",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 72.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 72.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 128.8
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 128.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu.",
+          "x": 128.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha",
+          "x": 128.8
+        },
+        {
+          "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 128.8
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu.",
+          "x": 128.8
+        }
+      ]
+    },
+    {
+      "name": "odt-start-after-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\li1440\\lin720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\li1440\\lin720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "4406c08146667610922504f4c60dc5005d02eca69485b3a78ea2a32f9595c7bc",
+      "pdfSHA256": "809ef3b13898f2245b61e7e619c5b37adf99bf95095725ee88a0a10577b416b1",
+      "editableSHA256": "d799040632292d61bece17bc635d29433e0abcd04f70ad034c403414667bf9ea",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": false
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 92.8
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta",
+          "x": 92.8
+        },
+        {
+          "text": "iota kappa lambda mu.",
+          "x": 92.8
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 92.8
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 92.8
+        },
+        {
+          "text": "eta theta iota kappa lambda mu.",
+          "x": 92.8
+        }
+      ]
+    },
+    {
+      "name": "odt-rtl-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\rtlpar First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\rtlpar Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "0213d6778f159a1da19631254ec114f99cd15d3243d4a6f1b287c46dd2206d32",
+      "pdfSHA256": "7dbf90eb565e905b363698acad5b7c839035e72304ec3372bfb9476db96ea14f",
+      "editableSHA256": "3ca47aa7d62ba1883f9337eacbac16394f306428fa5022956e3fa514d3b2819d",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 0.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.6
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.6
+        },
+        {
+          "text": "lambda mu",
+          "x": 59.8
+        },
+        {
+          "text": ".",
+          "x": 56.7
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta",
+          "x": 56.6
+        },
+        {
+          "text": "epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa",
+          "x": 56.6
+        },
+        {
+          "text": "lambda mu",
+          "x": 59.8
+        },
+        {
+          "text": ".",
+          "x": 56.7
+        }
+      ]
+    },
+    {
+      "name": "odt-rtl-start",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\rtlpar\\lin720 First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql\\rtlpar\\lin720 Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\\par}",
+      "inputSHA256": "362d4311b085422a179cf2372ec90e4911aba91d247b2987774fc6d9d874ff80",
+      "pdfSHA256": "8e9691d7fc11f7d8e43d716ad565eed6486c6f0b7055601c791d84ba174c027d",
+      "editableSHA256": "7f7ca7cdd312004b13cf18a93db33e94bcee4f18a9109d5559c27725c2d0377d",
+      "paragraphs": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+          "left": 36.0,
+          "right": 0.0,
+          "first": 0.0,
+          "rtl": true
+        }
+      ],
+      "lines": [
+        {
+          "text": "First. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma",
+          "x": 56.6
+        },
+        {
+          "text": "delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta eta theta",
+          "x": 56.6
+        },
+        {
+          "text": "iota kappa lambda mu",
+          "x": 59.8
+        },
+        {
+          "text": ".",
+          "x": 56.7
+        },
+        {
+          "text": "Second. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta",
+          "x": 56.6
+        },
+        {
+          "text": "gamma delta epsilon zeta eta theta iota kappa lambda mu. Alpha beta gamma delta epsilon zeta",
+          "x": 56.6
+        },
+        {
+          "text": "eta theta iota kappa lambda mu",
+          "x": 59.8
+        },
+        {
+          "text": ".",
+          "x": 56.7
+        }
+      ]
+    }
+  ]
+}

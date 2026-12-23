@@ -1,5 +1,6 @@
 // TIFF/EXIF 2.32, GPS 2.3 and IPTC IIM names used by ExifTool 13.59.
 export const exifTags: Readonly<Record<number, string>> = {
+  0xc4a5: "PrintIM",
   0x00fe: "SubfileType", 0x0100: "ImageWidth", 0x0101: "ImageHeight", 0x0102: "BitsPerSample",
   0x0103: "Compression", 0x0106: "PhotometricInterpretation", 0x010d: "DocumentName",
   0x010e: "ImageDescription", 0x010f: "Make", 0x0110: "Model", 0x0112: "Orientation",

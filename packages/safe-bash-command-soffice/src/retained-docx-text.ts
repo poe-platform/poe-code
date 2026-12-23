@@ -58,6 +58,8 @@ import {docxImageBrightness} from "./docx-image-brightness.js";
 import {docxImageContrast} from "./docx-image-contrast.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
+import {docxImageDuotone} from "./docx-image-duotone.js";
+import {retainImageTone} from "./retained-image-tone.js";
 import {docxImageThreshold} from "./docx-image-threshold.js";
 import { docxImageRotation, docxInlineImageMargins } from "./docx-image-rotation.js";
 import { docxImageOpacity } from "./docx-image-opacity.js";
@@ -2373,8 +2375,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         target = docxStoryTarget("image", await value(imageRels, rel, "Type"), await value(imageRels, rel, "Target"), await value(imageRels, rel, "TargetMode"), path);
                       }
                     } finally { await imageRels.xml.close(); }
-                    const media = target ? await names.get(await literal(target)) : undefined;
+                    let media = target ? await names.get(await literal(target)) : undefined;
                     if (!media) throw new Error(`Missing referenced DOCX ${kind} image`);
+                    const duotone = !pdf && documentBlocks.preserveTextCase ? await docxImageDuotone(story, drawing) : undefined;
+                    if (duotone) media = await retainImageTone(storage, {...media, width, height}, signal, duotone);
                     let name: SofficeSnapshot | undefined, title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;
                     for await (const properties of story.elements(drawing.open + 1, drawing.end, ["docPr"], true, true)) {
                       const nameRange = await story.attribute(properties, "name");
@@ -3282,7 +3286,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (reference) {
           const target = await relationships.get(await retain(xml.xml.read(reference))), source = target ? await names.get(target) : undefined;
-          const media = source && chart ? {...source, chart: {theme: fontTheme}} : source;
+          let media = source && chart ? {...source, chart: {theme: fontTheme}} : source;
           if (!media && documentBlocks) throw new Error(chart ? "Missing referenced DOCX chart" : "Missing referenced DOCX image");
           if (media && documentBlocks) {
             const pagePosition = await retainedDocxImageAnchor(xml, drawing);
@@ -3359,6 +3363,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
             const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins, 1, "decimal", signal, pdf ? undefined : retainedStoryWidth).contentWidth;
             if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
+            const duotone = !pdf && documentBlocks.preserveTextCase ? await docxImageDuotone(xml, drawing) : undefined;
+            if (duotone) media = await retainImageTone(storage, {...media, width, height}, signal, duotone);
             if (pdf) margins = docxInlineImageMargins(width, height, rotation, margins);
             const alternative = new RetainedSpans(storage, signal);
             let name: SofficeSnapshot | undefined, title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;

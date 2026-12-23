@@ -9698,7 +9698,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
             else { next = steps.next((request.table ? table : input).subarray(request.position, request.position + request.length)); continue; }
             next = steps.next(new Uint8Array());
         }
-        return yield* applyMod([Object.assign(decodeImage(bytes), { [magickInput]: { filePath: path, byteLen: input.length } })]);
+        return yield* applyMod([Object.assign(decodeImage(bytes), { [magickInput]: { filePath: path, byteLen: input.length, inputFormat: "CUBE" } })]);
     }
     if (lower.startsWith("strimg:")) {
         const { metadata, bytes } = strimgInput(baseToken);
@@ -24360,7 +24360,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
     else{next=steps.next(request.table?await backend.storage.read(table+request.position,request.length):await source.read(request.position,request.length,{signal}));continue;}
     next=steps.next(new Uint8Array());
    }
-   return parseStoredCompareInput(`miff:${token.slice(5)}`,state,backend,signal,{...readOptions,source:{size,async read(offset,length){return backend.storage.read(position+offset,length);}}});
+   return parseStoredCompareInput(`miff:${token.slice(5)}`,state,backend,signal,{...readOptions,inputFormat:"CUBE",source:{size,async read(offset,length){return backend.storage.read(position+offset,length);}}});
   };
   return readOptions.source===null?undefined:readOptions.source?consume(readOptions.source):backend.read(baseToken.slice(5),consume);
  }else if(lower.startsWith("ftxt:")){

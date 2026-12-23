@@ -60,8 +60,14 @@ export async function audioAnnotations(audio: AudioAst, signal: AbortSignal): Pr
       date: "Year", genre: "Genre", comment: "Comment", disc: "Discnumber"
     };
     return [
-      ...Object.entries(labels).flatMap(([key, label]) =>
-        audio.tags[key] === undefined ? [] : `${label}=${audio.tags[key]}`.split("\n")),
+      ...Object.entries(labels).flatMap(([key, label]) => {
+        let value = audio.tags[key];
+        if (value === undefined) return [];
+        // ID3v2.3 stores numeric genre references in parentheses; v2.4 text is literal.
+        if (key === "genre" && audio.nodes.find(node => node.type === "ID3")?.fields?.version === 3)
+          value = value.replace(/^\((\d+)\)$/, "$1");
+        return `${label}=${value}`.split("\n");
+      }),
       ...Object.entries(audio.tags).flatMap(([key, value]) =>
         Object.hasOwn(labels, key) ? [] : `${key}=${value}`.split("\n"))
     ];

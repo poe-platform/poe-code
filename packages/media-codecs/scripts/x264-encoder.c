@@ -24,12 +24,16 @@ void preset_encoder_free(Encoder *state) {
     free(state);
 }
 
-Encoder *preset_encoder_create(int width, int height, int timescale, int frame_duration, const char *preset, int bframes, int qp, int bitrate, const char *tune, double crf, int chroma, int bit_depth, int refs, int level) {
+Encoder *preset_encoder_create(int width, int height, int timescale, int frame_duration, const char *preset, int bframes, int qp, int bitrate, const char *tune, double crf, int chroma, int bit_depth, int refs, int level, int full_range, int primaries, int transfer, int matrix) {
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || ((width | height) & 1) || timescale <= 0 || frame_duration <= 0) return NULL;
     if (chroma < 0 || chroma > 2 || (bit_depth != 8 && bit_depth != 10)) return NULL;
     x264_param_t options;
     if (x264_param_default_preset(&options, preset, *tune ? tune : NULL)) return NULL;
     options.i_level_idc = level;
+    options.vui.b_fullrange = full_range;
+    options.vui.i_colorprim = primaries;
+    options.vui.i_transfer = transfer;
+    options.vui.i_colmatrix = matrix;
     options.i_width = width;
     options.i_height = height;
     options.i_csp = chroma == 0 ? X264_CSP_I420 : chroma == 1 ? X264_CSP_I422 : X264_CSP_I444;

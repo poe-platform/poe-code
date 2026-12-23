@@ -7,7 +7,7 @@ let runtime: X264EncoderRuntime | undefined;
 /** Encode planar YUV pictures with x264 presets, yielding Annex-B packets in decode order. */
 export function* encodeH264Preset(
   frames: Iterable<{ y: Uint8Array; u: Uint8Array; v: Uint8Array; pts: number; keyframe: boolean }>,
-  width: number, height: number, timescale: number, frameDuration: number, preset: string, maxBFrames = -1, qp = -1, bitrate = 0, zeroLatency: boolean | string = false, crf = 23, pixelFormat = "yuv420p", refs = -1, level?: string
+  width: number, height: number, timescale: number, frameDuration: number, preset: string, maxBFrames = -1, qp = -1, bitrate = 0, zeroLatency: boolean | string = false, crf = 23, pixelFormat = "yuv420p", refs = -1, level?: string, color: { range?: number; primaries?: number; transfer?: number; matrix?: number } = {}
 ): Generator<{ data: Uint8Array; pts: number; dts: number; keyframe: boolean }> {
   if (!h264Presets.some(name => name === preset)) throw new Error(`invalid preset '${preset}'`);
   const formats = ["yuv420p", "yuv422p", "yuv444p", "yuv420p10le", "yuv422p10le", "yuv444p10le"];
@@ -44,7 +44,8 @@ export function* encodeH264Preset(
     if (!input) throw new Error("H.264 encoder allocation failed");
     module.HEAPU8.set(new TextEncoder().encode(preset + "\0"), input);
     module.HEAPU8.set(tuneBytes, input + 32);
-    encoder = module._preset_encoder_create(width, height, timescale, frameDuration, input, maxBFrames, qp, bitrate, input + 32, crf, format % 3, format < 3 ? 8 : 10, refs, levelIdc);
+    encoder = module._preset_encoder_create(width, height, timescale, frameDuration, input, maxBFrames, qp, bitrate, input + 32, crf, format % 3, format < 3 ? 8 : 10, refs, levelIdc,
+      color.range === 2 ? 1 : color.range === 1 ? 0 : -1, color.primaries ?? 2, color.transfer ?? 2, color.matrix ?? 2);
     if (!encoder) throw new Error("Unable to initialize H.264 preset encoder");
     let sent = 0, received = 0, previousPts = -Infinity;
     for (const frame of frames) {

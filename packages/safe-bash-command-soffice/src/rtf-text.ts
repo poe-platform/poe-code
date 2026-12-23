@@ -1197,10 +1197,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "pard") { inheritedBold = false; paragraphBorderWidths.fill(8); paragraphBorderSpaces.fill(0); paragraphBorderColors = [0, 0, 0, 0]; paragraphBorders = borderEdge = 0; paragraphFill = 0; legacySelected = 0; listSelection = listLevel = 0; yield {kind: "tab-control", control: word}; outlineLevel = 0; pageBreakBefore = keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; direction = "ltr"; alignment = undefined; beforeAuto = afterAuto = undefined; contextualSpacing = false; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
           else if (word === "qj") alignment = "both";
           else if (word === "ql") alignment = "left";
-          else if (word === "li" || word === "lin" || word === "fi" || word === "ri") {
+          else if (word === "li" || word === "lin" || word === "fi" || word === "ri" || word === "rin") {
             if (!hasParameter || !Number.isSafeInteger(Math.abs(parameter) * 2 + 1)) throw new Error("Invalid RTF paragraph indent");
-            // Direct LI/LIN share the start margin; layout resolves its side from paragraph direction.
-            if (word === "li" || word === "lin") leftIndent = parameter; else if (word === "ri") rightIndent = parameter; else firstLineIndent = parameter;
+            // Direct LI/LIN and RI/RIN share margins; layout resolves their sides from paragraph direction.
+            if (word === "li" || word === "lin") leftIndent = parameter; else if (word === "ri" || word === "rin") rightIndent = parameter; else firstLineIndent = parameter;
           }
           // CONTEXTUALSPACE is a flag: even an explicit zero enables it.
           else if (word === "contextualspace") contextualSpacing = true;

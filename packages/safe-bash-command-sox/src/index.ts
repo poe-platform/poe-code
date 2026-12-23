@@ -302,18 +302,6 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
       const memory = new AudioMemory(context.memoryBudget);
       const processingMemory = new AudioMemory(context.memoryBudget);
       try {
-        if (args[0] === "--version") {
-          const bytes = new TextEncoder().encode("sox: SoX 14.4.2-compatible subset (Safe Bash)\n");
-          if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
-          await writeBytes(context.stdout, bytes, context.signal);
-          return { exitCode: 0 };
-        }
-        if (args[0] === "--help" || args[0] === "-h") {
-          const bytes = new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --help-effect NAME\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D, -R\n        -S, --show-progress reports input details and completion\nINPUT:  -v FACTOR adjusts the next input volume\n        --ignore-length reads WAV audio through EOF\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B|-x\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  sinc FREQUENCY (high-pass) | -FREQUENCY (low-pass)\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir hilbert highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast tremolo dcshift chorus flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE]\n  spectrogram -r [-x WIDTH] [-y HEIGHT] [-o PNG] (mono only)\n  stretch (factor 1 only)\n  bend START,CENTS,END ...\n  loudness [GAIN [REFERENCE [FILTER_SIZE]]]\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n");
-          if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
-          await writeBytes(context.stdout, bytes, context.signal);
-          return { exitCode: 0 };
-        }
         if (args[0] === "--i" || args[0] === "--info") {
           return { exitCode: await audioInfo(context, args.slice(1), limits) };
         }
@@ -347,6 +335,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
           if (arg === "--version") {
             const bytes = new TextEncoder().encode("sox: SoX 14.4.2-compatible subset (Safe Bash)\n");
+            if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
+            await writeBytes(context.stdout, bytes, context.signal);
+            return { exitCode: 0 };
+          }
+          if (arg === "--help" || arg === "-h") {
+            const bytes = new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --help-effect NAME\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D, -R\n        -S, --show-progress reports input details and completion\nINPUT:  -v FACTOR adjusts the next input volume\n        --ignore-length reads WAV audio through EOF\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B|-x\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  sinc FREQUENCY (high-pass) | -FREQUENCY (low-pass)\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir hilbert highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast tremolo dcshift chorus flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE]\n  spectrogram -r [-x WIDTH] [-y HEIGHT] [-o PNG] (mono only)\n  stretch (factor 1 only)\n  bend START,CENTS,END ...\n  loudness [GAIN [REFERENCE [FILTER_SIZE]]]\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n");
             if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
             await writeBytes(context.stdout, bytes, context.signal);
             return { exitCode: 0 };

@@ -1038,6 +1038,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let paintedX: number | undefined, paintedSize = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousCharacter = "";
+          const spaceTwips = "spaceTwips" in paragraph ? paragraph.spaceTwips ?? 0 : 0;
+          let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined, justifiedCharacters = 0;
           let commentFont: {size: number; bold: boolean; italic: boolean; family?: DocxFontFamily | undefined} = {size: 10, bold: false, italic: false};
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
@@ -1128,7 +1130,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const autoKerning = integerPaintWidths && !!previousStyle?.autoKerning && !smallCaps && !previousStyle?.rotation && !escapementSize && !previousStyle?.pageField;
               const leadingPair = autoKerning ? runKerning(previousCharacter, chunk[0]!, bold, italic, family) * size * scale : 0;
               const leadingTracking = spacing < 0 && previousSpacing === characterSpacing ? docxPortionTracking(previousCharacter, chunk[0]!, spacing) : 0;
-              const width = docxRunWidth(chunk, size, bold, italic, family, autoKerning) * scale + docxTextTracking(chunk, spacing) + leadingPair + leadingTracking;
+              let expansion = 0;
+              if (spaceTwips) for (const character of chunk) if (character === " ") expansion += spaceTwips / 20;
+              const width = docxRunWidth(chunk, size, bold, italic, family, autoKerning) * scale + docxTextTracking(chunk, spacing) + leadingPair + leadingTracking + expansion;
               if (highlighted) {
                 // Backgrounds cover the full portion around its unshifted baseline.
                 const portionSize = escapementSize ?? size;
@@ -1161,12 +1165,34 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   previous = character; priorSpacing = characterSpacing;
                 }
               }
+              let justifiedEnd: number | undefined;
+              if (spaceTwips) {
+                justifiedSpaces ??= docxJustifiedSpaces(size, bold, italic, family,
+                  family === "Arial" || family === "Times New Roman" ? transform[4]! + textOriginOffset + paintStartX : undefined);
+                let cursor = paintStartX, unexpanded = paintStartX, index = 0;
+                const trackedOrigins = paintOrigins;
+                paintOrigins = [];
+                for (const character of chunk) {
+                  const endsPortion = index === chunk.length - 1 && previousStyle && characterPosition === previousStyle.start + previousStyle.length
+                    && !sameDocxRunProperties(previousStyle, followingStyle && !followingStyle.done ? followingStyle.value : undefined);
+                  const beforeTwips = !justifiedCharacters || underline === 3 ? 0 : endsPortion ? spaceTwips : Math.floor(spaceTwips / 2);
+                  const [before, after] = character === " " ? justifiedSpaces.space(beforeTwips, spaceTwips - beforeTwips) : [0, 0];
+                  if (character !== " ") justifiedSpaces.append(character);
+                  cursor += before;
+                  paintOrigins.push(cursor + (trackedOrigins ? trackedOrigins[index]! - unexpanded : 0));
+                  const advance = docxRunWidth(character, size, bold, italic, family, false, 0, true) * scale;
+                  cursor += advance + after;
+                  unexpanded += advance;
+                  index++; justifiedCharacters++;
+                }
+                justifiedEnd = cursor;
+              }
               const paintText = async (relief = false) => {
                 if (runX !== paintStartX) {
                   await pdf.append(`[${formatPdfNumber((runX - paintStartX) / size / scale * 1000)}] TJ\n`);
                   runX = paintStartX;
                 }
-                if (characterSpacing || emphasis || autoKerning || fractionalHeight) {
+                if (characterSpacing || emphasis || autoKerning || fractionalHeight || spaceTwips) {
                   let index = 0;
                   for (const character of chunk) {
                     const tracking = docxPortionTracking(previousCharacter, character, spacing);
@@ -1219,12 +1245,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await paintText();
               // XML runs and storage chunks do not complete a formatting portion.
               // Keep its painted endpoint separately from the decoration/layout grid.
+              if (justifiedEnd !== undefined) runX = justifiedEnd;
               paintedX = runX; paintedSize = size;
               const layoutX = startX + width;
               // Keep the physical annotation cursor independent of glyph painting.
               commentFit += docxComments && !characterSpacing && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
                 && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField && !image && !math
-                ? docxCursorWidth(chunk, size, bold, italic, family) : NaN;
+                ? docxCursorWidth(chunk, size, bold, italic, family) + expansion : NaN;
               portionWidth += width;
               // Completed text uses layout tracking, not quantized PDF TJ advances.
               // SwBlankPortion owns its width; negative kern adds nothing beside it.
@@ -1234,7 +1261,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 ? docxFitWidth(chunk, size, bold, italic, family)
                   + docxTextTracking(chunk, docxFitSpacing(characterSpacing, size))
                   + (leadingTracking < 0 ? docxFitSpacing(characterSpacing, size) : 0)
-                  + (autoKerning ? width - docxRunWidth(chunk, size, bold, italic, family) : 0) : NaN;
+                  + (autoKerning ? width - docxRunWidth(chunk, size, bold, italic, family) : expansion) : NaN;
               if (integerPaintWidths && runX !== layoutX) {
                 runX = layoutX;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
@@ -1245,7 +1272,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 localUnderline ??= {x: isolatedUnderline ? paintStartX : startX + leadingTracking, y: runY, width: 0, size, bold, italic, family, kind: underline, deviceSpan: isolatedUnderline, physicalWidth: uniformUnderline && !autoKerning ? 0 : undefined,
                   paint: underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint};
                 localUnderline.width += isolatedUnderline ? docxFitWidth(chunk, size, bold, italic, family) : runX - startX - leadingTracking;
-                if (localUnderline.physicalWidth !== undefined) localUnderline.physicalWidth += docxFitWidth(chunk, size, bold, italic, family);
+                if (localUnderline.physicalWidth !== undefined) localUnderline.physicalWidth += docxFitWidth(chunk, size, bold, italic, family) + expansion;
               } else if (underline === 1 || underline === 2 || underline === 3) {
                 const underlineLeft = startX + leadingTracking;
                 // Hard-blank portions retain their existing full decoration extent.
@@ -1450,7 +1477,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                     await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                   }
-                  portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined;
+                  portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined; justifiedSpaces = undefined; justifiedCharacters = 0;
                   previousCharacter = "";
                 }
                 previousStyle = active;

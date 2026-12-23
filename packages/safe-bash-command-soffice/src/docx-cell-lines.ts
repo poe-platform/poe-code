@@ -61,7 +61,7 @@ export class DocxCellLines {
     }
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
   }
-  private line(start: number, end: number, width: number, size: number, descent: number, alignmentWidth: number) {
+  private line(start: number, end: number, width: number, size: number, descent: number, alignmentWidth: number, manualBreak = false) {
     // A line containing only the composed tab uses the paragraph mark's
     // metrics after the authored portion underflows with the following word.
     if (this.automaticTab && start === end && this.emptyFont) {
@@ -101,7 +101,7 @@ export class DocxCellLines {
     // Following paragraphs use the last text line's leading; only the row's
     // terminal occupied height uses the paragraph-font adjustment.
     this.paragraphAdvance = this.height + leadingAdjustment;
-    return {start, end, width, alignmentWidth, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
+    return {start, end, width, alignmentWidth, manualBreak, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
   *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: {documentField?: DocxDocumentField | undefined; start?: number; length?: number; end?: number; characterSpacing?: number | undefined; autoKerning?: boolean | undefined; smallCaps?: boolean | undefined; rotation?: boolean | 270 | undefined; escapementSize?: number | undefined; horizontalScale?: number | undefined; math?: unknown; image?: unknown; pageField?: unknown}) {
     const lineBreak = character === "\n" || character === "\r";
@@ -180,7 +180,7 @@ export class DocxCellLines {
     else {this.emptyAscent = ascent; this.emptyDescent = descent;}
     if (lineBreak) {
       if (!this.size) {this.size = ascent; this.descent = descent;}
-      yield this.finish();
+      yield this.finish(true);
       this.position += length;
       this.start = this.end = this.breakEnd = this.position;
       this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
@@ -297,7 +297,7 @@ export class DocxCellLines {
     this.width += advance;
     if (!space) {this.end = this.position; this.inkWidth = this.width;}
   }
-  finish() {return this.line(this.start, this.end, this.inkWidth, this.size, this.descent, this.inkAlignmentWidth);}
+  finish(manualBreak = false) {return this.line(this.start, this.end, this.inkWidth, this.size, this.descent, this.inkAlignmentWidth, manualBreak);}
 }
 
 /** Writer's ordinary line has inclusive twip bounds and integer half-glue. */

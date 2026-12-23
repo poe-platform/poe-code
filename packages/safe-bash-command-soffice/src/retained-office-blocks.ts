@@ -1050,7 +1050,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const cellColSpans = this.cellColSpans, cellBorders = this.cellBorders;
     const hasCellBorders = !!await cellBorders.get((await rowTable.get(BigInt(first * 4)) ?? 0n) * 2n + 1n);
     const cellAlignments = this.cellAlignments, sharedBottomMargins = this.sharedBottomMargins;
-    const cellParagraphs = this.cellParagraphs, defaultTabStop = this.defaultTabStop;
+    const cellParagraphs = this.cellParagraphs, defaultTabStop = this.defaultTabStop, doNotExpandShiftReturn = this.doNotExpandShiftReturn;
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
     const wordLigatures = !!this.bodyTextOriginOffset && this.bodyGlyphOriginOffset === undefined;
     const indentPointer = await this.tableIndents.get(BigInt(snapshot.firstBlock + index));
@@ -1156,6 +1156,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           let point = await points.next(), previousLineEnd = -1;
           const line = async (span: ReturnType<import("./docx-cell-lines.js").DocxCellLines["finish"]>, last = false) => {
             const alignment = view.getFloat64(64), shaped = await bidi?.line(span.start, span.end, available - span.left);
+            // Only nonfinal Word lines stretch. Scan the retained span without
+            // buffering it; tabs own their glue and cannot use whole-line spacing.
+            let spaces = 0, hasTab = false;
+            if (alignment === 3 && !last && !nested && !shaped && !(span.manualBreak && doNotExpandShiftReturn)) {
+              for await (const bytes of read(position + span.start, span.end - span.start)) {
+                signal.throwIfAborted();
+                for (const byte of bytes) { if (byte === 32) spaces++; else if (byte === 9) hasTab = true; }
+              }
+            }
+            const spaceTwips = spaces && !hasTab
+              ? Math.max(0, Math.floor((Math.round((available - span.left) * 20) + 1 - Math.round((Number.isFinite(span.alignmentWidth) ? span.alignmentWidth : span.width) * 20)) / spaces)) : 0;
             const lower = previousLineEnd;
             previousLineEnd = span.end;
             async function* comments() {
@@ -1173,7 +1184,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
                 yield {...comment, offset: byte - span.start, x};
               }
             }
-            return {comments: comments(), direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
+            return {spaceTwips, comments: comments(), direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
               width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,
               decimal: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2 + 1)) ?? 0n) / 1_000_000
             }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: nested ? 6 + view.getFloat64(0) * (width - 12) + span.left : left + span.left + (alignment === 1 || alignment === 2 ? docxCellAlignmentOffset(available - span.left, alignment === 1, shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),

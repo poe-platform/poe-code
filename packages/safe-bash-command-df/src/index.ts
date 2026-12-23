@@ -226,14 +226,14 @@ function parseBlockSize(spec: string): {
   if (count < 1n) return undefined;
   const unit = cleaned[end]?.toUpperCase() ?? "";
   const hasUnit = unit !== "" && "KMGTPEZYRQ".includes(unit);
-  const suffix = cleaned.slice(end + (hasUnit ? 1 : 0)).toLowerCase();
-  if ((!hasCount && !hasUnit) || (suffix !== "" && suffix !== "b" && suffix !== "ib")) return undefined;
+  const suffix = cleaned.slice(end + (hasUnit ? 1 : 0));
+  if ((!hasCount && !hasUnit) || (suffix !== "" && suffix !== "B" && suffix !== "iB")) return undefined;
   if (!hasUnit && suffix !== "") return undefined;
-  const base = suffix === "b" ? 1000 : 1024;
+  const base = suffix === "B" ? 1000 : 1024;
   const exp = hasUnit ? "KMGTPEZYRQ".indexOf(unit) + 1 : 0;
   const size = count * BigInt(base) ** BigInt(exp);
   if (size > 0xffffffffffffffffn) return undefined;
-  const label = hasUnit ? `${count}${unit}${suffix === "b" ? "B" : ""}-blocks` : `${size}-blocks`;
+  const label = hasUnit ? `${count}${unit}${suffix === "B" ? "B" : ""}-blocks` : `${size}-blocks`;
   return { size, label, mode: "blocks", grouping };
 }
 

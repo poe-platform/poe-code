@@ -40,7 +40,7 @@ finish without an audio worker. Empty `-Ts` and `-TD` totals print `0.000000`;
 `sox --i -h` and `sox --i --help` print a warning on stderr and inspection usage
 on stdout, then exit with status 1 without reading input or starting a worker.
 Audio invocations use a disposable worker and the supplied SafeFS filesystem.
-Binary stdin/stdout, exit statuses, and cancellation are preserved. AU annotations
+Binary stdin/stdout, exit statuses, and cancellation are preserved. `fir` and `fir -` read whitespace-separated coefficients from stdin; inline coefficients also work. FIR invocations stage file writes within the memory and file budgets, preserving existing outputs when coefficient reads, filtering, or cancellation fail. AU annotations
 retain UTF-8 text in `soxi -a`, `sox --i -a`, and full reports; output limits count
 encoded bytes, including the final newline. `limits`
 accepts `memoryBytes`, `maxInputBytes`, `maxOutputBytes`, `maxFileBytes`,

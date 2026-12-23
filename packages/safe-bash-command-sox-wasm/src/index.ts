@@ -2,6 +2,7 @@ import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm,
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { writeBytes } from 'safe-bash-contracts/io';
 import { emptyAudioInfo } from './empty-info.js';
+import { runFirFiles } from './fir-files.js';
 
 export type SoxLimits = MediaWasmLimits;
 export interface SoxCommandsOptions {
@@ -39,6 +40,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         context.checkBudget?.();
         return { exitCode: 1 };
       }
+      // Upstream opens output before reading FIR coefficients. Stage writes so
+      // coefficient reads and convolution can fail without truncating files.
+      if (context.args.includes('fir')) return runFirFiles(context, await preloadSoxWasm(), limits);
       return runMediaWasm(context, await preloadSoxWasm(), limits);
     } };
 }

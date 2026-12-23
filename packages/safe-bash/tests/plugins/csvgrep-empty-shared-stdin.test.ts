@@ -13,5 +13,5 @@ test("published csvgrep succeeds on empty shared stdin and retains the real-head
   const header = await shell.exec("csvgrep -c 1 -f -", { stdin: "x\na\n" });
   assert.equal(header.exitCode, 1);
   assert.equal(header.stdout, "x\n");
-  assert.equal(header.stderr, "error: I/O operation on closed file\n");
+  assert.equal(header.stderr, "ValueError: I/O operation on closed file.\n");
 });

@@ -5,7 +5,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { createSoxCommand, type SoxLimits } from "./index.js";
 import { AudioMemory } from "./memory.js";
 import { processAudio } from "./process.js";
-import reference from "./replay-gain-track-reference.json" with { type: "json" };
+import reference from "./replay-gain-modes-reference.json" with { type: "json" };
 
 // Recorded SoX 14.4.2 PCM16 output for eight-frame 8 kHz FLAC inputs.
 // Only the input FLAC padding blocks have been removed from the recordings.
@@ -40,46 +40,51 @@ function pcm16(hex: string) {
 }
 
 for (const options of [[], ["--replay-gain", "off"], ["--replay-gain=off"],
-  ["--replay-gain", "track"], ["--replay-gain=track"]]) {
+  ["--replay-gain", "track"], ["--replay-gain=track"],
+  ["--replay-gain", "album"], ["--replay-gain=album"]]) {
   it.each(reference)(`matches recorded ${options.join(" ") || "omitted"} samples for $name`, async input => {
     const result = await convert([input], options);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
     const output = decodePcm(result.output);
     expect(output.sampleRate).toBe(8000);
+    const mode = options.join(" ").includes("album") ? "album"
+      : options.join(" ").includes("track") ? "track" : "unchanged";
     expect(output.channels.map(channel => Array.from(channel, sample => sample * 32768)))
-      .toEqual([pcm16(options.join(" ").includes("track") ? input.track : input.unchanged)]);
+      .toEqual([pcm16(input[mode])]);
   });
 }
 
-it("selects gain independently for each input before concatenation", async () => {
-  const inputs = [reference[1]!, reference[2]!];
-  const result = await convert(inputs, ["--replay-gain", "track"]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  expect(Array.from(decodePcm(result.output).channels[0]!, sample => sample * 32768))
-    .toEqual(inputs.flatMap(input => pcm16(input.track)));
-});
+for (const mode of ["track", "album"] as const) {
+  it(`selects ${mode} gain independently for each input before concatenation`, async () => {
+    const inputs = [reference[1]!, reference[2]!, reference[3]!, reference[0]!];
+    const result = await convert(inputs, ["--replay-gain", mode]);
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(Array.from(decodePcm(result.output).channels[0]!, sample => sample * 32768))
+      .toEqual(inputs.flatMap(input => pcm16(input[mode])));
+  });
 
-it.each([
-  { maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxSamples: 1 }, { maxWorkSamples: 1 }
-])("preserves the destination when track gain exceeds %j", async limits => {
-  const result = await convert([reference[3]!], ["--replay-gain=track"], limits);
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("maxInputBytes" in limits ? "file too large" : "limit exceeded");
-  expect(result.output).toEqual(result.sentinel);
-});
+  it.each([
+    { maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxSamples: 1 }, { maxWorkSamples: 1 }
+  ])(`preserves the destination when ${mode} gain exceeds %j`, async limits => {
+    const result = await convert([reference[3]!], [`--replay-gain=${mode}`], limits);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("maxInputBytes" in limits ? "file too large" : "limit exceeded");
+    expect(result.output).toEqual(result.sentinel);
+  });
 
-it("retains cancellation while selecting track gain", async () => {
-  const controller = new AbortController(), reason = new Error("cancel track gain");
-  let checks = 0;
-  await expect(convert([reference[3]!], ["--replay-gain=track"], {}, {
-    signal: controller.signal,
-    checkBudget: () => { if (++checks === 5) controller.abort(reason); }
-  })).rejects.toBe(reason);
-});
+  it(`retains cancellation while selecting ${mode} gain`, async () => {
+    const controller = new AbortController(), reason = new Error(`cancel ${mode} gain`);
+    let checks = 0;
+    await expect(convert([reference[3]!], [`--replay-gain=${mode}`], {}, {
+      signal: controller.signal,
+      checkBudget: () => { if (++checks === 5) controller.abort(reason); }
+    })).rejects.toBe(reason);
+  });
+}
 
-it("scales track gain without reserving another recording", () => {
-  const reservations = (["off", "track"] as const).map(replayGain => {
+it("scales replay gain without reserving another recording", () => {
+  const reservations = (["off", "track", "album"] as const).map(replayGain => {
     const bytes: number[] = [];
     const memory = new AudioMemory({ reserve(size) { bytes.push(size); return () => {}; } });
     try {
@@ -89,4 +94,5 @@ it("scales track gain without reserving another recording", () => {
     return bytes;
   });
   expect(reservations[1]).toEqual(reservations[0]);
+  expect(reservations[2]).toEqual(reservations[0]);
 });

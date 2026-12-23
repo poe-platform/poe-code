@@ -34,11 +34,23 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), uppercase: attr(properties, "text-transform"), properties};
-  });
+  const definitions = [...content, ...styles].filter(node => node.localName === "style");
+  const transform = (style: XmlElement | undefined): string | undefined => {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "text-transform")) ?? transform(definitions.find(node => attr(node, "name") === attr(style, "parent-style-name")));
+  };
+  const runs: {text: string; uppercase: string | undefined; properties: XmlElement}[] = [];
+  function visit(node: XmlElement, inherited?: string) {
+    const style = definitions.find(style => attr(style, "name") === attr(node, "style-name"));
+    const uppercase = transform(style) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      runs.push({text: text(node), uppercase, properties: style!.children.find(child => child.localName === "text-properties")!});
+    }
+    for (const child of node.children) visit(child, uppercase);
+  }
+  visit(content.find(node => node.localName === "body")!);
+  return runs;
 }
 
 // Recorded LibreOffice WASM converter 2.7.2 retains authored text and stores uppercase as formatting.
@@ -89,7 +101,7 @@ for (const table of [false, true]) it(`keeps inherited uppercase, explicit reset
   const cases = [
     ["Before ", "", undefined],
     [" Mix  Ab12 &amp; Word ".repeat(2000), '<w:rStyle w:val="Child"/>', "uppercase"],
-    ["Reset", '<w:rStyle w:val="Child"/><w:caps w:val="0"/>', undefined],
+    ["Reset", '<w:rStyle w:val="Child"/><w:caps w:val="0"/>', "none"],
     ["Enabled", '<w:caps/>', "uppercase"],
     ["False", '<w:caps w:val="false"/>', undefined],
     ["Small", '<w:smallCaps/>', undefined],

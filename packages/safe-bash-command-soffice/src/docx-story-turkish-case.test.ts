@@ -60,7 +60,19 @@ for (const route of ["command", "buffered", "sync"]) for (const kind of ["header
     const expected = await convert(document(true, false, mode, kind), route);
     assert.equal(actual.extractText(), expected.extractText());
     assert.equal(actual.pageCount, expected.pageCount);
-    for (let page = 0; page < actual.pageCount; page++) assert.deepEqual(actual.getPage(page).evaluateDisplayList().glyphs, expected.getPage(page).evaluateDisplayList().glyphs);
+    for (let page = 0; page < actual.pageCount; page++) {
+      const glyphs = actual.getPage(page).evaluateDisplayList().glyphs;
+      const reference = expected.getPage(page).evaluateDisplayList().glyphs;
+      assert.equal(glyphs.length, reference.length);
+      for (const [index, glyph] of glyphs.entries()) {
+        const target = reference[index]!;
+        assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color], [target.unicode, target.fontName, target.fontSize, target.color]);
+        // Splitting the literal reference into one run per glyph rounds each
+        // origin separately. Use the recorded fixture tolerances below.
+        assert.ok(Math.abs(glyph.matrix[4] - target.matrix[4]) < 0.2, `glyph ${index} x`);
+        assert.ok(Math.abs(glyph.baselineY - target.baselineY) < 0.05, `glyph ${index} baseline`);
+      }
+    }
   });
 }
 

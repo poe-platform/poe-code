@@ -1,0 +1,39 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "edit": "Set only common Effect fo:text-transform to none; reread with the same WASM.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "a8ef990b1d8db9e957fddafb7f4dcd949ad035150d5493c1e9270cfa470e2a33",
+      "commonTransform": "uppercase",
+      "initialPixelsExact144Dpi": true,
+      "originalText": "HeaderMIXED CASE Normal",
+      "editedText": "HeaderMixed Case Normal"
+    },
+    {
+      "name": "child",
+      "sha256": "d6e50c245df190d838f17ab1d55374e343d67928df43cfb7b8ab24bf02d87ecc",
+      "commonTransform": "uppercase",
+      "initialPixelsExact144Dpi": true,
+      "originalText": "HeaderMIXED CASE Normal",
+      "editedText": "HeaderMixed Case Normal"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "f652526b46565cf62465c83f55a6ba3259b0fd1c4498adff9cf62008b80ef3b1",
+      "commonTransform": "uppercase",
+      "initialPixelsExact144Dpi": true,
+      "originalText": "HeaderMIXED CASE Normal",
+      "editedText": "HeaderMIXED CASE Normal"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "19ecde236230b38f3263829dc8e45dd2f1b5adb95941e9a7a45afbd145ed6cbd",
+      "commonTransform": "uppercase",
+      "initialPixelsExact144Dpi": true,
+      "originalText": "HeaderMixed Case Normal",
+      "editedText": "HeaderMixed Case Normal"
+    }
+  ]
+}

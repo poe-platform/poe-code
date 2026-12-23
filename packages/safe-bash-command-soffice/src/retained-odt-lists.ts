@@ -1,4 +1,4 @@
-import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
@@ -46,6 +46,8 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
     if (depth > 64) throw new Error("Unsupported ODT list nesting: more than 64 levels");
     // Each presentation frame starts a walk; sibling lists share only its counter.
     let nextCounter: number | undefined;
+    // Completed sibling sequences stay in caller storage across ordinary paragraphs.
+    const references = new SpanMap(storage, signal), previousLists = new SpanMap(storage, signal), sequences = new IntegerTable(storage);
     for await (const element of content.elements(first, end, ["p", "h", "table", "frame", "list", "tracked-changes"], true)) {
       if (await content.name(element.name) === "tracked-changes") continue;
       if (await content.name(element.name) !== "list") {
@@ -110,6 +112,14 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         }
       }
       let counter = rule?.start ?? 1;
+      let previous: {position: number; size: number} | undefined;
+      if (!presentation && rule && rule.bullet === undefined) {
+        const reference = await key(content, element, "continue-list");
+        const continuation = await value(content, element, "continue-numbering");
+        previous = reference ? await references.get(reference)
+          : name && (continuation === "true" || continuation === "1") ? await previousLists.get(name) : undefined;
+        if (previous) counter = Number(await sequences.get(BigInt(previous.position * 3)));
+      }
       if (presentation && rule && rule.bullet === undefined) {
         const continuation = await value(content, element, "continue-numbering");
         if (continuation !== "false" && continuation !== "0") counter = nextCounter ?? counter;
@@ -120,7 +130,9 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         const start = await value(content, child, "start-value");
         counter = number(start, counter);
         if (!header && rule && rule.bullet === undefined && (!numbering || start !== undefined)) {
-          numbering = {format: rule.format, id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
+          const id = previous && start === undefined ? Number(await sequences.get(BigInt(previous.position * 3 + 1))) : ++listId;
+          const initial = previous && start === undefined ? Number(await sequences.get(BigInt(previous.position * 3 + 2))) : counter;
+          numbering = {format: rule.format, id, level: depth, start: initial, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator, ...(rule.font !== undefined ? {font: rule.font} : {}), ...(rule.size !== undefined ? {size: rule.size} : {})};
         }
         yield* walk(child.open + 1, child.end, presentation, depth + 1, name, rule ? {
           ...(!header && rule.relativeSize !== undefined ? {relativeSize: rule.relativeSize} : {}),
@@ -132,6 +144,15 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
           tabStops: !header && rule.separator === "\t" ? [{position: rule.tabStop, alignment: "left"}] : []
         } : undefined);
         if (!header) counter++;
+      }
+      if (!presentation && numbering) {
+        const row = BigInt(element.first * 3);
+        await sequences.set(row, BigInt(counter));
+        await sequences.set(row + 1n, BigInt(numbering.id));
+        await sequences.set(row + 2n, BigInt(numbering.start));
+        const record = {position: element.first, size: 1}, id = await key(content, element, "id");
+        if (id) await references.set(id, record);
+        if (name) await previousLists.set(name, record);
       }
       if (presentation && rule && rule.bullet === undefined) nextCounter = counter;
     }

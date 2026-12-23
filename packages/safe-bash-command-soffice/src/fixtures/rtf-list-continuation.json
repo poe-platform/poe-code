@@ -1,0 +1,128 @@
+[
+  {
+    "target": "docx",
+    "variant": "resume",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "fc43dcfbd382cc4583fd98d093ee614c5926e4117d1f6fc1491f810c256a9ef3",
+    "numbers": [
+      1,
+      2,
+      null,
+      3,
+      4,
+      null
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "resume",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "82b30bbfa864c218b9ea41af18a46a6535066c6f0f2e90f58a3ec81d793a73d3",
+    "numbers": [
+      1,
+      2,
+      null,
+      3,
+      4,
+      null
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "resume",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "5176f0d5de999fa20d5582d8d740060711899896d94634c5b56ca72f80e18125",
+    "numbers": [
+      1,
+      2,
+      null,
+      3,
+      4,
+      null
+    ],
+    "origins": [
+      [
+        {
+          "c": "1",
+          "x": 90.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": ".",
+          "x": 96.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "F",
+          "x": 108.0999984741211,
+          "y": 83.20001220703125
+        }
+      ],
+      [
+        {
+          "c": "2",
+          "x": 90.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 96.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "S",
+          "x": 108.0999984741211,
+          "y": 97.0
+        }
+      ],
+      [
+        {
+          "c": "G",
+          "x": 72.0999984741211,
+          "y": 110.79998779296875
+        }
+      ],
+      [
+        {
+          "c": "3",
+          "x": 90.0999984741211,
+          "y": 124.5999755859375
+        },
+        {
+          "c": ".",
+          "x": 96.0999984741211,
+          "y": 124.5999755859375
+        },
+        {
+          "c": "T",
+          "x": 108.0999984741211,
+          "y": 124.5999755859375
+        }
+      ],
+      [
+        {
+          "c": "4",
+          "x": 90.0999984741211,
+          "y": 138.4000244140625
+        },
+        {
+          "c": ".",
+          "x": 96.0999984741211,
+          "y": 138.4000244140625
+        },
+        {
+          "c": "F",
+          "x": 108.0999984741211,
+          "y": 138.4000244140625
+        }
+      ],
+      [
+        {
+          "c": "A",
+          "x": 72.0999984741211,
+          "y": 152.20001220703125
+        }
+      ]
+    ]
+  }
+]

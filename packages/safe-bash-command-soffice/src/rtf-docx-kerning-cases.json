@@ -260,9 +260,9 @@
         "kerning": false
       }
     ],
-    "baselineSHA256": "0d27e8bbac8b0843aff21e66af35bba92ef9f5a8e572b4bfac735ebbcfa949e7",
-    "baselineFileSHA256": "9a8144dcfd97536ac0a9e334b20a243db847fdf67643b6cca1d59aec57fdfdf4",
-    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t></w:t></w:r></w:p></w:body></w:document>"
+    "baselineSHA256": "b1cb51a8959eff2c010cdf4e961c62dc1908e9d555302ff541911d4983ddff28",
+    "baselineFileSHA256": "72974ffe54ea8080520b34fcc0447a79456a1c583aa27222dead398ac3ad6335",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:pPr><w:r><w:rPr><w:kern w:val=\"0\"/></w:rPr><w:t xml:space=\"preserve\"></w:t></w:r></w:p></w:body></w:document>"
   },
   {
     "name": "threshold-21-size11",

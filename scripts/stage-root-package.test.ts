@@ -1,4 +1,6 @@
 import path from "node:path";
+import { runInNewContext } from "node:vm";
+import { build } from "esbuild";
 import { fs, vol } from "memfs";
 import { beforeEach, expect, it, vi } from "vitest";
 import { stageRootPackage } from "./stage-root-package.mjs";
@@ -107,7 +109,7 @@ it.each(["@poe-code/safe-fs", "@poe-platform/safe-fs"])("migrates nested %s cons
     expect(published.peerDependencies).toEqual({ "@poe-platform/safe-fs": "1.0.115" });
   }
   expect(fs.readFileSync("/stage/dist/node_modules/internal/index.js", "utf8"))
-    .toBe('export { FsError } from "@poe-platform/safe-fs/core";');
+    .toContain('from"@poe-platform/safe-fs/core"');
   expect(fs.readFileSync("/stage/dist/node_modules/internal/index.d.ts", "utf8"))
     .toBe('export type FS = import("@poe-platform/safe-fs/contracts").FuseFileSystem;');
   expect(JSON.parse(fs.readFileSync("/stage/dist/node_modules/internal/package.json", "utf8").toString()).dependencies)
@@ -133,7 +135,7 @@ it("stages a public root with one dependency tree shared by dist and workspace o
   expect(inner.version).toBe("19.0.0");
   expect(inner.exports).toEqual(manifest.exports);
   expect(inner.imports).toEqual(manifest.imports);
-  for (const filename of ["dist/index.js", "packages/worker/dist/index.js", "node_modules/internal/index.js", "node_modules/internal/index.d.ts", "node_modules/internal/LICENSE"]) {
+  for (const filename of ["dist/index.js", "packages/worker/dist/index.js", "node_modules/internal/index.d.ts", "node_modules/internal/LICENSE"]) {
     expect(fs.readFileSync(path.join("/stage/dist", filename), "utf8")).toBe(fs.readFileSync(path.join("/repo", filename), "utf8"));
   }
   expect(fs.existsSync("/stage/dist/node_modules/internal/node_modules/unrelated")).toBe(false);
@@ -161,7 +163,9 @@ it("retains a nested pinned version when the public dependency cannot replace it
     { location: nested, path: "/repo/" + nested, dependencies: {}, to: [] },
     dependencies[1]
   ]);
-  expect(fs.readFileSync("/stage/dist/" + nested + "/index.js", "utf8")).toBe("exports.version = 1;");
+  const exports = { version: 0 };
+  runInNewContext(fs.readFileSync("/stage/dist/" + nested + "/index.js", "utf8").toString(), { exports });
+  expect(exports.version).toBe(1);
   expect(fs.existsSync("/stage/dist/node_modules/public")).toBe(false);
 });
 
@@ -193,4 +197,68 @@ it("does not overwrite an existing publication directory", async () => {
   fs.writeFileSync("/stage/owned", "existing");
   await expect(stageRootPackage("/repo", "/stage", dependencies)).rejects.toThrow("already exists");
   expect(fs.readFileSync("/stage/owned", "utf8")).toBe("existing");
+});
+
+it("compacts embedded JavaScript while preserving names, module paths, data and licenses", async () => {
+  const source = `#!/usr/bin/env node
+/*! Dependency license notice */
+// Development explanation that consumers do not need.
+// The constructor reads the public helper at runtime. This description belongs
+// to the development source; published callers only need the implementation,
+// declarations and license. Keep the exported names for errors and reflection.
+class AgentConnection {
+  constructor() { this.value = require("public").value; }
+}
+function createAgentConnection() { return new AgentConnection(); }
+module.exports = { AgentConnection, createAgentConnection };
+`;
+  vol.fromJSON({
+    "/repo/node_modules/internal/index.js": source,
+    "/repo/node_modules/internal/browser.mjs": '// Development explanation\nexport const asset = () => new URL("./runtime.wasm", import.meta.url);',
+    "/repo/node_modules/internal/runtime.wasm": "runtime bytes"
+  });
+  await stageRootPackage("/repo", "/stage", dependencies);
+  const output = fs.readFileSync("/stage/dist/node_modules/internal/index.js", "utf8").toString();
+  expect(output.length).toBeLessThan(source.length);
+  expect(output.startsWith("#!/usr/bin/env node\n")).toBe(true);
+  expect(output).toContain("Dependency license notice");
+  expect(output).not.toContain("Development explanation");
+  const module = { exports: {} as { AgentConnection: { name: string }; createAgentConnection: { (): { value: number }; name: string } } };
+  runInNewContext(output, { module, require: (name: string) => {
+    expect(name).toBe("public");
+    return { value: 42 };
+  } });
+  expect(module.exports.AgentConnection.name).toBe("AgentConnection");
+  expect(module.exports.createAgentConnection.name).toBe("createAgentConnection");
+  expect(module.exports.createAgentConnection().value).toBe(42);
+  const browser = fs.readFileSync("/stage/dist/node_modules/internal/browser.mjs", "utf8").toString();
+  expect(browser).not.toContain("Development explanation");
+  expect(browser).toContain('new URL("./runtime.wasm",import.meta.url)');
+  for (const filename of ["package.json", "index.d.ts", "runtime.wasm", "LICENSE"]) {
+    expect(fs.readFileSync("/stage/dist/node_modules/internal/" + filename, "utf8"))
+      .toBe(fs.readFileSync("/repo/node_modules/internal/" + filename, "utf8"));
+  }
+  expect(fs.readFileSync("/repo/node_modules/internal/index.js", "utf8")).toBe(source);
+});
+
+it("keeps unused dependency exports removable by browser bundlers", async () => {
+  fs.writeFileSync("/repo/node_modules/internal/index.js", `
+    export function used() { return 42; }
+    export function unused() { throw new Error("unused dependency implementation"); }
+  `);
+  await stageRootPackage("/repo", "/stage", dependencies);
+  const result = await build({
+    stdin: { contents: 'import { used } from "embedded"; globalThis.answer = used();' },
+    bundle: true, write: false, platform: "browser", format: "esm",
+    plugins: [{ name: "embedded-memory-fixture", setup(builder) {
+      builder.onResolve({ filter: /^embedded$/ }, () => ({ path: "embedded", namespace: "fixture" }));
+      builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
+        contents: fs.readFileSync("/stage/dist/node_modules/internal/index.js", "utf8").toString()
+      }));
+    } }]
+  });
+  expect(result.outputFiles[0].text).not.toContain("unused dependency implementation");
+  const context = { answer: 0 };
+  runInNewContext(result.outputFiles[0].text, context);
+  expect(context.answer).toBe(42);
 });

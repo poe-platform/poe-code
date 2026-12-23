@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { transform } from "esbuild";
 import { canonicalFs, collectPackageFiles, publicFsSpecifier } from "../packages/package-lint/dist/bundle-policy.js";
 import { bundledRuntimeNodes, finalizePublicPackage, publicBundledManifest } from "./finalize-public-package.mjs";
 import { externalizeBundledFilesystem } from "./manage-bundled-workspace-deps.mjs";
@@ -88,5 +89,15 @@ export async function stageRootPackage(root, destination, dependencies) {
   }, null, 2) + "\n");
   finalizePublicPackage(destination, stagedDependencies);
   if (filesystemPeer) externalizeBundledFilesystem(path.join(destination, "dist"), filesystemPeer);
+  const embedded = path.join(destination, "dist/node_modules");
+  if (fs.existsSync(embedded)) for (const filename of fs.readdirSync(embedded, { recursive: true })) {
+    if (![".js", ".mjs", ".cjs"].some(extension => filename.endsWith(extension))) continue;
+    const target = path.join(embedded, filename);
+    if (!fs.lstatSync(target).isFile()) continue;
+    const { code } = await transform(fs.readFileSync(target, "utf8"), {
+      minifyWhitespace: true, minifySyntax: true, legalComments: "inline", sourcefile: filename
+    });
+    fs.writeFileSync(target, code);
+  }
   fs.rmSync(path.join(destination, "node_modules"), { recursive: true, force: true });
 }

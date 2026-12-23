@@ -117,6 +117,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   doNotExpandShiftReturn = false;
   justifyLinesWithShrinking = false;
   tabOverMargin?: boolean;
+  tabOverSpacing?: boolean;
   addParaTableSpacing?: boolean;
   defaultTabStop?: number;
   alignTabStopPosition = true;

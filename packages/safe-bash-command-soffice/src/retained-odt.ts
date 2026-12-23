@@ -111,11 +111,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             let forceZeroExternalLeading = true;
             for await (const item of configuration.elements(set.open + 1, set.end, ["config-item"], true)) {
               const name = await attribute(item, "name");
-              if (name !== "TabsRelativeToIndent" && name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" && name !== "UnxForceZeroExtLeading" && name !== "IgnoreTabsAndBlanksForLineCalculation" && name !== "AlignTabStopPosition" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
+              if (name !== "TabsRelativeToIndent" && name !== "TabOverSpacing" && name !== "TabOverMargin" && name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" && name !== "UnxForceZeroExtLeading" && name !== "IgnoreTabsAndBlanksForLineCalculation" && name !== "AlignTabStopPosition" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
               let value = "";
               for await (const bytes of settingsXml.value(item.body, true)) value += new TextDecoder().decode(bytes);
               if (name === "TabsRelativeToIndent") tabsRelativeToIndent = value.trim() !== "false" && value.trim() !== "0";
               else if (!options.blocks) continue;
+              else if (name === "TabOverSpacing") options.blocks.tabOverSpacing = value.trim() === "true" || value.trim() === "1";
+              else if (name === "TabOverMargin") options.blocks.tabOverMargin = value.trim() === "true" || value.trim() === "1";
               else if (name === "AddExternalLeading") options.blocks.addExternalLeading = value.trim() !== "false" && value.trim() !== "0";
               else if (name === "UnxForceZeroExtLeading") forceZeroExternalLeading = value.trim() === "true" || value.trim() === "1";
               else if (name === "IgnoreTabsAndBlanksForLineCalculation") options.blocks.ignoreTabsAndBlanksForLineCalculation = value.trim() === "true" || value.trim() === "1";

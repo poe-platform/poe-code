@@ -67,7 +67,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
   }
   // ODF's unauthored Writer default is 2 cm, in the same integer-twip units.
   const defaultDistance = defaults.distance ?? Math.round(144 / 2.54 * 20) / 20;
-  return {defaultDistance, authoredDefaultDistance: defaults.distance, stops: async (paragraph: OfficeElement, width?: number, authoredOnly = false, origin = 0): Promise<DocxTabStop[]> => {
+  return {defaultDistance, authoredDefaultDistance: defaults.distance, stops: async (paragraph: OfficeElement, width?: number, authoredOnly = false, origin = 0, right = Infinity): Promise<DocxTabStop[]> => {
     let name = await key(content, paragraph, "style-name"), result: typeof defaults = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -94,6 +94,12 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     // margin once. First-line indentation never changes this origin.
     const distance = result.distance ?? defaultDistance, stops = (result.stops ?? []).map(stop => ({...stop, position: stop.position + origin}));
     if (width === undefined) return stops;
+    // Writer ignores later authored stops beyond the paragraph edge, then uses
+    // the ordinary left default grid. Its first stored stop is always eligible.
+    // Filter before adding defaults so they never inherit authored alignment.
+    stops.sort((a, b) => a.position - b.position);
+    const outside = stops.findIndex((stop, index) => index > 0 && stop.position > right);
+    if (outside >= 0) stops.length = outside;
     // Writer's default grid includes the text origin when the cursor is before
     // it. Authored stops take precedence; zero is only a default-grid stop.
     if (!stops.length) stops.push({position: origin, alignment: "left"});

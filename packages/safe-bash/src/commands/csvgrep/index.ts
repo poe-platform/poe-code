@@ -88,7 +88,7 @@ export function evalSyncCsvgrep(
           ? generatedHeaders(row.cells.length + (options.lineNumbers ? 1 : 0), budget)
           : row.cells.map(cell => formatCsvCell(cell, budget));
         if (options.lineNumbers && !options.headerless) {
-          headers = ["line_numbers", ...headers];
+          headers = [row.line === 1 ? "line_numbers" : String(row.line - 1), ...headers];
         }
         columns = selectColumns(options.columns!, headers, options.zero ?? false, budget,
           { profile: "csvkit-2.2.0-ascii-v1" }, options.lineNumbers ? 1 : 0);

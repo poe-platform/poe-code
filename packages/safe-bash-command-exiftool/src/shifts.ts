@@ -36,9 +36,12 @@ export function editScalar(current: string | undefined, assignment: { name: stri
     }
     const words = duration.split(" ");
     if (!duration || words.length > 2) throw new Error("Invalid date shift for " + name);
-    const components = words.map(word => word.split(":").map(part => {
-      if ([...part].some(char => char < "0" || char > "9")) throw new Error("Invalid date shift for " + name);
-      const number = Number(part);
+    const components = words.map((word, wordIndex) => word.split(":").map((part, partIndex) => {
+      const digits = wordIndex === words.length - 1 && partIndex === 2 ? part.split(".") : [part];
+      if (digits.length > 2 || digits.some(value => [...value].some(char => char < "0" || char > "9"))
+        || digits.length === 2 && digits.some(value => !value)) throw new Error("Invalid date shift for " + name);
+      // Whole-second timestamps round the duration before applying its direction.
+      const number = Math.round(Number(part));
       if (!Number.isSafeInteger(number)) throw new Error("Invalid date shift for " + name);
       return number;
     }));

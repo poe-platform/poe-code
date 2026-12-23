@@ -42,6 +42,11 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Write one-plane JBIG1 interchange images with `magick /input.pgm JBIG:/output.jbg`.
+The writer uses the existing bilevel conversion and supports buffered and retained
+filesystems, streaming, and cancellation. JBIG entropy coding is based in part on
+the work of the Independent JPEG Group; see [the license](LICENSE.jpeg).
+
 `convert` and `identify` expand bounded decimal input patterns such as
 `'/frame-%02d.png[0-2]'` in the virtual filesystem, preserving input order and
 scene numbers. Quote the pattern to keep the shell from interpreting brackets.

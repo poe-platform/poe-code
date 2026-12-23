@@ -9033,7 +9033,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     return undefined;
 }
 
-const singleImageOutputFormats = new Set<ImageFormat>(["sf3", "cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
+const singleImageOutputFormats = new Set<ImageFormat>(["jbig", "sf3", "cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
 const unavailableOutputFormats = new Set(["dxt5", "jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl", "jng"]);
 
@@ -9153,6 +9153,9 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "sgi";
     case "cip":
       return "cip";
+    case "jbig":
+    case "jbg":
+      return "jbig";
     case "rgf":
       return "rgf";
     case "otb":
@@ -14492,7 +14495,7 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
             rawFrames.push(yield* applyMagickResizeSteps(image, `${width}x${height}!`, "bilinear"));
         return { ...image, rawFrames };
     }
-    if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
+    if (format !== "jbig" && format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.data16 ? { ...image, data: new Uint8Array(image.data16.buffer, image.data16.byteOffset, image.data16.byteLength) } : image;
     // Braille packing retains the alpha channel in its bilevel cache layout.
     const hasAlpha = image.hasAlpha && (format === "brf" || format === "isobrl" || format === "isobrl6");
@@ -14641,7 +14644,7 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
             return resizeStoredMagickImage(image, backend, magickResizeOptions(image, `${width}x${height}!`, "bilinear"), signal);
         } } };
     }
-    if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
+    if (format !== "jbig" && format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.storedData16 ? { ...image, position: image.storedData16.position } : image;
     // Braille packing retains the alpha channel in its bilevel cache layout.
     const hasAlpha = image.hasAlpha && (format === "brf" || format === "isobrl" || format === "isobrl6");

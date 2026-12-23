@@ -1,3 +1,4 @@
+import { encodeJbigImageSteps, encodeJbigFromStorage } from "./jbig-output.js";
 import { encodeCipImageSteps, encodeCipFromStorage } from "./cip-output.js";
 import { encodeMatImageSteps, encodeMatFromStorage } from "./mat-output.js";
 import { encodeRgfImageSteps, encodeRgfFromStorage } from "./rgf-output.js";
@@ -28,7 +29,7 @@ export type RawImage = RgbaImage & { [magickInput]?: MagickFormatContext; rawFra
 export type StoredRawImage = StoredRgbaImage & { [magickInput]?: MagickFormatContext; rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "strimg" | "sf3" | "bayer" | "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "jbig" | "strimg" | "sf3" | "bayer" | "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; sgiRle?: boolean; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 export function pngSourceOptions(image: Pick<RgbaImage, "properties">, options: OutputEncodeOptions): OutputEncodeOptions {
@@ -141,6 +142,7 @@ export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions)
     if (options.format === "bayer") return { data: yield* encodeBayerImageSteps(image, options), format: "raw", channels: 1 };
     if (options.format === "dds") return { data: yield* encodeDdsImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
     if (options.format === "cip") return { data: yield* encodeCipImageSteps(image, options), format: "raw", channels: 1 };
+    if (options.format === "jbig") return { data: yield* encodeJbigImageSteps(image), format: "raw", channels: 1 };
     if (options.format === "rgf") return { data: yield* encodeRgfImageSteps(image), format: "raw", channels: 1 };
     if (options.format === "mat") return { data: yield* encodeMatImageSteps(image), format: "raw", channels: 3 };
     if (options.format === "pict") return { data: yield* encodePictImageSteps(image), format: "raw", channels: 4 };
@@ -226,6 +228,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
     }
     if (format === "bayer") {
         const steps = encodeBayerImageSteps(image, options);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: 1 };
+    }
+    if (format === "jbig") {
+        const steps = encodeJbigImageSteps(image);
         let next = steps.next();
         while (!next.done) next = steps.next();
         return { data: next.value, format: "raw", channels: 1 };
@@ -546,6 +554,11 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
     if (options.format === "cip") {
         let size = 0;
         for await (const chunk of encodeCipFromStorage(image, storage, signal, options)) { size += chunk.length; yield chunk; }
+        return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
+    }
+    if (options.format === "jbig") {
+        let size = 0;
+        for await (const chunk of encodeJbigFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
     }
     if (options.format === "rgf") {

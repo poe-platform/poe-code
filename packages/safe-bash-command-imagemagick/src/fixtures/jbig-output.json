@@ -1,0 +1,42 @@
+{
+  "reference": "JBIG-KIT 2.1 decoder; T.82 one-plane, two-line template, one-row stripes, SDNORM. Readback compared every pixel.",
+  "cases": [
+    {
+      "name": "black",
+      "width": 8,
+      "height": 8,
+      "encodedSha256": "fb22819cebe931674320ebd1b483be275a65fbd9720f12b15a5800808b27e484",
+      "graySha256": "f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+      "encoded": "0000010000000008000000080000000100000040fcff02fcff02ff02ff02ff02ff02ff02ff02"
+    },
+    {
+      "name": "white",
+      "width": 8,
+      "height": 8,
+      "encodedSha256": "87c7ce9b48542f1639768e11d78406e8245a37f38e70549141363f2f15b7cdb1",
+      "graySha256": "8667e718294e9e0df1d30600ba3eeb201f764aad2dad72748643e4a285e1d1f7",
+      "encoded": "000001000000000800000008000000010000004060ff02ff02ff02ff02ff02ff02ff02ff02"
+    },
+    {
+      "name": "pattern",
+      "width": 17,
+      "height": 11,
+      "encodedSha256": "60bb24ad2b69a29158f3a6b9388c3fa5bbd632b5304ce506d9751c88c6adaff0",
+      "graySha256": "fd7f1e634eb61f9ee5bddf59de0d7ef119ebf40c533b9f372d4ac306d2f436fd"
+    },
+    {
+      "name": "wide",
+      "width": 2051,
+      "height": 3,
+      "encodedSha256": "d7535b13d0fc0b10196a1df0de34798c9b48f6be9bf96151a33fc9738039ab23",
+      "graySha256": "116b92e85bb57c6370a6e767826070e6d1ad371867ab1d502e8aaea4cc9140ef"
+    },
+    {
+      "name": "noise",
+      "width": 63,
+      "height": 29,
+      "encodedSha256": "9edec11cf56c08cd4be4b9b79423c17e7c5034f9a9ff509e445fc1d3fb175673",
+      "graySha256": "9aa177b7094fe65ae62881c17a04f9d57e23f6c76f75f291cfd687b42e996dc3"
+    }
+  ]
+}

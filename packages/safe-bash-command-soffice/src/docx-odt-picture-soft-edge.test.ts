@@ -32,7 +32,8 @@ function inspect(output: Uint8Array, input: Uint8Array, test: Case) {
   const frames = nodes.filter(node => node.localName === "frame");
   assert.equal(frames.length, 1);
   const frame = frames[0]!;
-  assert.equal(attr(frame, "width"), "72pt"); assert.equal(attr(frame, "height"), "36pt");
+  assert.equal(attr(frame, "width"), test.radius !== undefined ? "25.41mm" : "72pt");
+  assert.equal(attr(frame, "height"), test.radius !== undefined ? "12.71mm" : "36pt");
   assert.equal(attr(frame, "anchor-type"), "as-char"); assert.equal(attr(frame, "transform"), undefined);
   const graphic = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"))!;
   const properties = graphic.children.find(node => node.localName === "graphic-properties")!;

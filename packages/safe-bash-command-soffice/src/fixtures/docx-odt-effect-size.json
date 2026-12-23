@@ -1,0 +1,56 @@
+[
+  {
+    "name": "shadow-zero",
+    "effect": "<a:effectLst><a:outerShdw blurRad=\"0\" dist=\"0\" dir=\"0\" algn=\"ctr\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"100000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "shadow-transparent",
+    "effect": "<a:effectLst><a:outerShdw blurRad=\"0\" dist=\"76200\" dir=\"0\" algn=\"ctr\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"0\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "shadow-right",
+    "effect": "<a:effectLst><a:outerShdw blurRad=\"0\" dist=\"76200\" dir=\"0\" algn=\"ctr\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"50000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "shadow-down",
+    "effect": "<a:effectLst><a:outerShdw blurRad=\"0\" dist=\"76200\" dir=\"5400000\" algn=\"ctr\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"50000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "shadow-left",
+    "effect": "<a:effectLst><a:outerShdw blurRad=\"0\" dist=\"76200\" dir=\"10800000\" algn=\"ctr\" rotWithShape=\"0\"><a:srgbClr val=\"D02030\"><a:alpha val=\"75000\"/></a:srgbClr></a:outerShdw></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "softedge-zero",
+    "effect": "<a:effectLst><a:softEdge rad=\"0\"/></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "softedge-half",
+    "effect": "<a:effectLst><a:softEdge rad=\"6350\"/></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "softedge-two",
+    "effect": "<a:effectLst><a:softEdge rad=\"25400\"/></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  },
+  {
+    "name": "softedge-four",
+    "effect": "<a:effectLst><a:softEdge rad=\"50800\"/></a:effectLst>",
+    "width": "0.6669in",
+    "height": "0.3335in"
+  }
+]

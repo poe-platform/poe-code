@@ -201,9 +201,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     // LibreOffice imports parentless automatic graphic styles as Draw shapes.
     // Plain unrotated frames keep Writer identity, including empty/glow effects.
-    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation || image.shadow || image.softEdgeRadius !== undefined ? "" : "Graphics") : "";
+    const drawShape = rotation || image.shadow || image.softEdgeRadius !== undefined;
+    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", drawShape ? "" : "Graphics") : "";
     const [width, height] = [image.width, image.height].map(size => {
-      if (!rotation && !image.shadow) return `${size}pt`;
+      if (!drawShape) return `${size}pt`;
       const hundredthsMm = Math.round(size * 2540 / 72);
       const twips = Math.round(hundredthsMm * 72 / 127);
       // TRGetBaseGeometry uses an inclusive twip extent. ODF shape export

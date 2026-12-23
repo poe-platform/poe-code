@@ -9020,6 +9020,7 @@ async function applyVideoFilterChain(
       const inputFrameRate = frameRateKnown ? 1 / ((current[0]?.durationSeconds ?? 1 / timescale) * frameRateScale) : NaN;
       // FFmpeg 7 advertises 1/0 after setpts, independently of frame durations.
       frameRateKnown = false;
+      frameRateScale = 1;
       const expr = named.expr ?? positional[0] ?? "PTS";
       const startPts = Math.round((current[0]?.ptsSeconds ?? 0) * timescale);
       let previousInput = NaN;

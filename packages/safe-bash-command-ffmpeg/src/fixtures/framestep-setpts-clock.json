@@ -1,0 +1,66 @@
+{
+  "reference": "FFmpeg 7.0.2-static",
+  "referenceSha256": "e7e7fb30477f717e6f55f9180a70386c62677ef8a4d4d1a5d948f4098aa3eb99",
+  "cases": [
+    {
+      "filter": "fps=5,framestep=2,setpts=PTS-STARTPTS",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          2,          2,        1,       16, 0x28940580\n0,          4,          4,        1,       16, 0x4d3c09d0\n0,          6,          6,        1,       16, 0x65ac0cb0\n"
+    },
+    {
+      "filter": "framestep=2,setpts=PTS-STARTPTS",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/6\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          2,          2,        1,       16, 0x28940580\n0,          4,          4,        1,       16, 0x41040860\n0,          6,          6,        1,       16, 0x59740b40\n0,          8,          8,        1,       16, 0x6ee40c20\n"
+    },
+    {
+      "filter": "setpts=PTS-STARTPTS,framestep=2",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/6\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          2,          2,        1,       16, 0x28940580\n0,          4,          4,        1,       16, 0x41040860\n0,          6,          6,        1,       16, 0x59740b40\n0,          8,          8,        1,       16, 0x6ee40c20\n"
+    },
+    {
+      "filter": "fps=5,setpts=PTS-STARTPTS,framestep=2",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          2,          2,        1,       16, 0x28940580\n0,          4,          4,        1,       16, 0x4d3c09d0\n0,          6,          6,        1,       16, 0x65ac0cb0\n"
+    },
+    {
+      "filter": "fps=5,framestep=2",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 2/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          1,          1,        1,       16, 0x28940580\n0,          2,          2,        1,       16, 0x4d3c09d0\n0,          3,          3,        1,       16, 0x65ac0cb0\n"
+    },
+    {
+      "filter": "fps=5,setpts=PTS-STARTPTS",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          1,          1,        1,       16, 0x1c5c0410\n0,          2,          2,        1,       16, 0x28940580\n0,          3,          3,        1,       16, 0x41040860\n0,          4,          4,        1,       16, 0x4d3c09d0\n0,          5,          5,        1,       16, 0x59740b40\n0,          6,          6,        1,       16, 0x65ac0cb0\n0,          7,          7,        1,       16, 0x6ee40c20\n"
+    },
+    {
+      "filter": "framestep=2,trim=start_frame=1:end_frame=4,setpts=PTS-STARTPTS",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/6\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x28940580\n0,          2,          2,        1,       16, 0x41040860\n0,          4,          4,        1,       16, 0x59740b40\n"
+    },
+    {
+      "filter": "fps=5,framestep=2,setpts=PTS-STARTPTS",
+      "pixelFormat": "gray",
+      "encoderTimeBase": "1:5",
+      "framecrc": "#tb 0: 1/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x102402a0\n0,          2,          2,        1,       16, 0x28940580\n0,          4,          4,        1,       16, 0x4d3c09d0\n0,          6,          6,        1,       16, 0x65ac0cb0\n"
+    },
+    {
+      "filter": "fps=5,framestep=2,trim=start_frame=1:end_frame=4,setpts=PTS-STARTPTS",
+      "pixelFormat": "gray",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       16, 0x28940580\n0,          2,          2,        1,       16, 0x4d3c09d0\n0,          4,          4,        1,       16, 0x65ac0cb0\n"
+    },
+    {
+      "filter": "fps=5,framestep=2,trim=start_frame=1:end_frame=4,setpts=PTS-STARTPTS",
+      "pixelFormat": "rgb24",
+      "encoderTimeBase": null,
+      "framecrc": "#tb 0: 1/5\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 4x4\n#sar 0: 0/1\n0,          0,          0,        1,       48, 0x49aa1a70\n0,          2,          2,        1,       48, 0x0bb11e60\n0,          4,          4,        1,       48, 0x7af21800\n"
+    }
+  ]
+}

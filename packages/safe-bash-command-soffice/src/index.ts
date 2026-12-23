@@ -5769,7 +5769,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
       const element = pending.pop()!;
       if (element.name === "text:p" || element.name === "text:h") {
         const value = text(element).trim();
-        if (value) blocks.push({kind: element.name === "text:h" ? "heading" : "paragraph", text: value});
+        blocks.push({kind: element.name === "text:h" ? "heading" : "paragraph", text: value});
       } else if (element.name === "table:table") {
         const rows = [...pptxElements(element, "table-row")].map(row =>
           [...pptxElements(row, "table-cell")].map(cell => text(cell).trim())).filter(row => row.length);
@@ -6681,7 +6681,7 @@ function* runSofficeSteps(
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0], docx && "notesXml" in docx ? docx.notesXml : undefined, docx && "comments" in docx ? docx.comments : undefined, docx && "trackRevisions" in docx ? docx.trackRevisions : false, docx && "namedStyles" in docx ? docx.namedStyles : undefined);
         } else {
-          outBytes = renderBlocksToText(blocks, (isWordPackage(lowerIn) || lowerIn.endsWith(".rtf")) && targetExt === "txt" ? "\n" : "\n\n");
+          outBytes = renderBlocksToText(blocks, (isWordPackage(lowerIn) || lowerIn.endsWith(".rtf") || lowerIn.endsWith(".odt")) && targetExt === "txt" ? "\n" : "\n\n");
           if ((isWordPackage(lowerIn) || (!filterNameRaw && lowerIn.endsWith(".odt"))) && targetExt === "txt") {
             const encoded = new Uint8Array(outBytes.length + 3);
             encoded.set([0xef, 0xbb, 0xbf]);

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { decodeImage, readImageMetadata } from "./index.js";
 import { readImageMetadataFromSource } from "./metadata-source.js";
 import { storedImageDecoder } from "./stored-decoder.js";
-import fixtures from "./sf3-rgb.json";
+import fixtures from "./sf3-rgb.json" with { type: "json" };
 
 // ImageMagick 7.1.2-35 Q16-HDRI, independently checked against authored RGB pixels.
 const expected = Uint8Array.from({ length: 16 * 4 }, (_, i) => {

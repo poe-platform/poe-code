@@ -5,8 +5,9 @@ import {it} from "node:test";
 import {PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFString, decodePDFRawStream} from "pdf-lib";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {PdfDocument} from "@poe-code/pdf-ast";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {RetainedPdf} from "./retained-pdf-storage.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/pdf-named-destinations/${name}`, import.meta.url));
@@ -18,20 +19,20 @@ const reference = JSON.parse(fixture("wasm.json").toString()) as {cases: {
 
 async function convert(kind: string, filter: Record<string, unknown>, route = "command") {
   const input = fixture(`source.${kind}`), fs = createMemoryFuseFileSystem(), path = `/source.${kind}`;
-  const files = new Map([[path, input]]), args = ["--headless", "--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(filter)}`, path];
+  const files = new Map([[path, input]]), args = ["--headless", "--convert-to", Object.keys(filter).length ? `pdf:writer_pdf_Export:${JSON.stringify(filter)}` : "pdf", path];
   let stderr = "";
   const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
   try {
     await writeFuseFile(fs, path, input);
-    const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.ok(input.equals(await readFuseFile(fs, path)));
     assert.deepEqual(files.get(path), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(),
-      route === "bytes" ? [path.slice(1)] : [path.slice(1), "source.pdf"].sort());
-    return PDFDocument.load(route === "bytes" ? files.get("/source.pdf")! : await readFuseFile(fs, "/source.pdf"));
+      route === "bytes" || route === "sync" ? [path.slice(1)] : [path.slice(1), "source.pdf"].sort());
+    return PDFDocument.load(route === "bytes" || route === "sync" ? files.get("/source.pdf")! : await readFuseFile(fs, "/source.pdf"), {updateMetadata: false});
   } finally {await fs.destroy();}
 }
 
@@ -64,7 +65,9 @@ function links(pdf: PDFDocument) {
   return pdf.getPages().map(page => {
     const entries = page.node.Annots();
     return Array.from({length: entries?.size() ?? 0}, (_, index) => {
-      const link = entries!.lookup(index, PDFDict), action = link.lookup(PDFName.of("A"), PDFDict);
+      const link = entries!.lookup(index, PDFDict), direct = link.lookupMaybe(PDFName.of("Dest"), PDFArray);
+      if (direct) return {rect: link.lookup(PDFName.of("Rect"))!.toString(), target: destination(pdf, direct)};
+      const action = link.lookup(PDFName.of("A"), PDFDict);
       return {rect: link.lookup(PDFName.of("Rect"))!.toString(), target: action.get(PDFName.of("S")) === PDFName.of("GoTo")
         ? destination(pdf, action.lookup(PDFName.of("D"), PDFArray)) : action.lookup(PDFName.of("URI"), PDFString, PDFHexString).decodeText()};
     });
@@ -101,6 +104,71 @@ for (const route of ["bytes", "file"]) it(`supports boolean options through the 
   const expected = reference.cases.find(row => row.kind === "odt" && row.option === "named-true")!.namedDestinations;
   assert.deepEqual(namedDestinations(await convert("odt", {ExportBookmarksToPDFDestination: true}, route)), expected);
   assert.deepEqual(namedDestinations(await convert("odt", {ExportBookmarksToPDFDestination: false}, route)), {});
+});
+
+for (const kind of ["docx", "odt"]) it(`exports authored ${kind} destinations through the synchronous API without changing paint`, async () => {
+  const baseline = await convert(kind, {}, "sync");
+  for (const recorded of reference.cases.filter(row => row.kind === kind)) {
+    assert.equal(createHash("sha256").update(fixture(`source.${kind}`)).digest("hex"), recorded.inputSHA256);
+    const filter = recorded.option === "default" ? {} : {
+      ExportBookmarksToPDFDestination: {type: "boolean", value: recorded.option === "named-false" ? "false" : "true"},
+      ...(recorded.option === "named-no-outline" ? {ExportBookmarks: {type: "boolean", value: "false"}} : {})
+    };
+    const pdf = await convert(kind, filter, "sync"), names = namedDestinations(pdf);
+    assert.equal(pdf.getPageCount(), baseline.getPageCount());
+    if (kind === "docx") {
+      assert.equal(pdf.getPageCount(), 2);
+      assert.deepEqual(names, recorded.namedDestinations);
+    } else {
+      // Buffered ODT pagination is qualified separately. Check the first
+      // destination against the recording and resolve every name to a real page.
+      assert.deepEqual(Object.keys(names).sort(), Object.keys(recorded.namedDestinations).sort());
+      assert.deepEqual(names.ChapterOne, recorded.namedDestinations.ChapterOne);
+    }
+    assert.deepEqual(outlines(pdf), recorded.option === "named-no-outline" ? [] : outlines(baseline));
+    assert.deepEqual(links(pdf), links(baseline));
+    assert.equal(pdf.context.lookup(pdf.context.trailerInfo.Info)?.toString(), baseline.context.lookup(baseline.context.trailerInfo.Info)?.toString());
+    const streams = (document: PDFDocument) => document.context.enumerateIndirectObjects()
+      .flatMap(([, object]) => object instanceof PDFRawStream ? [createHash("sha256").update(decodePDFRawStream(object).decode()).digest("hex")] : []);
+    assert.deepEqual(streams(pdf), streams(baseline));
+    for (let page = 0; page < pdf.getPageCount(); page++) {
+      assert.deepEqual(pdf.getPage(page).getSize(), baseline.getPage(page).getSize());
+      assert.deepEqual(contents(pdf, page), contents(baseline, page));
+    }
+  }
+});
+
+for (const kind of ["docx", "odt"]) it(`keeps synchronous ${kind} bookmark offsets within authored text independently of headings`, async () => {
+  const body = kind === "docx" ? '<w:p><w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">Start </w:t></w:r><w:bookmarkStart w:id="1" w:name="Middle"/><w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="24"/></w:rPr><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="1"/><w:bookmarkStart w:id="2" w:name="End"/><w:bookmarkEnd w:id="2"/></w:p>'
+    : '<text:p text:style-name="Body">  Start <text:bookmark-start text:name="Middle"/>Target<text:bookmark-end text:name="Middle"/><text:bookmark text:name="End"/></text:p>';
+  const xml = kind === "docx" ? `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`
+    : `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:font-face-decls><style:font-face style:name="Courier" style:font-family="Courier New"/></office:font-face-decls><office:automatic-styles><style:style style:name="Body" style:family="paragraph"><style:text-properties style:font-name="Courier" fo:font-size="12pt"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`;
+  const source = createStoredZipArchive({[kind === "docx" ? "word/document.xml" : "content.xml"]: new TextEncoder().encode(xml)});
+  const files = new Map([[`/source.${kind}`, source.slice()]]);
+  const result = runSofficeCliSync(["--convert-to", 'pdf:writer_pdf_Export:{"ExportBookmarksToPDFDestination":true,"ExportBookmarks":false}', `/source.${kind}`], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get(`/source.${kind}`), source);
+  const bytes = files.get("/source.pdf")!, pdf = await PDFDocument.load(bytes);
+  const names = namedDestinations(pdf);
+  assert.deepEqual(Object.keys(names).sort(), ["End", "Middle"]);
+  assert.equal(names.Middle!.page, 0);
+  assert.equal(names.End!.page, 0);
+  assert.ok(Math.abs(names.Middle!.to[0]! - (kind === "docx" ? 115.2 : 97.2)) < 0.02, JSON.stringify(names));
+  assert.ok(Math.abs(names.End!.to[0]! - (kind === "docx" ? 158.4 : 140.4)) < 0.02, JSON.stringify(names));
+  assert.equal(names.Middle!.to[1], names.End!.to[1]);
+  assert.deepEqual(outlines(pdf), []);
+  assert.equal(PdfDocument.load(bytes).getPage(0).extractText().trim(), "Start Target");
+});
+
+for (const [range, order] of [["2", [1]], ["2,1,2", [1, 0, 1]]] as const) it(`maps synchronous named destinations to selected pages (${range})`, async () => {
+  const baseline = await convert("docx", {ExportBookmarksToPDFDestination: true}, "sync");
+  const pdf = await convert("docx", {ExportBookmarksToPDFDestination: true, PageRange: range}, "sync");
+  assert.equal(Object.keys(namedDestinations(baseline)).length, 2);
+  const expected = Object.fromEntries(Object.entries(namedDestinations(baseline)).flatMap(([name, dest]) => {
+    const page = order.findIndex(source => source === dest.page);
+    return page < 0 ? [] : [[name, {...dest, page}]];
+  }));
+  assert.deepEqual(namedDestinations(pdf), expected);
 });
 
 for (const [range, order] of [["2", [1]], ["2,1,2", [1, 0, 1]]] as const) it(`maps named destinations to selected pages (${range})`, async () => {

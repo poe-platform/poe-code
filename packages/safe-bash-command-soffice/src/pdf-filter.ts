@@ -86,6 +86,14 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
           }
         };
         copyOutlines(dictGet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines"), 1);
+        const destinations = pdfDoc.cos.resolveDict(dictGet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Dests"));
+        const selectedDestinations = cosDict({});
+        for (const {key, value} of destinations?.entries ?? []) {
+          const destination = pdfDoc.cos.resolveArray(value), target = destination?.items[0];
+          const selected = target?.kind === "ref" ? indices.findIndex(index => pdfDoc.getPage(index).ref.objectNumber === target.objectNumber) : -1;
+          if (selected >= 0) dictSet(selectedDestinations, key.decoded, cosArray([filteredDoc.getPage(selected).ref, ...destination!.items.slice(1)]));
+        }
+        if (selectedDestinations.entries.length) dictSet(filteredDoc.cos.resolveDict(filteredDoc.cos.rootRef)!, "Dests", filteredDoc.cos.allocateObject(selectedDestinations));
         pdfDoc = filteredDoc;
       }
     }

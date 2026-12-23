@@ -1203,17 +1203,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             }
           }
           const preserveText = outputFormat === "doc" || outputFormat === "txt" && !!list?.marker || pdf && (styles.length || tabStops.length || text.includes("\t"));
-          const anchors = preserveText ? commentAnchors : commentAnchors.map(comment => {
+          const trimmedOffset = (offset: number) => {
             let sourceOffset = 0, outputOffset = 0;
             for (const line of text.split("\n")) {
               const trimmed = line.trim(), start = line.indexOf(trimmed);
-              if (comment.offset <= sourceOffset + line.length)
-                return {...comment, offset: outputOffset + Math.max(0, Math.min(trimmed.length, comment.offset - sourceOffset - start))};
+              if (offset <= sourceOffset + line.length)
+                return outputOffset + Math.max(0, Math.min(trimmed.length, offset - sourceOffset - start));
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
-            return {...comment, offset: value.length};
-          });
-          blocks.push({...(bookmarks.length ? {bookmarks} : {}), ...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(hyperlinkRanges.length ? {hyperlinkRanges} : {}), ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, textAlignment: properties?.textAlignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+            return value.length;
+          };
+          const anchors = preserveText ? commentAnchors : commentAnchors.map(comment => ({...comment, offset: trimmedOffset(comment.offset)}));
+          const marks = preserveText ? bookmarks : bookmarks.map(mark => ({...mark, offset: trimmedOffset(mark.offset)}));
+          blocks.push({...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(hyperlinkRanges.length ? {hyperlinkRanges} : {}), ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, textAlignment: properties?.textAlignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          if (marks.length) blocks.at(-1)!.bookmarks = marks;
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; hyperlinkRanges = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
@@ -1990,7 +1993,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes, referencePages}: {referencePages?: Map<string, number> | undefined; rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, exportNamedDestinations = false, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes, referencePages}: {referencePages?: Map<string, number> | undefined; rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; exportNamedDestinations?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
@@ -3366,7 +3369,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         for (const mark of block.bookmarks ?? []) if (mark.start && mark.offset >= start && (mark.offset < end || lastLine && mark.offset === end) && !referenceDestinations.has(mark.name)) {
-          const prefix = text.slice(start, mark.offset), style = styles.find(style => style.start <= mark.offset && style.end > mark.offset);
+          const prefix = text.slice(start, mark.offset), style = styles.find(style => style.start <= mark.offset && style.end > mark.offset)
+            ?? (mark.offset === text.length ? styles.at(-1) : undefined);
           const x = lineLeft + (shaped ? shaped.anchor(byteOffsets[mark.offset]!) : docxRunWidth(prefix, style?.size ?? size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, !!style?.autoKerning));
           referenceDestinations.set(mark.name, {page, x, y: y + ascent});
           referencePages?.set(mark.name, doc.pageCount + pageNumberOffset);
@@ -5436,11 +5440,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers, layoutPageCount), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, exportNamedDestinations, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && layoutPageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, exportNamedDestinations, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -5449,7 +5453,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, layoutPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, exportNamedDestinations, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass);
   }
   for (const [index, block] of blocks.entries()) {
     if (++work % 32 === 0) yield undefined;
@@ -5663,6 +5667,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         top -= line.height;
       }
     }
+  }
+  if (exportNamedDestinations && referenceDestinations.size) {
+    const destinations = cosDict({});
+    for (const [name, target] of referenceDestinations) {
+      const offset = writerPageGeometry ? docxPdfPageGeometry(target.page).offset : 0;
+      dictSet(destinations, name, cosArray([target.page.ref, cosName("XYZ"), cosNumber(target.x), cosNumber(target.y + offset), cosNumber(0)]));
+    }
+    dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Dests", doc.cos.allocateObject(destinations));
   }
   if (writerPageGeometry) for (let index = 0; index < doc.pageCount; index++) {
     const page = doc.getPage(index), geometry = docxPdfPageGeometry(page);
@@ -7019,9 +7031,11 @@ function* runSofficeSteps(
         }
         const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html", filterNameRaw === "Text (encoded)", targetExt === "pdf" && lowerIn.endsWith(".odt") ? resolvePath(cwd, inputPath) : undefined));
         if (targetExt === "pdf") {
-          let skipEmptyPages = true, exportNotes = true;
+          let skipEmptyPages = true, exportNotes = true, exportNamedDestinations = false;
           try {
             const options = JSON.parse(filterOpts ?? "{}");
+            const named = options.ExportBookmarksToPDFDestination?.value ?? options.ExportBookmarksToPDFDestination;
+            exportNamedDestinations = named === true || named === "true";
             const notes = options.ExportNotes?.value ?? options.ExportNotes;
             exportNotes = notes !== false && notes !== "false";
             const option = options.IsSkipEmptyPages;
@@ -7032,7 +7046,7 @@ function* runSofficeSteps(
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
             ...(margins ? {stories: [{header: [], footer: [], margins}]} : {}),
             ...(lowerIn.endsWith(".odt") ? {addParaTableSpacing: true} : {}),
-            rtf: lowerIn.endsWith(".rtf"), writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, tagged: useTaggedPdf(filterOpts)});
+            rtf: lowerIn.endsWith(".rtf"), writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, exportNamedDestinations, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"), false, docx && "footnotesHtml" in docx ? docx.footnotesHtml : undefined);
         } else if (targetExt === "doc") {

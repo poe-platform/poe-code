@@ -11,11 +11,12 @@ export function odtSoftEdgeRadius(value: string | undefined): number | undefined
   return points * 25.4 / 72;
 }
 
-/** Writer rasterizes Draw effects at 1440 DPI, capped to 250,000 pixels. */
+/** Writer rasterizes Draw effects at 720 DPI, capped to 250,000 pixels.
+ * Radius lengths pass through the drawing model's integer twips first. */
 export function softEdgeGeometry(width: number, height: number, radius: number) {
-  const scale = Math.min(20, Math.sqrt(250000 / (width * height)), 4096 / Math.max(width, height));
+  const scale = Math.min(10, Math.sqrt(250000 / (width * height)), 4096 / Math.max(width, height));
   const columns = Math.max(1, Math.round(width * scale)), rows = Math.max(1, Math.round(height * scale));
-  return {width: columns, height: rows, radius: Math.floor(Math.ceil(radius * 72 / 25.4 * 20) * (columns / (width * 20) + rows / (height * 20)) / 2)};
+  return {width: columns, height: rows, radius: Math.floor(Math.ceil(Math.round(radius * 1440 / 25.4) / 2) * (columns / (width * 10) + rows / (height * 10)) / 2)};
 }
 
 /** Erode the occupied alpha silhouette, then blur it; RGB never enters the filter. */
@@ -65,9 +66,15 @@ export function softenPictureMask(mask: Uint8Array, width: number, height: numbe
   return mask;
 }
 
+function interpolateAlpha(samples: Uint8Array, dx: number, dy: number): number {
+  const top = Math.round((samples[0]! * (255 - dx) + samples[1]! * dx) / 255);
+  const bottom = Math.round((samples[2]! * (255 - dx) + samples[3]! * dx) / 255);
+  return Math.round((top * (255 - dy) + bottom * dy) / 255);
+}
+
 export async function retainSoftEdgePicture(image: StoredRgbaImage, storage: PagedStorage, placement: {width: number; height: number}, radius: number, signal: AbortSignal): Promise<StoredRgbaImage> {
   const size = softEdgeGeometry(placement.width, placement.height, radius), count = size.width * size.height;
-  const position = storage.allocate(count * 4), mask = new Uint8Array(count), pages = new Map<number, Uint8Array>();
+  const position = storage.allocate(count * 4), mask = new Uint8Array(count), pages = new Map<number, Uint8Array>(), samples = new Uint8Array(4);
   for (let first = 0; first < count; first += 4096) {
     signal.throwIfAborted();
     const pixels = Math.min(4096, count - first), output = new Uint8Array(pixels * 4);
@@ -81,6 +88,25 @@ export async function retainSoftEdgePicture(image: StoredRgbaImage, storage: Pag
         pages.set(page, bytes);
       }
       output.set(bytes.subarray(offset % 4096, offset % 4096 + 4), i * 4);
+      if (image.hasAlpha) {
+        // Draw samples alpha around source pixel centers before eroding the silhouette.
+        const sx = (at % size.width + 0.5) * image.width / size.width, sy = (Math.floor(at / size.width) + 0.5) * image.height / size.height;
+        const x = Math.floor(sx), y = Math.floor(sy);
+        const dx = Math.trunc((sx - x - 0.5) * 255), dy = Math.trunc((sy - y - 0.5) * 255);
+        for (let corner = 0; corner < 4; corner++) {
+          const px = Math.max(0, Math.min(image.width - 1, x + (corner & 1 ? dx > 0 ? 1 : -1 : 0)));
+          const py = Math.max(0, Math.min(image.height - 1, y + (corner & 2 ? dy > 0 ? 1 : -1 : 0)));
+          const offset = (py * image.width + px) * 4, page = Math.floor(offset / 4096);
+          let bytes = pages.get(page);
+          if (!bytes) {
+            bytes = await storage.read(image.position + page * 4096, Math.min(4096, image.width * image.height * 4 - page * 4096));
+            if (pages.size === 32) pages.delete(pages.keys().next().value!);
+            pages.set(page, bytes);
+          }
+          samples[corner] = bytes[offset % 4096 + 3]!;
+        }
+        output[i * 4 + 3] = interpolateAlpha(samples, Math.abs(dx), Math.abs(dy));
+      }
       mask[at] = output[i * 4 + 3]!;
     }
     await storage.write(position + first * 4, output);
@@ -101,10 +127,21 @@ export async function retainSoftEdgePicture(image: StoredRgbaImage, storage: Pag
 
 export function softEdgePicture(image: RgbaImage, placement: {width: number; height: number}, radius: number): RgbaImage {
   const size = softEdgeGeometry(placement.width, placement.height, radius), count = size.width * size.height;
-  const data = new Uint8Array(count * 4), mask = new Uint8Array(count);
+  const data = new Uint8Array(count * 4), mask = new Uint8Array(count), samples = new Uint8Array(4);
   for (let at = 0; at < count; at++) {
     const x = Math.floor(at % size.width * image.width / size.width), y = Math.floor(Math.floor(at / size.width) * image.height / size.height);
     data.set(image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4), at * 4);
+    if (image.hasAlpha) {
+      const sx = (at % size.width + 0.5) * image.width / size.width, sy = (Math.floor(at / size.width) + 0.5) * image.height / size.height;
+      const x = Math.floor(sx), y = Math.floor(sy);
+      const dx = Math.trunc((sx - x - 0.5) * 255), dy = Math.trunc((sy - y - 0.5) * 255);
+      for (let corner = 0; corner < 4; corner++) {
+        const px = Math.max(0, Math.min(image.width - 1, x + (corner & 1 ? dx > 0 ? 1 : -1 : 0)));
+        const py = Math.max(0, Math.min(image.height - 1, y + (corner & 2 ? dy > 0 ? 1 : -1 : 0)));
+        samples[corner] = image.data[(py * image.width + px) * 4 + 3]!;
+      }
+      data[at * 4 + 3] = interpolateAlpha(samples, Math.abs(dx), Math.abs(dy));
+    }
     mask[at] = data[at * 4 + 3]!;
   }
   const softened = softenPictureMask(mask, size.width, size.height, size.radius);

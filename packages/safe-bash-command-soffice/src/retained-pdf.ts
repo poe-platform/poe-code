@@ -5178,16 +5178,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await pdf.append("Q\n");
           } else {
-            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}`;
+            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}:${run.softEdgeRadius ?? ""}`;
             let image = storyImages.get(key);
             if (!image) {
-              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height, ...(run.crop ? {crop: run.crop} : {})}, signal, losslessImages, imageQuality, maxImageResolution);
+              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height, ...(run.softEdgeRadius === undefined ? {} : {softEdgeRadius: run.softEdgeRadius}), ...(run.crop ? {crop: run.crop} : {})}, signal, losslessImages, imageQuality, maxImageResolution);
               if (!retained) throw new Error("Invalid referenced DOCX header/footer image");
               if (retained.jpeg && retained.position === run.image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
               image = retained; storyImages.set(key, image);
             }
             const placement = {
-              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.y ?? 0) + (run.flipVertical ? run.height : 0) + (run.shadow ? 0.05 : 0),
+              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.y ?? 0) + (run.flipVertical ? run.height : 0) + (run.shadow || run.softEdgeRadius !== undefined ? 0.05 : 0),
               width: run.flipHorizontal ? -run.width : run.width, height: run.flipVertical ? -run.height : run.height, ...(run.rotation ? {rotation: run.rotation} : {})
             };
             if (run.shadow?.opacity && (run.shadow.x || run.shadow.y)) {

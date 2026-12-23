@@ -316,7 +316,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       for (const segment of storyDisplayText(text, part)) for (const char of segment.text) {
         const style = segment.style;
         if (char === "\t" || char === "\n") return [advance, decimal ?? advance];
-        if (char === "\u200b" || char === "\u2060" || char === "\ufeff") {previous = ""; previousStyle = undefined; continue;}
+        if (char === "\u00ad" || char === "\u200b" || char === "\u2060" || char === "\ufeff") {previous = ""; previousStyle = undefined; continue;}
         if (continuesRunKerning(previousStyle, style)) advance += runKerning(previous, char, !!previousStyle!.bold, !!previousStyle!.italic, previousStyle!.fontFamily) * (previousStyle!.layoutSize ?? previousStyle!.size ?? 11) * (previousStyle!.horizontalScale ?? 100) / 100;
         if (char === ".") decimal ??= advance;
         const tracking = docxCharacterSpacing(style.characterSpacing, style.size ?? 11);
@@ -464,7 +464,7 @@ export class DocxStoryLines<Image = never> {
   endParagraph(signal: AbortSignal, paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily">): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
     // Western control portions use the ordinary line builder's pair kerning.
-    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !text.includes("\u200b") && !text.includes("\u2060") && !text.includes("\ufeff"), this.roundFootnotePortions);
+    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !text.includes("\u00ad") && !text.includes("\u200b") && !text.includes("\u2060") && !text.includes("\ufeff"), this.roundFootnotePortions);
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined; this.paragraphPortionStart = false;
     if (!bidi) {
       const bytes = new TextEncoder().encode(text), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -574,6 +574,12 @@ export class DocxStoryLines<Image = never> {
     }
     const size = style.size ?? 11;
     for (const char of text) {
+      if (char === "\u00ad") {
+        // An unexpanded soft hyphen ends a paint portion without ink or advance.
+        // DocxStoryContent keeps the authored character for editable exports.
+        this.flushText(); this.textX = this.width; this.previousCharacter = "";
+        continue;
+      }
       if (this.overflowingSpace) {
         if (char === " ") continue;
         if (char !== "\n") {

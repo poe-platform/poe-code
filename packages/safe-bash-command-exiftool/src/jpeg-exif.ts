@@ -44,6 +44,7 @@ export const exifPrintConversions: Readonly<Record<string, Readonly<Record<numbe
   CustomRendered: ["Normal", "Custom"], SceneCaptureType: ["Standard", "Landscape", "Portrait", "Night"],
   Contrast: ["Normal", "Low", "High"], Saturation: ["Normal", "Low", "High"], Sharpness: ["Normal", "Soft", "Hard"],
   MeteringMode: { 0: "Unknown", 1: "Average", 2: "Center-weighted average", 3: "Spot", 4: "Multi-spot", 5: "Multi-segment", 6: "Partial", 255: "Other" },
+  YCbCrPositioning: { 1: "Centered", 2: "Co-sited" },
   GPSAltitudeRef: ["Above Sea Level", "Below Sea Level"], GPSDifferential: ["No Correction", "Differential Corrected"],
 };
 const interopIndexes: Readonly<Record<string, string>> = {

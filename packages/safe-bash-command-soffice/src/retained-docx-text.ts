@@ -2391,6 +2391,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
               let rubyRun: {style: DocxStoryStyle; fontFamily: DocxFontFamily | undefined} | undefined;
               const marker = async (content: DocxStoryContent<SofficeSnapshot>, type: string | undefined, style?: DocxStoryStyle, fixed = false) => {
+                const target = type === "separate" ? content.hyperlink : undefined;
                 const property = type === "separate" ? content.customProperty : undefined;
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
@@ -2401,7 +2402,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
                   content.stringInput, (!pdf || bookmark) && !assigned ? variable : undefined,
-                  content.userVariable);
+                  content.userVariable,
+                  target ? await literal(target) : undefined);
                 const part = content.parts.at(-1);
                 if (type === "end" && pdf && part && "text" in part && part.pageReference) {
                   const key = await literal(part.pageReference);

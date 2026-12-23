@@ -1,0 +1,58 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "file": "external-header-simple.docx",
+      "story": "header",
+      "inputSHA256": "a3d2049863b94b72eca67521862c87448e65216cb8d9cbdb8b59773619a0a8b6",
+      "outputSHA256": "634718d6af678f8cf9474b46aa10dc8f7f192f90c44f938a4d100f2826231444",
+      "text": "Before Open guide after.",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ]
+    },
+    {
+      "file": "external-footer-complex.docx",
+      "story": "footer",
+      "inputSHA256": "e050893c2fc98a2b074d3948f32876ccc3628489664a079db01553aa37c18d3d",
+      "outputSHA256": "eee8cd39693ba397ed2e59003dba045156ab7ffc7f86289057b02109b47d331b",
+      "text": "Before Open guide after.",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ]
+    },
+    {
+      "file": "external-header-element.docx",
+      "story": "header",
+      "inputSHA256": "b057cf39db0816de0bfa47b76eb174bfb9e67c4d27a953f5cc2d5b99ead6cb34",
+      "outputSHA256": "addd53519fa5ab6a5f39285d85b7657dcf88775d6bbfef7f497f923b436a8d8e",
+      "text": "Before Open guide after.",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ]
+    },
+    {
+      "file": "external-footer-element.docx",
+      "story": "footer",
+      "inputSHA256": "45b1e429fa2beb23ec5a6da5e7232e41859c00f0f44cb0e2b26a915cc575ffff",
+      "outputSHA256": "6dc43de14a8413eba29d8755dd85aa94770971edaa6135af430f9485578c757b",
+      "text": "Before Open guide after.",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ]
+    }
+  ]
+}

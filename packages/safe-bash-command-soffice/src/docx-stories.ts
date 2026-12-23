@@ -6,7 +6,7 @@ import type {OdtImageMargins} from "./odt-image.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import type {RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
-import {docxPageReferenceInstruction, docxStyleReferenceInstruction, docxSectionPagesInstruction, docxSectionInstruction, docxNoteRefInstruction, docxAskInstruction, docxReferenceInstruction, docxSetInstruction, docxArithmeticInstruction, docxFillinInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
+import {docxHyperlinkInstruction, docxPageReferenceInstruction, docxStyleReferenceInstruction, docxSectionPagesInstruction, docxSectionInstruction, docxNoteRefInstruction, docxAskInstruction, docxReferenceInstruction, docxSetInstruction, docxArithmeticInstruction, docxFillinInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
 import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
@@ -136,7 +136,7 @@ export const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic
 /** Pagination fields stay live; custom, input, conditional, merge, sequence and arithmetic fields retain identity and cache. */
 export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
-  private field: { userVariable?: Extract<DocxDocumentField, {name: "user-field-get"}> | undefined; pageReference?: string | undefined; bookmarkReference?: string | undefined; styleReference?: string | undefined; noteref?: string | undefined; sectionPages?: string | undefined; section?: string | undefined; date?: boolean; input?: ReturnType<typeof docxAskInstruction>; fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; formulaFromCache?: true | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; fillin?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
+  private field: { storyHref?: SofficeSnapshot | undefined; userVariable?: Extract<DocxDocumentField, {name: "user-field-get"}> | undefined; pageReference?: string | undefined; bookmarkReference?: string | undefined; styleReference?: string | undefined; noteref?: string | undefined; sectionPages?: string | undefined; section?: string | undefined; date?: boolean; input?: ReturnType<typeof docxAskInstruction>; fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; formulaFromCache?: true | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; fillin?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
   private floatingImages = 0;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height, 0, false, retainedStoryWidth); }
@@ -163,7 +163,8 @@ export class DocxStoryContent<Image = never> {
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
     if (this.field) {
       if (!this.field.result && text.trim()) throw new Error("Invalid DOCX header/footer field instruction content");
-      if (this.field.result && (this.field.date || this.field.noteref !== undefined || this.field.section !== undefined || this.field.sectionPages !== undefined)) {
+      if (this.field.result && (this.field.storyHref || this.field.date || this.field.noteref !== undefined || this.field.section !== undefined || this.field.sectionPages !== undefined)) {
+        if (this.field.storyHref) style = {...style, storyHref: this.field.storyHref};
         this.bounds.add(text, style);
         if (text) this.parts.push({text, ...style});
         return;
@@ -195,6 +196,9 @@ export class DocxStoryContent<Image = never> {
     this.bounds.addField(formatCounter(1, parsed.numberFormat ?? "decimal"), style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : parsed.numberFormat ? {pageFieldFormat: parsed.numberFormat} : {}), ...style});
   }
+  get hyperlink(): string | undefined {
+    return this.field ? docxHyperlinkInstruction(this.field.instruction) : undefined;
+  }
   get stringInput(): ReturnType<typeof docxAskInstruction> {
     return this.field ? docxAskInstruction(this.field.instruction) : undefined;
   }
@@ -217,10 +221,11 @@ export class DocxStoryContent<Image = never> {
     const property = this.field && docxPropertyInstruction(this.field.instruction);
     return property === undefined ? undefined : {property, fixed: this.field!.fixed};
   }
-  marker(type: string | undefined, style?: DocxStoryStyle, fixed = false, custom?: Extract<DocxDocumentField, {name: "user-defined"}>, sequence?: {sequence: string; formula?: string; formulaFromCache?: true; numberFormat?: string}, listSeparator = ",", decimalSymbol = ".", reference?: {variable: string; value: string}, input?: ReturnType<typeof docxAskInstruction>, bookmarkReference?: string, userVariable?: Extract<DocxDocumentField, {name: "user-field-get"}>): void {
+  marker(type: string | undefined, style?: DocxStoryStyle, fixed = false, custom?: Extract<DocxDocumentField, {name: "user-defined"}>, sequence?: {sequence: string; formula?: string; formulaFromCache?: true; numberFormat?: string}, listSeparator = ",", decimalSymbol = ".", reference?: {variable: string; value: string}, input?: ReturnType<typeof docxAskInstruction>, bookmarkReference?: string, userVariable?: Extract<DocxDocumentField, {name: "user-field-get"}>, storyHref?: SofficeSnapshot): void {
     if (type === "begin" && !this.field) this.field = {fixed, instruction: "", result: false, style: {...style}, styled: false, cache: ""};
     else if (type === "separate" && this.field && !this.field.result) {
       this.field.result = true;
+      this.field.storyHref = storyHref;
       // DATE keeps its authored result; it must not depend on the conversion clock.
       this.field.date = docxFieldWords(this.field.instruction)[0]?.toUpperCase() === "DATE";
       this.field.noteref = docxNoteRefInstruction(this.field.instruction);
@@ -256,7 +261,7 @@ export class DocxStoryContent<Image = never> {
         this.parts.push({text: "", sectionPages: {instruction: field.sectionPages, end: true}});
         return;
       }
-      if (field.date) return;
+      if (field.date || field.storyHref) return;
       // Real closing runs supply their resolved style; fldSimple keeps its cached-run style.
       const assignment = docxSetInstruction(field.instruction);
       if (assignment) this.parts.push({text: "", assignment, ...style ?? field.style});

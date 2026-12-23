@@ -33,12 +33,21 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string,
   const alignmentStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent", "fo:margin-right"].includes(a.name))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const kerningStyles = new Set([...elements(actual.root)].filter(n => n.name === "style:style" && attr(n, "style:family") === "text" && n.children.length === 1 && n.children[0]!.name === "style:text-properties" && n.children[0]!.attributes.length === 1 && attr(n.children[0]!, "style:letter-kerning") !== undefined).map(n => attr(n, "style:name")));
+  // The recorded alignment baseline predates explicit complex-script defaults.
+  const complexStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:name")?.startsWith("RtfComplexFont")).map(node => {
+    assert.equal(node.children.length, 1);
+    assert.deepEqual(Object.fromEntries(node.children[0]!.attributes.map(a => [a.name, a.value])), {
+      "style:font-size-complex": "12pt", "style:font-family-complex": "Noto Sans", "style:font-style-complex": "normal"
+    });
+    return attr(node, "style:name");
+  }));
   const canonical = (node: XmlElement): string => {
+    if (node.name === "style:style" && complexStyles.has(attr(node, "style:name"))) return "";
     if (node.name === "style:style" && kerningStyles.has(attr(node, "style:name"))) return "";
     if (node.name === "style:style" && alignmentStyles.has(attr(node, "style:name"))) return "";
     const attributes = node.attributes.filter(a => a.name !== "text:style-name" || !alignmentStyles.has(a.value));
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
-    if (node.name === "text:span" && node.attributes.length === 1 && kerningStyles.has(attr(node, "text:style-name"))) return content;
+    if (node.name === "text:span" && node.attributes.length === 1 && (kerningStyles.has(attr(node, "text:style-name")) || complexStyles.has(attr(node, "text:style-name")))) return content;
     return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
   assert.equal(hash(canonical(actual.root)), digest, "only independently checked kerning and paragraph alignment/indent style/reference may change; preserve fonts, sections, tables and package defaults");
@@ -69,6 +78,8 @@ it(`preserves existing ODT normalization and fonts with alignment: ${sample.name
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
   assert.deepEqual(actual.paragraphs.map(p => p.alignment), sample.alignments);
+  // Retain the current expanded-space representation and its source blanks.
+  if (sample.name === "whitespace") assert.deepEqual(actual.paragraphs.map(p => p.text), [" BEFORE\u2006 \u2006 \u2006  SAMPLE\tX AFTER  .", "", "SECOND"]);
   // This exact joined PNG paragraph is fully checked in rtf-odt-png.test.ts; retain the original canonicalizer for every other record.
   if (sample.name === "picture") assert.equal(createHash("sha256").update(input).digest("hex"), "6d333a03bbc2b179b96b0a1819eb0d04dbe69b3dd57d37c9609a6e7c3d357dab");
   else unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);

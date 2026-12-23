@@ -137,7 +137,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
                   do {labelStyle = `RtfText${++serial}`;} while (names.has(labelStyle));
                   names.add(labelStyle); textFormats.set(labelProperties, labelStyle);
                 }
-                return `<${tag} text:level="${index + 1}"${labelStyle ? ` text:style-name="${labelStyle}"` : ""} ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}>`;
+                return `<${tag} text:level="${index + 1}"${labelStyle ? ` text:style-name="${labelStyle}"` : ""} ${properties}${level.isLegal ? ' xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:is-legal="true"' : ""}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}>`;
               }).join("");
               listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}">${levels}</text:list-style>`);
             }

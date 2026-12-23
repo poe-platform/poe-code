@@ -9,6 +9,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./fixtures/rtf-decimal-hierarchy.json" with {type: "json"};
 import mixedCases from "./fixtures/rtf-mixed-hierarchy.json" with {type: "json"};
+import legalCases from "./fixtures/rtf-legal-hierarchy.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -34,7 +35,7 @@ function paragraphText(node: XmlElement): string {
 }
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function checkEditable(output: Uint8Array, target: string, paragraphs: string[], variant = "decimal") {
-  const plain = variant === "plain", mixed = variant === "mixed";
+  const plain = variant === "plain", mixed = variant === "mixed" || variant === "legal";
   const parts = readZipArchiveEntries(output), docx = target === "docx";
   const root = parseXml(decode(parts.get(docx ? "word/document.xml" : "content.xml")), {retainContent: true});
   const nodes = [...elements(root)], body = nodes.filter(n => n.name === (docx ? "w:p" : "text:p"));
@@ -48,6 +49,7 @@ function checkEditable(output: Uint8Array, target: string, paragraphs: string[],
       const numbering = parseXml(decode(parts.get("word/numbering.xml")));
       assert.deepEqual([...elements(numbering)].filter(n => n.name === "w:numFmt").map(n => attr(n, "w:val")), mixed ? ["upperRoman", "lowerLetter"] : ["decimal", "decimal"]);
       assert.deepEqual([...elements(numbering)].filter(n => n.name === "w:lvlText").map(n => attr(n, "w:val")), ["%1.", "%1.%2."]);
+      assert.deepEqual([...elements(numbering)].filter(n => n.name === "w:lvl").map(n => n.children.some(c => c.name === "w:isLgl")), [false, variant === "legal"]);
       assert.ok(decode(parts.get("word/_rels/document.xml.rels")).includes('Target="numbering.xml"'));
       assert.ok(decode(parts.get("[Content_Types].xml")).includes('PartName="/word/numbering.xml"'));
     }
@@ -65,14 +67,15 @@ function checkEditable(output: Uint8Array, target: string, paragraphs: string[],
       for (const list of nodes.filter(n => n.name === "text:list")) {
         const style = styles.find(n => n.name === "text:list-style" && attr(n, "style:name") === attr(list, "text:style-name"))!;
         assert.deepEqual(style.children.map(n => attr(n, "style:num-format")), mixed ? ["I", "a"] : ["1", "1"]);
+        assert.deepEqual(style.children.map(n => attr(n, "loext:is-legal")), [undefined, variant === "legal" ? "true" : undefined]);
       }
       assert.ok(styles.some(n => n.name === "text:list-level-style-number" && attr(n, "text:level") === "2" && attr(n, "text:display-levels") === "2"));
     }
   }
 }
 // Recorded LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
-// Decimal and mixed ancestor formats with plain controls; no live reference tool in tests.
-for (const route of ["file", "sync"] as const) for (const sample of [...cases, ...mixedCases]) if (sample.target !== "odt" || route === "file")
+// Decimal, mixed and legal ancestor formats with plain controls; no live reference tool in tests.
+for (const route of ["file", "sync"] as const) for (const sample of [...cases, ...mixedCases, ...legalCases]) if (sample.target !== "odt" || route === "file")
 it(`preserves two-level lists: ${sample.target}/${sample.variant} (${route})`, async () => {
   assert.equal(createHash("sha256").update(encode(sample.rtf)).digest("hex"), sample.sha256);
   const output = await convert(sample.rtf, sample.target, route);
@@ -88,15 +91,16 @@ it(`preserves two-level lists: ${sample.target}/${sample.variant} (${route})`, a
     }
   }
 });
-for (const route of ["async", "command"] as const) for (const variant of ["decimal", "mixed"])
+for (const route of ["async", "command"] as const) for (const variant of ["decimal", "mixed", "legal"])
 it(`resets child counters after the next parent: ${variant} (${route})`, async () => {
-  const sample = [...cases, ...mixedCases].find(c => c.target === "pdf" && c.variant === variant)!;
+  const sample = [...cases, ...mixedCases, ...legalCases].find(c => c.target === "pdf" && c.variant === variant)!;
   assert.equal(decode(await convert(sample.rtf, "txt", route)), variant === "mixed"
     ? "    I. Parent one.\n        I.a. Child one.\n        I.b. Child two.\n    II. Parent two.\n        II.a. Child three.\nAFTER.\n"
+    : variant === "legal" ? "    I. Parent one.\n        1.1. Child one.\n        1.2. Child two.\n    II. Parent two.\n        2.1. Child three.\nAFTER.\n"
     : "    1. Parent one.\n        1.1. Child one.\n        1.2. Child two.\n    2. Parent two.\n        2.1. Child three.\nAFTER.\n");
 });
-for (const variant of ["decimal", "mixed"]) it(`retains editable ${variant} hierarchy when reopening DOCX as ODT`, async () => {
-  const sample = [...cases, ...mixedCases].find(c => c.target === "docx" && c.variant === variant)!;
+for (const variant of ["decimal", "mixed", "legal"]) it(`retains editable ${variant} hierarchy when reopening DOCX as ODT`, async () => {
+  const sample = [...cases, ...mixedCases, ...legalCases].find(c => c.target === "docx" && c.variant === variant)!;
   const output = await convert(sample.rtf, "docx", "file");
   const files = new Map([["/input.docx", output]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.docx"], files);
@@ -106,14 +110,36 @@ for (const variant of ["decimal", "mixed"]) it(`retains editable ${variant} hier
   assert.equal(pdf.exitCode, 0, pdf.stderr);
   assert.equal(PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode.trim()).join(""),
     variant === "mixed" ? "I.Parentone.I.a.Childone.I.b.Childtwo.II.Parenttwo.II.a.Childthree.AFTER."
+      : variant === "legal" ? "I.Parentone.1.1.Childone.1.2.Childtwo.II.Parenttwo.2.1.Childthree.AFTER."
       : "1.Parentone.1.1.Childone.1.2.Childtwo.2.Parenttwo.2.1.Childthree.AFTER.");
+});
+
+it("retains independent label sizes alongside the child legal flag", async () => {
+  const sample = legalCases.find(c => c.target === "docx")!;
+  const source = sample.rtf.replace(String.raw`\levelnfc1`, String.raw`\levelnfc1\fs20`).replace(String.raw`\levelnfc4`, String.raw`\levelnfc4\fs32`);
+  const output = await convert(source, "docx", "sync");
+  checkEditable(output, "docx", sample.paragraphs, "legal");
+  const numbering = parseXml(decode(readZipArchiveEntries(output).get("word/numbering.xml")));
+  assert.deepEqual([...elements(numbering)].filter(n => n.name === "w:sz").map(n => attr(n, "w:val")), ["20", "32"]);
+});
+
+for (const flag of ["", String.raw`\levellegal0`, String.raw`\levellegal1\levellegal0`])
+it(`keeps mixed formats when legal numbering is disabled: ${flag}`, async () => {
+  const sample = legalCases.find(c => c.target === "docx")!;
+  const source = sample.rtf.replace(String.raw`\levellegal1`, flag);
+  checkEditable(await convert(source, "docx", "sync"), "docx", sample.paragraphs, "mixed");
+  assert.equal(decode(await convert(source, "txt", "sync")), "    I. Parent one.\n        I.a. Child one.\n        I.b. Child two.\n    II. Parent two.\n        II.a. Child three.\nAFTER.\n");
+});
+it("does not inherit the legal flag from the parent level", async () => {
+  const source = legalCases[0]!.rtf.replace(String.raw`\levellegal1`, "").replace(String.raw`\levelnfc1`, String.raw`\levelnfc1\levellegal1`);
+  assert.equal(decode(await convert(source, "txt", "sync")), "    1. Parent one.\n        I.a. Child one.\n        I.b. Child two.\n    2. Parent two.\n        II.a. Child three.\nAFTER.\n");
 });
 
 for (const failure of ["cancel", "output-limit", "publish", "child-overflow", "levels", "label", "rendered-label"] as const)
 it(`keeps hierarchical list output bounded and atomic on ${failure}`, async t => {
-  const sample = mixedCases.find(c => c.target === "docx")!;
+  const sample = legalCases.find(c => c.target === "docx")!;
   let source = sample.rtf;
-  if (failure === "child-overflow") source = source.replace(String.raw`levelstartat1{\leveltext\'04`, String.raw`levelstartat2147483647{\leveltext\'04`);
+  if (failure === "child-overflow") source = source.replace(String.raw`levelstartat1\levellegal1{\leveltext\'04`, String.raw`levelstartat2147483647\levellegal1{\leveltext\'04`);
   if (failure === "levels") source = source.replace(String.raw`\listid1}}`, String.raw`{\listlevel\levelnfc0\levelstartat1}`.repeat(8) + String.raw`\listid1}}`);
   if (failure === "label") source = source.replace(String.raw`{\leveltext\'02\'00.;}`, `{\\leveltext ${"x".repeat(258)};}`);
   if (failure === "rendered-label") source = String.raw`{\rtf1{\*\listtable{\list{\listlevel\levelnfc1\levelstartat999999{\leveltext\'ff` + String.raw`\'00`.repeat(255) + String.raw`;}}\listid1}}{\*\listoverridetable{\listoverride\listid1\ls1}}\pard\ls1 One\par}`;

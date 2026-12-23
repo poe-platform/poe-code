@@ -18,7 +18,8 @@ export function fixedSin(angle: number): number {
 }
 
 export async function rotateYuvFrame(
-  frame: MediaVideoFrame, angle: number, outputWidth: number, outputHeight: number, bilinear: boolean, budget: MediaBudgetTracker, signal?: AbortSignal
+  frame: MediaVideoFrame, angle: number, outputWidth: number, outputHeight: number, bilinear: boolean, budget: MediaBudgetTracker, signal?: AbortSignal,
+  color: readonly [number, number, number, number] = [0, 0, 0, 255]
 ): Promise<MediaVideoFrame | undefined> {
   const source = frame.native;
   if (!source || source.rgba !== frame.data || source.width !== frame.width || source.height !== frame.height) return undefined;
@@ -28,6 +29,15 @@ export async function rotateYuvFrame(
   };
   const sampling = subsampling[source.format];
   if (!sampling) return undefined;
+  // Convert only the fill, using drawutils' matrix, range, and depth scaling.
+  const [kr, kb] = source.colorspace === 1 ? [0.2126, 0.0722]
+    : source.colorspace === 4 ? [0.3, 0.11] : source.colorspace === 7 ? [0.212, 0.087]
+      : [9, 10].includes(source.colorspace) ? [0.2627, 0.0593] : [0.299, 0.114];
+  const y = (kr! * color[0] + (1 - kr! - kb!) * color[1] + kb! * color[2]) / 255;
+  const u = (color[2] / 255 - y) / (2 * (1 - kb!));
+  const v = (color[0] / 255 - y) / (2 * (1 - kr!));
+  const levels = source.fullRange || [12, 13, 14].includes(source.format) ? [y, u + 0.5, v + 0.5]
+    : [(y * 219 + 16) / 255, (u * 224 + 128) / 255, (v * 224 + 128) / 255];
   const chromaWidth = Math.ceil(frame.width / sampling[0]);
   const chromaHeight = Math.ceil(frame.height / sampling[1]);
   const outputChromaWidth = Math.ceil(outputWidth / sampling[0]);
@@ -50,9 +60,7 @@ export async function rotateYuvFrame(
     const height = plane === 0 ? frame.height : chromaHeight;
     const destWidth = plane === 0 ? outputWidth : outputChromaWidth;
     const destHeight = plane === 0 ? outputHeight : outputChromaHeight;
-    // FFmpeg scales normalized fill colors across the entire sample range.
-    const fill = plane === 3 ? 255 : Math.round((source.fullRange ? (plane === 0 ? 0 : 0.5)
-      : (plane === 0 ? 16 : 128) / 255) * (tenBit ? 1023 : 255));
+    const fill = plane === 3 ? color[3] : Math.round(levels[plane]! * (tenBit ? 1023 : 255));
     const xi = Math.trunc(-(destWidth - 1) * cos / 2);
     const yi = Math.trunc((destWidth - 1) * sin / 2);
     const xprime = Math.trunc(-(destHeight - 1) * sin / 2);

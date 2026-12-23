@@ -5652,8 +5652,7 @@ async function applyVideoFilterChain(
         const height = Math.trunc(dimensions.oh);
         if (width <= 0 || height <= 0) throw new Error("rotate: output dimensions must be positive");
         budget.recordFrame(width, height);
-        const yuv = fill[0] === 0 && fill[1] === 0 && fill[2] === 0 && fill[3] === 255
-          ? await rotateYuvFrame(f, angle, width, height, bilinear, budget, signal) : undefined;
+        const yuv = await rotateYuvFrame(f, angle, width, height, bilinear, budget, signal, fill);
         if (yuv) return yuv;
         const data = new Uint8Array(width * height * 4);
         const xi = Math.trunc(-(width - 1) * cos / 2);

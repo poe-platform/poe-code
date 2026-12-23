@@ -43,6 +43,29 @@ test("csvstat original regression computes a scalar sample mean", async () => {
   assert.deepEqual(await invokeStat("x\n2\n4\n", ["-y0", "--mean"], { locale: { profile: "C", timezone: "UTC", formatNumber: () => "3.000" } }), { stdout: "3\n", stderr: "", status: 0 });
 });
 
+test.each([
+  ["0.5", "%08.2f", "00000.5\n"],
+  ["-0.5", "%08.2f", "-0000.5\n"],
+  ["10", "%08.2f", "00010\n"],
+  ["9007199254740993", "%08.2f", "9007199254740992\n"],
+  ["0.5", "%.2f", "0.5\n"],
+])("csvstat strips trailing zeroes after formatting %s with %s", async (value, format, stdout) => {
+  for (const maxOutputBytes of [stdout.length - 1, stdout.length]) {
+    const result = await invokeStat(`x\n${value}\n`, ["-y0", "--max", "--decimal-format", format], {
+      locale: portableLocale, limits: { ...defaultLimits, maxOutputBytes }
+    });
+    assert.equal(result.status, maxOutputBytes === stdout.length ? 0 : 78);
+    assert.equal(result.stdout, maxOutputBytes === stdout.length ? stdout : "");
+    assert.ok(new TextEncoder().encode(result.stdout + result.stderr).length <= maxOutputBytes);
+  }
+});
+
+test("csvstat SDK applies zero-filled decimal width", async () => {
+  assert.deepEqual(await invokeStat("x\n0.5\n", [], { locale: portableLocale }, {
+    sniff_limit: 0, max_only: true, decimal_format: "%08.2f"
+  }), { status: 0, stdout: "00000.5\n", stderr: "" });
+});
+
 // Recorded csvkit 2.2.0 / CPython 3.14.0, LC_ALL=C.
 test.each([
   ["9007199254740993", "%d", "9007199254740993\n"],

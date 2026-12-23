@@ -66,6 +66,19 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       return sign + groupInteger(whole, grouping);
     }
     const number = Number(value);
+    let width = 0;
+    if (format.startsWith("%0") && format.endsWith("f")) {
+      const point = format.indexOf(".");
+      const widthText = format.slice(1, point);
+      let validWidth = point > 1;
+      for (const character of widthText) {
+        budget?.step();
+        if (character < "0" || character > "9") validWidth = false;
+      }
+      width = Number(widthText);
+      if (!validWidth || !Number.isSafeInteger(width)) throw new CsvkitBlocked("invalid decimal format width");
+      format = "%" + format.slice(point);
+    }
     if (format === "%f" || format === "%e" || format === "%E" || format === "%g") format = "%.6" + format.slice(-1);
     const general = format.endsWith("g");
     const scientific = format.endsWith("e") || format.endsWith("E") || general;
@@ -81,19 +94,27 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       throw new CsvkitBlocked("portable locale supports %.Nf, %.Ne, %.NE and %.Ng decimal formatting; bind locale for other formats");
     // Round general formats with N significant digits (zero precision means one).
     if (general) precision = Math.max(1, precision) - 1;
-    if (!Number.isFinite(number)) return Number.isNaN(number) ? "nan" : number < 0 ? "-inf" : "inf";
+    if (!Number.isFinite(number)) {
+      const special = Number.isNaN(number) ? "nan" : number < 0 ? "-inf" : "inf";
+      const characters = Math.max(width, special.length);
+      if (characters > (budget?.limits.maxOutputBytes ?? Infinity)) throw new CsvkitOutputBudgetError();
+      if (width > (budget?.limits.maxDecimalDigits ?? Infinity)) throw new CsvkitBlocked("Decimal formatting budget exceeded");
+      budget?.retain(characters * 8);
+      budget?.step(characters * 3);
+      return special.startsWith("-") ? "-" + special.slice(1).padStart(Math.max(0, width - 1), "0") : special.padStart(width, "0");
+    }
     let decimalExponent = number === 0 ? 0 : Math.floor(Math.log10(Math.abs(number)));
     const integerDigits = scientific ? 1 : Math.max(1, decimalExponent + 1);
     const sign = number < 0 || Object.is(number, -0) ? "-" : "";
-    const characters = general ? sign.length + precision + 7 + (grouping ? Math.floor(precision / 3) : 0) : sign.length + integerDigits + (precision ? precision + 1 : 0) +
-      (scientific ? 2 + Math.max(2, String(Math.abs(decimalExponent)).length) : grouping ? Math.floor((integerDigits - 1) / 3) : 0);
+    const characters = Math.max(width, general ? sign.length + precision + 7 + (grouping ? Math.floor(precision / 3) : 0) : sign.length + integerDigits + (precision ? precision + 1 : 0) +
+      (scientific ? 2 + Math.max(2, String(Math.abs(decimalExponent)).length) : grouping ? Math.floor((integerDigits - 1) / 3) : 0));
     // csvstat strips terminal zeroes, including exponent zeroes. Bound only
     // the unavoidable output here; Runtime checks the exact emitted byte count.
     const minimumOutput = general ? sign.length : scientific ? characters - Math.max(2, String(Math.abs(decimalExponent)).length) :
-      sign.length + (precision ? integerDigits : 0);
+      precision ? Math.max(sign.length + integerDigits, width - precision - 1) : sign.length;
     if (minimumOutput > (budget?.limits.maxOutputBytes ?? Infinity)) throw new CsvkitOutputBudgetError();
     // Admit expansion before constructing powers, BigInts or padded output.
-    const expandedDigits = integerDigits + precision;
+    const expandedDigits = Math.max(integerDigits + precision, width - sign.length - (precision ? 1 : 0));
     const expansion = scientific ? Math.max(Math.abs(precision - decimalExponent), Math.abs(decimalExponent)) : precision;
     if (!Number.isSafeInteger(expandedDigits) || !Number.isSafeInteger(characters) ||
         expandedDigits > (budget?.limits.maxDecimalDigits ?? Infinity) ||
@@ -106,7 +127,7 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       budget.retain(characters * 8 + bigintBytes * 6 + 8);
       // Charge before native exponentiation and conversion. Bulk charging also
       // denies huge precisions without iterating once per requested digit.
-      const workDigits = Math.max(expandedDigits, expansion + 1);
+      const workDigits = Math.max(integerDigits + precision, expansion + 1);
       budget.step(workDigits * workDigits + characters * 3);
     }
     const bytes = new DataView(new ArrayBuffer(8));
@@ -150,6 +171,6 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
         (format.endsWith("E") ? "E" : "e") + (decimalExponent < 0 ? "-" : "+") + String(Math.abs(decimalExponent)).padStart(2, "0");
     }
     const fixed = precision ? groupInteger(digits.slice(0, -precision), grouping) + "." + digits.slice(-precision) : groupInteger(digits, grouping);
-    return sign + fixed;
+    return sign + fixed.padStart(Math.max(0, width - sign.length), "0");
   }
 });

@@ -138,3 +138,42 @@ it("decodes Opus packets with priming intact and cleans up after invalid headers
   assert.ok(frames.every(frame => frame.sampleRate === 48000 && frame.channelData.length === 1 && frame.channelData[0]!.length === 960));
   assert.ok(frames[1]!.channelData[0]!.some(value => Math.abs(value) > 0.3));
 });
+
+
+it("admits H.264 copies before allocation and transfers their reservation to the caller", t => {
+  const frameBytes = 16 * 16 * (4 + 1.5);
+  let used = 17;
+  let limit = 17 + frameBytes - 1;
+  let copies = 0;
+  const budget = {
+    checkCpu() {},
+    recordFrame() {},
+    getStats: () => ({ currentMemoryBytes: used }),
+    allocateMemory(bytes: number) {
+      used += bytes;
+      if (used > limit) throw new Error("pixel memory denied");
+    },
+    releaseMemory(bytes: number) { used -= bytes; }
+  };
+  const slice = Uint8Array.prototype.slice;
+  t.mock.method(Uint8Array.prototype, "slice", function (this: Uint8Array, start?: number, end?: number) {
+    if (this.byteLength > 1024 * 1024) {
+      assert.equal(used, 17 + frameBytes);
+      copies++;
+    }
+    return slice.call(this, start, end);
+  });
+  const packets = [{ data: packet, pts: 0, dts: 0, duration: 1 }];
+  assert.throws(() => [...decodeH264(packets, new Uint8Array(), 256, budget)], /pixel memory denied/);
+  assert.equal(copies, 0);
+  assert.equal(used, 17);
+  limit++;
+  const iterator = decodeH264(packets, new Uint8Array(), 256, budget);
+  const frame = iterator.next().value!;
+  iterator.return(undefined);
+  assert.equal(copies, 2);
+  assert.equal(used, 17 + frameBytes, "decoder disposal cannot release caller-owned pixels");
+  assert.equal(frame.data, frame.native!.rgba);
+  budget.releaseMemory(frame.data.byteLength + frame.native!.pixels.byteLength);
+  assert.equal(used, 17);
+});

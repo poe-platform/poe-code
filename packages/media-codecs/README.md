@@ -43,4 +43,10 @@ compilation. The static JavaScript runtime initializes only when a codec is used
 On Bun, the generated audio/decoder and x264 modules also load independently on
 first use, including in bundled and compiled applications. Codec calls remain synchronous.
 
+Pass an optional fourth budget argument to `decodeH264` to check CPU, frame and
+pixel limits and reserve memory before copying RGBA and native pixel planes.
+Yielded buffers remain charged until the caller releases them; decoder disposal
+does not release retained pictures. This accounts for JavaScript pixel copies,
+not the codec runtime’s entire heap.
+
 Native code and licenses are preserved in [vendor/NOTICE.md](vendor/NOTICE.md).

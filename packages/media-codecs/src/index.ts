@@ -28,11 +28,18 @@ export interface VideoPicture {
 
 let runtime: CodecRuntime | undefined;
 
-/** Decode in presentation order, including delayed B frames, without host I/O. */
+/** Decode in presentation order. Yielded pixel copies remain charged to the caller. */
 export function* decodeH264(
   packets: Iterable<VideoPacket>,
   extra: Uint8Array,
-  maxPixels: number
+  maxPixels: number,
+  budget?: {
+    checkCpu(): void;
+    recordFrame(width: number, height: number): void;
+    allocateMemory(bytes: number): void;
+    releaseMemory(bytes: number): void;
+    getStats(): { currentMemoryBytes: number };
+  }
 ): Generator<VideoPicture> {
   if (!Number.isSafeInteger(maxPixels) || maxPixels <= 0) throw new Error("Invalid H.264 pixel limit");
   const module = runtime ??= createCodecRuntime({ printErr() {}, locateFile: () => "embedded-codecs" });
@@ -49,6 +56,7 @@ export function* decodeH264(
     input = 0;
     if (!decoder) throw new Error("Invalid H.264 decoder configuration");
     for (const packet of packets) {
+      budget?.checkCpu();
       if (!packet.data.length) throw new Error("Empty H.264 packet");
       if (![packet.pts, packet.dts, packet.duration].every(Number.isSafeInteger)) throw new Error("Invalid H.264 timestamp");
       input = module._malloc(packet.data.length);
@@ -60,6 +68,7 @@ export function* decodeH264(
       if (status < 0) throw new Error(`H.264 packet decode failed (${status})`);
       yield* receive();
     }
+    budget?.checkCpu();
     const status = module._decoder_send(decoder, 0, 0, 0, 0, 0);
     if (status < 0) throw new Error(`H.264 flush failed (${status})`);
     yield* receive();
@@ -70,6 +79,7 @@ export function* decodeH264(
 
   function* receive(): Generator<VideoPicture> {
     for (;;) {
+      budget?.checkCpu();
       const pointer = module._decoder_receive(decoder);
       if (pointer === 0) return;
       if (pointer < 0) throw new Error(`H.264 frame decode failed (${pointer})`);
@@ -81,14 +91,25 @@ export function* decodeH264(
       if (width <= 0 || height <= 0 || width * height > maxPixels || length !== width * height * 4) {
         throw new Error("H.264 frame exceeds configured dimensions");
       }
-      const rgba = module.HEAPU8.slice(data, data + length);
       const pixels = view.getUint32(32, true);
       const pixelLength = view.getInt32(36, true);
+      budget?.recordFrame(width, height);
+      const before = budget?.getStats().currentMemoryBytes ?? 0;
+      let rgba: Uint8Array;
+      let nativePixels: Uint8Array;
+      try {
+        budget?.allocateMemory(length + pixelLength);
+        rgba = module.HEAPU8.slice(data, data + length);
+        nativePixels = module.HEAPU8.slice(pixels, pixels + pixelLength);
+      } catch (error) {
+        if (budget) budget.releaseMemory(budget.getStats().currentMemoryBytes - before);
+        throw error;
+      }
       yield {
         width, height,
         data: rgba,
         native: {
-          rgba, pixels: module.HEAPU8.slice(pixels, pixels + pixelLength), width, height,
+          rgba, pixels: nativePixels, width, height,
           format: view.getInt32(40, true), colorspace: view.getInt32(44, true), fullRange: view.getInt32(48, true)
         },
         pts: view.getFloat64(16, true),

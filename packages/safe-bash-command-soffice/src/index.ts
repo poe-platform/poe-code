@@ -7026,7 +7026,7 @@ export function runSofficeCliSync(
       } catch { /* The normal conversion reports invalid input. */ }
     }
   }
-  if (!("exitCode" in parsed) && ["pdf", "txt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "")) {
+  if (!("exitCode" in parsed) && ["pdf", "txt", "docx"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "")) {
     for (const input of parsed.inputs.filter(input => input.toLowerCase().endsWith(".odt"))) {
       const bytes = files.get(input) ?? files.get(resolvePath(cwd, input));
       if (!bytes) continue;
@@ -7035,7 +7035,13 @@ export function runSofficeCliSync(
         for (const name of ["content.xml", "styles.xml"]) {
           const xml = entries.get(name);
           if (!xml) continue;
-          for (const field of pptxElements(parseXml(new TextDecoder().decode(xml)), "page-number")) {
+          for (const field of pptxElements(parseXml(new TextDecoder().decode(xml)), "page-number", "page-count")) {
+            if (field.localName === "page-count") {
+              if (field.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0" && field.attributes.some(attribute => attribute.namespace === "urn:oasis:names:tc:opendocument:xmlns:style:1.0" && attribute.localName === "num-format"))
+                return {exitCode: 1, stdout: "", stderr: "Error: formatted ODT total-page fields require the asynchronous runSofficeCli API\n"};
+              continue;
+            }
+            if (parsed.convertSpec?.split(":")[0]?.toLowerCase() === "docx") continue;
             if (field.attributes.some(attribute => attribute.localName === "select-page" && attribute.value === "next"))
               return {exitCode: 1, stdout: "", stderr: "Error: ODT next-page fields require the asynchronous runSofficeCli API\n"};
             if (Number(field.attributes.find(attribute => attribute.localName === "page-adjust")?.value ?? 0) !== 0

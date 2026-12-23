@@ -1,0 +1,210 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded WASM exports and RTF rereads, no native oracle",
+  "packets": [
+    "6f77ed3131096414a26fcaf0bf1236da7c7bb642ae1f4103ef8be8be973330d2",
+    "82f2f2c45944b00e92f0869fec8a1009e70ca78edf309abe89f00000f39106ce"
+  ],
+  "pageSize": [
+    612,
+    792
+  ],
+  "cases": [
+    {
+      "file": "body-count-default.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "sha256": "31c50e44b06928fc6ec29017d7d614971a62206ad6791edad48d40d3758aa842"
+    },
+    {
+      "file": "body-count-empty.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "sha256": "e038e27a6a76feac7c8ea2dd68e6210240f7f8d3d2e551bfb1b9352c86fd613d"
+    },
+    {
+      "file": "body-count-i.odt",
+      "values": [
+        "iii",
+        "iii",
+        "iii"
+      ],
+      "sha256": "babe0c5f3cc7ae57fb115e31ce40c841cdfbff66541fc14a831ee5798370899f"
+    },
+    {
+      "file": "body-count-I.odt",
+      "values": [
+        "III",
+        "III",
+        "III"
+      ],
+      "sha256": "9e8ec5ee1586b3486a9fd0a5cb70dc63e4d5e08e518dd7248e1d0df097b33358"
+    },
+    {
+      "file": "body-count-a.odt",
+      "values": [
+        "c",
+        "c",
+        "c"
+      ],
+      "sha256": "105ab3eca70fd925582f1523835fff4e50f0ec080ea3d884b28cc8023e1d5870"
+    },
+    {
+      "file": "body-count-A.odt",
+      "values": [
+        "C",
+        "C",
+        "C"
+      ],
+      "sha256": "950030f76527ef942220f6ce92a799b83b90633164ac0adba86d953e35f9c852"
+    },
+    {
+      "file": "body-count-roman-explicit-1.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "sha256": "314612ce657be598f928491e22150a5e9a2f4a07fdca03d0cf04998d3f109d38"
+    },
+    {
+      "file": "body-count-roman-explicit-a.odt",
+      "values": [
+        "c",
+        "c",
+        "c"
+      ],
+      "sha256": "54fc2277cc4f141fddc392e669767053676600c20721133041a8321410f16265"
+    },
+    {
+      "file": "body-count-roman-explicit-empty.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "sha256": "50564cdee817336f786d373bd4d786eabf2c1c63cc30869223430748f4b21e65"
+    },
+    {
+      "file": "body-page-i.odt",
+      "values": [
+        "i",
+        "ii",
+        "iii"
+      ],
+      "sha256": "bc4627118b763878b46d2f0bd67e4b59c93663c30ba42d8312ca95ea269a00be"
+    },
+    {
+      "file": "body-page-I.odt",
+      "values": [
+        "I",
+        "II",
+        "III"
+      ],
+      "sha256": "fbd15445e7e3e601f2e039194341ee9de29c8eb00030ed783b6370a4b19c32b2"
+    },
+    {
+      "file": "body-page-a.odt",
+      "values": [
+        "a",
+        "b",
+        "c"
+      ],
+      "sha256": "ce90d63f922259a4288220f0b19edb8801571bd94a338f0cb15b8cfe01974ec8"
+    },
+    {
+      "file": "body-page-A.odt",
+      "values": [
+        "A",
+        "B",
+        "C"
+      ],
+      "sha256": "a43d0a8d2da67e85234f8b540872047032513a3bf3dd1b9d50f239e6a2a953ed"
+    },
+    {
+      "file": "footer-count-decimal.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "instruction": "NUMPAGES \\* ARABIC",
+      "sha256": "1c76bf46b475138c97580458fce82c4129d37b9b749e60780465deb4a798d2d9"
+    },
+    {
+      "file": "footer-count-default.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "instruction": "NUMPAGES",
+      "sha256": "48c9aa18253f9c50c43258681927c9109803d2af7cc6b10280d37e6dc00bc01f"
+    },
+    {
+      "file": "footer-count-empty.odt",
+      "values": [
+        "3",
+        "3",
+        "3"
+      ],
+      "instruction": "NUMPAGES \\* ARABIC",
+      "sha256": "98bdd21cd1ed7280bde2978ee25f493ca08c8966aae3f5090bc2b392410bb3b9"
+    },
+    {
+      "file": "footer-count-lower-alpha.odt",
+      "values": [
+        "c",
+        "c",
+        "c"
+      ],
+      "instruction": "NUMPAGES \\* alphabetic",
+      "sha256": "37c03310962f61fa58de861938bfe5d84322279966e34a506a72d8ba16ab1511"
+    },
+    {
+      "file": "footer-count-lower-roman.odt",
+      "values": [
+        "iii",
+        "iii",
+        "iii"
+      ],
+      "instruction": "NUMPAGES \\* roman",
+      "sha256": "b4a779651c75a386c07b470ac2456060f274f6effe9fd53340ab114e647c81ae"
+    },
+    {
+      "file": "footer-count-upper-alpha.odt",
+      "values": [
+        "C",
+        "C",
+        "C"
+      ],
+      "instruction": "NUMPAGES \\* ALPHABETIC",
+      "sha256": "38cf245fe4259791a40f6bb34130c9869405222117798cb3897b88b64dfaa6a9"
+    },
+    {
+      "file": "footer-count-upper-roman-cache7.odt",
+      "values": [
+        "III",
+        "III",
+        "III"
+      ],
+      "instruction": "NUMPAGES \\* ROMAN",
+      "sha256": "ea2b75adec02efdacb2dbfb85052ab2eca984b3a66a5c7ebaa3c2dccf3a398d0"
+    },
+    {
+      "file": "footer-count-upper-roman.odt",
+      "values": [
+        "III",
+        "III",
+        "III"
+      ],
+      "instruction": "NUMPAGES \\* ROMAN",
+      "sha256": "8edef15627c3f4f1a76bfdb1cc626f1525bb42b706f7528b7dfdde228827bc58"
+    }
+  ]
+}

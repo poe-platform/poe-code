@@ -76,7 +76,7 @@ export interface ExiftoolInvocationOptions {
   readonly escape?: "html" | "xml" | "c";
   /** Sort tags alphabetically; false disables sorting and automatic grouping. */
   readonly sort?: boolean;
-  /** Order explicit files by FileName; prefix - to reverse and append # for raw values. */
+  /** Order explicit files by FileName or numeric ISO; prefix - to reverse and append # for raw values. */
   readonly fileOrder?: string;
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;

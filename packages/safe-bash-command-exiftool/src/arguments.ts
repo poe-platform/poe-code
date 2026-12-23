@@ -41,7 +41,7 @@ export interface Invocation {
   composite: boolean;
   tagIds?: "decimal" | "hex";
   sort?: boolean;
-  fileOrder?: "FileName" | "-FileName";
+  fileOrder?: "FileName" | "-FileName" | "ISO" | "-ISO";
   numeric: boolean; readonly valueConvTags: number[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "long" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
@@ -155,9 +155,9 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-fileorder") {
       const key = value().toLowerCase();
       const name = key.endsWith("#") ? key.slice(0, -1) : key;
-      if (name !== "filename" && name !== "-filename") throw new Error("ExifTool file order tag not yet supported: " + key);
+      if (!["filename", "-filename", "iso", "-iso"].includes(name)) throw new Error("ExifTool file order tag not yet supported: " + key);
       // Repeated identical keys cannot break ties; the first direction wins.
-      result.fileOrder ??= name === "filename" ? "FileName" : "-FileName";
+      result.fileOrder ??= name === "filename" ? "FileName" : name === "-filename" ? "-FileName" : name === "iso" ? "ISO" : "-ISO";
       continue;
     }
     if (option === "-sort" || option === "--sort") { result.sort = option === "-sort"; continue; }

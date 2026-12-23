@@ -82,7 +82,7 @@ Use `-lang fr` (SDK: `language: "fr"`) for French ISO and Artist descriptions. `
 
 `-e` (or `--composite`; SDK: `composite: false`) skips generated tags such as `ImageSize`, preserving stored `ImageWidth` and `ImageHeight`. Explicitly requesting `ImageSize` produces no value; add `-f` for the missing marker.
 
-`-fileOrder FileName` (SDK: `fileOrder: "FileName"`) processes explicit files in filename order, including embedded numbers such as `image2.png` before `image10.png`. Use `-fileOrder -FileName` to reverse the order. Equal keys keep caller order; without this flag all files keep caller order. This profile admits only `FileName` (optionally suffixed with `#`) and rejects stdin sorting. Ordering uses paths without an extra metadata read.
+`-fileOrder FileName` (SDK: `fileOrder: "FileName"`) processes explicit files in filename order, including embedded numbers such as `image2.png` before `image10.png`. Use `-fileOrder -FileName` to reverse the order. Equal keys keep caller order; without this flag all files keep caller order. `-fileOrder -ISO` (SDK: `fileOrder: "-ISO"`) reads metadata first and orders files by descending numeric ISO; use `ISO` for ascending order. Both keys accept a `#` suffix. Stdin sorting is rejected. Filename ordering uses paths without an extra metadata read.
 
 `-sort` (SDK: `sort: true`) sorts descriptions, or tag names with `-s`, JSON and XML output. Equal keys retain duplicate extraction order. With `-G1` and no selectors, groups retain file order and tags sort within each group; explicit selectors sort across groups. `--sort` (`sort: false`) preserves request/extraction order and disables automatic grouping.
 

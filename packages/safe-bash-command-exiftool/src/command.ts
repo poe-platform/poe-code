@@ -365,7 +365,6 @@ Limits:
           return await finish(0);
         }
         filterExtensions(invocation, resources);
-        sortFiles(invocation, resources);
         latinOutput = invocation.latin && !invocation.json && !invocation.xml && invocation.htmlDump === undefined;
         const { warnings, invalidNumeric } = convertWriteAssignments(invocation, resources);
         if (invocation.quiet < 2) for (const warning of warnings) await output("Warning: " + warning + "\n", true);
@@ -424,6 +423,28 @@ Limits:
           });
           return { path, original, bytes };
         };
+        let isoOrder: number[] | undefined;
+        if (invocation.fileOrder === "ISO" || invocation.fileOrder === "-ISO") {
+          resources.admit("retained", invocation.files.length * 8);
+          isoOrder = [];
+          for (const file of invocation.files) {
+            await yieldTurn(context.signal);
+            try {
+              const { bytes } = await acquire(file);
+              const tags = inspectMetadata(bytes, file, resources, invocation.composite);
+              resources.admit("work", tags.length);
+              isoOrder.push(Number(tags.find(tag => tag.name === "ISO")?.value));
+            } catch (error) {
+              if (budgetFailure) throw budgetFailure.reason;
+              if (resources.memoryFailure) throw resources.memoryFailure.reason;
+              context.signal.throwIfAborted();
+              if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
+              // The normal file pass reports unreadable operands once.
+              isoOrder.push(NaN);
+            }
+          }
+        }
+        sortFiles(invocation, resources, isoOrder);
         const errorFiles: string[] = [];
         const errorPath = invocation.errorFile ? virtualPath(context.cwd, invocation.errorFile.file, resources) : undefined;
         if (errorPath !== undefined) {
@@ -907,7 +928,23 @@ export function evalSyncExiftool(
     const copySource = invocation.sources[0];
     if (invocation.sources.length > 1 || copySource && (copySource.format !== "copy" || copySource.mappings.length || copySource.file.includes("%") || copySource.file === "@" || invocation.assignments.length)) return undefined;
     filterExtensions(invocation, resources);
-    sortFiles(invocation, resources);
+    let isoOrder: number[] | undefined;
+    if (invocation.fileOrder === "ISO" || invocation.fileOrder === "-ISO") {
+      resources.admit("retained", invocation.files.length * 8);
+      isoOrder = [];
+      for (const file of invocation.files) {
+        const bytes = readFileSync?.(file);
+        if (!bytes || !bytes.length || bytes.byteLength > 131072) return undefined;
+        resources.admit("input", bytes.length);
+        resources.admit("retained", bytes.length * 32 + 256);
+        resources.admit("decoded", bytes.length * 2);
+        resources.admit("work", bytes.length * 20);
+        const tags = inspectMetadata(bytes, file, resources, invocation.composite);
+        resources.admit("work", tags.length);
+        isoOrder.push(Number(tags.find(tag => tag.name === "ISO")?.value));
+      }
+    }
+    sortFiles(invocation, resources, isoOrder);
     if (invocation.listFormats) {
       let output = "";
       for (const line of listFormats(invocation.long, resources)) {

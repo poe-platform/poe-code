@@ -1104,10 +1104,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
   };
   let breakBefore: "page" | "column" | undefined;
-  let bodyStarted = false, pendingMaster = "", sectionMaster = false, pageLayout = 0, columnSection = false;
-  // The first section's offset belongs to its first rendered block, not each field.
-  const pageNumberStart = await document.pageNumberStartAt(snapshot, 0);
-  const pageNumber = pageNumberStart === undefined ? "" : ` style:page-number="${pageNumberStart}"`;
+  let bodyStarted = false, pendingMaster = "", activeMaster = "", pageLayout = 0, columnSection = false;
+  let pageNumber = "";
   let previousPage: DocxPageSize | undefined;
   let pageNumberFormat = "decimal";
   let contentEnd = -1, contentTitleEnd = -1, contentStyles = false;
@@ -1117,6 +1115,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
+    // Carry section offsets across break markers to their first rendered block.
+    const pageNumberStart = await document.pageNumberStartAt(snapshot, block);
+    if (pageNumberStart !== undefined) pageNumber = ` style:page-number="${pageNumberStart}"`;
     const page = await document.pageSizeAt(snapshot, block);
     const stories = document.stories;
     const margins = page.margins ??= stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
@@ -1137,8 +1138,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (newLayout || sectionBreak) {
       pageNumberFormat = nextPageNumberFormat;
       // Replace Writer's built-in default so deleting the first block keeps its layout.
-      pendingMaster = previousPage ? `Page${block}` : "Standard";
-      sectionMaster = sectionBreak;
+      activeMaster = pendingMaster = previousPage ? `Page${block}` : "Standard";
+      if (sectionBreak && bodyStarted && !pageNumber) pageNumber = ' style:page-number="auto"';
       previousPage = page;
       if (newLayout) {
         pageLayout = block;
@@ -1190,6 +1191,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
       await append(masters, "</style:master-page>");
     }
+    // Writer applies an offset only with a master selection, even for an unchanged layout.
+    if (pageNumberStart !== undefined) pendingMaster = activeMaster;
     const illustration = await document.illustrationIndexes?.get(BigInt(block * 3));
     if (illustration !== undefined) {
       await closeLists(0);
@@ -1274,9 +1277,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // markers and consecutive markers from separate paragraphs keep their blank line.
       if (pageBreak !== "before" && (breakBefore || !bodyStarted)) {
         await closeLists(0);
-        const name = await style("paragraph", `<style:paragraph-properties${!bodyStarted ? pageNumber : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);
+        const name = await style("paragraph", `<style:paragraph-properties${pageNumber}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);
         await append(body, `<text:p text:style-name="${name}"/>`);
-        bodyStarted = true; pendingMaster = ""; sectionMaster = false;
+        bodyStarted = true; pendingMaster = ""; pageNumber = "";
       }
       if (!sectionBreak) breakBefore = pageBreak === "column" ? "column" : "page";
       await yieldTurn(signal);
@@ -1297,7 +1300,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
       const left = table.alignment === "left" ? table.indent : (leftBorder?.width ?? 0) / 2;
-      const tableStyle = await style("table", `<style:table-properties${table.background ? ` fo:background-color="#${table.background}"` : ""}${!bodyStarted ? pageNumber : sectionMaster ? ' style:page-number="auto"' : ""} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
+      const tableStyle = await style("table", `<style:table-properties${table.background ? ` fo:background-color="#${table.background}"` : ""}${pageNumber} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = columns?.[column];
@@ -1397,7 +1400,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // Writer imports body auto spacing via rounded hundredths of a millimetre
       // (127/72 per twip), then truncates its ratio to the converted single line (423).
       const hangingPunctuation = await document.hangingPunctuation(snapshot, block);
-      const properties = `${!bodyStarted ? pageNumber : sectionMaster ? ' style:page-number="auto"' : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
+      const properties = `${pageNumber} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
         (textAlignment ? ` style:vertical-align="${textAlignment === "center" ? "middle" : textAlignment}"` : "") +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
@@ -1445,12 +1448,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await closeLists(0);
       await append(body, "</text:index-body></text:table-of-content>");
     }
-    breakBefore = undefined; bodyStarted = true; pendingMaster = ""; sectionMaster = false;
+    breakBefore = undefined; bodyStarted = true; pendingMaster = ""; pageNumber = "";
     await yieldTurn(signal);
   }
   await closeLists(0);
   if (breakBefore) {
-    const name = await style("paragraph", `<style:paragraph-properties fo:break-before="${breakBefore}"/>`, pendingMaster);
+    const name = await style("paragraph", `<style:paragraph-properties${pageNumber} fo:break-before="${breakBefore}"/>`, pendingMaster);
     await append(body, `<text:p text:style-name="${name}"/>`);
   }
   if (columnSection) await append(body, "</text:section>");

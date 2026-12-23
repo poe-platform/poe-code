@@ -1,0 +1,126 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 WASM; recorded DOCX to ODT exports",
+  "cases": [
+    {
+      "name": "first-1-second-1",
+      "inputSHA256": "07f092e73a61dd8230ecab4c5ed6ed35fd686a81aa8f2efa4d9eb3fb3d4ef912",
+      "starts": [
+        1,
+        null,
+        null,
+        null,
+        1,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "1"
+      ]
+    },
+    {
+      "name": "first-1-second-5",
+      "inputSHA256": "450496088bec51ac61019a60bb3a5ccd79b01c1f3d678c92734b9feb24ac5bab",
+      "starts": [
+        1,
+        null,
+        null,
+        null,
+        5,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "1"
+      ]
+    },
+    {
+      "name": "first-1-second-continue",
+      "inputSHA256": "29c97b5d4f6e8b7f068c148ef8e100365a0b663933e4f7da3639542e7f9f6586",
+      "starts": [
+        1,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "1"
+      ]
+    },
+    {
+      "name": "first-7-second-continue",
+      "inputSHA256": "ef37957ccfbc3145cd2de888da1d2b29d438749ab78c91ac2c4ef263b512edcb",
+      "starts": [
+        7,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "1"
+      ]
+    },
+    {
+      "name": "first-1-second-0",
+      "inputSHA256": "e9bb240345e0f1473b02ff8a8ce3355f1ceee865dac73e0d1971a1afeda4a1ce",
+      "starts": [
+        1,
+        null,
+        null,
+        null,
+        0,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "1"
+      ]
+    },
+    {
+      "name": "mixed-decimal-upperRoman",
+      "inputSHA256": "99824ebf293271c1aa812af8320e78a760533079fc04423021facdb6f9d922eb",
+      "starts": [
+        1,
+        null,
+        null,
+        null,
+        1,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "1",
+        "I"
+      ]
+    },
+    {
+      "name": "mixed-lowerRoman-decimal",
+      "inputSHA256": "bf9e139253e4a5e78ea4fb52514c4215537de368c00b728a77d89d094c30375e",
+      "starts": [
+        1,
+        null,
+        null,
+        null,
+        1,
+        null,
+        null,
+        null
+      ],
+      "formats": [
+        "i",
+        "1"
+      ]
+    }
+  ]
+}

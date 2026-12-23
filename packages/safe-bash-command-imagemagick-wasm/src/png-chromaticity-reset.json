@@ -1,0 +1,138 @@
+{
+  "source": "ImageMagick 7.1.2-35 Q16-HDRI",
+  "input": "89504e470d0a1a0a0000000d49484452000000050000000308060000005b36c5f80000004849444154789c636000027d7659c6383eabfa5ed1f07f7b644afe33f006cb33d844d930662746d6cfca28fb77327ff27f06a965760c9e6ba3192bb654d42fdf3df5dfb5439bfe030053e318a3cf90e7130000000049454e44ae426082",
+  "pixels": "000000002f071d015e0e3a7f8d1557febc1c74ff0d531f003c5a3c016b61597f9a6876fec96f93ff1aa63e0049ad5b0178b4787fa7bb95fed6c2b2ff",
+  "cases": [
+    {
+      "name": "red-primary/after",
+      "options": [
+        "-red-primary",
+        "0.68,0.32"
+      ],
+      "chromaticity": [
+        [
+          31270,
+          32900,
+          68000,
+          32000,
+          30000,
+          60000,
+          15000,
+          6000
+        ]
+      ],
+      "warning": false
+    },
+    {
+      "name": "red-primary/reset",
+      "options": [
+        "-red-primary",
+        "0.68,0.32",
+        "+red-primary"
+      ],
+      "chromaticity": [],
+      "warning": false
+    },
+    {
+      "name": "green-primary/after",
+      "options": [
+        "-green-primary",
+        "0.265,0.69"
+      ],
+      "chromaticity": [
+        [
+          31270,
+          32900,
+          64000,
+          33000,
+          26500,
+          69000,
+          15000,
+          6000
+        ]
+      ],
+      "warning": false
+    },
+    {
+      "name": "green-primary/reset",
+      "options": [
+        "-green-primary",
+        "0.265,0.69",
+        "+green-primary"
+      ],
+      "chromaticity": [],
+      "warning": true
+    },
+    {
+      "name": "blue-primary/after",
+      "options": [
+        "-blue-primary",
+        "0.15,0.07"
+      ],
+      "chromaticity": [
+        [
+          31270,
+          32900,
+          64000,
+          33000,
+          30000,
+          60000,
+          15000,
+          7000
+        ]
+      ],
+      "warning": false
+    },
+    {
+      "name": "blue-primary/reset",
+      "options": [
+        "-blue-primary",
+        "0.15,0.07",
+        "+blue-primary"
+      ],
+      "chromaticity": [
+        [
+          31270,
+          32900,
+          64000,
+          33000,
+          30000,
+          60000,
+          0,
+          0
+        ]
+      ],
+      "warning": false
+    },
+    {
+      "name": "white-point/after",
+      "options": [
+        "-white-point",
+        "0.3457,0.3585"
+      ],
+      "chromaticity": [
+        [
+          34570,
+          35850,
+          64000,
+          33000,
+          30000,
+          60000,
+          15000,
+          6000
+        ]
+      ],
+      "warning": false
+    },
+    {
+      "name": "white-point/reset",
+      "options": [
+        "-white-point",
+        "0.3457,0.3585",
+        "+white-point"
+      ],
+      "chromaticity": [],
+      "warning": true
+    }
+  ]
+}

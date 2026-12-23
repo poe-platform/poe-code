@@ -1,0 +1,33 @@
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -10854,8 +10854,28 @@
+                  (void) LogMagickEvent(CoderEvent,GetMagickModule(),
+                    "  Setting up cHRM chunk");
+
+-               png_set_cHRM(ping,ping_info,wp.x,wp.y,rp.x,rp.y,gp.x,gp.y,
+-                   bp.x,bp.y);
++               /* Newer libpng no longer checks that the white point lies
++                  inside the primary triangle. Keep the PNG warning and omit
++                  cHRM without changing the working image chromaticities. */
++               {
++                 double
++                   determinant,
++                   red_scale,
++                   green_scale;
++
++                 determinant=(gp.x-bp.x)*(rp.y-bp.y)-
++                   (gp.y-bp.y)*(rp.x-bp.x);
++                 red_scale=((gp.x-bp.x)*(wp.y-bp.y)-
++                   (gp.y-bp.y)*(wp.x-bp.x))/determinant;
++                 green_scale=((rp.y-bp.y)*(wp.x-bp.x)-
++                   (rp.x-bp.x)*(wp.y-bp.y))/determinant;
++                 if (!(wp.y >= 0.00005 && red_scale > 0.0 &&
++                       green_scale > 0.0 && red_scale+green_scale < 1.0))
++                   png_warning(ping,"invalid chromaticities");
++                 else
++                   png_set_cHRM(ping,ping_info,wp.x,wp.y,rp.x,rp.y,gp.x,gp.y,
++                     bp.x,bp.y);
++               }
+            }
+         }
+     }

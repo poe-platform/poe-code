@@ -12,12 +12,13 @@ export function rtfDocxStories(stories: DocxStories<unknown> | undefined, metada
     for (const part of stories[kind]) {
       if ("alignment" in part) {
         paragraph += `<w:pPr><w:jc w:val="${part.alignment}"/>${part.lineSpacing ? `<w:spacing w:line="${part.lineSpacing.line}" w:lineRule="${part.lineSpacing.rule}"/>` : ""}</w:pPr>`;
-      } else if ("text" in part) {
-        if (part.paragraphEnd) {body += `<w:p>${paragraph}</w:p>`; paragraph = ""; continue;}
+      } else if ("text" in part || "field" in part) {
+        if ("paragraphEnd" in part && part.paragraphEnd) {body += `<w:p>${paragraph}</w:p>`; paragraph = ""; continue;}
         const family = part.sourceFontFamily ?? (part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily);
         const font = family ? `<w:rFonts w:ascii="${escape(family)}" w:hAnsi="${escape(family)}"/>` : "";
         const properties = `${font}${part.bold ? "<w:b/>" : ""}${part.italic ? "<w:i/>" : ""}${part.color ? `<w:color w:val="${part.color}"/>` : ""}${part.size === undefined ? "" : `<w:sz w:val="${Math.round(part.size * 2)}"/>`}${part.autoKerning === false ? '<w:kern w:val="0"/>' : ""}`;
-        paragraph += `<w:r>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}<w:t xml:space="preserve">${escape(part.text).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">')}</w:t></w:r>`;
+        const run = `<w:r>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}<w:t xml:space="preserve">${escape("field" in part ? "1" : part.text).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">')}</w:t></w:r>`;
+        paragraph += "field" in part ? `<w:fldSimple w:instr="${part.field}">${run}</w:fldSimple>` : run;
       }
     }
     if (paragraph) body += `<w:p>${paragraph}</w:p>`;

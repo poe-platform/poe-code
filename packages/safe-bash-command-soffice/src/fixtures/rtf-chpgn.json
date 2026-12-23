@@ -1,0 +1,228 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "chpgn-body-literal",
+      "story": "body",
+      "variant": "literal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Number: 9 end.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Number: 9 end.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Number: 9 end.\\par}",
+      "inputSHA256": "91faf8ef8e535e84e958d843aa52427084636d2d05e452e582edf15ca36d9831",
+      "pdfSHA256": "90e54162170fc3b78a21b623a9702fd1265de40f7b3d16a2f862ccaa0868f65c",
+      "docxSHA256": "f254645b1113e3260df34a27790046a993804b096b0ec6ed9d7b7910e3dd87c7",
+      "pages": [
+        [
+          "Number: 9 end."
+        ],
+        [
+          "Number: 9 end."
+        ],
+        [
+          "Number: 9 end."
+        ]
+      ],
+      "fields": []
+    },
+    {
+      "name": "chpgn-body-symbol",
+      "story": "body",
+      "variant": "symbol",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Number: \\chpgn  end.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Number: \\chpgn  end.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Number: \\chpgn  end.\\par}",
+      "inputSHA256": "b9dad4989066762dae4ca773c310d1a9413d6d38fac4e16b4946e05790bb861a",
+      "pdfSHA256": "1ad8e1dd2ef751fe56a523beb900e5f0daef55cf05feb7ea6a77324a94bcc76f",
+      "docxSHA256": "bf06e644fa807392d1b93aa4aaf682fe76c218624e1562f75dfd2eaef1cc3c85",
+      "pages": [
+        [
+          "Number: 1 end."
+        ],
+        [
+          "Number: 2 end."
+        ],
+        [
+          "Number: 3 end."
+        ]
+      ],
+      "fields": [
+        "PAGE",
+        "PAGE",
+        "PAGE"
+      ]
+    },
+    {
+      "name": "chpgn-body-explicit",
+      "story": "body",
+      "variant": "explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Number: {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} end.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Number: {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} end.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Number: {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} end.\\par}",
+      "inputSHA256": "6a5c0ad1251140b0ca1d774c2b1e118bbcb1f2b25f059c1d45ef65d510d13d69",
+      "pdfSHA256": "919a0d768645985b7e7dd7500a1512f7d588ace38d5bd498c9e5662bd27c7090",
+      "docxSHA256": "bf06e644fa807392d1b93aa4aaf682fe76c218624e1562f75dfd2eaef1cc3c85",
+      "pages": [
+        [
+          "Number: 1 end."
+        ],
+        [
+          "Number: 2 end."
+        ],
+        [
+          "Number: 3 end."
+        ]
+      ],
+      "fields": [
+        "PAGE",
+        "PAGE",
+        "PAGE"
+      ]
+    },
+    {
+      "name": "chpgn-header-literal",
+      "story": "header",
+      "variant": "literal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd{\\header\\pard\\plain\\f0\\fs22\\kerning1 Number: 9 end.\\par}\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "4653b62431272d87ef466846aeaa5dc74c4318ffbfdd36067338f4a9480b4d0f",
+      "pdfSHA256": "6840ba0a93fd7a421ffc88db46d369e4073fdc1e67a9a2fcda2b11408368a306",
+      "docxSHA256": "d1336a51e6d20800d615b7106a871ce4d1f619110555e1e23f7e4e742f433095",
+      "pages": [
+        [
+          "First",
+          "Number: 9 end."
+        ],
+        [
+          "Number: 9 end.",
+          "Second"
+        ],
+        [
+          "Number: 9 end.",
+          "Third"
+        ]
+      ],
+      "fields": []
+    },
+    {
+      "name": "chpgn-header-symbol",
+      "story": "header",
+      "variant": "symbol",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd{\\header\\pard\\plain\\f0\\fs22\\kerning1 Number: \\chpgn  end.\\par}\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "42bb54c962beb7a74674398d6975cd93bc8b7f5fc319bd6468d5dd94f9a65246",
+      "pdfSHA256": "e234165949de0a8738a7ba85f2405e26e1463d13c7acf129fd18e4b792284712",
+      "docxSHA256": "47e4631fe89970a2c74f5f9777b2d0705329685a26e4ecf28baab208044dd4b2",
+      "pages": [
+        [
+          "First",
+          "Number: 1 end."
+        ],
+        [
+          "Number: 2 end.",
+          "Second"
+        ],
+        [
+          "Number: 3 end.",
+          "Third"
+        ]
+      ],
+      "fields": [
+        "PAGE"
+      ]
+    },
+    {
+      "name": "chpgn-header-explicit",
+      "story": "header",
+      "variant": "explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd{\\header\\pard\\plain\\f0\\fs22\\kerning1 Number: {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} end.\\par}\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "5445d70bb15fd3c669093569ec8cc872991ed51c940b6eeb2567e8aa922f75ae",
+      "pdfSHA256": "c5d909a8b3617464c4793f0471818a164818a25eb040e7e2095e62c8bf1b6cae",
+      "docxSHA256": "47e4631fe89970a2c74f5f9777b2d0705329685a26e4ecf28baab208044dd4b2",
+      "pages": [
+        [
+          "First",
+          "Number: 1 end."
+        ],
+        [
+          "Number: 2 end.",
+          "Second"
+        ],
+        [
+          "Number: 3 end.",
+          "Third"
+        ]
+      ],
+      "fields": [
+        "PAGE"
+      ]
+    },
+    {
+      "name": "chpgn-footer-literal",
+      "story": "footer",
+      "variant": "literal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd{\\footer\\pard\\plain\\f0\\fs22\\kerning1 Number: 9 end.\\par}\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "3e517d618561355809d55a063d6c96181a0878aa3d885abfdfc0e061e46252a0",
+      "pdfSHA256": "0de21e3eefbf492a9d97aa2a9fbafb313ba4035bc28ebfabaf4b580629f1d02d",
+      "docxSHA256": "861b0c87727773f9e3582d5a5d1eb59ad1e7524574fe84772312615f6a3901af",
+      "pages": [
+        [
+          "First",
+          "Number: 9 end."
+        ],
+        [
+          "Number: 9 end.",
+          "Second"
+        ],
+        [
+          "Number: 9 end.",
+          "Third"
+        ]
+      ],
+      "fields": []
+    },
+    {
+      "name": "chpgn-footer-symbol",
+      "story": "footer",
+      "variant": "symbol",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd{\\footer\\pard\\plain\\f0\\fs22\\kerning1 Number: \\chpgn  end.\\par}\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "4d2fc3ce222fe4c80fb033e72a261b78995b905c5eec8d5a13c15641a490ac2c",
+      "pdfSHA256": "c2a96e73ba32e1ac49c8a89db6c27748f40b280e036c98b664b79a15624d9ff5",
+      "docxSHA256": "56d6ff06a05da695781c1909d10cfd8cbf74fb7fe0ab0ffff9ace734eea011b9",
+      "pages": [
+        [
+          "First",
+          "Number: 1 end."
+        ],
+        [
+          "Number: 2 end.",
+          "Second"
+        ],
+        [
+          "Number: 3 end.",
+          "Third"
+        ]
+      ],
+      "fields": [
+        "PAGE"
+      ]
+    },
+    {
+      "name": "chpgn-footer-explicit",
+      "story": "footer",
+      "variant": "explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd{\\footer\\pard\\plain\\f0\\fs22\\kerning1 Number: {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} end.\\par}\\pard\\plain\\f0\\fs22\\kerning1 First\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third\\par}",
+      "inputSHA256": "ce818f94b17126476b35f325286a79ecc20cf1ac2c2ada6b4deb6a4555766ab7",
+      "pdfSHA256": "abb0cafdaa3b45553e817395048cd44e490f720bc4293176d4d4d539565a0268",
+      "docxSHA256": "56d6ff06a05da695781c1909d10cfd8cbf74fb7fe0ab0ffff9ace734eea011b9",
+      "pages": [
+        [
+          "First",
+          "Number: 1 end."
+        ],
+        [
+          "Number: 2 end.",
+          "Second"
+        ],
+        [
+          "Number: 3 end.",
+          "Third"
+        ]
+      ],
+      "fields": [
+        "PAGE"
+      ]
+    }
+  ]
+}

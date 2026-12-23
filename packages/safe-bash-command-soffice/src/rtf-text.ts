@@ -655,6 +655,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       if (resultDepth && depth === resultDepth) {
         if (!resultEmitted && resultField !== "FORMTEXT" && (resultField !== "SEQ" || pdf)) yield* text("1");
         resultDepth = 0;
+        resultPageFormat = undefined;
       }
       if (formFieldDepth && depth === formFieldDepth) {
         if (formFieldType === 1 && fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * groupSize + 12, value: formFieldResult === 1 ? 5 : 4};
@@ -669,7 +670,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             words.length === 5 && words[1] === "\\*" && words[3] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT" && words[4]?.toUpperCase() === "MERGEFORMAT") ? {field: "PAGE" as const} : undefined) : undefined;
         const field = instruction.length < 128 && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT") && words[0]?.toUpperCase();
         if (fieldDepth) {
-          const form = (pdf && instruction.trim().toUpperCase() === "FORMCHECKBOX" || editable === "docx" || editable === "odt" && ["FORMTEXT", "FORMCHECKBOX"].includes(instruction.trim().toUpperCase())) && instruction.length < 128 ? instruction.trim().toUpperCase() : "";
+          const form = (pdf || !storyDepth) && (pdf && instruction.trim().toUpperCase() === "FORMCHECKBOX" || editable === "docx" || editable === "odt" && ["FORMTEXT", "FORMCHECKBOX"].includes(instruction.trim().toUpperCase())) && instruction.length < 128 ? instruction.trim().toUpperCase() : "";
           const checked = form === "FORMCHECKBOX" && (yield {kind: "group-read", index: (fieldDepth - 1) * groupSize + 12}) === 5;
           // Low three bits keep the field kind; the remaining bits keep its format.
           yield {kind: "group-write", index: (fieldDepth - 1) * groupSize + 12, value: page ? (words[0]?.toUpperCase() === "NUMPAGES" ? 1 : 2) + 8 * (docxPageNumberFormats.indexOf(page.numberFormat ?? "") + 1) : field === "PAGE" ? 2 : field === "NUMPAGES" ? 1 : form === "FORMTEXT" ? 3 : form === "FORMCHECKBOX" ? checked ? 5 : 4 : 0};
@@ -940,7 +941,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if ((pdf || editable !== undefined) && field === dropdownField) { yield* text("\ufffc", undefined, false, field); hidden = true; }
         }
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
-        if ((pdf || editable !== undefined && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;
+        if ((pdf || editable !== undefined && !inRow) && word === "field" && !hidden) fieldDepth = depth;
         if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
         if (word === "fldrslt" && !hidden && fieldDepth) {
           const identity = (yield {kind: "group-read", index: (fieldDepth - 1) * groupSize + 12}) ?? 0;
@@ -1282,6 +1283,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "sbknone") sectionType = "continuous";
           else if (word === "par" || word === "line") yield* text("\n", undefined, word === "par");
           else if (word === "tab") yield* text("\t");
+          else if (word === "chpgn" && (pdf || editable)) yield* text("1", "PAGE");
         }
       } else if (skip && symbol !== 13 && symbol !== 10) skip--;
       else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth || stylesheetDepth && !!editable) && symbol === 126) yield* text("\u00a0");

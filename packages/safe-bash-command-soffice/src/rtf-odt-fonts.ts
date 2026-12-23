@@ -732,12 +732,14 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     let paragraph = "";
     for (const part of stories?.[kind] ?? []) {
       signal.throwIfAborted();
-      if (!("text" in part)) continue;
-      if (part.paragraphEnd) {storyXml[kind] += `<text:p>${paragraph}</text:p>`; paragraph = ""; continue;}
+      if (!("text" in part) && !("field" in part)) continue;
+      if ("paragraphEnd" in part && part.paragraphEnd) {storyXml[kind] += `<text:p>${paragraph}</text:p>`; paragraph = ""; continue;}
       const properties = `<style:text-properties fo:font-family="${escape(part.sourceFontFamily ?? "Times New Roman")}" fo:font-size="${part.size ?? 12}pt" style:letter-kerning="${!!part.autoKerning}"${part.bold ? ' fo:font-weight="bold"' : ""}${part.italic ? ' fo:font-style="italic"' : ""}${part.color ? ` fo:color="#${escape(part.color)}"` : ""}/>`;
       let name = storyStyles.get(properties);
       if (!name) {name = `${kind === "header" ? "RtfHeader" : "RtfFooter"}${storyStyles.size + 1}`; storyStyles.set(properties, name);}
-      paragraph += `<text:span text:style-name="${name}">${escape(part.text).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>")}</text:span>`;
+      const content = "field" in part ? part.field === "PAGE" ? '<text:page-number text:select-page="current">1</text:page-number>' : "<text:page-count>1</text:page-count>"
+        : escape(part.text).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
+      paragraph += `<text:span text:style-name="${name}">${content}</text:span>`;
     }
     if (paragraph) storyXml[kind] += `<text:p>${paragraph}</text:p>`;
   }

@@ -67,7 +67,9 @@ function format(value: TableValue, runtime: Runtime): TableValue {
     limits: runtime.context.limits, step: runtime.step, retain: bytes => runtime.retain(bytes)
   });
   let end = result.length;
-  while (end > 0 && result[end - 1] === "0") { runtime.step(); end--; }
+  if (String(runtime.options.decimal_format).includes("%") || result.includes(".")) {
+    while (end > 0 && result[end - 1] === "0") { runtime.step(); end--; }
+  }
   while (end > 0 && result[end - 1] === ".") { runtime.step(); end--; }
   return result.slice(0, end);
 }

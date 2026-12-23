@@ -504,8 +504,11 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--endian") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (value === undefined) throw new Error("Missing --endian");
-            if (value !== "little") throw new Error(`Unsupported endian: ${value}`);
-            pending.endian = "le";
+            if (value === "little") pending.endian = "le";
+            else if (value === "big") pending.endian = "be";
+            else if (value === "swap")
+              pending.endian = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1 ? "be" : "le";
+            else throw new Error(`Unsupported endian: ${value}`);
             continue;
           }
           // Shortest unique prefixes in SoX 14.4.2's complete long-option table;

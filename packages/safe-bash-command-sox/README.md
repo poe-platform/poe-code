@@ -79,7 +79,7 @@ console.log(result.stdout);
 
 `sox in.wav --comment hello out.wav` accepts an output comment while preserving the audio samples. `--comment=hello` and empty comments also work. As in SoX 14.4.2, this WAV output contains no comment metadata. Comment bytes share the input and work budgets; comment persistence in other formats is unsupported.
 
-`--endian little` (also `--endian=little` or `-L`) selects little-endian samples for the next file. WAV output uses RIFF/WAVE with little-endian PCM; the option is also accepted before a RIFF input.
+`--endian little`, `--endian big`, and `--endian swap` (also `--endian=value`) select the next file’s byte order, like `-L`, `-B`, and `-x`. `swap` selects the opposite of the host byte order. WAV output uses RIFF for little-endian samples and RIFX for big-endian samples; input options also select raw PCM byte order without carrying over to the output.
 
 `--effects-file FILE` (also `--effects-file=FILE`) loads effects from a virtual text file, replacing effects supplied on the command line. For example, a file containing `trim 1s 1s` followed by a newline selects the second sample with `sox --effects-file effects.txt in.wav out.wav reverse`; the CLI `reverse` is discarded. Each nonempty line starts an effect chain; quoted arguments are supported. Files must end in a newline, are capped at 64 KiB and 4096 expanded tokens, and share the input file, byte, and work budgets with audio processing.
 

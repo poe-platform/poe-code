@@ -1,0 +1,39 @@
+{
+  "reference": "SoX 14.4.2, PCM16 mono at 8000 Hz; swap recorded on a little-endian host.",
+  "cases": [
+    {
+      "input": "524946463200000057415645666d74201000000001000100401f0000803e000002001000646174610e00000012375c81a6cbf0153a5f84a9cef3",
+      "output": {
+        "little": {
+          "header": "RIFF",
+          "data": "12375c81a6cbf0153a5f84a9cef3"
+        },
+        "big": {
+          "header": "RIFX",
+          "data": "3712815ccba615f05f3aa984f3ce"
+        },
+        "swap": {
+          "header": "RIFX",
+          "data": "3712815ccba615f05f3aa984f3ce"
+        }
+      }
+    },
+    {
+      "input": "524946580000003257415645666d7420000000100001000100001f4000003e8000020010646174610000000e3712815ccba615f05f3aa984f3ce",
+      "output": {
+        "little": {
+          "header": "RIFF",
+          "data": "12375c81a6cbf0153a5f84a9cef3"
+        },
+        "big": {
+          "header": "RIFX",
+          "data": "3712815ccba615f05f3aa984f3ce"
+        },
+        "swap": {
+          "header": "RIFX",
+          "data": "3712815ccba615f05f3aa984f3ce"
+        }
+      }
+    }
+  ]
+}

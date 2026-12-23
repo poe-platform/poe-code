@@ -85,7 +85,8 @@ function document(runs: string, styles = "", width = 432) {
     "word/styles.xml": encodeXml(styles)
   });
 }
-const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
+// These fixtures exercise the ordinary run renderer; pair-kerning shaping has separate coverage.
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:kern w:val="0"/><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
 for (const route of ["command", "sync"] as const) {
   for (const source of ["defaults", "paragraph", "character"] as const) it(`inherits ${source} borders and resets them (${route})`, async () => {
     const styles = source === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${blue}</w:rPr></w:rPrDefault></w:docDefaults>`

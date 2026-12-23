@@ -65,3 +65,7 @@ export function* docxStoryBorderLines<Image>(line: DocxStoryLine<Image>, left: n
       yield {x1, y1, x2, y2, stroke, style: border.style, strokeWidth: border.style === "double" ? border.width / 3 : border.width};
   }
 }
+
+export function docxRunBorderXml(border: DocxRunBorder | undefined, none = false): string {
+  return border ? `<w:bdr w:val="${border.style ?? "single"}" w:sz="${border.width * 8 / (border.style === "double" ? 3 : border.style === "thick" ? 2 : 1)}" w:space="${border.space}" w:color="${border.color}"/>` : none ? '<w:bdr w:val="none"/>' : "";
+}

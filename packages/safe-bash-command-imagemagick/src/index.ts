@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "sparsecolor") {
+                return { exitCode: 0, stdout: "Barycentric\nBilinear\nInverse\nShepards\nVoronoi\nManhattan\n", stderr: "" };
+            }
             if (listType === "shuffle") {
                 return { exitCode: 0, stdout: "Ascending\nDescending\nRandom\n", stderr: "" };
             }

@@ -13,8 +13,8 @@ test("bundled df honors POSIX option order directly and in substitution", async 
     totalInodes: 10, usedInodes: 2,
   }] }));
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
-  const header = "Filesystem     512-blocks  Used Avail Use% Mounted on\n";
-  const row = "disk                   16     4    12  25% /\n";
+  const header = "Filesystem     512B-blocks  Used Available Use% Mounted on\n";
+  const row = "disk                    16     4        12  25% /\n";
   const missing = await shell.exec("POSIXLY_CORRECT= df / -i");
   assert.equal(missing.exitCode, 1);
   assert.equal(missing.stderr, "df: -i: No such file or directory\n");

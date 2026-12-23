@@ -1,0 +1,131 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "runtime": "LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "body-complex-case-variant",
+      "inputSHA256": "b44b1f1e7449d575135824dbb950f439a150a1e5bca51086cbf636c1be5f8aef",
+      "outputSHA256": "753cc51b3e9174ce7343e77af607d36e3d1027329f85b54ed1e064bef8e3d464",
+      "parts": {
+        "[Content_Types].xml": "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/></Types>",
+        "_rels/.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
+        "word/_rels/document.xml.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/></Relationships>",
+        "word/document.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Project: </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:fldChar w:fldCharType=\"begin\" /></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:instrText xml:space=\"preserve\">DOCVARIABLE \"projectlabel\"</w:instrText></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:fldChar w:fldCharType=\"separate\" /></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Old variable</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:fldChar w:fldCharType=\"end\" /></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\"> End.</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Body page two.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme=\"minorHAnsi\" w:eastAsiaTheme=\"minorEastAsia\" w:hAnsiTheme=\"minorHAnsi\" w:cstheme=\"minorBidi\" /><w:sz w:val=\"22\" /><w:szCs w:val=\"22\" /><w:lang w:val=\"en-US\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\" /></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"200\" w:line=\"276\" w:lineRule=\"auto\" /></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\" /><w:qFormat /><w:rsid w:val=\"00FC693F\" /><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr></w:style></w:styles>",
+        "word/settings.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:compat><w:useFELayout /><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"14\" /><w:compatSetting w:name=\"overrideTableStyleFontSizeAndJustification\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"enableOpenTypeFeatures\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"doNotFlipMirrorIndents\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /></w:compat><w:docVars><w:docVar w:name=\"ProjectLabel\" w:val=\"Approved plan\" /><w:docVar w:name=\"UnusedLabel\" w:val=\"Keep this value\" /></w:docVars></w:settings>"
+      },
+      "fields": [
+        {
+          "name": "projectlabel",
+          "value": "Approved plan"
+        }
+      ],
+      "declarations": [
+        {
+          "name": "projectlabel",
+          "value": "Approved plan"
+        },
+        {
+          "name": "UnusedLabel",
+          "value": "Keep this value"
+        }
+      ]
+    },
+    {
+      "id": "body-complex-matched",
+      "inputSHA256": "899187975629d7d8bf03ede5670de2898912c27818b2d9f0fe337780a4dd2a8b",
+      "outputSHA256": "908abaa936aa93001f4a1e8772c311cf7e5719d8162f4034125dd5f5971f1547",
+      "parts": {
+        "[Content_Types].xml": "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/></Types>",
+        "_rels/.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
+        "word/_rels/document.xml.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/></Relationships>",
+        "word/document.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Project: </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:fldChar w:fldCharType=\"begin\" /></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:instrText xml:space=\"preserve\">DOCVARIABLE \"ProjectLabel\"</w:instrText></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:fldChar w:fldCharType=\"separate\" /></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Old variable</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:fldChar w:fldCharType=\"end\" /></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\"> End.</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Body page two.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme=\"minorHAnsi\" w:eastAsiaTheme=\"minorEastAsia\" w:hAnsiTheme=\"minorHAnsi\" w:cstheme=\"minorBidi\" /><w:sz w:val=\"22\" /><w:szCs w:val=\"22\" /><w:lang w:val=\"en-US\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\" /></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"200\" w:line=\"276\" w:lineRule=\"auto\" /></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\" /><w:qFormat /><w:rsid w:val=\"00FC693F\" /><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr></w:style></w:styles>",
+        "word/settings.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:compat><w:useFELayout /><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"14\" /><w:compatSetting w:name=\"overrideTableStyleFontSizeAndJustification\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"enableOpenTypeFeatures\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"doNotFlipMirrorIndents\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /></w:compat><w:docVars><w:docVar w:name=\"ProjectLabel\" w:val=\"Approved plan\" /><w:docVar w:name=\"UnusedLabel\" w:val=\"Keep this value\" /></w:docVars></w:settings>"
+      },
+      "fields": [
+        {
+          "name": "ProjectLabel",
+          "value": "Approved plan"
+        }
+      ],
+      "declarations": [
+        {
+          "name": "ProjectLabel",
+          "value": "Approved plan"
+        },
+        {
+          "name": "UnusedLabel",
+          "value": "Keep this value"
+        }
+      ]
+    },
+    {
+      "id": "body-simple-matched",
+      "inputSHA256": "018697151682468afce843de57ff04bf22de023bb0ba50046489373c362c113c",
+      "outputSHA256": "abdd937db46ad142f4950af16be963627ee2439d1e2781302f3f7f5769bf444e",
+      "parts": {
+        "[Content_Types].xml": "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/></Types>",
+        "_rels/.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
+        "word/_rels/document.xml.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/></Relationships>",
+        "word/document.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Project: </w:t></w:r><w:fldSimple w:instr=\"DOCVARIABLE &quot;ProjectLabel&quot;\"><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Old variable</w:t></w:r></w:fldSimple><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\"> End.</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Body page two.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme=\"minorHAnsi\" w:eastAsiaTheme=\"minorEastAsia\" w:hAnsiTheme=\"minorHAnsi\" w:cstheme=\"minorBidi\" /><w:sz w:val=\"22\" /><w:szCs w:val=\"22\" /><w:lang w:val=\"en-US\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\" /></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"200\" w:line=\"276\" w:lineRule=\"auto\" /></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\" /><w:qFormat /><w:rsid w:val=\"00FC693F\" /><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr></w:style></w:styles>",
+        "word/settings.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:compat><w:useFELayout /><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"14\" /><w:compatSetting w:name=\"overrideTableStyleFontSizeAndJustification\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"enableOpenTypeFeatures\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"doNotFlipMirrorIndents\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /></w:compat><w:docVars><w:docVar w:name=\"ProjectLabel\" w:val=\"Approved plan\" /><w:docVar w:name=\"UnusedLabel\" w:val=\"Keep this value\" /></w:docVars></w:settings>"
+      },
+      "fields": [
+        {
+          "name": "ProjectLabel",
+          "value": "Approved plan"
+        }
+      ],
+      "declarations": [
+        {
+          "name": "ProjectLabel",
+          "value": "Approved plan"
+        },
+        {
+          "name": "UnusedLabel",
+          "value": "Keep this value"
+        }
+      ]
+    },
+    {
+      "id": "body-simple-missing",
+      "inputSHA256": "8c791adfd2e107e5fb75596f73524b6392438f366bd467ad57a5c644db790aae",
+      "outputSHA256": "17ad04236d7be8fb857319f2d151e520f4f9a65e5c8989608a7cc3ed60713397",
+      "parts": {
+        "[Content_Types].xml": "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/></Types>",
+        "_rels/.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
+        "word/_rels/document.xml.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/></Relationships>",
+        "word/document.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Project: </w:t></w:r><w:fldSimple w:instr=\"DOCVARIABLE &quot;Missing&quot;\"><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Old variable</w:t></w:r></w:fldSimple><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\"> End.</w:t></w:r></w:p><w:p><w:pPr><w:pageBreakBefore /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Body page two.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme=\"minorHAnsi\" w:eastAsiaTheme=\"minorEastAsia\" w:hAnsiTheme=\"minorHAnsi\" w:cstheme=\"minorBidi\" /><w:sz w:val=\"22\" /><w:szCs w:val=\"22\" /><w:lang w:val=\"en-US\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\" /></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"200\" w:line=\"276\" w:lineRule=\"auto\" /></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\" /><w:qFormat /><w:rsid w:val=\"00FC693F\" /><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr></w:style></w:styles>",
+        "word/settings.xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:compat><w:useFELayout /><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"14\" /><w:compatSetting w:name=\"overrideTableStyleFontSizeAndJustification\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"enableOpenTypeFeatures\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /><w:compatSetting w:name=\"doNotFlipMirrorIndents\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"1\" /></w:compat><w:docVars><w:docVar w:name=\"ProjectLabel\" w:val=\"Approved plan\" /><w:docVar w:name=\"UnusedLabel\" w:val=\"Keep this value\" /></w:docVars></w:settings>"
+      },
+      "fields": [
+        {
+          "name": "Missing",
+          "value": "Old variable"
+        }
+      ],
+      "declarations": [
+        {
+          "name": "Missing",
+          "value": "Old variable"
+        },
+        {
+          "name": "ProjectLabel",
+          "value": "Approved plan"
+        },
+        {
+          "name": "UnusedLabel",
+          "value": "Keep this value"
+        }
+      ]
+    }
+  ]
+}

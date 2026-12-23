@@ -20,6 +20,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "variable-set"; variable: string; value: string; cache?: import("./retained-input.js").SofficeSnapshot} |
   {name: "variable-input"; variable: string; description: string} |
   {name: "variable-get"; variable: string} |
+  {name: "user-field-get"; variable: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
   {name: "style-ref"; style: string} |
@@ -415,11 +416,11 @@ export function docxFillinInstruction(instruction: string): string | undefined {
   return prompt.slice(1, end);
 }
 
-/** Custom-property lookup is case-sensitive and precedes built-in aliases. */
-export function docxPropertyInstruction(instruction: string): string | undefined {
+/** Document properties and variables share the bounded quoted-name grammar. */
+export function docxPropertyInstruction(instruction: string, kind: "DOCPROPERTY" | "DOCVARIABLE" = "DOCPROPERTY"): string | undefined {
   if (instruction.length > 256) return;
   const source = instruction.trim();
-  if (source.slice(0, 11).toUpperCase() !== "DOCPROPERTY" || !source[11] || source[11]!.trim()) return;
+  if (source.slice(0, 11).toUpperCase() !== kind || !source[11] || source[11]!.trim()) return;
   let offset = 11;
   while (offset < source.length && !source[offset]!.trim()) offset++;
   const quoted = source[offset] === '"';
@@ -521,6 +522,11 @@ export class DocxBodyFields {
 
   get legacyCheckbox(): number | undefined {
     return this.depth === 1 && this.result && this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMCHECKBOX" ? this.id : undefined;
+  }
+
+  get userVariable(): Extract<DocxDocumentField, {name: "user-field-get"}> | undefined {
+    const variable = this.depth === 1 && this.result ? docxPropertyInstruction(this.instruction, "DOCVARIABLE") : undefined;
+    return variable === undefined ? undefined : {name: "user-field-get", id: this.id, fixed: false, variable};
   }
 
   get customProperty(): {property: string; id: number; fixed: boolean} | undefined {

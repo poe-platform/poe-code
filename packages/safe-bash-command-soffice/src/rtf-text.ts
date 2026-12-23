@@ -1072,6 +1072,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
               if (selected === undefined) throw new Error("Invalid RTF color reference");
               if (border) border.color = selected.toString(16).padStart(6, "0");
             }
+            else if (word === "brdrw") {
+              // RTF uses twips; the retained border stores eighth-point units in one byte.
+              const width = parameter === 1 || parameter === 2 ? 1 : Math.trunc(parameter * 2 / 5);
+              if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0 || width > 255) throw new Error("Invalid RTF character border width");
+              if (border) border.width = width / 8;
+            }
             // Other character-border properties must not mutate paragraph borders.
             yield {kind: "group-write", index: characterBorder, value: Number(border ? packRunBorder(border) : noRunBorder)};
           }

@@ -1,0 +1,550 @@
+[
+  {
+    "name": "m-all",
+    "ext": "mkv",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      "/out.mkv"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        1
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:753a74c78494e2cf3d1f4f7116bc17b2c89c2cfa7de80479b82b7334b8110a77"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:6711ef95d218f7f0f16729677f9d388504183bbfb6413a9ecd12f3095b8bb8ee"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:4e2cd851cfdab8b554b71408d984989127f1db0430f647c711863c42d20f39e7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:dcd3756eb0d0a90257f1e214dc3920d252b690c0b3cf428f2d902aca5dac6fb2"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "m-flags",
+    "ext": "mkv",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      "-disposition:s:0",
+      "default+forced",
+      "-disposition:s:1",
+      "0",
+      "/out.mkv"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:753a74c78494e2cf3d1f4f7116bc17b2c89c2cfa7de80479b82b7334b8110a77"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:6711ef95d218f7f0f16729677f9d388504183bbfb6413a9ecd12f3095b8bb8ee"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:4e2cd851cfdab8b554b71408d984989127f1db0430f647c711863c42d20f39e7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:dcd3756eb0d0a90257f1e214dc3920d252b690c0b3cf428f2d902aca5dac6fb2"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "p-all",
+    "ext": "mp4",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      "-c:s",
+      "mov_text",
+      "-video_track_timescale",
+      "12000",
+      "/out.mp4"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        1
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:00358f20ea9ad87787422454e8f476d50764ec6984bf623f434e56566fc991a3"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:cb29f617c8dd619afca4dcf01e0fa4f4f7d79c8fd1f586ca8e6a1c0ec8579d17"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:72f95381344a4377be2e0b9bb76a8d0b7a72a893c591c7ec2d80f0ca186a43fe"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:dc6f1d2a64ddb46ae7c65a380f4bbdc1af8db3dc92b0f665119f8fd555a5570e"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "p-reverse",
+    "ext": "mp4",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0:s:1",
+      "-map",
+      "0:s:0",
+      "-map",
+      "0:v",
+      "-map",
+      "0:a",
+      "-c",
+      "copy",
+      "-c:s",
+      "mov_text",
+      "-video_track_timescale",
+      "12000",
+      "/out.mp4"
+    ],
+    "dispositions": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 0,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 1,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 1,
+        "data_hash": "SHA256:00358f20ea9ad87787422454e8f476d50764ec6984bf623f434e56566fc991a3"
+      },
+      {
+        "stream_index": 0,
+        "data_hash": "SHA256:cb29f617c8dd619afca4dcf01e0fa4f4f7d79c8fd1f586ca8e6a1c0ec8579d17"
+      },
+      {
+        "stream_index": 0,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 1,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 1,
+        "data_hash": "SHA256:72f95381344a4377be2e0b9bb76a8d0b7a72a893c591c7ec2d80f0ca186a43fe"
+      },
+      {
+        "stream_index": 0,
+        "data_hash": "SHA256:dc6f1d2a64ddb46ae7c65a380f4bbdc1af8db3dc92b0f665119f8fd555a5570e"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "p-fr",
+    "ext": "mp4",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0:v",
+      "-map",
+      "0:a",
+      "-map",
+      "0:s:1",
+      "-c",
+      "copy",
+      "-c:s",
+      "mov_text",
+      "-video_track_timescale",
+      "12000",
+      "/out.mp4"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:cb29f617c8dd619afca4dcf01e0fa4f4f7d79c8fd1f586ca8e6a1c0ec8579d17"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:dc6f1d2a64ddb46ae7c65a380f4bbdc1af8db3dc92b0f665119f8fd555a5570e"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "p-flags",
+    "ext": "mp4",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      "-c:s",
+      "mov_text",
+      "-video_track_timescale",
+      "12000",
+      "-disposition:s:0",
+      "default+forced",
+      "-disposition:s:1",
+      "0",
+      "/out.mp4"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:00358f20ea9ad87787422454e8f476d50764ec6984bf623f434e56566fc991a3"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:cb29f617c8dd619afca4dcf01e0fa4f4f7d79c8fd1f586ca8e6a1c0ec8579d17"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:72f95381344a4377be2e0b9bb76a8d0b7a72a893c591c7ec2d80f0ca186a43fe"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:dc6f1d2a64ddb46ae7c65a380f4bbdc1af8db3dc92b0f665119f8fd555a5570e"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "p-clear",
+    "ext": "mp4",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      "-c:s",
+      "mov_text",
+      "-video_track_timescale",
+      "12000",
+      "-disposition:s:1",
+      "-forced",
+      "/out.mp4"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:00358f20ea9ad87787422454e8f476d50764ec6984bf623f434e56566fc991a3"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:cb29f617c8dd619afca4dcf01e0fa4f4f7d79c8fd1f586ca8e6a1c0ec8579d17"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:72f95381344a4377be2e0b9bb76a8d0b7a72a893c591c7ec2d80f0ca186a43fe"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:dc6f1d2a64ddb46ae7c65a380f4bbdc1af8db3dc92b0f665119f8fd555a5570e"
+      }
+    ],
+    "commentary": []
+  },
+  {
+    "name": "p-comment",
+    "ext": "mp4",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "/in.mkv",
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      "-c:s",
+      "mov_text",
+      "-video_track_timescale",
+      "12000",
+      "-disposition:s:0",
+      "default+forced+comment",
+      "/out.mp4"
+    ],
+    "dispositions": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        0,
+        1
+      ]
+    ],
+    "subtitlePackets": [
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:00358f20ea9ad87787422454e8f476d50764ec6984bf623f434e56566fc991a3"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:cb29f617c8dd619afca4dcf01e0fa4f4f7d79c8fd1f586ca8e6a1c0ec8579d17"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      },
+      {
+        "stream_index": 2,
+        "data_hash": "SHA256:72f95381344a4377be2e0b9bb76a8d0b7a72a893c591c7ec2d80f0ca186a43fe"
+      },
+      {
+        "stream_index": 3,
+        "data_hash": "SHA256:dc6f1d2a64ddb46ae7c65a380f4bbdc1af8db3dc92b0f665119f8fd555a5570e"
+      }
+    ],
+    "commentary": [
+      2
+    ]
+  }
+]

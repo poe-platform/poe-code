@@ -1,0 +1,41 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "options": {
+    "inputFormat": "docx",
+    "outputFormat": "txt",
+    "filterOptions": "UTF8"
+  },
+  "note": "Recorded actual WASM outputs; source input bytes are unchanged.",
+  "cases": [
+    {
+      "name": "docx-numbered",
+      "inputSHA256": "cc725cfa753363819474e99e855964a171d84bdaec358a3ecb1eb6f290e56279",
+      "expected": "﻿    1. Alpha item\n    2. Beta item\nOutside list\n"
+    },
+    {
+      "name": "docx-numbered-start5",
+      "inputSHA256": "c59282e4491d23d2788815b8c6e7288b4bd7a9b43f49ea685a29411a2d56084d",
+      "expected": "﻿    5. Alpha item\n    6. Beta item\nOutside list\n"
+    },
+    {
+      "name": "docx-numbered-nested",
+      "inputSHA256": "d4c51a001553577b467be8d8c00b510ca3665a081e2f4d139d99a8b04df786f9",
+      "expected": "﻿    1. Alpha item\n        1. Nested first\n        2. Nested second\n    2. Beta item\nOutside list\n"
+    },
+    {
+      "name": "docx-bullets",
+      "inputSHA256": "d47e4d4bdb1bc89c9b444af7ffb3e6a849fee9a949ca1f564e237e5bb6877b8c",
+      "expected": "﻿    • Alpha item\n    • Beta item\nOutside list\n"
+    },
+    {
+      "name": "docx-bullets-nested",
+      "inputSHA256": "7005bf20c905d15516b40fcea4b689a40fa9299c762cc4c1cdc7025b58f2abb1",
+      "expected": "﻿    • Alpha item\n        ◦ Nested first\n        ◦ Nested second\n    • Beta item\nOutside list\n"
+    }
+  ]
+}

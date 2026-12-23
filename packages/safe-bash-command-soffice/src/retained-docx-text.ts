@@ -3983,7 +3983,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = plainText && list?.format === "bullet" ? ["•", "◦", "▪"][list.level % 3] : documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;
-              const prefix = encoder.encode(marker ? marker + (documentBlocks ? list!.suffix : " ") : "");
+              const prefix = encoder.encode(marker ? (plainText ? "    ".repeat(list!.level + 1) : "") + marker + (documentBlocks ? list!.suffix : " ") : "");
               const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;
               if (documentBlocks) {
                 if (list && (list.ordered || list.format === "bullet")) {

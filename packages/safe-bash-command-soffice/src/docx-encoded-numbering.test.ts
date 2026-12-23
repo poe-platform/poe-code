@@ -7,10 +7,9 @@ import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCl
 import reference from "./fixtures/docx-encoded-numbering.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
-// List indentation is independently tracked; retain the BOM, labels and all body text.
 const samples = reference.cases.map(sample => ({...sample,
   input: new Uint8Array(Buffer.from(sample.inputBase64, "base64")),
-  expected: encode("\uFEFF" + sample.wasmText.slice(1).split("\n").map(line => line.trimStart()).join("\n"))
+  expected: encode(sample.wasmText)
 }));
 
 async function convert(input: Uint8Array, route: "command" | "file" | "async" | "sync", filter = "Text (encoded)") {

@@ -34,8 +34,9 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves real Pandoc DOCX bull
     assert.ok(text.includes('<ul>\n<li><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Apple</span></li>\n<li><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Banana</span></li>\n</ul>'), text);
     assert.ok(text.includes('<ol start="1">\n<li value="1"><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Plan</span></li>\n<li value="2"><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Execute</span></li>\n</ol>'), text);
   } else {
-    // Pandoc authors the Symbol-font bullet as U+F0B7 in numbering.xml.
-    for (const item of ["\uf0b7 Apple", "\uf0b7 Banana", "1. Plan", "2. Execute"]) assert.ok(text.includes(item), text);
+    // PDF retains Pandoc's Symbol-font bullet; TXT uses Writer's default bullet.
+    const bullet = format === "txt" ? "•" : "\uf0b7", indent = format === "txt" ? "    " : "";
+    for (const item of [`${bullet} Apple`, `${bullet} Banana`, "1. Plan", "2. Execute"]) assert.ok(text.includes(indent + item), text);
   }
 });
 
@@ -98,7 +99,7 @@ it("merges paragraph numbering overrides with style chains without mixing list c
   const files = new Map([["/input.docx", bytes]]);
   const result = await runSofficeCli(["--convert-to", "txt", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(files.get("/input.txt")), "7. First\nSuppressed\nPlain\n8. Second\n4. Other\n8.1. Nested\n9. Third\n10. Default\n");
+  assert.equal(new TextDecoder().decode(files.get("/input.txt")), "    7. First\nSuppressed\nPlain\n    8. Second\n    4. Other\n        8.1. Nested\n    9. Third\n    10. Default\n");
 });
 
 it("rejects cyclic numbering style inheritance", async () => {

@@ -1,0 +1,539 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain",
+      "formats": {
+        "docx": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+          "inputSHA256": "5ef08c5f28e76f06fab36cf2278199f047a291af1a2b8acc80d38b2312d5ea82",
+          "referenceSHA256": "92403c1053effb7b59ab1a69309680027b9d0a2f02a47b36404c49eaca518347",
+          "runs": [
+            {
+              "text": "Before MiXeD words after.",
+              "caps": null
+            },
+            {
+              "text": "Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "odt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "3ab11d210564243d73657bcba4c202a0f90dce21bc2709a61e96f3739a0e807a",
+          "referenceSHA256": "754adac52cb4210c9c794d5cc5c800ff42a50f5e1c7a265b2cd47362388a5d16",
+          "runs": [
+            {
+              "text": "Before MiXeD words after.Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "pdf": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "ea98d48c639411f4b9a199ffb8467236d8ec84d45fb10a5f1ac4220d535ec8d8",
+          "referenceSHA256": "442dc7882f7e3c3d16c04e113570c83982ec290149bc7b8f39af479fa3d4a5ae",
+          "text": "Before MiXeD words after.\nSecond reset.\n",
+          "glyphX": [
+            72.1,
+            80.092,
+            85.408,
+            89.404,
+            95.404,
+            99.4,
+            104.716,
+            107.716,
+            118.384,
+            121.708,
+            130.372,
+            135.688,
+            144.352,
+            147.352,
+            156.016,
+            162.016,
+            166.012,
+            172.012,
+            176.68,
+            179.68,
+            184.996,
+            188.992,
+            192.316,
+            197.632,
+            201.628,
+            72.1,
+            78.772,
+            84.088,
+            89.404,
+            95.404,
+            101.404,
+            107.404,
+            110.404,
+            114.4,
+            119.716,
+            124.384,
+            129.7,
+            133.024
+          ],
+          "fontSize": 12.0
+        },
+        "txt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before MiXeD words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "ea98d48c639411f4b9a199ffb8467236d8ec84d45fb10a5f1ac4220d535ec8d8",
+          "referenceSHA256": "ac0e165c5350d91c49d88266b86d8b5cdaa4dd1f979b4b5cf0cbca79c320f86b",
+          "text": "Before MiXeD words after.\nSecond reset.\n"
+        }
+      }
+    },
+    {
+      "name": "caps",
+      "formats": {
+        "docx": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\caps MiXeD words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+          "inputSHA256": "538c9d95b92d46515537d9deae756aea3dfb46c27ad648f3adfed40323c0a293",
+          "referenceSHA256": "38396c228f2c4e05dfe8e51ec538947e20a1d60965569459e190c617a02336ae",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD words",
+              "caps": true
+            },
+            {
+              "text": " after.",
+              "caps": null
+            },
+            {
+              "text": "Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "odt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "7aeea728e0b862e5627720ba5d2f3c9d453347015a6709582de2cc49b0a95111",
+          "referenceSHA256": "152a36f401d16fe2a36e68b109b9b2bdbd0480661cbc426e237721ee5a3f5fd8",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD words",
+              "caps": true
+            },
+            {
+              "text": " after.Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "pdf": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "5272bd079ace13ae61eb799d8374ccedd2780cb133e40f54ed9822f7bb4f1c59",
+          "referenceSHA256": "64f3c8ed80f3e65a4f1a406640740840225c23b5dcb1ce88cc8aee65abaa3d44",
+          "text": "Before MIXED WORDS after.\nSecond reset.\n",
+          "glyphX": [
+            72.1,
+            80.092,
+            85.408,
+            89.404,
+            95.404,
+            99.4,
+            104.716,
+            107.75,
+            118.418,
+            122.414,
+            131.078,
+            138.398,
+            147.062,
+            150.062,
+            161.378,
+            170.042,
+            178.034,
+            186.698,
+            193.4,
+            196.4,
+            201.716,
+            205.712,
+            209.036,
+            214.352,
+            218.348,
+            72.1,
+            78.772,
+            84.088,
+            89.404,
+            95.404,
+            101.404,
+            107.404,
+            110.404,
+            114.4,
+            119.716,
+            124.384,
+            129.7,
+            133.024
+          ],
+          "fontSize": 12.0
+        },
+        "txt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "5272bd079ace13ae61eb799d8374ccedd2780cb133e40f54ed9822f7bb4f1c59",
+          "referenceSHA256": "ac0e165c5350d91c49d88266b86d8b5cdaa4dd1f979b4b5cf0cbca79c320f86b",
+          "text": "Before MiXeD words after.\nSecond reset.\n"
+        }
+      }
+    },
+    {
+      "name": "caps-nested-off",
+      "formats": {
+        "docx": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\caps MiXeD {\\caps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+          "inputSHA256": "ecbf119ce4f85c00db49d1d1ac8e4fa745091c078a6d584354e7a26649432406",
+          "referenceSHA256": "e8c7c533d54d227c38a9f6aeda5f5efc6d093f600d38315cced533a9bbe8ceb5",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD ",
+              "caps": true
+            },
+            {
+              "text": "KeepCase",
+              "caps": false
+            },
+            {
+              "text": " words",
+              "caps": true
+            },
+            {
+              "text": " after.",
+              "caps": null
+            },
+            {
+              "text": "Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "odt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD {\\caps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "e579b9fa3d8d8277be6184e22dbd403524df282936e19b057b77951d58d164e4",
+          "referenceSHA256": "3d75857d715fa4b3a588b63db00df3ca6b37c2d5976ac844f303ad46df9306db",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD ",
+              "caps": true
+            },
+            {
+              "text": "KeepCase",
+              "caps": false
+            },
+            {
+              "text": " words",
+              "caps": true
+            },
+            {
+              "text": " after.Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "pdf": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD {\\caps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "96afcfe09d7a823e258971de70b558d0892c788b4ad568c193632f0742d36303",
+          "referenceSHA256": "12ad45ce031bd9e40ec6a4e7bc2df397fe2dc2a0bbcd21044f4f67125eb1cc4d",
+          "text": "Before MIXED KeepCase WORDS after.\nSecond reset.\n",
+          "glyphX": [
+            72.1,
+            80.092,
+            85.408,
+            89.404,
+            95.404,
+            99.4,
+            104.716,
+            107.75,
+            118.418,
+            122.414,
+            131.078,
+            138.398,
+            147.062,
+            150.1,
+            158.764,
+            164.08,
+            169.396,
+            175.396,
+            183.388,
+            188.704,
+            193.372,
+            198.75,
+            201.75,
+            213.066,
+            221.73,
+            229.722,
+            238.386,
+            245.1,
+            248.1,
+            253.416,
+            257.412,
+            260.736,
+            266.052,
+            270.048,
+            72.1,
+            78.772,
+            84.088,
+            89.404,
+            95.404,
+            101.404,
+            107.404,
+            110.404,
+            114.4,
+            119.716,
+            124.384,
+            129.7,
+            133.024
+          ],
+          "fontSize": 12.0
+        },
+        "txt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD {\\caps0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "96afcfe09d7a823e258971de70b558d0892c788b4ad568c193632f0742d36303",
+          "referenceSHA256": "25afd34fe2e539faca70233602cdb227afbe506eabe7f8db3e03dd68be81931c",
+          "text": "Before MiXeD KeepCase words after.\nSecond reset.\n"
+        }
+      }
+    },
+    {
+      "name": "caps-plain",
+      "formats": {
+        "docx": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\caps MiXeD {\\plain\\f0\\fs22\\kerning1 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+          "inputSHA256": "2017bda04d7930c6ae8325f050e4136e28bf4f41665aa1a62a167664f1b5e4fe",
+          "referenceSHA256": "f6ed9dd0321af78ddc342f0e3779c89362a38e1287dc2943369130dc17a3e56f",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD ",
+              "caps": true
+            },
+            {
+              "text": "KeepCase",
+              "caps": null
+            },
+            {
+              "text": " words",
+              "caps": true
+            },
+            {
+              "text": " after.",
+              "caps": null
+            },
+            {
+              "text": "Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "odt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD {\\plain\\f0\\fs24\\kerning0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "0d5ee6d07a43a5c786f69eaf8dbd5f903ed113c8580e6423ddb47b56f78be6d4",
+          "referenceSHA256": "03677be6212eeaec38e4416a6b87c2203a098b287b0bf4f367a90e975949a2df",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD ",
+              "caps": true
+            },
+            {
+              "text": "KeepCase",
+              "caps": null
+            },
+            {
+              "text": " words",
+              "caps": true
+            },
+            {
+              "text": " after.Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "pdf": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD {\\plain\\f0\\fs24\\kerning0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "8d854d4481c9c26fbea0ff2ae5f283a9f6516284ee87a3629164c6952ca91102",
+          "referenceSHA256": "0db9bbd9d5627ade16cb4cc41a0e5a390566e443496c11b4a4038e44548a1151",
+          "text": "Before MIXED KeepCase WORDS after.\nSecond reset.\n",
+          "glyphX": [
+            72.1,
+            80.092,
+            85.408,
+            89.404,
+            95.404,
+            99.4,
+            104.716,
+            107.75,
+            118.418,
+            122.414,
+            131.078,
+            138.398,
+            147.062,
+            150.1,
+            158.764,
+            164.08,
+            169.396,
+            175.396,
+            183.388,
+            188.704,
+            193.372,
+            198.75,
+            201.75,
+            213.066,
+            221.73,
+            229.722,
+            238.386,
+            245.1,
+            248.1,
+            253.416,
+            257.412,
+            260.736,
+            266.052,
+            270.048,
+            72.1,
+            78.772,
+            84.088,
+            89.404,
+            95.404,
+            101.404,
+            107.404,
+            110.404,
+            114.4,
+            119.716,
+            124.384,
+            129.7,
+            133.024
+          ],
+          "fontSize": 12.0
+        },
+        "txt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps MiXeD {\\plain\\f0\\fs24\\kerning0 KeepCase} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "8d854d4481c9c26fbea0ff2ae5f283a9f6516284ee87a3629164c6952ca91102",
+          "referenceSHA256": "25afd34fe2e539faca70233602cdb227afbe506eabe7f8db3e03dd68be81931c",
+          "text": "Before MiXeD KeepCase words after.\nSecond reset.\n"
+        }
+      }
+    },
+    {
+      "name": "explicit-off",
+      "formats": {
+        "docx": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+          "inputSHA256": "b8c65510f3626e48f8e1cf66363908e89558681aefdfb47f22c3a1ae1186ce35",
+          "referenceSHA256": "6409ea56e020effb0a46a595b31150a28b752e84655203f5bdabc41226550479",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD words",
+              "caps": false
+            },
+            {
+              "text": " after.",
+              "caps": null
+            },
+            {
+              "text": "Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "odt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "e11b0846b070340622ad0c1a23a32d7e5726543bd0f4f3553ddcfcf6f0d98964",
+          "referenceSHA256": "2d3078bc6504864b7287775a64d509b24d577b198534d22acde133a74c939f51",
+          "runs": [
+            {
+              "text": "Before ",
+              "caps": null
+            },
+            {
+              "text": "MiXeD words",
+              "caps": false
+            },
+            {
+              "text": " after.Second reset.",
+              "caps": null
+            }
+          ]
+        },
+        "pdf": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "994e5a3cb7ec88cabf2c4e98b3df8657fdf64aaaeaa330aaf3934a9cfbc634cd",
+          "referenceSHA256": "610bd502980267b450b3176cbc17de986596a845b28abd2661e0829789d99b29",
+          "text": "Before MiXeD words after.\nSecond reset.\n",
+          "glyphX": [
+            72.1,
+            80.092,
+            85.408,
+            89.404,
+            95.404,
+            99.4,
+            104.716,
+            107.75,
+            118.418,
+            121.742,
+            130.406,
+            135.722,
+            144.386,
+            147.386,
+            156.05,
+            162.05,
+            166.046,
+            172.046,
+            176.75,
+            179.75,
+            185.066,
+            189.062,
+            192.386,
+            197.702,
+            201.698,
+            72.1,
+            78.772,
+            84.088,
+            89.404,
+            95.404,
+            101.404,
+            107.404,
+            110.404,
+            114.4,
+            119.716,
+            124.384,
+            129.7,
+            133.024
+          ],
+          "fontSize": 12.0
+        },
+        "txt": {
+          "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\caps0\\scaps0 MiXeD words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+          "inputSHA256": "994e5a3cb7ec88cabf2c4e98b3df8657fdf64aaaeaa330aaf3934a9cfbc634cd",
+          "referenceSHA256": "ac0e165c5350d91c49d88266b86d8b5cdaa4dd1f979b4b5cf0cbca79c320f86b",
+          "text": "Before MiXeD words after.\nSecond reset.\n"
+        }
+      }
+    }
+  ]
+}

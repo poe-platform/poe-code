@@ -13,6 +13,8 @@ const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset,
 
 export function imageDpi(meta: ImageMetadata, axis: "x" | "y"): number {
   const resolution = meta.resolution;
+  // Unitless ratios also populate density, so neither value is physical DPI.
+  if (resolution?.unit === "unknown") return 72;
   return resolution ? resolution[axis] * (resolution.unit === "meter" ? 0.0254 : resolution.unit === "cm" ? 2.54 : 1) : meta.density ?? 72;
 }
 

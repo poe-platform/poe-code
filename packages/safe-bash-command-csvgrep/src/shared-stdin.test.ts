@@ -26,7 +26,7 @@ async function fixture(chunks: readonly string[], args = ["-cx", "-f-"]) {
   const context: CommandContext = {
     command: "csvgrep", args, cwd: "/vfs", env: {}, fs, signal: controller.signal,
     stdin: { [Symbol.asyncIterator]() { iterators++; return iterator; } },
-    stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+    stdout: { async write(bytes) { output += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
     inputBudget: { maxBytes: 1024, check(bytes) { checks.push(bytes); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); }
@@ -112,7 +112,6 @@ test("cancellation during match stdin closes the shared producer once", async ()
 
 for (const [input, args, output] of [
   ["x", ["-cx", "-f-"], "x\n"],
-  ["", ["-c1", "-f-"], "\n"],
   ["a\na\n", ["-c1", "-H", "-f-"], "a\na\n"],
   ['"x\ny"\na\n', ["-c1", "-f-"], '"x\ny"\n'],
 ] as const) test(`shared stdin handles EOF, headerless and multiline headers: ${JSON.stringify(input)}`, async () => {
@@ -123,6 +122,33 @@ for (const [input, args, output] of [
   assert.equal(f.state().error, "error: I/O operation on closed file\n");
   assert.equal(f.state().closes, 1);
 });
+
+// Recorded csvkit 2.2.0 behavior: absent rows succeed even when -f - shares stdin.
+for (const headerless of [false, true]) for (const addBom of [false, true]) {
+  test(`empty shared stdin succeeds: headerless=${headerless}, BOM=${addBom}`, async () => {
+    for (const sdk of [false, true]) {
+      const chunks = sdk ? [] : [""];
+      const f = await fixture(chunks, ["-c1", "-f-", ...(headerless ? ["-H"] : []),
+        ...(addBom ? ["--add-bom"] : [])]);
+      const result = await csvgrep(f.context, sdk ? {
+        columns: "1", file: "-", filePath: "-", headerless, addBom
+      } : undefined);
+      assert.equal(result.exitCode, 0, f.state().error);
+      assert.equal(f.state().output, `${addBom ? "\ufeff" : ""}\n`);
+      assert.equal(f.state().error, "");
+      assert.equal(result.accounting.inputBytes, 0);
+      assert.equal(result.accounting.outputBytes, addBom ? 4 : 1);
+      assert.equal(result.accounting.setEntries, 0);
+      assert.equal(result.accounting.retainedBytes, 0);
+      assert.equal(f.state().iterators, 1);
+      assert.equal(f.state().pulls, chunks.length + 1);
+      assert.equal(f.state().closes, 1);
+      for (const cleanup of f.cleanups) { await cleanup(); await cleanup(); }
+      assert.equal(f.state().closes, 1);
+      assert.equal(f.state().pulls, chunks.length + 1);
+    }
+  });
+}
 
 for (const [args, output] of [
   [["-cx", "-ra", "-f-"], "x\na\n"],

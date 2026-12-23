@@ -629,10 +629,9 @@ export async function csvgrep(
           await write("StopIteration: \n", true);
           return { exitCode: 1, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
         }
-        await prepareMatcher();
+        if (!closeStdin) await prepareMatcher();
         await write(serializeRow([], b));
-      }
-      if (closeStdin) throw new CsvError("INPUT", "I/O operation on closed file");
+      } else if (closeStdin) throw new CsvError("INPUT", "I/O operation on closed file");
       await flushStdout();
       return { exitCode: 0, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
     } catch (error) {

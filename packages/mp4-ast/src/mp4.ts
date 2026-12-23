@@ -2953,6 +2953,10 @@ export function buildProbeResultFromDoc(
             ...(stream.sample_aspect_ratio ? { sample_aspect_ratio: stream.sample_aspect_ratio } : {}),
             pix_fmt: track.type === "video" ? desc?.pixFmt : undefined,
             ...(track.type === "video" && desc?.colorTransfer ? { color_transfer: desc.colorTransfer } : {}),
+            ...(track.type === "video" && desc?.colorRange ? { color_range: desc.colorRange } : {}),
+            ...(track.type === "video" && desc?.colorSpace ? { color_space: desc.colorSpace } : {}),
+            ...(track.type === "video" && desc?.colorPrimaries ? { color_primaries: desc.colorPrimaries } : {}),
+            ...(track.type === "video" && desc?.chromaLocation ? { chroma_location: desc.chromaLocation } : {}),
             // VP8's three-byte frame tag stores I/P in bit zero (RFC 6386, section 9.1).
             pict_type: track.type === "video" && desc?.codecName === "vp8" && frame.data.length >= 3
               ? (frame.data[0]! & 1 ? "P" : "I") : desc?.codecName === "apng" ? "I" : undefined,

@@ -66,6 +66,10 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
         ? { sample_aspect_ratio: `${track.codec.sarWidth}:${track.codec.sarHeight}` } : {}),
       pix_fmt: track.type === 'video' ? track.codec?.pixFmt : undefined,
       ...(track.type === 'video' && track.codec?.colorTransfer ? { color_transfer: track.codec.colorTransfer } : {}),
+      ...(track.type === 'video' && track.codec?.colorRange ? { color_range: track.codec.colorRange } : {}),
+      ...(track.type === 'video' && track.codec?.colorSpace ? { color_space: track.codec.colorSpace } : {}),
+      ...(track.type === 'video' && track.codec?.colorPrimaries ? { color_primaries: track.codec.colorPrimaries } : {}),
+      ...(track.type === 'video' && track.codec?.chromaLocation ? { chroma_location: track.codec.chromaLocation } : {}),
       pict_type: undefined,
       sample_fmt: probeSampleFormat(track.type, track.codec?.codecName ?? (track.type === 'video' ? 'h264' : 'aac')),
       nb_samples: track.type === 'audio'

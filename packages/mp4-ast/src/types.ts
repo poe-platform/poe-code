@@ -655,6 +655,10 @@ export interface MediaProbeFrame {
   readonly height?: number | undefined;
   readonly pix_fmt?: string | undefined;
   readonly color_transfer?: string | undefined;
+  readonly color_range?: string | undefined;
+  readonly color_space?: string | undefined;
+  readonly color_primaries?: string | undefined;
+  readonly chroma_location?: string | undefined;
   readonly pict_type?: string | undefined;
   readonly interlaced_frame?: number | undefined;
   readonly top_field_first?: number | undefined;

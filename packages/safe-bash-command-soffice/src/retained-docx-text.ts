@@ -3973,7 +3973,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                   values.push(value);
                 }
-                bottomBorder = docxParagraphBorder(values[0], values[1], values[2], values[3]);
+                bottomBorder = docxParagraphBorder(values[0], values[1] ?? (pdf ? "6" : undefined), values[2], values[3]);
               }
             }
             for await (const keep of xml.elements(properties.open + 1, properties.end, ["keepNext"], true)) {

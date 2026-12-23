@@ -9,10 +9,11 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import recorded from "./fixtures/docx-paragraph-border-width/reference.json" with {type: "json"};
 
 // Exact recorded raw operands retain Writer's six five-decimal residuals.
-// Omitted size is an unresolved control; it is not a reference-parity assertion.
+// The recorded default output hash preserves the historical 0.5pt result;
+// omitted PDF size now follows the actual 0.75pt reference instead.
 for (const sample of recorded.cases) for (const route of ["command", "sync"] as const) {
   const numeric = sample.id.startsWith("width");
-  it((numeric ? "matches the recorded explicit paragraph border width" : "preserves the existing paragraph border control") + ": " + sample.id + " (" + route + ")", async () => {
+  it((numeric ? "matches the recorded explicit paragraph border width" : sample.id === "default" ? "matches the recorded default paragraph border width" : "preserves the existing paragraph border control") + ": " + sample.id + " (" + route + ")", async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/docx-paragraph-border-width/" + sample.input, import.meta.url)));
     assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
     const original = input.slice(), files = new Map([[sample.sourcePath, input]]), fs = createMemoryFuseFileSystem();
@@ -38,14 +39,14 @@ for (const sample of recorded.cases) for (const route of ["command", "sync"] as 
       assert.deepEqual([page.width, page.height], sample.reference.size);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), sample.reference.text);
       assert.equal(display.paths.length, previous.paths.length);
-      if (numeric) {
+      if (numeric || sample.id === "default") {
         assert.equal(display.paths[0]!.strokeWidth, sample.reference.strokeWidth, "recorded paragraph stroke width");
         assert.deepEqual(display.paths[0]!.segments, [
           {kind: "move", x: sample.reference.left, y: sample.reference.y},
           {kind: "line", x: sample.reference.right, y: sample.reference.y}
         ]);
       }
-      if (sample.preserve) {
+      if (sample.preserve && sample.id !== "default") {
         assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
         return;
       }

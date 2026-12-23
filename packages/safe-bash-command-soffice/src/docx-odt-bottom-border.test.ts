@@ -37,6 +37,7 @@ function inspect(output: Uint8Array) {
 // fo:border-bottom and fo:padding-bottom; its 2pt border rounds to 2.01pt.
 for (const [name, border, expected, padding] of [
   ["absent", "", undefined, undefined],
+  ["omitted size", 'w:val="single" w:color="000000" w:space="0"', "0.5pt solid #000000", "0pt"],
   ["none", 'w:val="none" w:sz="8" w:color="000000" w:space="8"', undefined, undefined],
   ["nil", 'w:val="nil" w:sz="8" w:color="000000" w:space="8"', undefined, undefined],
   ["black 1pt", 'w:val="single" w:sz="8" w:color="000000" w:space="0"', "1pt solid #000000", "0pt"],

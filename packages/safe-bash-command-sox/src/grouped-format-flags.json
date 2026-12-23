@@ -1,0 +1,154 @@
+{
+  "inputs": [
+    {
+      "bits": 8,
+      "hex": "524946462b00000057415645666d74201000000001000100401f0000401f000001000800646174610700000012375c81a6cbf0"
+    },
+    {
+      "bits": 16,
+      "hex": "524946463200000057415645666d74201000000001000100401f0000803e000002001000646174610e00000012375c81a6cbf0153a5f84a9cef3"
+    },
+    {
+      "bits": 24,
+      "hex": "524946463900000057415645666d74201000000001000100401f0000c05d000003001800646174611500000012375c81a6cbf0153a5f84a9cef3183d6287acd1f6"
+    },
+    {
+      "bits": 32,
+      "hex": "524946464000000057415645666d74201000000001000100401f0000007d000004002000646174611c00000012375c81a6cbf0153a5f84a9cef3183d6287acd1f61b40658aafd4f9"
+    }
+  ],
+  "cases": [
+    {
+      "flags": "-xx",
+      "code": 1
+    },
+    {
+      "flags": "-xB",
+      "code": 1
+    },
+    {
+      "flags": "-xL",
+      "code": 1
+    },
+    {
+      "flags": "-xX",
+      "code": 0,
+      "head": "RIFX",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-xN",
+      "code": 0,
+      "head": "RIFX",
+      "data": "2173c5186abc0f"
+    },
+    {
+      "flags": "-Bx",
+      "code": 1
+    },
+    {
+      "flags": "-BB",
+      "code": 1
+    },
+    {
+      "flags": "-BL",
+      "code": 1
+    },
+    {
+      "flags": "-BX",
+      "code": 0,
+      "head": "RIFX",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-BN",
+      "code": 0,
+      "head": "RIFX",
+      "data": "2173c5186abc0f"
+    },
+    {
+      "flags": "-Lx",
+      "code": 1
+    },
+    {
+      "flags": "-LB",
+      "code": 1
+    },
+    {
+      "flags": "-LL",
+      "code": 1
+    },
+    {
+      "flags": "-LX",
+      "code": 0,
+      "head": "RIFF",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-LN",
+      "code": 0,
+      "head": "RIFF",
+      "data": "2173c5186abc0f"
+    },
+    {
+      "flags": "-Xx",
+      "code": 0,
+      "head": "RIFX",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-XB",
+      "code": 0,
+      "head": "RIFX",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-XL",
+      "code": 0,
+      "head": "RIFF",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-XX",
+      "code": 0,
+      "head": "RIFF",
+      "data": "48ec3a8165d30f"
+    },
+    {
+      "flags": "-XN",
+      "code": 0,
+      "head": "RIFF",
+      "data": "84cea318563df0"
+    },
+    {
+      "flags": "-Nx",
+      "code": 0,
+      "head": "RIFX",
+      "data": "2173c5186abc0f"
+    },
+    {
+      "flags": "-NB",
+      "code": 0,
+      "head": "RIFX",
+      "data": "2173c5186abc0f"
+    },
+    {
+      "flags": "-NL",
+      "code": 0,
+      "head": "RIFF",
+      "data": "2173c5186abc0f"
+    },
+    {
+      "flags": "-NX",
+      "code": 0,
+      "head": "RIFF",
+      "data": "84cea318563df0"
+    },
+    {
+      "flags": "-NN",
+      "code": 0,
+      "head": "RIFF",
+      "data": "2173c5186abc0f"
+    }
+  ]
+}

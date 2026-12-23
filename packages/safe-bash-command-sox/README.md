@@ -4,7 +4,7 @@
 
 Prepare an audio recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
-`sox in.wav -B out.wav` writes big-endian RIFX/WAVE PCM or floating-point audio, including big-endian header fields and samples. Output size and conversion work remain bounded by the configured limits.
+`sox in.wav -B out.wav` writes big-endian RIFX/WAVE PCM or floating-point audio, including big-endian header fields and samples. Output size and conversion work remain bounded by the configured limits. Group byte-order and reversal flags for the next file: `-BX` means `-B -X`, while `-XX` and `-NN` each reverse once. Combining two endian selectors (`-x`, `-B`, or `-L`) for one file is an error.
 
 `sox --plot off in.wav out.wav` processes audio normally without emitting a plotting script. `--plot=off` also works; other plot modes are unsupported.
 

@@ -21,6 +21,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "variable-get"; variable: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
+  {name: "style-ref"; style: string} |
   {name: "text-input"; description: string} |
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
@@ -360,6 +361,27 @@ export function docxMergefieldInstruction(instruction: string): string | undefin
   return column;
 }
 
+/** Named paragraph styles only; numeric selectors and switches remain opaque. */
+export function docxStyleReferenceInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256 || instruction.includes("\0")) return;
+  const source = instruction.trim();
+  if (source.slice(0, 8).toUpperCase() !== "STYLEREF" || !source[8] || source[8]!.trim()) return;
+  let offset = 8;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  const quoted = source[offset] === '"';
+  if (quoted) offset++;
+  let style = "";
+  while (offset < source.length && (quoted ? source[offset] !== '"' : !!source[offset]!.trim())) {
+    if (quoted && source[offset] === "\\" && source[offset + 1] === '"') offset++;
+    else if (!quoted && (source[offset] === '"' || source[offset] === "\\")) return;
+    style += source[offset++]!;
+  }
+  if (!style.trim() || [...style].every(character => character >= "0" && character <= "9") || quoted && (source[offset++] !== '"' || offset < source.length && source[offset]!.trim())) return;
+  const switches = docxFieldWords(source.slice(offset));
+  if (switches.length && !(switches.length === 2 && switches[0] === "\\*" && switches[1]!.toUpperCase() === "MERGEFORMAT")) return;
+  return style;
+}
+
 /** Writer uses the first quoted FILLIN prompt; switches do not replace its current answer. */
 export function docxFillinInstruction(instruction: string): string | undefined {
   if (instruction.length > 256) return;
@@ -394,9 +416,10 @@ export function docxPropertyInstruction(instruction: string): string | undefined
 }
 
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "CITATION" | "SEQ" | "MERGEFIELD" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "NUMWORDS" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "CITATION" | "SEQ" | "MERGEFIELD" | "STYLEREF" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "NUMWORDS" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
   if (docxMergefieldInstruction(instruction)) return "MERGEFIELD";
+  if (docxStyleReferenceInstruction(instruction)) return "STYLEREF";
   if (docxFillinInstruction(instruction) !== undefined) return "FILLIN";
   if (docxConditionalInstruction(instruction)) return "IF";
   if (docxSequenceInstruction(instruction)) return "SEQ";
@@ -497,6 +520,7 @@ export class DocxBodyFields {
       if (field === "CITATION") { this.document = {name: "bibliography-mark", id: this.id, fixed: false, identifier: this.instruction}; return false; }
       if (field === "FILLIN") { this.document = {name: "text-input", id: this.id, fixed: false, description: docxFillinInstruction(this.instruction)!}; return false; }
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }
+      if (field === "STYLEREF") { this.document = {name: "style-ref", id: this.id, fixed: false, style: docxStyleReferenceInstruction(this.instruction)!}; return false; }
       if (field === "SEQ") { this.document = {name: "sequence", id: this.id, fixed: false, sequence: docxSequenceInstruction(this.instruction)!}; return false; }
       if (field === "IF") { this.document = {name: "conditional-text", id: this.id, fixed: false, conditional: docxConditionalInstruction(this.instruction)!}; return false; }
       if (field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") { this.document = {name: field === "KEYWORDS" ? "keywords" : field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: this.id, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || this.fixed}; return false; }

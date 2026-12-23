@@ -16879,7 +16879,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   ...loadedDocs[0]!,
                   durationSeconds: cursor,
                   tracks: loadedDocs[0]!.tracks.map((t) =>
-                    t.type === "video" ? { ...inputTracks[0]!, samples: [], decodedVideoFrames: outFrames } : t
+                    // Input edits were consumed during decoding; these frames have a new timeline.
+                    t.type === "video" ? { ...inputTracks[0]!, samples: [], editList: undefined, decodedVideoFrames: outFrames } : t
                   )
                 };
               } else if (videoConcat || filterComplex.includes("vstack") || filterComplex.includes("hstack") || filterComplex.includes("xstack") || filterComplex.includes("framepack")) {

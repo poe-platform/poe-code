@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                | Use                                      |
 | ------------------- | ---------------------------------------- |
+| Read a directory name | `exiftool -list_dir -s3 -FileName album` |
 | List supported formats | `exiftool -listf -l` |
 | List writable formats | `exiftool -listwf` |
 | List metadata groups | `exiftool -listg` or `exiftool -listg1` |
@@ -46,6 +47,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+Use `-list_dir -FileName` to read the names of explicitly supplied virtual directories without scanning their children. The SDK accepts `listDirectory: true` with `tags: ["FileName"]`. This profile requires explicit operands and does not support other directory tags or writes.
 
 `-listwf` lists only this package’s writable file extensions without opening files or stdin. Add `-l` for format descriptions. Read-only formats remain available through `-listf`; the SDK selects writable formats with `listFormats: "writable"`.
 

@@ -42,6 +42,7 @@ export interface Invocation {
   progress?: boolean;
   listFormats?: true | "writable";
   listGroups?: 0 | 1 | "deletable";
+  listDirectory?: boolean;
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
@@ -129,6 +130,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }
     if (option === "-listd") { result.listGroups = "deletable"; continue; }
     if (option === "-listg" || option === "-listg0" || option === "-listg1") { result.listGroups = option === "-listg1" ? 1 : 0; continue; }
+    if (option === "-list_dir") { result.listDirectory = true; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-listwf") { result.listFormats = "writable"; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
@@ -292,6 +294,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   }
   const listing = result.listFormats || result.listGroups !== undefined;
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.listDirectory && (writing || !result.tags.length || result.tags.some(name => name.toLowerCase() !== "filename") || result.files.includes("-") || listing || result.sourceFile !== undefined || result.alternateFiles.length || result.scanForXMP || result.htmlDump !== undefined || result.plot || result.diff !== undefined || result.verbose !== undefined || result.template !== undefined || result.textOut !== undefined || result.tagOut !== undefined || result.errorFile !== undefined || result.fileOrder === "ISO" || result.fileOrder === "-ISO")) {
+    throw new Error("-list_dir requires FileName extraction from explicit VFS operands");
+  }
+
   if (result.struct && (!result.json || writing)) throw new Error("Structured metadata currently requires JSON extraction");
   if (result.plot && (writing || result.appendTextOut || result.overwriteTextOut || result.tagOut || result.diff !== undefined || listing || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Plot requires numeric metadata extraction");
   if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || listing || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires text or binary extraction from explicit files");

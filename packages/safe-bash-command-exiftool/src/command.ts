@@ -394,12 +394,17 @@ Limits:
           if (!invocation.quiet) await output("Nothing to do.\n", true);
           return await finish(1);
         }
-        const acquire = async (file: string) => {
+        const acquire = async (file: string, allowDirectory = false) => {
           const path = file === "-" ? "-" : virtualPath(context.cwd, file, resources);
           const original = file === "-" ? undefined : await publication.track(async () => {
             const entry = await resolveFusePath(context.fs, path, {signal: context.signal, followFinal: false});
             retainedInputs.push(entry); return entry.attr;
           });
+          if (allowDirectory && original?.type === "directory") {
+            resources.admit("work", 1);
+            resources.admit("retained", 256);
+            return { path, original, bytes: new Uint8Array(0) };
+          }
           if (original && original.type !== "file") throw new Error("Only regular VFS files are admitted");
           const originalSize = original ? Number(original.size) : undefined;
           if (originalSize !== undefined && !Number.isSafeInteger(originalSize)) throw new RangeError("ExifTool input size exceeds supported address space");
@@ -497,7 +502,7 @@ Limits:
             if (invocation.destination !== undefined && invocation.destination !== "-") publication.nextFile(file, resources);
             const comparisonFile = invocation.diff === undefined ? undefined : invocation.diff.includes("%") ? outputPath(invocation.diff, file, 0, resources).path : invocation.diff;
             if (comparisonFile !== undefined && file !== "-" && virtualPath(context.cwd, file, resources) === virtualPath(context.cwd, comparisonFile, resources)) throw new Error("Diffing file with itself");
-            const { path, original, bytes } = await acquire(file);
+            const { path, original, bytes } = await acquire(file, invocation.listDirectory);
             if (comparisonFile !== undefined) {
               const other = await acquire(comparisonFile);
               const compared: (readonly MetadataTag[])[] = [];
@@ -520,7 +525,7 @@ Limits:
               continue;
             }
             const exv = !bytes.length && file === "-" && (invocation.assignments.length > 0 || invocation.sources.length > 0);
-            if (!bytes.length && !exv) throw new Error("File is empty");
+            if (!bytes.length && !exv && original?.type !== "directory") throw new Error("File is empty");
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
             if (writing && ["DOCX", "PPTX", "XLSX"].includes(extension)) throw new Error("Writing of " + extension + " files is not yet supported");
             const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
@@ -635,10 +640,10 @@ Limits:
               const inspected = inspectJpeg(bytes, resources, invocation.composite, file, invocation.unknown);
               tags = inspected.tags;
               await output(inspected.verbose);
-            } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast, invocation.unknown);
+            } else tags = original?.type === "directory" ? [] : inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast, invocation.unknown);
             if (invocation.scanForXMP) tags = scanXmp(bytes, tags, resources);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
-            tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
+            tags = [...systemTags(original?.type === "directory" ? path : file, bytes.length, tags, invocation, resources), ...tags];
             for (const source of invocation.alternateFiles) {
               const alternateFile = outputPath(source.file, file, 0, resources).path;
               if (alternateFile === "-") throw new Error("Alternate sources require an explicit VFS file");
@@ -937,6 +942,8 @@ export function evalSyncExiftool(
     // Alternate acquisition needs the bounded VFS path and its diagnostics.
     if (invocation.alternateFiles.length) return undefined;
     if (invocation.errorFile !== undefined) return undefined;
+    // Directory entries require the asynchronous VFS stat path.
+    if (invocation.listDirectory) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.
     if (invocation.echo.length || invocation.diff !== undefined) return undefined;
     if (invocation.listGroups !== undefined) {

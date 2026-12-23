@@ -64,6 +64,7 @@ it("quantizes interval units before the grid, preserving inherited custom stops 
         {position: 140, alignment: "left"}], distance);
     }
     assert.deepEqual(await tabs.stops(paragraphs.at(-1)!, 140), [
+      {position: 0, alignment: "left"},
       {position: 56.7, alignment: "left"}, {position: 113.4, alignment: "left"}, {position: 140, alignment: "left"}
     ]);
     controller.abort();

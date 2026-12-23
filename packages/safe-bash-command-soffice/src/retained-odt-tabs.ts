@@ -92,6 +92,9 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     result = {...defaults, ...result};
     const distance = result.distance ?? defaultDistance, stops = [...result.stops ?? []];
     if (width === undefined) return stops;
+    // Writer's default grid includes the text origin when the cursor is before
+    // it. Authored stops take precedence; zero is only a default-grid stop.
+    if (!stops.length) stops.push({position: 0, alignment: "left"});
     const last = Math.max(0, ...stops.map(stop => stop.position));
     for (let position = (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {
       if (stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");

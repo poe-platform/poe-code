@@ -4436,7 +4436,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const emitSpaces = !alignment && bodyPaint && !frame && retainGaps
           && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
         let omitGap = false;
-        if (emitSpaces) {
+        if (!alignment && bodyPaint && !frame && retainGaps) {
           // Writer's terminal blank becomes an unpainted hole before a no-break
           // control. Inspect source bytes without consuming the next line/style.
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -4448,8 +4448,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             break;
           }
         }
-        let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x;
-        while (!omitGap && offset < limit) {
+        let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x, fitX = lineLeft + paintWidth;
+        while ((!emitSpaces || !omitGap) && offset < limit) {
           while (style && !style.done && style.value.start + style.value.length <= offset) {
             precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
           }
@@ -4457,19 +4457,33 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
             ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
             ? "Times New Roman" : active?.fontFamily;
-          const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+          let next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+          // Identical XML seams do not end a paint portion; URI changes do.
+          if (!emitSpaces) while (next < limit && followingStyle && !followingStyle.done && followingStyle.value.start === next
+            && sameDocxRunProperties(active, followingStyle.value) && active?.uri?.position === followingStyle.value.uri?.position) {
+            precedingStyle = style && !style.done ? style.value : precedingStyle;
+            style = followingStyle; followingStyle = await styles!.next();
+            next = Math.min(limit, style.value.start + style.value.length);
+          }
           const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint) * (next - offset);
-          const physicalWidth = Math.max(0, (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset) : width) * (active?.horizontalScale ?? 100) / 100
-            + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)) * (next - offset));
-          if (emitSpaces && !active?.math && !active?.image) {
-            // Complete the preceding character's kerned portion before the
-            // wrapped gap; the following space's scale/tracking does not own it.
-            const kern = continuesRunKerning(paintedStyle, active) && !active?.pageField
-              && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
-              && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps
-              ? runKerning(paintedCharacter, " ", paintedStyle?.bold ?? heading, !!paintedStyle?.italic, paintedStyle?.fontFamily)
-                * paintedSize * (paintedStyle?.horizontalScale ?? 100) / 100 : 0;
+          const fitWidth = (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset) : width) * (active?.horizontalScale ?? 100) / 100;
+          const physicalWidth = Math.max(0, fitWidth + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)) * (next - offset));
+          // Complete the preceding character's kerned portion before the
+          // wrapped gap; the following space's scale/tracking does not own it.
+          const kern = continuesRunKerning(paintedStyle, active) && !active?.pageField
+            && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
+            && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps
+            ? runKerning(paintedCharacter, " ", paintedStyle?.bold ?? heading, !!paintedStyle?.italic, paintedStyle?.fontFamily)
+              * paintedSize * (paintedStyle?.horizontalScale ?? 100) / 100 : 0;
+          const portionWidth = Math.max(0, fitWidth + Math.min(0, docxFitSpacing(active?.characterSpacing, paintSize)) * (next - offset - 1));
+          if (!emitSpaces) fitX = Math.round((fitX + kern) * 20) / 20;
+          const paintEnd = omitGap ? offset : emitSpaces ? next : !alignment && bodyPaint && !frame && retainGaps
+            && (!sameDocxRunProperties(paintedStyle, active) || paintedStyle?.uri?.position !== active?.uri?.position)
+            ? fitX + portionWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine) ? next
+              : fitX + fitWidth / (next - offset) <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine) ? offset + 1 : offset
+            : offset;
+          if (paintEnd > offset && !active?.math && !active?.image) {
             if (kern) spaceX = Math.round((spaceX + kern) * 20) / 20;
             paintedCharacter = " ";
             const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
@@ -4485,14 +4499,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + (text instanceof RetainedRtfText ? bodyTextOriginOffset : textOriginOffset), right: spaceX, bottom: y - descent, top: y + ascent};
             // Emit incrementally without allocating the authored gap.
-            for (let position = offset; position < next; position++) {
+            for (let position = offset; position < paintEnd; position++) {
               await pdf.append(`${scale} 0 0 1 ${spaceX + textOriginOffset} ${y + rise} Tm\n${color} rg\n`);
               const deviceSize = text.roundBodyFontHeight && !active?.verticalAlign && active?.escapementSize === undefined && !active?.smallCaps ? Math.round(paintSize * 10) / 10 : undefined;
               spaceX += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint, deviceSize) * scale + tracking;
             }
             if (link) link.right = bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + (text instanceof RetainedRtfText ? bodyTextOriginOffset : textOriginOffset);
             await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+            if (!emitSpaces) {
+              paintedStyle = active;
+              fitX += paintEnd === next ? portionWidth : fitWidth / (next - offset);
+            }
           }
+          if (!emitSpaces && paintEnd < next) omitGap = true;
           if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {
             const portionSize = active.escapementSize ?? active.size ?? size;
             const rise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;

@@ -30,9 +30,10 @@ it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async 
     assert.deepEqual(route === "sync" ? files.get(inputPath) : await readFuseFile(fs, inputPath), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
     const before = sample.before.find(record => record.route === route)!;
-    // The narrow-column fitting/tagging controls belong to a separate defect.
+    // Qualified fitting outputs are separate from the historical before arrays.
     if (sample.width === 227 || sample.kern === "0") {
-      assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      assert.equal(createHash("sha256").update(output).digest("hex"),
+        sample.width === 227 ? sample.qualifiedFittingOutputSHA256![route] : before.outputSHA256);
       return;
     }
     const pdf = PdfDocument.load(output);

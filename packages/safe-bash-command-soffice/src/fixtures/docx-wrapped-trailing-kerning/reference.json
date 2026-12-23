@@ -224,7 +224,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedFittingOutputSHA256": {
+      "command": "65b1e4c199db8d1b65eaae7a5dab05cf7a8e40961e8cb6ebe197dee13c33bdef",
+      "sync": "3f69d2e89c7b2a2a7b8609239f7a38d1f224ebc2cca9525aeed10f760dc7c3b5"
+    }
   },
   {
     "id": "width227-scale100-tracking0-valid-opc-tagged",
@@ -478,7 +482,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedFittingOutputSHA256": {
+      "command": "7abc23bc4d47cd6cf9dab572cddf6306966960d052f8ab68d5897cb0799bf10a",
+      "sync": "3f0fbce3bcb1c01337898126b1e483f8788d5c83e6c16576c4018ed88049772c"
+    }
   },
   {
     "id": "width227-scale100-tracking0-valid-opc-kern0-untagged",
@@ -705,7 +713,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedFittingOutputSHA256": {
+      "command": "ac8ebaea4f1c2e93d616ce07340a9afa117c0d46e514028c3d9e1dcc9c158879",
+      "sync": "6d9f67181b2339140f4b6f2c0b0a6f44232037a6a74a26976214c5b8c9925735"
+    }
   },
   {
     "id": "width227-scale100-tracking0-valid-opc-kern0-tagged",
@@ -959,7 +971,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedFittingOutputSHA256": {
+      "command": "120f1594ec1a9c77bec4d62592f762111dd12dc56f6cbb5e7d097790cb2863f4",
+      "sync": "807ba2ab6084d51397cbed9307e5f1103d34ea5f6fa06f1d249b7b91eb01a281"
+    }
   },
   {
     "id": "width385-scale100-tracking0-valid-opc-untagged",

@@ -1,0 +1,244 @@
+[
+  {
+    "id": "width300-single-red-run-three-spaces",
+    "input": "width300-single-red-run-three-spaces.docx",
+    "inputName": "width300-single-red-run-three-spaces.docx",
+    "inputSHA256": "3dea0edf6ce4dadc90d5ed4716476c9d9a94d69ff789b92eb6d6a4c2edcccfa2",
+    "format": "pdf",
+    "width": 300,
+    "taggedPDF": false,
+    "kern": "0",
+    "referenceSHA256": "35a9b44d0dad7ae3f9bcdb2dd4d377d1212a1216e14ac462c61c6a042cd08440",
+    "reference": [
+      {
+        "unicode": "A",
+        "charCode": 1,
+        "bbox": [
+          90.1,
+          685.068,
+          98.092,
+          698.46
+        ],
+        "baselineY": 687.6,
+        "advanceWidth": 7.992000000000004,
+        "matrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          687.6
+        ],
+        "fontSize": 12,
+        "fontName": "BAAAAA+LiberationSans",
+        "color": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        }
+      },
+      {
+        "unicode": " ",
+        "charCode": 2,
+        "bbox": [
+          98.1,
+          685.068,
+          101.42399999999999,
+          698.46
+        ],
+        "baselineY": 687.6,
+        "advanceWidth": 3.323999999999998,
+        "matrix": [
+          1,
+          0,
+          0,
+          1,
+          98.1,
+          687.6
+        ],
+        "fontSize": 12,
+        "fontName": "BAAAAA+LiberationSans",
+        "color": {
+          "r": 1,
+          "g": 0,
+          "b": 0
+        }
+      },
+      {
+        "unicode": "A",
+        "charCode": 1,
+        "bbox": [
+          90.1,
+          667.068,
+          98.092,
+          680.46
+        ],
+        "baselineY": 669.6,
+        "advanceWidth": 7.992000000000004,
+        "matrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          669.6
+        ],
+        "fontSize": 12,
+        "fontName": "BAAAAA+LiberationSans",
+        "color": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        }
+      }
+    ],
+    "referenceAnnotations": [],
+    "firstSpaceUri": null,
+    "before": [
+      {
+        "route": "command",
+        "outputSHA256": "a59f7e30ebec9af3da87d87ec5f2379ad7e7787d1193f245cc08e979c1a197d9",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /width300-single-red-run-three-spaces.docx -> /output/width300-single-red-run-three-spaces.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "annotations": [],
+            "glyphs": [
+              {
+                "unicode": "A",
+                "charCode": 36,
+                "bbox": [
+                  90.1,
+                  685.056,
+                  98.092,
+                  698.46
+                ],
+                "baselineY": 687.6,
+                "advanceWidth": 7.992000000000004,
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.1,
+                  687.6
+                ],
+                "fontSize": 12,
+                "fontName": "LiberationSans",
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                }
+              },
+              {
+                "unicode": "A",
+                "charCode": 36,
+                "bbox": [
+                  90.1,
+                  667.056,
+                  98.092,
+                  680.46
+                ],
+                "baselineY": 669.6,
+                "advanceWidth": 7.992000000000004,
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.1,
+                  669.6
+                ],
+                "fontSize": 12,
+                "fontName": "LiberationSans",
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                }
+              }
+            ]
+          }
+        ],
+        "tags": []
+      },
+      {
+        "route": "sync",
+        "outputSHA256": "5e4a94894cc2d02b1daa8ecb71d04fa0e91fdec31e747e21cb75e5ce573cc1b3",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /width300-single-red-run-three-spaces.docx -> /output/width300-single-red-run-three-spaces.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /width300-single-red-run-three-spaces.docx -> /output/width300-single-red-run-three-spaces.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "annotations": [],
+            "glyphs": [
+              {
+                "unicode": "A",
+                "charCode": 36,
+                "bbox": [
+                  90.1,
+                  685.056,
+                  98.092,
+                  698.46
+                ],
+                "baselineY": 687.6,
+                "advanceWidth": 7.992000000000004,
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.1,
+                  687.6
+                ],
+                "fontSize": 12,
+                "fontName": "LiberationSans",
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                }
+              },
+              {
+                "unicode": "A",
+                "charCode": 36,
+                "bbox": [
+                  90.1,
+                  667.056,
+                  98.092,
+                  680.46
+                ],
+                "baselineY": 669.6,
+                "advanceWidth": 7.992000000000004,
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.1,
+                  669.6
+                ],
+                "fontSize": 12,
+                "fontName": "LiberationSans",
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                }
+              }
+            ]
+          }
+        ],
+        "tags": []
+      }
+    ]
+  }
+]

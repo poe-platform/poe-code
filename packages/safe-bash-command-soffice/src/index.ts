@@ -3127,8 +3127,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const bar of math.bars) page.drawLine({x1: x + bar.x * docxMathSize, x2: x + (bar.x + bar.width) * docxMathSize, y1: mathY + bar.y * docxMathSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * docxMathSize, stroke: color, strokeWidth: docxMathSize * (bar.thickness ?? 0.045)});
         };
         if (shaped) {
-          // The breaker excludes separator spaces. Keep a whole fitting LTR
-          // gap in the PDF without changing line layout or reshaping its words.
+          // The breaker excludes separator spaces. Keep the fitting LTR gap,
+          // or its fitting source portions, without changing either line layout.
           if (!("segments" in shaped) && bodyFit && !alignment && block.direction !== "rtl" && !lastLine && !manualBreaks.has(lineIndex)
             && (rtfLigatures || shaped.glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
               && !glyph.bidiOriginOffset && !glyph.cluster))) {
@@ -3142,24 +3142,59 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               gapWidth += Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
               gapEnd++;
             }
-            if (gapEnd > end && shaped.width + gapWidth <= lineWidth(lineIndex === 0)) {
-              const gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
-              if (rtfLigatures) shaped.glyphs = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).glyphs;
-              else {
-                // The separately shaped gap still follows the last visible
-                // character. Its preceding run owns the pair adjustment.
-                const previous = shaped.glyphs.at(-1), next = gap.glyphs[0];
-                const kern = previous && next && continuesRunKerning(previous.style, next.style)
-                  && !previous.style?.math && !previous.style?.image && !previous.style?.pageField
-                  && previous.style?.verticalAlign === next.style?.verticalAlign && previous.style?.smallCaps === next.style?.smallCaps
-                  ? runKerning(previous.unicode, next.unicode, !!previous.style?.bold, !!previous.style?.italic, previous.style?.fontFamily)
-                    * previous.size * (previous.style?.horizontalScale ?? 100) / 100 : 0;
-                if (previous) previous.advance += kern;
-                shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width + kern})));
+            if (gapEnd > end) {
+              let gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
+              const previous = shaped.glyphs.at(-1), next = gap.glyphs[0];
+              const kern = previous && next && continuesRunKerning(previous.style, next.style)
+                && !previous.style?.math && !previous.style?.image && !previous.style?.pageField
+                && previous.style?.verticalAlign === next.style?.verticalAlign && previous.style?.smallCaps === next.style?.smallCaps
+                ? runKerning(previous.unicode, next.unicode, !!previous.style?.bold, !!previous.style?.italic, previous.style?.fontFamily)
+                  * previous.size * (previous.style?.horizontalScale ?? 100) / 100 : 0;
+              if (shaped.width + gapWidth > lineWidth(lineIndex === 0)) {
+                let fitEnd = end, fitWidth = Math.round(lineWidths[lineIndex]! * 20) / 20;
+                while (fitEnd < gapEnd) {
+                  const active = bidi!.fontAt(byteOffsets[fitEnd]!)?.style;
+                  const preceding = bidi!.fontAt(byteOffsets[fitEnd - 1]!)?.style;
+                  if (sameDocxRunProperties(preceding, active) && preceding?.uri === active?.uri) break;
+                  let portionEnd = fitEnd + 1;
+                  while (portionEnd < gapEnd) {
+                    const next = bidi!.fontAt(byteOffsets[portionEnd]!)?.style;
+                    if (!sameDocxRunProperties(active, next) || active?.uri !== next?.uri) break;
+                    portionEnd++;
+                  }
+                  const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+                  const width = Math.max(0, (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+                    ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                    : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, true))
+                    * (active?.horizontalScale ?? 100) / 100);
+                  // A completed portion excludes its terminal negative tracking;
+                  // internal blanks keep their physical tracking advances.
+                  const portionWidth = Math.max(0, width * (portionEnd - fitEnd)
+                    + Math.min(0, docxFitSpacing(active?.characterSpacing, paintSize)) * (portionEnd - fitEnd - 1));
+                  fitWidth = Math.round(fitWidth * 20) / 20;
+                  if (fitWidth + portionWidth <= lineWidth(lineIndex === 0)) {
+                    fitWidth += portionWidth;
+                    fitEnd = portionEnd;
+                  } else {
+                    if (fitWidth + width <= lineWidth(lineIndex === 0)) fitEnd++;
+                    break;
+                  }
+                }
+                gapEnd = fitEnd;
+                gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
               }
-              // Shape the complete hole for border joins and clearance, while
-              // keeping the already-painted words and blank glyphs unchanged.
-              if (shaped.borders.length || gap.borders.length) shaped.borders = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).borders;
+              if (gapEnd > end) {
+                if (rtfLigatures) shaped.glyphs = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).glyphs;
+                else {
+                  // The separately shaped gap still follows the last visible
+                  // character. Its preceding run owns the pair adjustment.
+                  if (previous) previous.advance += kern;
+                  shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width + kern})));
+                }
+                // Shape the complete hole for border joins and clearance, while
+                // keeping the already-painted words and blank glyphs unchanged.
+                if (shaped.borders.length || gap.borders.length) shaped.borders = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).borders;
+              }
             }
           }
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
@@ -4209,6 +4244,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // Soft-wrap spaces retain their decoration without participating in
           // line measurement and justification.
           if (!lastLine && !manualBreaks.has(lineIndex) && !forcedLineEnds.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
+            const gapStart = offset;
+            let paintEnd = offset, fitX = lineLeft + lineWidths[lineIndex]!;
             let gapWidth = 0, strikeGapWidth = 0, gapStyleIndex = styleIndex, gapEnd = offset;
             for (; text[gapEnd] === " "; gapEnd++) {
               while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= gapEnd) gapStyleIndex++;
@@ -4236,8 +4273,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
               const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint);
-              const physicalWidth = Math.max(0, (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : width) * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
-              if (emitSpaces && !active?.math && !active?.image) {
+              const fitSpaceWidth = (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : width) * (active?.horizontalScale ?? 100) / 100;
+              const physicalWidth = Math.max(0, fitSpaceWidth + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
+              if (!emitSpaces && offset === paintEnd && (offset === gapStart || offset === active?.start) && !alignment && bodyPaint
+                && text[gapEnd] !== "\u2060" && text[gapEnd] !== "\ufeff") {
+                const preceding = styles[offset === gapStart ? paintStyleIndex : styleIndex - 1];
+                if (!sameDocxRunProperties(preceding, active) || preceding?.uri !== active?.uri) {
+                  let portionEnd = Math.min(gapEnd, active?.end ?? styles[styleIndex]?.start ?? gapEnd);
+                  for (let index = styleIndex + 1; portionEnd < gapEnd && styles[index]?.start === portionEnd; index++) {
+                    if (!sameDocxRunProperties(active, styles[index]) || active?.uri !== styles[index]?.uri) break;
+                    portionEnd = Math.min(gapEnd, styles[index]!.end);
+                  }
+                  const portionWidth = Math.max(0, fitSpaceWidth * (portionEnd - offset)
+                    + Math.min(0, docxFitSpacing(active?.characterSpacing, paintSize)) * (portionEnd - offset - 1));
+                  fitX = Math.round(fitX * 20) / 20;
+                  paintEnd = fitX + portionWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)
+                    ? portionEnd : fitX + fitSpaceWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0) ? offset + 1 : offset;
+                  fitX += paintEnd === portionEnd ? portionWidth : fitSpaceWidth;
+                }
+              }
+              if ((emitSpaces || offset < paintEnd) && !active?.math && !active?.image) {
                 const paint = active?.color;
                 const spaceColor = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
                 const paintFamily = odtFonts && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"

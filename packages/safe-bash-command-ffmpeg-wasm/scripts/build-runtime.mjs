@@ -131,6 +131,9 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// Preserve FFmpeg 7's final flat-MOV packet span after applying track edits.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./mov-final-packet-duration.patch', import.meta.url))]);
 // Preserve FFmpeg 7 timestamp precision after setpts during CFR conversion.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./setpts-frame-rate.patch', import.meta.url))]);

@@ -1,0 +1,17 @@
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -11018,9 +11018,13 @@
+     if (sc->ctts_count && sc->tts_index < sc->tts_count) {
+         pkt->pts = av_sat_add64(pkt->dts, av_sat_add64(sc->dts_shift, sc->tts_data[sc->tts_index].offset));
+     } else {
+-        if (pkt->duration == 0) {
++        if (pkt->duration == 0 ||
++            (sc->stts_count && sc->current_sample == ffstream(st)->nb_index_entries)) {
+             int64_t next_dts = (sc->current_sample < ffstream(st)->nb_index_entries) ?
+                 ffstream(st)->index_entries[sc->current_sample].timestamp : st->duration;
++            /* Match FFmpeg 7's final flat-MOV index span. A nonpositive span
++             * leaves duration unknown so the codec parser supplies it. */
++            pkt->duration = 0;
+             if (next_dts >= pkt->dts)
+                 pkt->duration = next_dts - pkt->dts;
+         }

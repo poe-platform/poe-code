@@ -51,9 +51,10 @@ for (const sample of recorded) it(`preserves recorded ODT-to-RTF kerning: ${samp
   assert.deepEqual(await runs(rtf), sample.runs.flatMap(({text, kerning}) => Array.from(text, character => [character, kerning])));
   assert.ok(rtf.includes(sample.font + ";"));
   // previousRtf records the current pre-fix writer. Removing only the new controls
-  // must preserve every pre-existing output byte:
+  // must preserve every pre-existing output byte, apart from the subsequently
+  // added default paragraph font alignment:
   // text/order, font, size, color, page geometry and all surrounding properties.
-  assert.equal(rtf.replaceAll("\\kerning0 ", "").replaceAll("\\kerning1 ", ""), sample.previousRtf);
+  assert.equal(rtf.replaceAll("\\kerning0 ", "").replaceAll("\\kerning1 ", "").replaceAll("\\faauto ", ""), sample.previousRtf);
 });
 
 it("keeps absent kerning distinct across nested spans and inherited named paragraph styles", async () => {

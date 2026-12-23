@@ -25,9 +25,9 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 async function readLinks(output: Uint8Array) {
-  // Pandoc's text-only RTF profile rejects section dimensions. Geometry is
-  // covered separately; keep every field and run intact for the link assertions.
-  const text = new TextDecoder().decode(output).split("\n").filter(line => !line.startsWith("\\sectd")).join("\n");
+  // Pandoc's text-only RTF profile rejects section dimensions and default font
+  // alignment. Keep every field and run intact for the link assertions.
+  const text = new TextDecoder().decode(output).split("\n").filter(line => !line.startsWith("\\sectd")).join("\n").replaceAll("\\faauto ", "");
   const parsed = await readDocument({bytes: encode(text)}, {from: "rtf"}, {});
   const block = parsed.blocks[0];
   assert.ok(block?.t === "Div");

@@ -659,7 +659,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     const list = element.localName === "p" ? listMarker?.(element) : undefined;
     const properties = element.localName === "p" || element.localName === "tbl" ? paragraphProperties(element, list?.definition) : undefined;
     if (properties?.pageBreakBefore && outputFormat !== "txt") blocks.push({kind: "pageBreakBefore"});
-    if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
+    // Inline pictures use cell line layout; positioned/transformed drawings keep their existing path.
+    const separatePictures = pdf && element.localName === "tbl" && (
+      ["pict", "anchor", "tile"].some(name => pptxElements(element, name).next().value) ||
+      [...pptxElements(element, "xfrm")].some(transform => docxImageRotation(attribute(transform, "rot")) ||
+        docxImageFlip(attribute(transform, "flipH")) || docxImageFlip(attribute(transform, "flipV"))) ||
+      [...pptxElements(element, "srcRect"), ...pptxElements(element, "fillRect")].some(rectangle =>
+        docxImageCropEdges(["l", "t", "r", "b"].map(name => attribute(rectangle, name))).some(edge => edge !== 0)));
+    if (element.localName === "tbl" && !separatePictures) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
       if (outputFormat === "doc") {
         // Reject features before the general-purpose reader flattens nested or
@@ -727,7 +734,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const layout: NonNullable<DocBlock["cellParagraphs"]>[number][number] = [];
           layouts.push(layout);
           const nested = pdf && cell.children.some(child => child.localName === "tbl");
-          const horizontal = pdf && !cellDirections[rowIndex]![column] && ![...pptxElements(cell, "drawing")].length &&
+          const horizontal = pdf && !cellDirections[rowIndex]![column] &&
             ![...pptxElements(cell, "textDirection")].some(direction => {
               const value = attribute(direction, "val");
               return value !== "lrTb" && value !== "lrTbV";
@@ -780,6 +787,22 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                   if (!pdf && property.localName === "rFonts") fontFamily = docxRunFont(attribute(property, "ascii"), attribute(property, "hAnsi"));
                   if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
                 }
+              }
+              if (pdf && part.localName === "drawing") {
+                const blip = [...pptxElements(part, "blip")][0];
+                const id = blip && attribute(blip, "embed");
+                if (!id) return;
+                const path = relTargets.get(id), bytes = path ? entries.get(path) : undefined;
+                if (!bytes) throw new Error("Missing referenced DOCX image");
+                const extent = [...pptxElements(part, "extent"), ...pptxElements(part, "ext")][0];
+                const inline = [...pptxElements(part, "inline")][0];
+                spans.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily,
+                  image: {bytes, width: docxImageDimension(extent && attribute(extent, "cx"), 432),
+                    height: docxImageDimension(extent && attribute(extent, "cy"), 226.8),
+                    margins: inline ? {left: attribute(inline, "distL") === undefined ? docxDefaultInlineDistance : 0,
+                      right: attribute(inline, "distR") === undefined ? docxDefaultInlineDistance : 0} : undefined}});
+                text += "\ufffc";
+                return;
               }
               const lineBreak = part.localName === "br" || part.localName === "cr";
               if ((pdf || above) && part.localName === "instrText") { fields.addInstruction(part.text); return; }
@@ -4351,6 +4374,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const available = Math.max(1, block.cellDirections?.[rowIndex]?.[column]
             ? (block.exactRowHeights?.[rowIndex] ?? Infinity) / 20 - (vertical?.top ?? cellPadding) - (vertical?.bottom ?? cellPadding)
             : paragraph.nested ? cellWidths[rowIndex]![column]! * paragraph.nested - cellPadding * 2 : cellWidths[rowIndex]![column]! - (paragraph.margins[0] + paragraph.margins[1]));
+          for (const style of paragraph.styles) if (style.image) {
+            const image = style.image;
+            const scale = Math.min(1, Math.max(1, available - (image.margins?.left ?? 0) - (image.margins?.right ?? 0)) / image.width);
+            if (scale < 1) style.image = {...image, width: image.width * scale, height: image.height * scale};
+          }
           const byteOffsets: number[] = [];
           let byte = 0, index = 0;
           for (const character of paragraph.text) {
@@ -4658,7 +4686,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (active?.image) {
               const image = active.image;
-              page.drawImage(doc.embedPng(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0) + bitmapOriginOffset, width: image.width, height: image.height});
+              page.drawImage(image.bytes[0] === 137 ? doc.embedPng(image.bytes) : doc.embedJpg(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0) + bitmapOriginOffset, width: image.width, height: image.height});
               if (rtf && !image.crop?.some(value => value !== 0)) {
                 const frame = rtfPictureFrame(x + (image.margins?.left ?? 0), y + (image.margins?.bottom ?? 0), image.width, image.height, page.height);
                 const nodes = page.getContentAst(), drawing = nodes.pop()!;

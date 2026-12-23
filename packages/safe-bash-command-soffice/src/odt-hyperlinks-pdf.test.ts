@@ -74,17 +74,19 @@ for (const route of ["command", "file"] as const) {
   });
 }
 
-it("retains long ODT destinations without truncation or repeated XML entity decoding", async () => {
-  const uri = "https://example.com/" + "é".repeat(17000) + "?a=&amp;";
+for (const prefix of ["https://example.com/", "../discard/../guides/"])
+it(`retains long ODT destinations from ${prefix} without truncation or repeated XML entity decoding`, async () => {
+  const uri = prefix + "é".repeat(17000) + "%20One.odt?a=&amp;#intro";
+  const expected = prefix.startsWith("https:") ? uri : "file:///guides/" + "%C3%A9".repeat(17000) + "%20One.odt?a=&amp;#intro";
   const output = await convert(document(true, uri), "file");
   const display = PdfDocument.load(output).getPage(0).evaluateDisplayList();
   assert.ok(display.annotations.length >= 4);
-  assert.ok(display.annotations.slice(1).every(a => a.uri === uri));
+  assert.ok(display.annotations.slice(1).every(a => a.uri === expected));
 });
 
 for (const mode of ["cancel", "output-limit"] as const) it(`preserves source and existing PDF on ODT link ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancel link conversion");
-  const source = document(true), previous = encode("previous output");
+  const source = document(true, "../manual.odt"), previous = encode("previous output");
   await writeFuseFile(fs, "/input.odt", source);
   await writeFuseFile(fs, "/input.pdf", previous);
   const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.odt"], {

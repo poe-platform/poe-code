@@ -1,3 +1,4 @@
+import {resolveDocxLink} from "./retained-docx-link.js";
 import {docxRunWidth} from "./docx-run-size.js";
 import {odtPictureContour} from "./odt-picture-contour.js";
 import {odtAutoContour} from "./odt-auto-contour.js";
@@ -47,7 +48,7 @@ import { odtPictureOpacity, odtImageGamma, odtImageBlue, odtImagePath, odtImageP
 import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
-export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string, sections?: IntegerTable): Promise<void> {
+export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string, sections?: IntegerTable, inputPath?: string): Promise<void> {
   const bookmarkBlocks = new IntegerTable(storage);
   blocks.bookmarks = async function* (snapshot, index) {
     const position = Number(await bookmarkBlocks.get(BigInt((snapshot.firstBlock + index) * 2)));
@@ -969,7 +970,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               signal.throwIfAborted();
               await storage.append(bytes); size += bytes.length;
             }
-            if (size) uri = {position, size};
+            // ODT hrefs are relative to the package's content.xml stream.
+            if (size) uri = inputPath ? await resolveDocxLink(storage, {position, size}, `${inputPath}/content.xml`, signal) : {position, size};
           }
           at = link.open; break;
         }

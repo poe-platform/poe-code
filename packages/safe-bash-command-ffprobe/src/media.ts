@@ -657,7 +657,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       : stream.nb_frames ?? (stream.disposition?.attached_pic ? "1" : "0");
     const { nb_read_frames, nb_read_packets, codecData, ...fields } = stream;
     const metadata: Record<string, unknown> = { ...fields };
-    if (probe.format?.format_name === "ass" || probe.format?.format_name === "srt" || probe.format?.format_name === "realtext" || probe.format?.format_name === "subviewer1" || probe.format?.format_name === "stl" || probe.format?.format_name === "microdvd" || probe.format?.format_name === "mpl2" || probe.format?.format_name === "sami" || probe.format?.format_name === "aqtitle" || probe.format?.format_name === "vplayer") {
+    if (probe.format?.format_name === "ass" || probe.format?.format_name === "srt" || probe.format?.format_name === "realtext" || probe.format?.format_name === "jacosub" || probe.format?.format_name === "subviewer1" || probe.format?.format_name === "stl" || probe.format?.format_name === "microdvd" || probe.format?.format_name === "mpl2" || probe.format?.format_name === "sami" || probe.format?.format_name === "aqtitle" || probe.format?.format_name === "vplayer") {
       // Cue timing and observed packets do not declare standalone subtitle statistics.
       delete metadata.duration_ts;
       delete metadata.duration;
@@ -762,7 +762,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const format: Record<string, unknown> = { ...probe.format };
   if (opts.explicitFormat === "gif") format.probe_score = 0;
   if (opts.printFilename !== undefined) format.filename = new StringValidation(opts.printFormat).replace(opts.printFilename);
-  if (format.format_name === "webvtt" || format.format_name === "ass" || format.format_name === "srt" || format.format_name === "realtext" || format.format_name === "subviewer1" || format.format_name === "stl" || format.format_name === "microdvd" || format.format_name === "mpl2" || format.format_name === "sami" || format.format_name === "aqtitle" || format.format_name === "vplayer") {
+  if (format.format_name === "webvtt" || format.format_name === "ass" || format.format_name === "srt" || format.format_name === "realtext" || format.format_name === "jacosub" || format.format_name === "subviewer1" || format.format_name === "stl" || format.format_name === "microdvd" || format.format_name === "mpl2" || format.format_name === "sami" || format.format_name === "aqtitle" || format.format_name === "vplayer") {
     // Cue timestamps do not declare container timing.
     delete format.start_time;
     delete format.duration;

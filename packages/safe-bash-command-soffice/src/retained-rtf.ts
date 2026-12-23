@@ -218,7 +218,7 @@ export class RetainedRtfText {
     let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let outlineLevel = 0;
-    let beforeAuto: boolean | undefined;
+    let beforeAuto: boolean | undefined, afterAuto: boolean | undefined;
     let before = 0, after = 0, pageBreakBefore = false, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let direction: "ltr" | "rtl" = "ltr";
@@ -397,7 +397,7 @@ export class RetainedRtfText {
         await this.lineSpacings.set(BigInt(this.count), lineSpacing ? BigInt(lineSpacing.line) * 4n + (lineSpacing.rule === "exact" ? 1n : lineSpacing.rule === "atLeast" ? 2n : 0n) : 0n);
         // Low bits retain absent, enabled and disabled automatic spacing separately from authored twips.
         await this.spacing.set(BigInt(this.count * 2), BigInt(before) * 4n + (beforeAuto === undefined ? 0n : beforeAuto ? 1n : 2n));
-        await this.spacing.set(BigInt(this.count * 2 + 1), BigInt(after));
+        await this.spacing.set(BigInt(this.count * 2 + 1), BigInt(after) * 4n + (afterAuto === undefined ? 0n : afterAuto ? 1n : 2n));
       }
       if (bookmarkPoints.count > firstBookmarkPoint) {
         await this.bookmarkRecords.attach(this.count, await bookmarkPoints.finish(firstBookmarkPoint), 0);
@@ -822,7 +822,7 @@ export class RetainedRtfText {
         paragraphBorderColors = step.paragraphBorderColors ?? [];
         paragraphFill = step.paragraphFill ?? 0;
         pageBreakBefore = step.pageBreakBefore; lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
-        direction = step.direction; alignment = step.alignment; before = step.before; beforeAuto = step.beforeAuto; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
+        direction = step.direction; alignment = step.alignment; before = step.before; beforeAuto = step.beforeAuto; after = step.after; afterAuto = step.afterAuto; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
         const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
         if (step.value === "\n" && !inRow && !emptyParagraph && (!(pdf || html || docx) || step.paragraphEnd)) {
@@ -1098,8 +1098,8 @@ export class RetainedRtfText {
   }
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
     const row = BigInt((snapshot.firstBlock + index) * 2);
-    const before = await this.spacing.get(row) ?? 0n;
-    return {...before % 4n ? {beforeAuto: before % 4n === 1n} : {}, before: before % 4n === 1n ? this.addParaTableSpacing ? 5 : index === 0 ? 0 : 14 : Number(before / 4n) / 20, after: Number(await this.spacing.get(row + 1n) ?? 0n) / 20};
+    const before = await this.spacing.get(row) ?? 0n, after = await this.spacing.get(row + 1n) ?? 0n;
+    return {...before % 4n ? {beforeAuto: before % 4n === 1n} : {}, before: before % 4n === 1n ? this.addParaTableSpacing ? 5 : index === 0 ? 0 : 14 : Number(before / 4n) / 20, ...after % 4n ? {afterAuto: after % 4n === 1n} : {}, after: after % 4n === 1n ? this.addParaTableSpacing ? 5 : 14 : Number(after / 4n) / 20};
   }
   async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined> {
     const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)) ?? 0n);

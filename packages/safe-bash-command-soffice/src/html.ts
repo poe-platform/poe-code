@@ -58,6 +58,7 @@ export interface DocBlock {
   paragraphFill?: string | undefined;
   spaceBefore?: number;
   beforeAuto?: boolean;
+  afterAuto?: boolean;
   spacingContext?: {style: string; enabled: boolean};
   spaceAfter?: number;
   endnoteSeparator?: number;

@@ -5826,7 +5826,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   let bookmarks: NonNullable<DocBlock["bookmarks"]> = [], bookmarkName = "";
   let spaceBefore = 0, spaceAfter = 0;
-  let beforeAuto: boolean | undefined;
+  let beforeAuto: boolean | undefined, afterAuto: boolean | undefined;
   let direction: "ltr" | "rtl" = "ltr";
   let alignment: "left" | "center" | "right" | "both" | undefined;
   let pageNumberStart: number | undefined;
@@ -5860,7 +5860,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", paragraphStyle: editable && paragraphStyle !== undefined ? paragraphStyles.get(paragraphStyle) : undefined, list, text: value, ...(paragraphMarkHidden ? {paragraphMarkHidden} : {}), ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, pageBreakBefore, keepLines, keepNext, widowControl, paragraphFill, paragraphBox, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, ...(beforeAuto === undefined ? {} : {beforeAuto}), spaceAfter,
+    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", paragraphStyle: editable && paragraphStyle !== undefined ? paragraphStyles.get(paragraphStyle) : undefined, list, text: value, ...(paragraphMarkHidden ? {paragraphMarkHidden} : {}), ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, pageBreakBefore, keepLines, keepNext, widowControl, paragraphFill, paragraphBox, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, ...(beforeAuto === undefined ? {} : {beforeAuto}), spaceAfter, ...(afterAuto === undefined ? {} : {afterAuto}),
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
@@ -5932,7 +5932,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
       paragraphBox = rtfParagraphBox(step.paragraphBorders ?? 0, step.paragraphBorderWidths ?? [], step.paragraphBorderSpaces ?? [], step.paragraphBorderColors);
       paragraphFill = step.paragraphFill ? (step.paragraphFill - 1).toString(16).padStart(6, "0") : undefined;
-      pageBreakBefore = step.pageBreakBefore; outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; beforeAuto = step.beforeAuto; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
+      pageBreakBefore = step.pageBreakBefore; outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; beforeAuto = step.beforeAuto; spaceAfter = step.after / 20; afterAuto = step.afterAuto; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "sequence") {
       const value = step.restart ?? (sequenceCounters.get(step.name) ?? 0) + (step.repeat ? 0 : 1);
       sequenceCounters.set(step.name, value); next = steps.next(value);
@@ -6167,8 +6167,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const storySections = Array.from({length: pageSize.sectionIndex + 1}, () => stories);
   for (const block of blocks) if ((block.pageSize?.columnCount ?? 1) > 1 && storySections[block.pageSize!.sectionIndex ?? 0] === stories)
     storySections[block.pageSize!.sectionIndex ?? 0] = {...stories, ...rtfColumns(block.pageSize!)};
-  for (const [index, block] of blocks.entries())
+  for (const [index, block] of blocks.entries()) {
     if (block.beforeAuto) block.spaceBefore = addParaTableSpacing ? 5 : index === 0 ? 0 : 14;
+    if (block.afterAuto) block.spaceAfter = addParaTableSpacing ? 5 : 14;
+  }
   return {addParaTableSpacing, namedStyles: [...paragraphStyles.values(), ...characterStyles.values()], trackRevisions, pageReferences, blocks, stories: storySections, notesXml, footnotesHtml, comments};
 }
 
@@ -6349,15 +6351,15 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const pageBreakBefore = rtf && b.pageBreakBefore;
       const keepNext = rtf && b.keepNext;
       const keepLines = rtf && b.keepLines;
-      const beforeAuto = rtf ? b.beforeAuto : undefined;
-      const before = rtf && !beforeAuto ? b.spaceBefore : undefined, after = rtf ? b.spaceAfter : undefined;
+      const beforeAuto = rtf ? b.beforeAuto : undefined, afterAuto = rtf ? b.afterAuto : undefined;
+      const before = rtf && !beforeAuto ? b.spaceBefore : undefined, after = rtf && !afterAuto ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;
       const widowControl = rtf && b.widowControl;
       const borders = rtf ? rtfParagraphBordersXml(b.paragraphBox) : "";
       const fill = rtf ? b.paragraphFill : undefined;
       const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark({...b.styles[0]!, hidden: b.paragraphMarkHidden}) : rtf && b.paragraphMarkHidden ? "<w:rPr><w:vanish/></w:rPr>" : "";
-      bodyParts.push(`<w:p>${section || b.paragraphStyle || borders || fill || rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || pageBreakBefore || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || beforeAuto !== undefined || before || after || line ? `<w:pPr>${b.paragraphStyle ? `<w:pStyle w:val="RtfStyle${b.paragraphStyle.index}"/>` : ""}${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${pageBreakBefore ? "<w:pageBreakBefore/>" : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${beforeAuto !== undefined || before || after || line ? `<w:spacing${beforeAuto === undefined ? "" : ` w:beforeAutospacing="${beforeAuto ? 1 : 0}"`}${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment || b.paragraphStyle ? `<w:jc w:val="${alignment ?? "left"}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}${section}</w:pPr>` : ""}${runs}</w:p>`);
+      bodyParts.push(`<w:p>${section || b.paragraphStyle || borders || fill || rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || pageBreakBefore || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || beforeAuto !== undefined || afterAuto !== undefined || before || after || line ? `<w:pPr>${b.paragraphStyle ? `<w:pStyle w:val="RtfStyle${b.paragraphStyle.index}"/>` : ""}${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${pageBreakBefore ? "<w:pageBreakBefore/>" : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${beforeAuto !== undefined || afterAuto !== undefined || before || after || line ? `<w:spacing${beforeAuto === undefined ? "" : ` w:beforeAutospacing="${beforeAuto ? 1 : 0}"`}${afterAuto === undefined ? "" : ` w:afterAutospacing="${afterAuto ? 1 : 0}"`}${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment || b.paragraphStyle ? `<w:jc w:val="${alignment ?? "left"}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}${section}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   if (namedStyles?.length) {

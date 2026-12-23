@@ -1,0 +1,227 @@
+{
+  "oracle": "LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "scope": "DOCX to ODT page line-grid metadata; paragraph snapping flags are independent.",
+  "standardMode": "true",
+  "cases": [
+    {
+      "name": "plain",
+      "inputSHA256": "010424065b7249f88581a060b0f664fefa81bf327f2045ad2eabc18c66061d7c",
+      "referenceSHA256": "a3e971d566d5283143f158e921a21a054dcaec1ef89fc5d2ed6df0c4b26df2f1",
+      "grid": {
+        "lines": "22860",
+        "base-height": "0.0693in",
+        "ruby-height": "0in",
+        "mode": "none"
+      }
+    },
+    {
+      "name": "lines18",
+      "inputSHA256": "c9dd93ee7784e0b3d74d27a832f268bebef41ecee61f5e4c65701082133678a1",
+      "referenceSHA256": "3a0b9c976da0885b505da18b404983f20b71db2d9a0e35545c9953a21834ec8d",
+      "grid": {
+        "lines": "36",
+        "base-height": "0.25in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "lines24",
+      "inputSHA256": "179bd0d55e311ed5e9a23be692e297c72508f1a774575451f8cb0522fe77728b",
+      "referenceSHA256": "1437c8e7e4621da3c2fd42801f985b87cd6a0341a95c1e1ee83daefef83a852e",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "lines36",
+      "inputSHA256": "a60bed563d62a92ee90c3c25fb67645082249d217c5a84aa4c9ec9d501f6ab08",
+      "referenceSHA256": "6372e10ec996a0bf9685c19a0845eba8b7dd5e038d6e15bbe102b242311f052f",
+      "grid": {
+        "lines": "18",
+        "base-height": "0.5in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "disabled",
+      "inputSHA256": "922ba71648fd05f6d845c6f59c085aab206babb09c509bf2d3a82bd299b53ef6",
+      "referenceSHA256": "45427e6e855382c5b93df8dd639625298c94f8f61630e70f26609a9f4b109119",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "none"
+      }
+    },
+    {
+      "name": "off",
+      "inputSHA256": "79d22ef884a9ca75d5f3802dc1a8605fde8518559ef074b1b5926a153e95a3e7",
+      "referenceSHA256": "073426a9b16bf5d69516d90ed01c4f18642400ad1e086bcdfa6deec893305b22",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "on",
+      "inputSHA256": "e0de438829ffba4d81f812ac9dda24272669d4dccc2a3bbaca75d2b9d0d55732",
+      "referenceSHA256": "e0e419024ef43eec6003572c99a335cc0d042fd5fdcf73d4f235fa46f4aa9d46",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "mixed",
+      "inputSHA256": "2bb80d2e3c7f9d907cba230968029dd41aebc8002906880609df3c0211b4f2a1",
+      "referenceSHA256": "0304405838d0ba15a6f1c034859c4179372b4b1b6fc64ea1e7f13655b1597290",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "style-off",
+      "inputSHA256": "69d8d35de49ad0ffbb7a44298a19c4cbe584bb6f5696ed8a8f0cbadb912ed132",
+      "referenceSHA256": "74a31a757ead4037d6fb57c4ac9d784037746d58bb598028a32b735bb0e18e27",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "style-on",
+      "inputSHA256": "0296a2e3ccf36054303a17f696da08280d5c5299d3e6a3f84dd710ac60b40888",
+      "referenceSHA256": "2760e5bfae4ff1f5febf5031c91b626e8105a006fb2b259e3cc619d8fbd8ec49",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "override-on",
+      "inputSHA256": "9b5f073d420df8285cbc49b53b44a6a8171205c8d4e8c59c8657c068c90a9136",
+      "referenceSHA256": "8573bcdb0e7b491926e4232f6a68e85ed42bf8efb1c0fbbb72973bd67987e1f3",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "override-off",
+      "inputSHA256": "78eb86940d12d0155a31c65597ce559d66fcda9a973304edd11635cba70350df",
+      "referenceSHA256": "01d4df9455bc51f7b5ba5458d59c46a176348a74e48ad4dfb688a13b5112b6ac",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "exact",
+      "inputSHA256": "7da9d9e2d760806801054ded90c64815e9e8768878c4e1c7807ae6c585be732a",
+      "referenceSHA256": "4b41c96fe556a23193324506db417ef4b4ea1db836ced769699c85e7e15fb601",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "exact-off",
+      "inputSHA256": "a40a7fd4e405b61090f244b05da4ed21576531e725c8191583dd0cf674bb799b",
+      "referenceSHA256": "106905c765f370eab229e52f5ab7b5e4b7b376b811026478b6af30e41c0b6ee0",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "paginate-plain",
+      "inputSHA256": "fe2941456c695def80c481b7be8a74812444fb8aeb3884cfd1c80314ce6c6d1b",
+      "referenceSHA256": "1e95ebee5078ba2667fbe9bcd080a615f03a4c5b5e89175011b6c73e04903dc7",
+      "grid": {
+        "lines": "22860",
+        "base-height": "0.0693in",
+        "ruby-height": "0in",
+        "mode": "none"
+      }
+    },
+    {
+      "name": "paginate-lines18",
+      "inputSHA256": "f7f9d84f70c90c868dad730703cd54e25a3fbb4ab4b36fda65582c1c8d8e9852",
+      "referenceSHA256": "120603f3ff2752755287016a29ae978afcb81d4be67d21b8b23bcc09f68a51fa",
+      "grid": {
+        "lines": "36",
+        "base-height": "0.25in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "paginate-lines24",
+      "inputSHA256": "407643b756449fb8b5338cec94d59fb4594cb6cf1b19c0ee5859c0c6f31e3509",
+      "referenceSHA256": "f541b6f766a41f11ecd915e0cc22c44b6c67ec7f3516bd8f2fe411cc4c1970b1",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "paginate-lines36",
+      "inputSHA256": "27d4441f149b4830fb337be05a08316383af848eeab881cadba7bd844eee3499",
+      "referenceSHA256": "c43860597c4eeb5b22351b4fb68aed2479abb22e158b81e0e75db1f48bf38da5",
+      "grid": {
+        "lines": "18",
+        "base-height": "0.5in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "paginate-off",
+      "inputSHA256": "338b0de7525eb9b3b4c3e5fc76bac9dc6eb6a1e71ba34685c56168e14785d5dc",
+      "referenceSHA256": "a697b67d13300258a27bfaa3571074916ce8ce50d631f99b2e36b950e58fb68d",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    },
+    {
+      "name": "paginate-mixed",
+      "inputSHA256": "21a07d3a5a3118319067db9c8e0cdde8e6619af25bbb77af900be0369cc0929e",
+      "referenceSHA256": "ea5b3412b7ed89861b47785c3b0da9a4cc0010f0ce5d807ed909094269eeb7f8",
+      "grid": {
+        "lines": "26",
+        "base-height": "0.3335in",
+        "ruby-height": "0in",
+        "mode": "line"
+      }
+    }
+  ]
+}

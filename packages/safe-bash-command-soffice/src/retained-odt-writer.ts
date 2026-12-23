@@ -68,7 +68,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), imageSources = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   const frameNames = new SpanMap(storage, signal);
   let firstFrameName = 1, nextFrameName = 2;
-  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
+  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false, hasLineGrid = false;
   const dataStyles = new Set<"N0" | "N99">();
   const pictureDashes = new Set<keyof typeof docxPictureDashes>();
   const gutterAtTop = document.stories?.gutterAtTop;
@@ -1038,7 +1038,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const pageBreak = await document.pageBreak(snapshot, block);
     const sectionBreak = document.writerPageGeometry === true && previousPage !== undefined && previousPage.sectionIndex !== page.sectionIndex &&
       page.sectionType === undefined && pageBreak === "before";
-    const newLayout = !previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat;
+    const newLayout = !previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat ||
+      previousPage.lineGrid?.pitch !== page.lineGrid?.pitch || previousPage.lineGrid?.lines !== page.lineGrid?.lines;
     if (newLayout || sectionBreak) {
       pageNumberFormat = nextPageNumberFormat;
       // Replace Writer's built-in default so deleting the first block keeps its layout.
@@ -1051,8 +1052,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const gutter = stories?.gutter ?? 0;
         // The page writing mode encodes the binding side, independently of text direction.
         const rightGutter = !gutterAtTop && stories?.rtlGutter;
+        const grid = page.lineGrid;
+        hasLineGrid ||= Boolean(grid);
+        // Keep the imported effective count: a 24pt DOCX grid fits 26 lines, not 27.
+        const gridProperties = grid ? ` style:layout-grid-mode="line" style:layout-grid-lines="${grid.lines}" style:layout-grid-base-height="${grid.pitch}pt" style:layout-grid-ruby-height="0pt" style:layout-grid-display="false" style:layout-grid-print="false"` : "";
         // Keep letter-sync before num-format: Writer merges these in import order.
-        await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties${pageNumberFormat === "lowerLetter" || pageNumberFormat === "upperLetter" ? ' style:num-letter-sync="true"' : ""} style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(pageNumberFormat)]}" fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
+        await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties${pageNumberFormat === "lowerLetter" || pageNumberFormat === "upperLetter" ? ' style:num-letter-sync="true"' : ""} style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(pageNumberFormat)]}" fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}${gridProperties}/>`);
         if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
         if (stories?.footer.length) {
           // DOCX reserves the body-to-footer region, with at least 1mm of footer
@@ -1411,6 +1416,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const format = formats[numbering?.format ?? ""] ?? (kind === "endnote" ? "i" : "1");
       yield encoder.encode(`<text:notes-configuration text:note-class="${kind}"${kind === "endnote" ? ' text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor"' : ""} style:num-format="${format}"${format === "A" || format === "a" ? ' style:num-letter-sync="true"' : ""} text:start-value="${Math.max(0, (numbering?.start ?? 1) - 1)}"${kind === "footnote" ? ` text:start-numbering-at="${numbering?.restart === "eachPage" ? "page" : "document"}"` : ""}/>`);
     }
+    if (hasLineGrid) yield encoder.encode('<style:default-page-layout><style:page-layout-properties style:layout-grid-standard-mode="true"/></style:default-page-layout>');
     yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);
     if (dataStyles.has("N0")) yield encoder.encode('<number:number-style style:name="N0"><number:number number:min-integer-digits="1"/></number:number-style>');

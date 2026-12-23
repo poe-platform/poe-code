@@ -1,0 +1,32 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "edit": "Set only common Effect style:text-outline to false. Inherited and Child lose outline; direct-same stays outlined; direct-off stays ordinary.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "97af70ca65d97a0927cea0ee12e4818ed902ae0e59855bba4509de8eed0f676e",
+      "commonOutline": "true"
+    },
+    {
+      "name": "child",
+      "sha256": "2184f8dbf14a216c05e0b2de568ca00fbabc9d209e8805c3108b259d4175bff9",
+      "commonOutline": "true"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "6ec14c4bff2c94d11e0e93fd3d010dd2992915674511dc7c7176a399ee6df45d",
+      "commonOutline": "true"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "425a1a0cfec0e62fe7cd11a992b535f7e0b5edd95ad9e958c002e66c90b7993f",
+      "commonOutline": "true"
+    }
+  ]
+}

@@ -34,11 +34,23 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), outline: attr(properties, "text-outline"), properties};
-  });
+  const allStyles = [...content, ...styles].filter(node => node.localName === "style");
+  function outline(name: string | undefined): string | undefined {
+    const style = allStyles.find(node => attr(node, "name") === name);
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "text-outline")) ?? outline(attr(style, "parent-style-name"));
+  }
+  const runs: {text: string; outline: string | undefined; properties: XmlElement}[] = [];
+  function visit(node: XmlElement, inherited?: string) {
+    const effective = outline(attr(node, "style-name")) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      const style = allStyles.find(style => attr(style, "name") === attr(node, "style-name"))!;
+      runs.push({text: text(node), outline: effective, properties: style.children.find(child => child.localName === "text-properties")!});
+    } else for (const child of node.children) visit(child, effective);
+  }
+  visit(content.find(node => node.localName === "body")!);
+  return runs;
 }
 
 // Recorded LibreOffice WASM converter 2.7.2 ODT enables style:text-outline only for outline-1.
@@ -88,7 +100,7 @@ it("keeps inherited outline and explicit resets in streamed table-cell runs", as
   const cases = [
     ["Before ", "", undefined],
     [" café  🙂 ".repeat(2000), '<w:rStyle w:val="Child"/>', "true"],
-    ["Reset", '<w:rStyle w:val="Child"/><w:outline w:val="0"/>', undefined],
+    ["Reset", '<w:rStyle w:val="Child"/><w:outline w:val="0"/>', "false"],
     ["Enabled", '<w:outline/>', "true"],
     ["False", '<w:outline w:val="false"/>', undefined],
     [" After", "", undefined]

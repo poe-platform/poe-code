@@ -8,6 +8,9 @@ import {docxPictureTone} from "./docx-picture-tone.js";
 
 /** Bake DrawingML tone changes that ODF graphic properties cannot represent. */
 export async function retainImageTone(storage: PagedStorage, image: RetainedImage, signal: AbortSignal): Promise<RetainedImage> {
+  // The exact DrawingML washout preset stays editable and keeps its source bitmap.
+  if (image.brightness === 70000 && image.contrast === -70000)
+    return {...image, colorMode: "watermark", brightness: 0, contrast: 0};
   // DrawingML import truncates thousandths to signed whole percentages.
   const brightness = Math.trunc((image.brightness ?? 0) / 1000);
   const contrast = Math.trunc((image.contrast ?? 0) / 1000);

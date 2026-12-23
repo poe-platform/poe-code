@@ -1,0 +1,125 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "note": "The recorded PDF stores author/date together in T and a zero M. The existing PDF writer preserves author/date separately in T/M. Unsupported author characters were already replaced by the reference RTF exporter. No pixel or font equivalence is asserted.",
+  "cases": [
+    {
+      "name": "docx-none",
+      "inputSHA256": "2e8d90a7d18c92246eac36285a5600c9d29757f9d6378c36f480f44f718f4499",
+      "referencePdfSHA256": "4da5e9b06cd3f41667fa680e61b3e109c4f2db96cc99c9e976a8388c2a95332f",
+      "body": "Before MARKER after.\nSecond body paragraph.\n",
+      "comments": [],
+      "referenceAnnotations": []
+    },
+    {
+      "name": "docx-single",
+      "inputSHA256": "eb1a32565adc3cac6a507a80b475329fe67e994c5cc486d8a0fa4922ff1321ec",
+      "referencePdfSHA256": "a8ff144fc9f32fc001d1af74398f600a4073562471eac49ea4c99fe5ff6d2aaf",
+      "body": "Before MARKER after.\nSecond body paragraph.\n",
+      "comments": [
+        {
+          "contents": "COMMENT MARKER",
+          "author": "Review Author",
+          "date": "D:20260101000000Z"
+        }
+      ],
+      "referenceAnnotations": [
+        {
+          "type": [
+            0,
+            "Text"
+          ],
+          "info": {
+            "content": "COMMENT MARKER",
+            "name": "",
+            "title": "Review Author, 01/01/26, ",
+            "creationDate": "",
+            "modDate": "D:00000000000000Z",
+            "subject": "",
+            "id": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-pair",
+      "inputSHA256": "fa258ef174739047ec2389af3b31aabc40d0e9d4484402de9d2ae0930fa1ad46",
+      "referencePdfSHA256": "b8b5a797dfbc73d4cd15a765ad4e0420a0bf67572ad32669676774faedaeaf6c",
+      "body": "Before MARKER after.\nSecond body paragraph.\n",
+      "comments": [
+        {
+          "contents": "Révision α\nSecond line",
+          "author": "Zoë ?ukasz",
+          "date": "D:20260101000000Z"
+        },
+        {
+          "contents": "Comment β\nSecond line",
+          "author": "Reviewer ?",
+          "date": "D:20260101000000Z"
+        }
+      ],
+      "referenceAnnotations": [
+        {
+          "type": [
+            0,
+            "Text"
+          ],
+          "info": {
+            "content": "Révision α\nSecond line",
+            "name": "",
+            "title": "Zoë ?ukasz, 01/01/26, ",
+            "creationDate": "",
+            "modDate": "D:00000000000000Z",
+            "subject": "",
+            "id": ""
+          }
+        },
+        {
+          "type": [
+            0,
+            "Text"
+          ],
+          "info": {
+            "content": "Comment β\nSecond line",
+            "name": "",
+            "title": "Reviewer ?, 01/01/26, ",
+            "creationDate": "",
+            "modDate": "D:00000000000000Z",
+            "subject": "",
+            "id": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-single",
+      "inputSHA256": "a5b10765d0984fe30f1e69b5bb5286a2219ffbf620cdc7a4b9b867af361ac4b3",
+      "referencePdfSHA256": "141f0cc88bd866da503c790d1bc0b5bdec81e74f7cd7eb8fdbb0367e80c470fb",
+      "body": "Before after.\nSecond body paragraph.\n",
+      "comments": [
+        {
+          "contents": "COMMENT MARKER",
+          "author": "Review Author",
+          "date": "D:20260101000000Z"
+        }
+      ],
+      "referenceAnnotations": [
+        {
+          "type": [
+            0,
+            "Text"
+          ],
+          "info": {
+            "content": "COMMENT MARKER",
+            "name": "",
+            "title": "Review Author, 01/01/26, ",
+            "creationDate": "",
+            "modDate": "D:00000000000000Z",
+            "subject": "",
+            "id": ""
+          }
+        }
+      ]
+    }
+  ]
+}

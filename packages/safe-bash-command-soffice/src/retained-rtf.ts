@@ -1,4 +1,4 @@
-import {RetainedDocxComments} from "./retained-docx-comments.js";
+import {RetainedDocxComments, type RetainedComment} from "./retained-docx-comments.js";
 import {RetainedRtfComments} from "./retained-rtf-comment-import.js";
 import {RtfPdfEndnote} from "./rtf-pdf-endnote.js";
 import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
@@ -540,6 +540,14 @@ export class RetainedRtfText {
   }
   commentMarks(snapshot: RetainedTextSnapshot, index: number) {
     return this.commentRecords.marks(snapshot.firstBlock + index);
+  }
+  async *comments(snapshot: RetainedTextSnapshot, index: number): AsyncGenerator<RetainedComment> {
+    for await (const comment of this.commentRecords.read(snapshot.firstBlock + index)) {
+      if (!comment.date.size) {yield comment; continue;}
+      const date = new TextDecoder().decode(await this.storage.read(comment.date.position, comment.date.size));
+      const bytes = new TextEncoder().encode(`D:${date.replaceAll("-", "").replaceAll(":", "").replace("T", "")}`);
+      yield {...comment, date: {position: await this.storage.append(bytes), size: bytes.length}};
+    }
   }
   async notePart(snapshot: RetainedTextSnapshot, kind: "footnote" | "endnote") {
     const at = BigInt(snapshot.firstBlock * 4 + (kind === "endnote" ? 2 : 0));

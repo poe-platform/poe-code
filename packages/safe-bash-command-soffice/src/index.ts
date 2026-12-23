@@ -5849,6 +5849,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   }
   paragraph();
   if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize, ...(emptyParagraphTabs?.length ? {tabStops: emptyParagraphTabs} : {})});
+  if (pdf) for (const [index, block] of blocks.entries()) {
+    const notes = comments.pdf(index);
+    if (notes.length) block.comments = notes;
+  }
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;

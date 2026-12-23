@@ -399,7 +399,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
-        if (editable === "docx" && !storyDepth && !noteDepth && depth &&
+        if ((pdf || editable === "docx") && !storyDepth && !noteDepth && depth &&
             ["annotation", "atnauthor", "atnid", "atndate", "atnref", "atrfstart", "atrfend"].includes(word) &&
             !(yield {kind: "group-read", index: (depth - 1) * 23})) {
           if (pending) {yield pending; pending = undefined;}

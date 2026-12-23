@@ -14,6 +14,7 @@ const body = (value: string) => escapeHtmlText(value).replaceAll("\n", '</w:t><w
 export class RtfDocxComments {
   readonly marks = new Map<number, (Mark & {reference?: string})[]>();
   private readonly references = new Map<string, number>();
+  private readonly notes: {contents: string; author: string; date: string}[] = [];
   private destination: RtfCommentDestination = "annotation";
   private value = "";
   private author = "";
@@ -35,6 +36,8 @@ export class RtfDocxComments {
     else if (step.active) {this.destination = step.destination; this.value = "";}
     else if (step.destination === "annotation") {
       this.paragraphs.push(this.contents);
+      this.notes.push({contents: this.paragraphs.join("\n"), author: this.author,
+        date: this.date ? `D:${this.date.replaceAll("-", "").replaceAll(":", "").replace("T", "")}` : ""});
       if (this.reference !== undefined) this.references.set(this.reference, this.id);
       else this.add(block, {offset, kind: "point", id: this.id});
       this.xml += `<w:comment w:id="${this.id++}" w:author="${escaped(this.author)}" w:initials="${escaped(this.initials)}"${this.date ? ` w:date="${escaped(this.date)}"` : ""}>`
@@ -50,6 +53,13 @@ export class RtfDocxComments {
   }
   private add(block: number, mark: Mark & {reference?: string}) {
     const marks = this.marks.get(block) ?? []; marks.push(mark); this.marks.set(block, marks);
+  }
+  pdf(block: number) {
+    return (this.marks.get(block) ?? []).flatMap(mark => {
+      if (mark.kind === "start") return [];
+      const id = mark.reference === undefined ? mark.id : this.references.get(mark.reference);
+      return id === undefined ? [] : [{offset: mark.offset, ...this.notes[id]!}];
+    });
   }
   text(block: number, value: string, offset: number, opening: string): string {
     if (block !== this.block) {this.block = block; this.cursor = 0;}

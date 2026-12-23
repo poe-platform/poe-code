@@ -688,7 +688,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     let pending: ReturnType<RetainedOfficeBlocks["readStyles"]> extends AsyncIterable<infer T> ? T | undefined : never;
     for await (const current of this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16))) {
       if (pending && pending.start + pending.length === current.start && (pending.rotation && (await import("./docx-character-rotation.js")).sameRotatedRun(pending, current)
-        || endnote && !pending.markerAdvance && !pending.image && !pending.math && !pending.pageField && (await import("./docx-run-size.js")).sameDocxRunProperties(pending, current))) pending.length += current.length;
+        || endnote && pending.uri?.position === current.uri?.position && pending.uri?.size === current.uri?.size
+          && !pending.markerAdvance && !pending.image && !pending.math && !pending.pageField && (await import("./docx-run-size.js")).sameDocxRunProperties(pending, current))) pending.length += current.length;
       else { if (pending) yield pending; pending = current; }
     }
     if (pending) yield pending;

@@ -3586,7 +3586,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       // Share the existing body-line selection across bounded shaping windows.
       // Only one pending rectangle survives; URI gaps finish it immediately.
-      const selection = shaped && bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
+      const selection = shaped && (bodyFit || endnoteSeparator !== undefined) && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
         ? async (uri: {position: number; size: number} | undefined, rect: readonly number[]) => {
           if (link?.uri.position !== uri?.position || link?.uri.size !== uri?.size) await finishLink();
           if (!uri) return;

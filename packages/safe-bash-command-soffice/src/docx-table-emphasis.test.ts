@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const reset = '<w:b w:val="false"/><w:i w:val="false"/>';
 const document = (plain = false) => {
   const cell = (content: string) => `<w:tc><w:p>${content}</w:p></w:tc>`;
@@ -35,14 +35,14 @@ for (const plain of [false, true]) it(`preserves table run fonts, false override
     const pdf = PdfDocument.load(route === "sync" || route === "bytes" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf"));
     assert.equal(pdf.pageCount, 1);
     const expected = [
-      ["Before ", "Helvetica"], ["Target", "Helvetica-Bold"], [" After", "Helvetica"],
-      ["First AlphaFirst Beta", "Helvetica"], ["Second Alpha", plain ? "Helvetica" : "Helvetica-Bold"],
-      ["Second Beta", plain ? "Helvetica" : "Helvetica-Oblique"], ["café ", "Helvetica"],
-      ["Bold", plain ? "Helvetica" : "Helvetica-Bold"], [" Reset ", "Helvetica"],
-      ["Both", plain ? "Helvetica" : "Helvetica-BoldOblique"], [" EndLastAfter table", "Helvetica"]
+      ["Before ", "LiberationSans"], ["Target", "LiberationSans-Bold"], [" After", "LiberationSans"],
+      ["First AlphaFirst Beta", "LiberationSans"], ["Second Alpha", plain ? "LiberationSans" : "LiberationSans-Bold"],
+      ["Second Beta", plain ? "LiberationSans" : "LiberationSans-Italic"], ["café ", "LiberationSans"],
+      ["Bold", plain ? "LiberationSans" : "LiberationSans-Bold"], [" Reset ", "LiberationSans"],
+      ["Both", plain ? "LiberationSans" : "LiberationSans-BoldItalic"], [" EndLastAfter table", "LiberationSans"]
     ];
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.deepEqual(glyphs.filter(glyph => glyph.unicode.trim()).map(glyph => [glyph.unicode, glyph.fontName]),
+    assert.deepEqual(glyphs.flatMap(glyph => Array.from(glyph.unicode).filter(character => character.trim()).map(character => [character, glyph.fontName])),
       expected.flatMap(([text, font]) => Array.from(text!).filter(character => character.trim()).map(character => [character, font])));
     assert.deepEqual(input, original);
     assert.deepEqual(await readFuseFile(fs, "/doc.docx"), original);
@@ -77,8 +77,8 @@ for (const route of ["sync", "bytes"] as const) it(`preserves explicit false ove
   const files = new Map([["/doc.docx", input]]), args = ["--convert-to", "pdf", "/doc.docx"];
   const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(PdfDocument.load(files.get("/doc.pdf")!).getPage(0).evaluateDisplayList().glyphs.map(glyph => [glyph.unicode, glyph.fontName]),
-    [["ResetResetReset", "Helvetica"], ["Bold", "Helvetica-Bold"], ["Italic", "Helvetica-Oblique"], ["Both", "Helvetica-BoldOblique"]]
+  assert.deepEqual(PdfDocument.load(files.get("/doc.pdf")!).getPage(0).evaluateDisplayList().glyphs.flatMap(glyph => Array.from(glyph.unicode, character => [character, glyph.fontName])),
+    [["ResetResetReset", "LiberationSans"], ["Bold", "LiberationSans-Bold"], ["Italic", "LiberationSans-Italic"], ["Both", "LiberationSans-BoldItalic"]]
       .flatMap(([text, font]) => Array.from(text!, character => [character, font])));
   assert.deepEqual(files.get("/doc.docx"), input);
 });

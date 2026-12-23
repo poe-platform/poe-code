@@ -9905,6 +9905,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "layers") {
                 return { exitCode: 0, stdout: "Coalesce\nCompareAny\nCompareClear\nCompareOverlay\nDispose\nOptimize\nOptimizeFrame\nOptimizePlus\nOptimizeTransparency\nRemoveDups\nRemoveZero\nComposite\nMerge\nFlatten\nMosaic\nTrimBounds\n", stderr: "" };
             }
+            if (listType === "orientation") {
+                return { exitCode: 0, stdout: "TopLeft\nTopRight\nBottomRight\nBottomLeft\nLeftTop\nRightTop\nRightBottom\nLeftBottom\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

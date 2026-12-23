@@ -69,6 +69,17 @@ it("preserves existing colour description, timing and SPS bytes on repeat edits"
   assert.equal(parseH264Sps(changed).fps, parseH264Sps(original).fps);
 });
 
+it("replaces chroma location while preserving the rest of VUI", () => {
+  const budget = new MediaBudgetTracker();
+  const changed = rewriteH264Sps(expected, undefined, undefined, budget, 5);
+  assert.deepEqual(parseH264Sps(changed), { ...parseH264Sps(expected), chromaLocation: "bottom" });
+  assert.deepEqual(rewriteH264Sps(changed, undefined, undefined, budget, 5), changed);
+  assert.deepEqual(Buffer.from(rewriteH264Sps(changed, undefined, undefined, budget, 0)), expected);
+  const primaries = rewriteH264Sps(changed, undefined, 9, budget);
+  assert.equal(parseH264Sps(primaries).chromaLocation, "bottom");
+  assert.deepEqual(rewriteH264Sps(primaries, undefined, 1, budget), changed);
+});
+
 it("adds VUI to an SPS with no VUI while preserving dimensions", () => {
   const bits = new BitWriter();
   bits.writeBits(0x6742001e, 32);
@@ -86,6 +97,8 @@ it("adds VUI to an SPS with no VUI while preserving dimensions", () => {
   assert.equal(parsed.levelIdc, 41);
   assert.equal(parsed.colorRange, "tv");
   assert.deepEqual(rewriteH264Sps(updated, 41, 1, new MediaBudgetTracker()), updated);
+  const chromaOnly = rewriteH264Sps(sps, undefined, undefined, new MediaBudgetTracker(), 1);
+  assert.deepEqual(parseH264Sps(chromaOnly), { ...parseH264Sps(sps), chromaLocation: "center" });
 });
 
 for (const option of ["level=bogus", "level=4.15", "colour_primaries=256", "colour_primaries=-1", "colour_primaries=1.5", "colour_primaries=", "level=4.1:bogus=1"]) {

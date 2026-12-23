@@ -75,7 +75,8 @@ import { parseVideoSegmentGraph, partitionVideoSegments } from "./video-segment.
 import { createAudioTimestampTransform } from "./audio-clock.js";
 import { audioSpeakerMasks, parseAudioChannelCount, parseAudioChannelLayout } from "./audio-channel-layout.js";
 import { parseColorRgba } from "./ffmpeg-colors.js";
-import { encodeH264PresetTrack, h264Presets } from "@poe-code/mp4-ast";
+import { buildAvcC, encodeH264PresetTrack, h264Presets, parseAvcC } from "@poe-code/mp4-ast";
+import { rewriteH264Sps } from "./h264-metadata.js";
 import { parseFeedbackGraph, applyFeedback } from "./feedback.js";
 import { setparams } from "./setparams.js";
 import { applyOutputColors, colorOptions, parseOutputColorOption, type OutputColorOption } from "./color-options.js";
@@ -24918,8 +24919,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (h264Encoding && (videoLevel !== undefined || videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
               // The format filter already removed chroma; encode those gray frames in the supported YUV420 layout.
               const encoderPixelFormat = rawPixelFormat === "gray" || rawPixelFormat === "gray8" ? "yuv420p" : rawPixelFormat;
-              workingDoc = { ...workingDoc, tracks: await mapWork(workingDoc.tracks, track =>
-                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, encoderPixelFormat, undefined, videoLevel), context.signal) };
+              workingDoc = applyOutputColors(workingDoc, outputColors);
+              workingDoc = { ...workingDoc, tracks: await mapWork(workingDoc.tracks, track => {
+                const encoded = encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, encoderPixelFormat, undefined, videoLevel);
+                const chromaLocation = track.codecDescriptions[0]?.chromaLocation;
+                const location = ["left", "center", "topleft", "top", "bottomleft", "bottom"].indexOf(chromaLocation ?? "");
+                if (encoded === track || location < 0) return encoded;
+                return { ...encoded, codecDescriptions: encoded.codecDescriptions.map(codec => ({
+                  ...codec, chromaLocation,
+                  avcC: codec.avcC && parseAvcC(buildAvcC(codec.avcC.sps.map(sps =>
+                    rewriteH264Sps(sps, undefined, undefined, budget, location)), codec.avcC.pps))
+                })) };
+              }, context.signal) };
             }
 
             if (filterInvalidData && logLevel >= 16) {

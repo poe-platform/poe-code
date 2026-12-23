@@ -1,11 +1,11 @@
 import { BitReader, BitWriter, concatBytes, escapeRbsp, unescapeRbsp, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 
 /** Patch SPS syntax while preserving unrelated VUI fields and encoded picture data. */
-export function rewriteH264Sps(nal: Uint8Array, level: number | undefined, primaries: number | undefined, budget: MediaBudgetTracker): Uint8Array {
+export function rewriteH264Sps(nal: Uint8Array, level: number | undefined, primaries: number | undefined, budget: MediaBudgetTracker, chromaLocation?: number): Uint8Array {
   const rbsp = unescapeRbsp(nal);
   if (rbsp.length < 5 || (rbsp[0]! & 31) !== 7) throw new Error("Invalid H.264 SPS");
   if (level !== undefined) rbsp[3] = level;
-  if (primaries === undefined) return escapeRbsp(rbsp);
+  if (primaries === undefined && chromaLocation === undefined) return escapeRbsp(rbsp);
   const bits = new BitReader(rbsp, 32);
   bits.readUE(); // seq_parameter_set_id
   if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].includes(rbsp[1]!)) {
@@ -56,6 +56,10 @@ export function rewriteH264Sps(nal: Uint8Array, level: number | undefined, prima
       matrix = bits.readBits(8);
     }
   }
+  const chromaOffset = bits.bitOffset;
+  if (chromaLocation !== undefined && vui && bits.readBit()) {
+    bits.readUE(); bits.readUE(); // previous top/bottom field chroma locations
+  }
   const tailOffset = bits.bitOffset;
   let end = rbsp.length * 8;
   while (end > 0 && ((rbsp[(end - 1) >>> 3]! >>> (7 - ((end - 1) & 7))) & 1) === 0) end--;
@@ -68,18 +72,30 @@ export function rewriteH264Sps(nal: Uint8Array, level: number | undefined, prima
     bits.bitOffset = vuiOffset + 1;
     while (bits.bitOffset < signalOffset) writer.writeBit(bits.readBit());
   } else writer.writeBits(0, 2); // absent aspect ratio and overscan
-  writer.writeBit(1); // video_signal_type_present_flag
-  writer.writeBits(format, 3);
-  writer.writeBit(fullRange);
-  writer.writeBit(1); // colour_description_present_flag
-  writer.writeBits(primaries, 8);
-  writer.writeBits(transfer, 8);
-  writer.writeBits(matrix, 8);
+  if (primaries !== undefined) {
+    writer.writeBit(1); // video_signal_type_present_flag
+    writer.writeBits(format, 3);
+    writer.writeBit(fullRange);
+    writer.writeBit(1); // colour_description_present_flag
+    writer.writeBits(primaries, 8);
+    writer.writeBits(transfer, 8);
+    writer.writeBits(matrix, 8);
+  } else if (vui) {
+    bits.bitOffset = signalOffset;
+    while (bits.bitOffset < chromaOffset) writer.writeBit(bits.readBit());
+  } else writer.writeBit(0);
+  if (chromaLocation !== undefined) {
+    writer.writeBit(chromaLocation !== 0 ? 1 : 0);
+    if (chromaLocation !== 0) {
+      writer.writeUE(chromaLocation); // chroma_sample_loc_type_top_field
+      writer.writeUE(chromaLocation); // chroma_sample_loc_type_bottom_field
+    }
+  } else if (!vui) writer.writeBit(0);
   if (vui) {
     bits.bitOffset = tailOffset;
     while (bits.bitOffset < end) { budget.checkCpu(); writer.writeBit(bits.readBit()); }
   } else {
-    writer.writeBits(0, 6); // chroma location, timing, NAL/VCL HRD, pic_struct, restriction
+    writer.writeBits(0, 5); // timing, NAL/VCL HRD, pic_struct, restriction
     writer.writeRbspTrailingBits();
   }
   return escapeRbsp(writer.toUint8Array());

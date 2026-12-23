@@ -173,7 +173,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let hasStyle = false, mark = paragraphMarkHidden ? "<w:rPr><w:vanish/></w:rPr>" : "";
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
         if (run.length === 0 && !run.documentField && !run.pageField) mark = docxParagraphMark({...run, hidden: paragraphMarkHidden});
-        if (run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.languageAsian || run.languageCs || run.language || run.position || run.hidden !== undefined || run.outline !== undefined || run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.shading !== undefined || run.highlight || (run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "sequence" || run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.insertion || run.languageAsian || run.languageCs || run.language || run.position || run.hidden !== undefined || run.outline !== undefined || run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.shading !== undefined || run.highlight || (run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "sequence" || run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       yield encoder.encode(`<w:p>${fill || rtl || tabs || list || mark || heading || paragraphOutline || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${list ? `<w:numPr><w:ilvl w:val="${list.level}"/><w:numId w:val="${list.id}"/></w:numPr>` : ""}${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${paragraphOutline ? `<w:outlineLvl w:val="${paragraphOutline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}`);
       let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
@@ -188,9 +188,26 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let horizontalScale: number | undefined;
       let familyCs: string | undefined;
       let sizeCs: number | undefined;
+      let insertionId: number | undefined;
       let hidden: boolean | undefined, position: number | undefined, outline: boolean | undefined, verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, caps: boolean | undefined, smallCaps: boolean | undefined, bold: boolean | undefined, boldCs: boolean | undefined, italic: boolean | undefined, italicCs: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
+        if (insertionId !== run.insertion?.id) {
+          yield encoder.encode((bold !== undefined ? escape(decoder.decode()) + "</w:t></w:r>" : "") + docxRubyMarkup(ruby, undefined)
+            + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "")
+            + (documentField ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + (insertionId === undefined ? "" : "</w:ins>"));
+          bold = undefined; ruby = undefined; pageField = undefined; uri = undefined; documentField = undefined;
+          insertionId = run.insertion?.id;
+          if (run.insertion) {
+            const {author, date} = run.insertion;
+            yield encoder.encode(`<w:ins w:id="${insertionId}" w:author="`);
+            for (let offset = 0; offset < author.size; offset += 1024) {
+              signal.throwIfAborted();
+              yield encoder.encode(escape(decoder.decode(await storage.read(author.position + offset, Math.min(1024, author.size - offset)), {stream: true})).replaceAll('"', "&quot;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;"));
+            }
+            yield encoder.encode(escape(decoder.decode()) + `"${date ? ` w:date="${date}"` : ""}>`);
+          }
+        }
         if (run.dropdown || run.noteId) {
           if (ruby) {yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + docxRubyMarkup(ruby, undefined)); ruby = undefined; bold = undefined;}
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
@@ -283,6 +300,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield* markedText(new Uint8Array());
       }
       yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + "</w:t></w:r>" : "") + docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      if (insertionId !== undefined) yield encoder.encode("</w:ins>");
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
       if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');

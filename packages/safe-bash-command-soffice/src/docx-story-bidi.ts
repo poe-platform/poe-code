@@ -9,7 +9,7 @@ import {cosNumber, type PdfContentNode} from "@poe-code/pdf-ast";
 import type {DocBlock} from "./html.js";
 import type {DocxStoryLine, DocxStoryPart} from "./docx-stories.js";
 
-type Style = Omit<NonNullable<DocBlock["styles"]>[number], "uri" | "image" | "math"> & {length: number; uri?: never; image?: never; math?: never};
+type Style = Omit<NonNullable<DocBlock["styles"]>[number], "uri" | "image" | "math" | "insertion"> & {length: number; uri?: never; image?: never; math?: never};
 export type DocxStoryShapedLine = ReturnType<NonNullable<ReturnType<typeof docxBidiText<Style>>>["line"]> & {storyDecorations?: PdfContentNode[]};
 
 /** Plain page-story paragraphs share the body's bounded shaper and line spans. */

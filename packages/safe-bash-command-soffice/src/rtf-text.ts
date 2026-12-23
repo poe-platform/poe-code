@@ -17,6 +17,7 @@ export interface RtfNoteStyle {
 export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
 
 export type RtfTextStep =
+  | {readonly kind: "revision-author"; readonly index: number; readonly value: string; readonly end: boolean}
   | {readonly kind: "sequence"; readonly name: string; readonly restart?: number; readonly repeat?: boolean}
   | {readonly kind: "page-reference"; readonly target: string}
   | {readonly kind: "reference-scan"; readonly step: RtfTextStep}
@@ -63,8 +64,8 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly languageId: number; readonly languageAsianId: number; readonly languageCsId: number; readonly listLabel?: boolean; readonly list?: RtfList | undefined; readonly ruby?: DocxRuby | undefined; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly paragraphFill?: number; readonly paragraphMarkHidden?: boolean; readonly outlineLevel: number; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly sequenceField?: Extract<DocxDocumentField, {name: "sequence"}> | undefined; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageReference?: {id: number; target: string} | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly direction: "ltr" | "rtl"; readonly alignment: "left" | "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly shading: number; readonly font: number; readonly fontCs: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly characterSpacing: number | undefined; readonly horizontalScale?: number | undefined; readonly hidden?: boolean | undefined; readonly smallCaps?: boolean | undefined; readonly caps?: boolean | undefined; readonly outline?: boolean | undefined; readonly shadow?: boolean | undefined; readonly bold: boolean; readonly boldCs: boolean; readonly italicCs: boolean; readonly italic: boolean; readonly imprint?: boolean | undefined; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly sizeCs: number; readonly baselineRise: number; readonly position?: number | undefined };
-const groupSize = 32;
+  | { readonly kind: "text"; readonly insertion?: {id: number; author: number; date: number}; readonly languageId: number; readonly languageAsianId: number; readonly languageCsId: number; readonly listLabel?: boolean; readonly list?: RtfList | undefined; readonly ruby?: DocxRuby | undefined; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly paragraphFill?: number; readonly paragraphMarkHidden?: boolean; readonly outlineLevel: number; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly sequenceField?: Extract<DocxDocumentField, {name: "sequence"}> | undefined; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageReference?: {id: number; target: string} | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly direction: "ltr" | "rtl"; readonly alignment: "left" | "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly shading: number; readonly font: number; readonly fontCs: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly characterSpacing: number | undefined; readonly horizontalScale?: number | undefined; readonly hidden?: boolean | undefined; readonly smallCaps?: boolean | undefined; readonly caps?: boolean | undefined; readonly outline?: boolean | undefined; readonly shadow?: boolean | undefined; readonly bold: boolean; readonly boldCs: boolean; readonly italicCs: boolean; readonly italic: boolean; readonly imprint?: boolean | undefined; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly sizeCs: number; readonly baselineRise: number; readonly position?: number | undefined };
+const groupSize = 35;
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -73,6 +74,8 @@ const hex = (byte: number | undefined): number => byte === undefined ? -1 : "012
 export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false, html = false): Generator<RtfTextStep, void, number | undefined> {
   let referenceScanned = false;
   let referenceField = 0, referenceTarget = "";
+  let revisionTableDepth = 0, revisionAuthorIndex = 0, revisionAuthorText = "";
+  let insertion = 0, insertionCount = 0, revisionAuthor = 0, revisionDate = 0;
   let bookmarkDepth = 0, bookmarkStart = false, bookmarkText = "";
   let annotationDepth = 0, commentDepth = 0, commentDestination: RtfCommentDestination = "annotation", commentText = "";
   function* flushComment(): Generator<RtfTextStep, void, number | undefined> {
@@ -250,6 +253,22 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number, ruby?: DocxRuby): Generator<RtfTextStep, void, number | undefined> {
+    if (revisionTableDepth) {
+      for (const char of value) {
+        if (char === ";") {
+          yield {kind: "revision-author", index: revisionAuthorIndex++, value: revisionAuthorText, end: true};
+          revisionAuthorText = "";
+        } else {
+          revisionAuthorText += char;
+          const unit = revisionAuthorText.charCodeAt(revisionAuthorText.length - 1);
+          if (revisionAuthorText.length >= 1024 && !(unit >= 0xd800 && unit <= 0xdbff)) {
+            yield {kind: "revision-author", index: revisionAuthorIndex, value: revisionAuthorText, end: false};
+            revisionAuthorText = "";
+          }
+        }
+      }
+      return;
+    }
     if (bookmarkDepth) {
       bookmarkText += value;
       const unit = bookmarkText.charCodeAt(bookmarkText.length - 1);
@@ -402,7 +421,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       }
       yield previous;
     }
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", languageId: editable ? languageId : 0, languageAsianId: editable ? languageAsianId : 0, languageCsId: editable ? languageCsId : 0, list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, paragraphFill, paragraphMarkHidden: paragraphEnd && !!runHidden, outlineLevel, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, sequenceField: resultDepth && resultField === "SEQ" ? sequenceField : undefined, pageReference: resultDepth && resultField === "PAGEREF" ? pageReference : undefined, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment: alignment === "left" && direction === "ltr" ? undefined : alignment, direction, color: color ? color - 1 : 0, autoColor: color === 0, highlight, shading, font, fontCs, autoKerning, characterSpacing, horizontalScale, hidden: paragraphEnd ? undefined : runHidden, smallCaps, caps, shadow, bold, boldCs, italicCs, italic, imprint, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), outline, underline, script, size: ruby?.size ?? fontSize / 2, sizeCs: fontSizeCs / 2, baselineRise: 0, position: textPosition || undefined, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...(insertion && !storyDepth && !noteDepth ? {insertion: {id: insertion, author: revisionAuthor, date: revisionDate}} : {}), languageId: editable ? languageId : 0, languageAsianId: editable ? languageAsianId : 0, languageCsId: editable ? languageCsId : 0, list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, paragraphFill, paragraphMarkHidden: paragraphEnd && !!runHidden, outlineLevel, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, sequenceField: resultDepth && resultField === "SEQ" ? sequenceField : undefined, pageReference: resultDepth && resultField === "PAGEREF" ? pageReference : undefined, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment: alignment === "left" && direction === "ltr" ? undefined : alignment, direction, color: color ? color - 1 : 0, autoColor: color === 0, highlight, shading, font, fontCs, autoKerning, characterSpacing, horizontalScale, hidden: paragraphEnd ? undefined : runHidden, smallCaps, caps, shadow, bold, boldCs, italicCs, italic, imprint, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), outline, underline, script, size: ruby?.size ?? fontSize / 2, sizeCs: fontSizeCs / 2, baselineRise: 0, position: textPosition || undefined, value } as const;
     if (label) yield {...step, listLabel: true, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, strike: paragraphList?.levels[listLevel]?.strike ?? step.strike, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, sequenceField: undefined, formField: undefined};
     if (!storyDepth && paragraphEnd) paragraphStart = true;
     // Retain one lookahead character; importers materialize legacy spaces after resolving the font.
@@ -463,8 +482,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * groupSize + 25, value: Math.abs(textPosition) * 2 + (textPosition < 0 ? 1 : 0)};
       yield {kind: "list-write", index: depth * 4096 + 3, value: listSelection * 16 + listLevel};
       yield {kind: "list-write", index: depth * 4096 + 7, value: legacySelected};
+      yield {kind: "group-write", index: depth * groupSize + 32, value: insertion};
+      yield {kind: "group-write", index: depth * groupSize + 33, value: revisionAuthor};
+      yield {kind: "group-write", index: depth * groupSize + 34, value: revisionDate};
       depth++;
     } else if (byte === 125) {
+      if (revisionTableDepth === depth) {revisionTableDepth = 0; revisionAuthorText = "";}
       if (bookmarkDepth && bookmarkDepth === depth) {
         if (bookmarkText) yield {kind: "bookmark-text", value: bookmarkText};
         yield {kind: "bookmark-end", start: bookmarkStart};
@@ -617,6 +640,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield {kind: "tab-group", active: false};
         depth--;
         paragraphFill = (yield {kind: "group-read", index: depth * groupSize + 31}) ?? 0;
+        insertion = (yield {kind: "group-read", index: depth * groupSize + 32}) ?? 0;
+        revisionAuthor = (yield {kind: "group-read", index: depth * groupSize + 33}) ?? 0;
+        revisionDate = (yield {kind: "group-read", index: depth * groupSize + 34}) ?? 0;
         const languageState = (yield {kind: "group-read", index: depth * groupSize + 28}) ?? 0;
         languageAsianId = Math.floor(languageState / 262144);
         languageId = Math.floor(languageState / 4) % 65536; languageRun = languageState % 4;
@@ -710,6 +736,18 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (pending) {yield pending; pending = undefined;}
           bookmarkDepth = depth; bookmarkStart = word === "bkmkstart"; hidden = false;
           continue;
+        }
+        if (word === "revtbl" && depth && !(yield {kind: "group-read", index: (depth - 1) * groupSize})) {
+          revisionTableDepth = depth; revisionAuthorIndex = 0; revisionAuthorText = ""; hidden = false;
+          continue;
+        }
+        if (!hidden && !revisionTableDepth && !storyDepth && !noteDepth) {
+          if (word === "revised") insertion = ++insertionCount;
+          else if (word === "revauth" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
+            revisionAuthor = parameter; if (insertion) insertion = ++insertionCount;
+          } else if (word === "revdttm" && hasParameter && Number.isInteger(parameter) && parameter >= -2147483648 && parameter <= 4294967295) {
+            revisionDate = parameter >>> 0; if (insertion) insertion = ++insertionCount;
+          }
         }
         if ((pdf || editable) && !storyDepth && !noteDepth && depth &&
             ["annotation", "atnauthor", "atnid", "atndate", "atnref", "atrfstart", "atrfend"].includes(word) &&

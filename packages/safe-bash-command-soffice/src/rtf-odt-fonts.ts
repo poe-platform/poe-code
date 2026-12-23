@@ -1,3 +1,4 @@
+import {rtfOdtInsertions} from "./rtf-odt-insertions.js";
 import {rtfOdtBookmarks} from "./rtf-odt-bookmarks.js";
 import {rtfOdtComments} from "./rtf-odt-comments.js";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
@@ -702,6 +703,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     const layout = sized || margined || header || footer ? `<office:automatic-styles>${[...storyStyles].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("")}<style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width ?? 612}pt" fo:page-height="${height ?? 792}pt" ${margin}/>${headerLayout}${footerLayout}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"${header || footer ? `>${header ? `<style:header>${header}</style:header>` : ""}${footer ? `<style:footer>${footer}</style:footer>` : ""}</style:master-page>` : "/>"}</office:master-styles>` : "";
     parts.set("styles.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${tag(styles, styles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + layout)}`));
   }
+  rtfOdtInsertions(parts, blocks, signal);
   if (source) await rtfOdtComments(parts, source, signal);
   signal.throwIfAborted();
   return createStoredZipArchive(Object.fromEntries(parts));

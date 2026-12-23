@@ -1,0 +1,220 @@
+[
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "023f136ea854da55c73b32de9203e5895cadf20419dfb67058b2ee0fae4944cd",
+    "revisions": [],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-insertion",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "250bb329e3f2c376747cc2e1bfa15238cbe338a7f1abb93909677f78045f2d7b",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-explicit-on",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised1\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "9d0335b27077eab7876237afaf5127306a171be161d10d26cdbb761fe9dc90a0",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-insertion-off",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised0\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "8babfc66450f304572d1ffe538a68e79577db8a5cd203002af2023f1b8c13d1a",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-plain-reset",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 new {\\plain\\f0\\fs22\\kerning1 visible} more} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "c5a00f12802b6f5e5482178d296f6f5f38ebaef2ee197b286aa9683fc9c00070",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "new visible more",
+        "start": 7,
+        "end": 23
+      }
+    ],
+    "pdfText": "Before new visible more after.Second visible."
+  },
+  {
+    "name": "docx-authors",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 Ada}{\\revised\\revauth2\\revdttm131683020 Ben} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "bb56d7bbed9df0298647bd987381efc4f9f78f5d8cee01e449ee0ff73fa38367",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "Ada",
+        "start": 7,
+        "end": 10
+      },
+      {
+        "kind": "insertion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "Ben",
+        "start": 10,
+        "end": 13
+      }
+    ],
+    "pdfText": "Before AdaBen after.Second visible."
+  },
+  {
+    "name": "docx-record-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "95031d61341c7a9e68471b6eb1980d40b1e325be6ce97cc4caa0cbff6a384212",
+    "revisions": [],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6df54f584fe5f06873ebe0fbf36ad5667f19df031f5ff2ba18662e763b43d912",
+    "revisions": [],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-insertion",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "d1b94122713ab58361db35b452d6c42b4130f2c291f9a9a030ee5eb25e03ba21",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-explicit-on",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised1\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "febc749b8399c51f93886e12b0897176a314e37bf5eb058ce3198a2b7de5f89b",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-insertion-off",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised0\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "b3f3d0f7e27c44a299cc6b1217d858e1823e3029c0f8a82c7379df778eb693bb",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-plain-reset",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 new {\\plain\\f0\\fs24\\kerning0 visible} more} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "a72b8aba8f301674adcbe78921b080371ad7b179f3477f74a305a6e9c981f5dc",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "new visible more",
+        "start": 7,
+        "end": 23
+      }
+    ],
+    "pdfText": "Before new visible more after.Second visible."
+  },
+  {
+    "name": "odt-authors",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 Ada}{\\revised\\revauth2\\revdttm131683020 Ben} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "f9f52dd67b8b8b9e24cadb484522c7145f17246cde696bade2bb4a10c2e7b0d1",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "Ada",
+        "start": 7,
+        "end": 10
+      },
+      {
+        "kind": "insertion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "Ben",
+        "start": 10,
+        "end": 13
+      }
+    ],
+    "pdfText": "Before AdaBen after.Second visible."
+  },
+  {
+    "name": "odt-record-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "825a8e59d9b00fc6ebd881bf699b5ba90b691c4185248309e821811436083f2a",
+    "revisions": [],
+    "pdfText": "Before draft after.Second visible."
+  }
+]

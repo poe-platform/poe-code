@@ -58,7 +58,7 @@ for (const route of ["sync", "file"] as const) for (const [name, body, paragraph
   ["plain preserves paragraph alignment", String.raw`\qj A\plain B\par C\par\pard D`, [{text: "AB", alignment: "both"}, {text: "C", alignment: "both"}, {text: "D", alignment: "left"}]],
   ["group restoration", String.raw`\qc A{\qr B\par}C\par\pard D`, [{text: "AB", alignment: "right"}, {text: "C", alignment: "center"}, {text: "D", alignment: "left"}]],
   ["last paragraph control", String.raw`\ql A\qc B\qr\par\pard C`, [{text: "AB", alignment: "right"}, {text: "C", alignment: "left"}]],
-  ["Unicode and empty paragraphs", String.raw`\qc\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [{text: "<&é", alignment: "center"}, {text: "😀", alignment: "left"}]]
+  ["Unicode and empty paragraphs", String.raw`\qc\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [{text: "", alignment: "center"}, {text: "", alignment: "center"}, {text: "<&é", alignment: "center"}, {text: "😀", alignment: "left"}]]
 ] as const)
 it(`preserves ${name} (${route})`, async () => {
   const input = encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}\fs22 ${body}}`), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();

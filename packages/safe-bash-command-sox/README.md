@@ -67,7 +67,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-`sox '*.wav' joined.wav` expands quoted input wildcards inside the virtual filesystem and concatenates matches in lexical order. Input patterns support `*`, `?`, bracket sets/ranges, and backslash escapes in directory components; hidden names require an explicit leading dot. `--no-glob` selects the next input literally. Output filenames remain literal. Unmatched patterns retain their original name and fail if that file is absent. Traversal and expansion share the input-byte and work budgets; matches count toward the file limit before audio reads.
+`sox '*.wav' joined.wav` expands quoted input wildcards inside the virtual filesystem and concatenates matches in lexical order. Input patterns support `*`, `?`, bracket sets/ranges (including C-locale POSIX classes such as `[[:digit:]]` and `[[:alpha:]]`), and backslash escapes in directory components; hidden names require an explicit leading dot. `--no-glob` selects the next input literally. Output filenames remain literal. Unmatched patterns retain their original name and fail if that file is absent. Traversal and expansion share the input-byte and work budgets; matches count toward the file limit before audio reads.
 
 `--single-threaded` and `--multi-threaded` are accepted as compatibility hints. Both preserve the same audio output and resource limits; they do not start host threads or promise parallel processing.
 

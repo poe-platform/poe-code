@@ -5,6 +5,28 @@ import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts";
 import type { SoxLimits } from "./index.js";
 
+// POSIX named classes use C-locale byte ranges, independent of the host locale.
+function inCharacterClass(name: string, character: string): boolean | undefined {
+  const code = character.charCodeAt(0);
+  const digit = code >= 48 && code <= 57;
+  const upper = code >= 65 && code <= 90;
+  const lower = code >= 97 && code <= 122;
+  switch (name) {
+    case "alnum": return digit || upper || lower;
+    case "alpha": return upper || lower;
+    case "blank": return code === 9 || code === 32;
+    case "cntrl": return code < 32 || code === 127;
+    case "digit": return digit;
+    case "graph": return code >= 33 && code <= 126;
+    case "lower": return lower;
+    case "print": return code >= 32 && code <= 126;
+    case "punct": return code >= 33 && code <= 126 && !digit && !upper && !lower;
+    case "space": return (code >= 9 && code <= 13) || code === 32;
+    case "upper": return upper;
+    case "xdigit": return digit || (code >= 65 && code <= 70) || (code >= 97 && code <= 102);
+  }
+}
+
 // SoX's glob-enabled input path uses sorted matches and GLOB_NOCHECK.
 export async function inputGlob(name: string, context: CommandContext, limits: SoxLimits, memory = new AudioMemory()): Promise<{
   names: string[]; bytes: number; work: number;
@@ -26,6 +48,15 @@ export async function inputGlob(name: string, context: CommandContext, limits: S
   if (name.length > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
   memory.reserve(name.length * 8);
   chargeBytes(new TextEncoder().encode(name).length);
+  function* classEnd(pattern: string, start: number): Generator<void, number | undefined, void> {
+    if (pattern[start] !== "[" || pattern[start + 1] !== ":") return;
+    for (let end = start + 2; end < pattern.length; end++) {
+      chargeWork();
+      if (work % 1024 === 0) yield;
+      if (pattern[end] === ":" && pattern[end + 1] === "]") return end + 1;
+      if (pattern[end] === "]") return;
+    }
+  }
   function* matches(pattern: string, candidate: string): Generator<void, boolean, void> {
     if (candidate.startsWith(".") && !pattern.startsWith(".") && !pattern.startsWith("\\.")) return false;
     let positions = new Set([0]);
@@ -42,7 +73,9 @@ export async function inputGlob(name: string, context: CommandContext, limits: S
         while (end < pattern.length && pattern[end] !== "]") {
           chargeWork();
           if (work % 1024 === 0) yield;
-          if (pattern[end] === "\\") end++;
+          const namedEnd = yield* classEnd(pattern, end);
+          if (namedEnd !== undefined) end = namedEnd;
+          else if (pattern[end] === "\\") end++;
           end++;
         }
         if (end < pattern.length) { contents = pattern.slice(i + 1, end); i = end; }
@@ -68,6 +101,14 @@ export async function inputGlob(name: string, context: CommandContext, limits: S
           for (let c = Number(negated); c < contents.length; c++) {
             chargeWork();
             if (work % 1024 === 0) yield;
+            const namedEnd = yield* classEnd(contents, c);
+            if (namedEnd !== undefined) {
+              const member = inCharacterClass(contents.slice(c + 2, namedEnd - 1), character);
+              if (member === undefined) return false;
+              included ||= member;
+              c = namedEnd;
+              continue;
+            }
             let start = contents[c]!;
             if (start === "\\" && c + 1 < contents.length) start = contents[++c]!;
             if (contents[c + 1] === "-" && c + 2 < contents.length) {

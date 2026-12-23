@@ -101,6 +101,7 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
                     }
                 }
                 return { ...metadata, data, data16, evaluateSamples, ...(hueSamples ? { hueSamples } : {}),
+                    ...(sourceSpace !== destinationSpace && destinationSpace === 0x52474220 ? { renderingIntent: intent ?? "Perceptual" } : {}),
                     ...(destinationSpace === 0x58595a20 ? { magickColorspace: "XYZ" as const } : {}),
                     icc: destination, isPalette: false, space: destinationChannels === 4 ? "cmyk" : destinationChannels === 1 ? "b-w" : "srgb",
                     channels: destinationChannels === 4 ? 4 : destinationChannels === 1 ? image.hasAlpha ? 2 : 1 : image.hasAlpha ? 4 : 3 };

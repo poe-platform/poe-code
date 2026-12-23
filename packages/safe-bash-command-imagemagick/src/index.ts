@@ -11450,12 +11450,15 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
             if (token === "-colorspace" && (space === "gray" || space === "grey")
                 && (image.space === "b-w" || image.space === "grey16") && image.gamma !== 1
                 && image[magickInput]?.imageType) return image;
-            if (token === "-colorspace" && image.icc) {
+            if (token === "-colorspace") {
                 const sourceSpace = image.magickColorspace ?? (image.space === "b-w" || image.space === "grey16" ? image.gamma === 1 ? "LinearGray" : "Gray" : image.space === "cmyk" ? "CMYK" : "sRGB");
                 const targetSpace = space === "grey" ? "gray" : space === "lab" ? "cielab" : space === "rgb" ? linearSpace.toLowerCase() : space;
                 if (sourceSpace.toLowerCase() !== targetSpace) {
                     const { icc: ignoredIcc, ...metadata } = image;
                     image = metadata;
+                    if (space === "rgb" || space === "lineargray" || space === "srgb") {
+                        image = { ...image, renderingIntent: state.optionProperties?.intent ?? (space === "srgb" ? "Perceptual" : "Undefined") };
+                    }
                 }
             }
             image = { ...image, [magickInput]: { ...image[magickInput],

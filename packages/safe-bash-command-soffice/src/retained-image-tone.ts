@@ -4,6 +4,7 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import type {RetainedImage} from "./retained-blocks.js";
 import {RetainedSpans} from "./retained-spans.js";
 import {monochromePicturePixels} from "./odt-image.js";
+import {docxPictureTone} from "./docx-picture-tone.js";
 
 /** Bake DrawingML tone changes that ODF graphic properties cannot represent. */
 export async function retainImageTone(storage: PagedStorage, image: RetainedImage, signal: AbortSignal): Promise<RetainedImage> {
@@ -19,19 +20,14 @@ export async function retainImageTone(storage: PagedStorage, image: RetainedImag
   const decoded = signature[0] === 255 && signature[1] === 216
     ? await decodeJpegToStorage(source, storage, signal)
     : await decodePngToStorage(source, storage, signal, {unlimited: true});
-  // LibreOffice Bitmap::Adjust with MSO brightness applies half the brightness
-  // before contrast and half after, then rounds and saturates just once.
-  const slope = contrast >= 0 ? 128 / (128 - 1.27 * contrast) : (128 + 1.27 * contrast) / 128;
-  const halfBrightness = brightness * 2.55 / 2;
-  const channels = Uint8Array.from({length: 256}, (_, value) =>
-    Math.max(0, Math.min(255, Math.round((value + halfBrightness - 128) * slope + 128 + halfBrightness))));
+  const channels = combined ? docxPictureTone(image.brightness, image.contrast) : undefined;
   for (let offset = 0; offset < decoded.width * decoded.height * 4; offset += 16384) {
     signal.throwIfAborted();
     const bytes = await storage.read(decoded.position + offset, Math.min(16384, decoded.width * decoded.height * 4 - offset));
     // Writer bakes non-default bilevel thresholds before brightness/contrast,
     // preserving alpha and leaving the standard 50% mode editable.
     if (threshold !== undefined) monochromePicturePixels(bytes, threshold);
-    if (combined) for (let pixel = 0; pixel < bytes.length; pixel += 4)
+    if (channels) for (let pixel = 0; pixel < bytes.length; pixel += 4)
       for (let channel = 0; channel < 3; channel++) bytes[pixel + channel] = channels[bytes[pixel + channel]!]!;
     await storage.write(decoded.position + offset, bytes);
     await yieldTurn(signal);

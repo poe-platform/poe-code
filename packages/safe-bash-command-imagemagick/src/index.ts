@@ -25268,22 +25268,23 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     if("data" in imgA)detachRgbaBuffer(imgA.data);if("data" in imgB)detachRgbaBuffer(imgB.data);
     if (diff) {
         const { format, path, pngCoder, bmpFormat, gifVersion, tiffBig } = inferOutputFormat(outSpec, "png");
+        const raw = isRawCoder(format);
         const pngWarnings = { warnings: "" };
         const colorType = pngOutputColorType(pngColorType, format, pngWarnings, { space: "srgb", channels: 4 }, pngCoder);
         const opaque = colorType === 0 || colorType === 2;
         const outputMetadata = density === undefined ? imgA : applyMagickDensity(imgA, density);
         const metadata = { width, height, ...(imgA.icc ? { icc: imgA.icc } : {}), format: "png" as const, channels: opaque ? 3 as const : 4 as const, depth: "uchar" as const, density: outputMetadata.density, ...(outputMetadata.resolution ? { resolution: outputMetadata.resolution } : {}), space: "srgb" as const, hasAlpha: !opaque };
-        const encoding = { ...(state.tiffPlanar === undefined ? {} : { tiffPlanar: state.tiffPlanar }), pngInterlace: state.pngInterlace, gifInterlace: state.gifInterlace, ...(state.tiffCompression === undefined ? {} : { tiffCompression: state.tiffCompression }), ...(state.jpegProgressive === undefined ? {} : { jpegProgressive: state.jpegProgressive }), ...(state.inputDepth === undefined ? {} : { netpbmDepth: Math.min(32, state.inputDepth), pngBitDepth: state.inputDepth <= 8 ? 8 as const : 16 as const, miffDepth: state.inputDepth <= 8 ? 8 as const : 16 as const, tiffIntegerDepth: state.inputDepth === 1 || state.inputDepth === 2 || state.inputDepth === 4 ? state.inputDepth : state.inputDepth <= 8 ? 8 as const : state.inputDepth <= 16 ? 16 as const : 32 as const }), format, pngCoder, gifVersion, tiffBig, bmpRenderingIntent: state.optionProperties?.intent, bmpFormat: bmpFormat ?? state.bmpFormat ?? "bmp4" as const, ...(state.bmpSubtype === undefined ? {} : { bmpSubtype: state.bmpSubtype }), pngColorType: colorType, ...(opaque ? { forceOpaque: true } : {}), ...(state.samplingFactor === undefined ? {} : { samplingFactor: state.samplingFactor }), chromaSubsampling: state.quality < 90 ? "4:2:0" as const : "4:4:4" as const, ...(state.qualityExplicit ? { webpNearLossless: state.quality } : {}), webpExact: state.webpExact ?? false, filterSharpness: state.webpFilterSharpness ?? 0, preprocessing: state.webpPreprocessing ?? 0, filterType: state.webpFilterType ?? 1, lowMemory: state.webpLowMemory ?? false, smartSubsample: state.webpSmartSubsample ?? false, alphaCompression: state.webpAlphaCompression ?? 1, partitionLimit: state.webpPartitionLimit ?? 0, filterStrength: state.webpFilterStrength ?? 60, segments: state.webpSegments ?? 4, alphaQuality: state.webpAlphaQuality ?? 100, quality: state.quality, ...(format === "webp" ? { effort: state.webpMethod ?? 4, lossless: state.webpLossless ?? state.quality >= 100 } : {}) } satisfies NonNullable<Parameters<typeof encodeImageSteps>[1]>;
-        const split = hasSceneOutputPattern(path) || (subimageSearch && !["gif", "miff", "tiff"].includes(format));
+        const encoding = { ...(state.tiffPlanar === undefined ? {} : { tiffPlanar: state.tiffPlanar }), pngInterlace: state.pngInterlace, gifInterlace: state.gifInterlace, ...(state.tiffCompression === undefined ? {} : { tiffCompression: state.tiffCompression }), ...(state.jpegProgressive === undefined ? {} : { jpegProgressive: state.jpegProgressive }), ...(state.inputDepth === undefined ? {} : { ...(raw ? {} : { netpbmDepth: Math.min(32, state.inputDepth) }), pngBitDepth: state.inputDepth <= 8 ? 8 as const : 16 as const, miffDepth: state.inputDepth <= 8 ? 8 as const : 16 as const, tiffIntegerDepth: state.inputDepth === 1 || state.inputDepth === 2 || state.inputDepth === 4 ? state.inputDepth : state.inputDepth <= 8 ? 8 as const : state.inputDepth <= 16 ? 16 as const : 32 as const }), format, pngCoder, gifVersion, tiffBig, bmpRenderingIntent: state.optionProperties?.intent, bmpFormat: bmpFormat ?? state.bmpFormat ?? "bmp4" as const, ...(state.bmpSubtype === undefined ? {} : { bmpSubtype: state.bmpSubtype }), pngColorType: colorType, ...(opaque ? { forceOpaque: true } : {}), ...(state.samplingFactor === undefined ? {} : { samplingFactor: state.samplingFactor }), chromaSubsampling: state.quality < 90 ? "4:2:0" as const : "4:4:4" as const, ...(state.qualityExplicit ? { webpNearLossless: state.quality } : {}), webpExact: state.webpExact ?? false, filterSharpness: state.webpFilterSharpness ?? 0, preprocessing: state.webpPreprocessing ?? 0, filterType: state.webpFilterType ?? 1, lowMemory: state.webpLowMemory ?? false, smartSubsample: state.webpSmartSubsample ?? false, alphaCompression: state.webpAlphaCompression ?? 1, partitionLimit: state.webpPartitionLimit ?? 0, filterStrength: state.webpFilterStrength ?? 60, segments: state.webpSegments ?? 4, alphaQuality: state.webpAlphaQuality ?? 100, quality: state.quality, ...(format === "webp" ? { effort: state.webpMethod ?? 4, lossless: state.webpLossless ?? state.quality >= 100 } : {}) } satisfies NonNullable<Parameters<typeof encodeImageSteps>[1]>;
+        const split = hasSceneOutputPattern(path) || (subimageSearch && !raw && !["gif", "miff", "tiff"].includes(format));
         let stdoutBytes: Uint8Array | undefined;
         const stdoutChunks = snapshotChunks;
         if (backend) yield { async run() {
             const active = signal ?? new AbortController().signal;
             const stack = new StoredImageStack(backend.storage, active);
-            let difference: StoredRgbaImage = { ...metadata, ...(imgA.properties ? { properties: imgA.properties } : {}), position: diffPosition!, ...(storedDiffData16 ? { depth: "ushort", storedData16: storedDiffData16 } : {}) };
+            let difference: StoredRgbaImage = { ...metadata, ...(raw && state.inputDepth !== undefined ? { bitsPerSample: Math.min(32, state.inputDepth) } : {}), ...(imgA.properties ? { properties: imgA.properties } : {}), position: diffPosition!, ...(storedDiffData16 ? { depth: "ushort", storedData16: storedDiffData16 } : {}) };
             for (const operation of outputRotations) difference = await drainIdentifySteps(rotateImage(difference, operation), signal);
             await stack.push(difference);
-            if (similarityPosition !== undefined) await stack.push({ ...metadata, position: similarityPosition });
+            if (similarityPosition !== undefined) await stack.push({ ...metadata, ...(raw ? { bitsPerSample: 32 } : {}), position: similarityPosition });
             if (split) {
                 for (let index = 0; index < stack.length; index++) {
                     const bytes = await backend.stage((await stack.get(index))!, path === "-" ? path : formatSceneOutputPath(path, index), encoding);
@@ -25292,6 +25293,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 await backend.publishPending();
             } else {
                 let image = (await stack.get(0))!;
+                if (subimageSearch && raw) image = prepareStoredRawFrames(stack, image, format, backend, active);
                 if (subimageSearch && format === "miff") image = prepareStoredMiffPages(stack, image, backend, active);
                 if (subimageSearch && format === "tiff") image = prepareStoredTiffPages(stack, image, backend, active);
                 if (subimageSearch && format === "gif") image = await prepareStoredGifFrames(stack, backend, active);
@@ -25299,10 +25301,10 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
             }
         } };
         else {
-            let difference: RgbaImage = { ...metadata, ...(imgA.properties ? { properties: imgA.properties } : {}), data: diffData!, ...(diffData16 ? { depth: "ushort", data16: diffData16 } : {}) };
+            let difference: RgbaImage = { ...metadata, ...(raw && state.inputDepth !== undefined ? { bitsPerSample: Math.min(32, state.inputDepth) } : {}), ...(imgA.properties ? { properties: imgA.properties } : {}), data: diffData!, ...(diffData16 ? { depth: "ushort", data16: diffData16 } : {}) };
             for (const operation of outputRotations) difference = yield* rotateImage(difference, operation);
             const stack: RgbaImage[] = [difference];
-            if (similarityData) stack.push({ ...metadata, data: similarityData });
+            if (similarityData) stack.push({ ...metadata, ...(raw ? { bitsPerSample: 32 } : {}), data: similarityData });
             if (split) {
                 for (let index = 0; index < stack.length; index++) {
                     const { data } = yield* encodeImageSteps(stack[index]!, { ...encoding, outputFilename: path === "-" ? path : formatSceneOutputPath(path, index) });
@@ -25312,6 +25314,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 }
             } else {
                 let image = stack[0]!;
+                if (subimageSearch && raw) image = yield* prepareRawFrames(stack, format);
                 if (subimageSearch && format === "miff") image = yield* prepareMiffPages(stack);
                 if (subimageSearch && format === "tiff") image = yield* prepareTiffPages(stack);
                 if (subimageSearch && format === "gif") image = yield* prepareGifFrames(stack);

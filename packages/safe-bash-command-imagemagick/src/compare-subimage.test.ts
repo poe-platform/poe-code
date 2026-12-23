@@ -153,6 +153,6 @@ it("keeps ordinary output singular and writes both search images to stdout", asy
         expect(await runCompareCli(["a.png", "a.png", "o.png"], input)).toMatchObject({ exitCode: 0 });
         expect(retained ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()]).toEqual(["a.png", "o.png"]);
         const result = await runCompareCli(["-metric", "RMSE", "-subimage-search", "a.png", "a.png", "rgba:-"], input);
-        expect([...result.stdoutBytes!]).toEqual([255,204,204,255,255,255,255,255]);
+        expect([...result.stdoutBytes!]).toEqual([255,204,204,255, ...new Array(16).fill(255)]);
     }
 });

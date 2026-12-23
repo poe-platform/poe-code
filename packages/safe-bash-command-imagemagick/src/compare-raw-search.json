@@ -1,0 +1,75 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16-HDRI",
+  "inputs": {
+    "/search8.pgm": "50350a3320320a3235350a64788880808c",
+    "/patch8.pgm": "50350a3120310a3235350a80",
+    "/search16.pgm": "50350a3320320a36353533350a646478788888808080808c8c",
+    "/patch16.pgm": "50350a3120310a36353533350a8080"
+  },
+  "cases": [
+    {
+      "name": "search/8/default",
+      "args": [
+        "-metric",
+        "RMSE",
+        "-subimage-search",
+        "/search8.pgm",
+        "/patch8.pgm",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "result": {
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "0 (0) @ 0,1 [0]"
+      },
+      "outputs": {
+        "/out.raw": "e0e0e0ffe4e4e4ffe7e7e7ffe6e6e6ffe6e6e6ffe8e8e8ffe3e3e3e3e3e3e3e3e3e3e3e3fffffffff7f7f7f7f7f7f7f7f7f7f7f7fffffffff7f7f7f7f7f7f7f7f7f7f7f7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3f3f3f3f3f3f3f3f3f3f3f3ffffffff"
+      }
+    },
+    {
+      "name": "search/16/default",
+      "args": [
+        "-metric",
+        "RMSE",
+        "-subimage-search",
+        "/search16.pgm",
+        "/patch16.pgm",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "result": {
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "0 (0) @ 0,1 [0]"
+      },
+      "outputs": {
+        "/out.raw": "e0e0e0ffe4e4e4ffe7e7e7ffe6e6e6ffe6e6e6ffe8e8e8ffe3e3e3e3e3e3e3e3e3e3e3e3fffffffff7f7f7f7f7f7f7f7f7f7f7f7fffffffff7f7f7f7f7f7f7f7f7f7f7f7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3f3f3f3f3f3f3f3f3f3f3f3ffffffff"
+      }
+    },
+    {
+      "name": "reduction/ordinary",
+      "args": [
+        "-metric",
+        "RMSE",
+        "-dissimilarity-threshold",
+        "1",
+        "/search8.pgm",
+        "/patch8.pgm",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "result": {
+        "exitCode": 1,
+        "stdout": "",
+        "stderr": "3409.49 (0.0520255)"
+      },
+      "outputs": {
+        "/out.raw": "2c2c2cff303030ff333333ffe6e6e6ffe6e6e6ff343434ff"
+      }
+    }
+  ]
+}

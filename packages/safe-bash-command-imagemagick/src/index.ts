@@ -9803,6 +9803,13 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "endian") {
                 return { exitCode: 0, stdout: "LSB\nMSB\n", stderr: "" };
             }
+            if (listType === "evaluate") {
+                return {
+                    exitCode: 0,
+                    stdout: "Abs\nAdd\nAddModulus\nAnd\nCos\nCosine\nDivide\nExp\nExponential\nGaussianNoise\nImpulseNoise\nInverseLog\nLaplacianNoise\nLeftShift\nLog\nMax\nMean\nMedian\nMin\nMultiplicativeNoise\nMultiply\nOr\nPoissonNoise\nPow\nRightShift\nRMS\nRootMeanSquare\nSet\nSin\nSine\nSubtract\nSum\nThreshold\nThresholdBlack\nThresholdWhite\nUniformNoise\nXor\n",
+                    stderr: ""
+                };
+            }
             if (listType === "dispose") {
                 return { exitCode: 0, stdout: "Undefined\nBackground\nNone\nPrevious\n0\n1\n2\n3\n", stderr: "" };
             }

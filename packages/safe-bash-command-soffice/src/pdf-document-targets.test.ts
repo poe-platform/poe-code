@@ -43,9 +43,9 @@ function links(pdf: PDFDocument) {
     return Array.from({length: annotations?.size() ?? 0}, (_, index) => annotations!.lookup(index, PDFDict))
       .sort((a, b) => b.lookup(PDFName.of("Rect"), PDFArray).lookup(1, PDFNumber).asNumber() - a.lookup(PDFName.of("Rect"), PDFArray).lookup(1, PDFNumber).asNumber())
       .map(annotation => {
-        const action = annotation.lookup(PDFName.of("A"), PDFDict);
-        return {rect: annotation.lookup(PDFName.of("Rect"))!.toString(), action: action.toString(),
-          uri: action.lookupMaybe(PDFName.of("URI"), PDFString, PDFHexString)?.decodeText()};
+        const action = annotation.lookupMaybe(PDFName.of("A"), PDFDict);
+        return {rect: annotation.lookup(PDFName.of("Rect"))!.toString(), action: (action ?? annotation.lookup(PDFName.of("Dest"), PDFArray)).toString(),
+          uri: action?.lookupMaybe(PDFName.of("URI"), PDFString, PDFHexString)?.decodeText()};
       });
   });
 }

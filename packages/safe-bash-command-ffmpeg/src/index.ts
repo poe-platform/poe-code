@@ -10729,13 +10729,40 @@ function applyVideoTag(doc: MediaDocument, format: string, codec: string | undef
   }) };
 }
 
-function rescaleMovie(doc: MediaDocument, timescale = Number.isInteger(doc.timescale) ? doc.timescale : timingRatio(doc.timescale)[0]): MediaDocument {
-  if (doc.timescale === timescale) return doc;
+function rescaleMp4Timing(doc: MediaDocument, movieTimescale: number | undefined, videoTimescale: number, budget: MediaBudgetTracker): MediaDocument {
+  const timescale = movieTimescale ?? (Number.isInteger(doc.timescale) ? doc.timescale : timingRatio(doc.timescale)[0]);
+  const output = rescaleVideoTracks(doc, videoTimescale, budget);
+  if (doc.timescale === timescale) return output;
   const scale = timescale / doc.timescale;
-  return { ...doc, timescale, duration: Math.round(doc.duration * scale),
-    tracks: doc.tracks.map(track => ({ ...track,
-      editList: track.editList?.map(edit => ({ ...edit, segmentDuration: Math.round(edit.segmentDuration * scale) }))
-    })) };
+  const tracks = output.tracks.map((track, index) => {
+    const source = doc.tracks[index]!;
+    let sourceEnd = 0;
+    let outputEnd = 0;
+    if (track.type === "video") {
+      for (const [i, sample] of source.samples.entries()) {
+        budget.checkCpu();
+        sourceEnd = Math.max(sourceEnd, sample.pts + sample.duration);
+        const rescaled = track.samples[i]!;
+        outputEnd = Math.max(outputEnd, rescaled.pts + rescaled.duration);
+      }
+    }
+    return { ...track, editList: track.editList?.map((edit, editIndex) => {
+      const original = source.editList![editIndex]!;
+      // Only replace the rounded final media extent. Authored trims, empty
+      // edits and non-unit playback rates retain their presentation intervals.
+      const fullExtent = track.type === "video" && source.samples.length > 0 &&
+        editIndex === source.editList!.length - 1 && original.mediaTime >= 0 &&
+        original.mediaRateInteger === 1 && original.mediaRateFraction === 0 &&
+        original.segmentDuration === Math.ceil((sourceEnd - original.mediaTime) * doc.timescale / source.timescale);
+      return { ...edit, segmentDuration: fullExtent
+        ? Math.ceil(Math.max(0, outputEnd - edit.mediaTime) * timescale / track.timescale)
+        : Math.round(original.segmentDuration * scale) };
+    }) };
+  });
+  const duration = Math.max(0, ...tracks.map(track => track.editList?.length
+    ? track.editList.reduce((sum, edit) => sum + edit.segmentDuration, 0)
+    : Math.ceil(track.duration * timescale / track.timescale)));
+  return { ...output, timescale, duration, durationSeconds: duration / timescale, tracks };
 }
 
 function rescaleVideoTracks(doc: MediaDocument, requestedTimescale: number, budget: MediaBudgetTracker): MediaDocument {
@@ -12077,8 +12104,7 @@ export function evalSyncFfmpeg(
     validateStreamCopy(workingDoc, outPlugin.id, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
     validateSubtitleEncoder(subtitleCodec, workingDoc, outPlugin.id);
     if (outPlugin.id === "mp4" || outPlugin.id === "mov") {
-      workingDoc = rescaleMovie(workingDoc, movieTimescale);
-      workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
+      workingDoc = rescaleMp4Timing(workingDoc, movieTimescale, videoTrackTimescale, budget);
     }
     const serializedBytes = serializeLimitedOutput(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, muxDelay, mpegtsCopyTs, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), mpegtsSystemB: !!(mpegtsFlags & 4), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsTransportStreamId, mpegtsOriginalNetworkId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsM2tsMode: mpegtsM2tsMode ?? outExt === "m2ts", mpegtsStartPid, mpegtsPmtStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
     if (outputTarget === "/dev/null") return "";
@@ -26040,8 +26066,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             validateStreamCopy(workingDoc, outPlugin?.id ?? outputFormat!, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
             validateSubtitleEncoder(subtitleCodec, workingDoc, outPlugin?.id ?? outputFormat!);
             if (outPlugin?.id === "mp4" || outPlugin?.id === "mov") {
-              workingDoc = rescaleMovie(workingDoc, movieTimescale);
-              workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
+              workingDoc = rescaleMp4Timing(workingDoc, movieTimescale, videoTrackTimescale, budget);
             }
             if (outPlugin?.id === "s16le" && logLevel >= 16) {
               for (const [streamIndex, track] of workingDoc.tracks.entries()) {

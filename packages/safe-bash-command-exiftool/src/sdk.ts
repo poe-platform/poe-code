@@ -64,6 +64,8 @@ export interface ExiftoolInvocationOptions {
   readonly quiet?: 0 | 1 | 2;
   /** Add one-based file numbers and the operand count to text headings (-progress). */
   readonly progress?: boolean;
+  /** Prompt on stderr and wait for supplied stdin after processing (-pause). */
+  readonly pause?: boolean;
   /** French ISO/Artist descriptions, or the default English descriptions (-lang). */
   readonly language?: "en" | "fr";
   /** Preserve the admitted XMP CreatorContactInfo object in JSON (-struct). */
@@ -144,7 +146,7 @@ export function createExiftoolArguments(input: ExiftoolInvocationOptions | reado
   };
   for (const [index, options] of invocations.entries()) {
   if (index) append("-execute");
-  const supported = ["deleteOriginal", "extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "fixBase", "ignoreMinorErrors", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["pause", "deleteOriginal", "extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "fixBase", "ignoreMinorErrors", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -266,6 +268,7 @@ export function createExiftoolArguments(input: ExiftoolInvocationOptions | reado
   if (options.listFormats) append(options.listFormats === "writable" ? "-listwf" : "-listf");
   if (options.listDirectory) append("-list_dir");
   if (options.latin) append("-L");
+  if (options.pause) append("-pause");
   if (options.progress) append("-progress");
   if (options.long) append("-l");
   if (options.composite === false) append("-e");

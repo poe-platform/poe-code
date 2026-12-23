@@ -48,6 +48,7 @@ export interface Invocation {
   quiet: number;
   ignoreMinorErrors?: boolean;
   progress?: boolean;
+  pause?: boolean;
   listFormats?: true | "writable";
   listGroups?: 0 | 1 | "deletable";
   listDirectory?: boolean;
@@ -146,6 +147,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-diff") { result.diff = value(); continue; }
     if (option === "-ee" || option === "-extractembedded") { result.extractEmbedded = true; result.duplicates = true; continue; }
     if (option === "-u" || option === "-unknown") { result.unknown = true; continue; }
+    if (option === "-k" || option === "-pause") { result.pause = true; continue; }
     if (option === "-progress") { result.progress = true; continue; }
     if (option === "-scanforxmp") { result.scanForXMP = true; continue; }
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }

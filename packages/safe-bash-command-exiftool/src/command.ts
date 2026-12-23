@@ -347,8 +347,18 @@ Limits:
             context.signal.throwIfAborted();
           }
         };
+        let pausePrompt: Uint8Array | undefined;
         const finish = async (exitCode: number) => {
           await echo(exitCode);
+          if (pausePrompt) {
+            await writeBytes(stderr!.output, pausePrompt, context.signal);
+            for await (const chunk of readBytes(context.stdin, context.signal)) {
+              resources.admit("input", chunk.byteLength);
+              resources.admit("work", 1);
+              if (chunk.byteLength) break;
+              await yieldTurn(context.signal);
+            }
+          }
           return { exitCode };
         };
         let invocation;
@@ -377,6 +387,13 @@ Limits:
           context.signal.throwIfAborted();
           if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
           argumentError = error instanceof Error ? error.message : String(error);
+        }
+        if (invocation?.pause) {
+          const prompt = "-- press any key --";
+          resources.admit("work", prompt.length * 2);
+          resources.admit("output", prompt.length);
+          resources.admit("retained", prompt.length);
+          pausePrompt = new TextEncoder().encode(prompt);
         }
         await echo();
         if (!invocation) {
@@ -1057,6 +1074,8 @@ export function evalSyncExiftool(
     // Alternate acquisition needs the bounded VFS path and its diagnostics.
     if (invocation.alternateFiles.length) return undefined;
     if (invocation.errorFile !== undefined) return undefined;
+    // Pausing requires ordered stderr output and cancellable stdin.
+    if (invocation.pause) return undefined;
     // Restoring consumes the backup through the asynchronous VFS rename path.
     if (invocation.restoreOriginal) return undefined;
     if (invocation.deleteOriginal) return undefined;

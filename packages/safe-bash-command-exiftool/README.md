@@ -52,6 +52,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Use `-k` or `-pause` (SDK: `pause: true`) to print `-- press any key --` on stderr after processing and wait for supplied stdin, such as a newline. The command uses only its supplied input stream; cancellation interrupts the wait. Prompt output is admitted before processing files and shares the normal output, work and retained-memory limits.
+
 Restore an explicit virtual file with `exiftool -restore_original image.jpg` or SDK `restoreOriginal: true`. Its `_original` backup replaces the file byte for byte and is consumed; a missing backup leaves the file unchanged. Restoration does not read image bytes and admits work, retained memory and report output before renaming.
 
 Append `-common_args` followed by shared options to apply them to each finite `-execute` read, or to a single read without `-execute`. The example above prints the ISO and artist values on separate lines. Shared arguments count toward the argument, work and memory limits each time they are applied; all reads share the same input and output budgets. SDK callers can pass an array to `createExiftoolArguments` with the same presentation options on each item. Common arguments cannot contain another `-common_args` or `-execute`, and argument files cannot introduce `-common_args`.

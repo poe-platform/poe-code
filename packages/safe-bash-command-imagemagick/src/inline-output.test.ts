@@ -12,7 +12,7 @@ for (const retained of [false, true]) {
     for (const [path, mime] of [["/a.png", "image/png"], ["/a8.pam", "image/x-portable-anymap"]] as const) {
         it(`writes ${mime} INLINE output with intact pixels, retained=${retained}`, async () => {
             const input = Uint8Array.from(Buffer.from(fixture[path], "hex"));
-            const files = new Map([[path, input]]), filesystem = createMemoryFuseFileSystem();
+            const files = new Map<string, Uint8Array>([[path, input]]), filesystem = createMemoryFuseFileSystem();
             onTestFinished(() => filesystem.destroy());
             await writeFuseFile(filesystem, path, input);
             const result = await runConvertCli([path, "INLINE:/out.txt"], retained ? { filesystem, cwd: "/" } : files);

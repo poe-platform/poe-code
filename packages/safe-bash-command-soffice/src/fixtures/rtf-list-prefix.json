@@ -1,0 +1,212 @@
+[
+  {
+    "target": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat9{\\leveltext\\'03(\\'00);}{\\levelnumbers\\'02;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "ab00e8c37429690f382803889f31be51ab7fa223e4c131769bfeb8b3a5f495ab",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ],
+    "pattern": "(%1)"
+  },
+  {
+    "target": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat9{\\leveltext\\'03(\\'00);}{\\levelnumbers\\'02;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "82414b35ddbc5b87da847bb33bbf2cbfcd6c01d5614730c68a9c4563c1f4ac6c",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ],
+    "prefix": "(",
+    "suffix": ")"
+  },
+  {
+    "target": "pdf",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat9{\\leveltext\\'03(\\'00);}{\\levelnumbers\\'02;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "3e342ce75589cb46e5e8b673d1981607c7f7acb7776918d3ffb70332d470460c",
+    "glyphs": [
+      {
+        "c": "(",
+        "x": 90.0999984741211,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "9",
+        "x": 94.09600067138672,
+        "y": 83.20001220703125
+      },
+      {
+        "c": ")",
+        "x": 100.09600067138672,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "F",
+        "x": 108.0999984741211,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "i",
+        "x": 114.77200317382812,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "r",
+        "x": 118.09600067138672,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "s",
+        "x": 122.09200286865234,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "t",
+        "x": 126.76000213623047,
+        "y": 83.20001220703125
+      },
+      {
+        "c": " ",
+        "x": 130.08399963378906,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "i",
+        "x": 133.08399963378906,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "t",
+        "x": 136.4080047607422,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "e",
+        "x": 139.7320098876953,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "m",
+        "x": 145.04800415039062,
+        "y": 83.20001220703125
+      },
+      {
+        "c": ".",
+        "x": 154.37200927734375,
+        "y": 83.20001220703125
+      },
+      {
+        "c": "(",
+        "x": 90.0999984741211,
+        "y": 97.0
+      },
+      {
+        "c": "1",
+        "x": 94.09600067138672,
+        "y": 97.0
+      },
+      {
+        "c": "0",
+        "x": 100.09600067138672,
+        "y": 97.0
+      },
+      {
+        "c": ")",
+        "x": 106.09600067138672,
+        "y": 97.0
+      },
+      {
+        "c": "S",
+        "x": 144.10000610351562,
+        "y": 97.0
+      },
+      {
+        "c": "e",
+        "x": 150.77200317382812,
+        "y": 97.0
+      },
+      {
+        "c": "c",
+        "x": 156.08799743652344,
+        "y": 97.0
+      },
+      {
+        "c": "o",
+        "x": 161.40399169921875,
+        "y": 97.0
+      },
+      {
+        "c": "n",
+        "x": 167.40399169921875,
+        "y": 97.0
+      },
+      {
+        "c": "d",
+        "x": 173.40399169921875,
+        "y": 97.0
+      },
+      {
+        "c": " ",
+        "x": 179.40399169921875,
+        "y": 97.0
+      },
+      {
+        "c": "i",
+        "x": 182.40399169921875,
+        "y": 97.0
+      },
+      {
+        "c": "t",
+        "x": 185.72799682617188,
+        "y": 97.0
+      },
+      {
+        "c": "e",
+        "x": 189.052001953125,
+        "y": 97.0
+      },
+      {
+        "c": "m",
+        "x": 194.3679962158203,
+        "y": 97.0
+      },
+      {
+        "c": ".",
+        "x": 203.69200134277344,
+        "y": 97.0
+      },
+      {
+        "c": "A",
+        "x": 72.0999984741211,
+        "y": 110.79998779296875
+      },
+      {
+        "c": "F",
+        "x": 80.76399993896484,
+        "y": 110.79998779296875
+      },
+      {
+        "c": "T",
+        "x": 87.43600463867188,
+        "y": 110.79998779296875
+      },
+      {
+        "c": "E",
+        "x": 94.7560043334961,
+        "y": 110.79998779296875
+      },
+      {
+        "c": "R",
+        "x": 102.07600402832031,
+        "y": 110.79998779296875
+      },
+      {
+        "c": ".",
+        "x": 110.06800079345703,
+        "y": 110.79998779296875
+      }
+    ]
+  }
+]

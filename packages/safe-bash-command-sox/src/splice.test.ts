@@ -69,7 +69,7 @@ it.each([["NaN"], ["Infinity"], ["-Infinity"], ["2s"], ["-h"], ["-t"], ["-q"]])(
   "rejects invalid or unsupported splice parameters: %j", async (...args) => {
     const result = await run(["splice", ...args]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("splice supports only the no-argument identity");
+    expect(result.stderr).toMatch(/Invalid|splice supports/);
     expect(encodeWav).not.toHaveBeenCalled();
   }
 );

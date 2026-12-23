@@ -153,7 +153,7 @@ Remix supports channel ranges, linear (`v`), dB (`p`), and inverted dB (`i`) wei
 
 `loudness 0 [REFERENCE [FILTER_SIZE]]` preserves samples, rate, channels, and frame count. Reference defaults to 65 (range 50–75); filter size defaults to 1023 (range 127–2047). Zero gain skips filter setup, as in SoX 14.4.2. Nonzero gain, including the default gain of −10, is unsupported.
 
-`splice` with no arguments preserves samples, sample rate, channels, and frame count. Splice positions and crossfade options are unsupported.
+`splice` with no arguments preserves samples, sample rate, channels, and frame count. A single position (for example, `splice .2`) joins audio with the default waveform-aligned cosine crossfade, keeping channels synchronized. The position must leave a complete crossfade window in the input. Multiple positions and custom crossfade options are unsupported.
 
 Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Input copies, decoded audio, effect buffers, metadata, and encoding also reserve the caller’s shared live-memory budget before allocation. Codec scratch uses conservative bounds; reservations are released when storage retires, including errors and cancellation. Invalid arguments or exceeded limits leave existing output files intact.
 

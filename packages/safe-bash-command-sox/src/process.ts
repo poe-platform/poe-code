@@ -13,6 +13,7 @@ import { combineAudio, type CombineMode } from "./combine.js";
 import { synthAudio } from "./synth.js";
 import { statAudio, statsAudio } from "./statistics.js";
 import { tempoAudio } from "./tempo.js";
+import { spliceAudio } from "./splice.js";
 import { phaserAudio } from "./phaser.js";
 import { reverbAudio } from "./reverb.js";
 import { compandAudio, silenceAudio } from "./dynamics.js";
@@ -369,8 +370,10 @@ export function processAudio(
         if (gain !== 0) throw new Error("loudness supports only gain 0");
         // SoX 14.4.2 returns SOX_EFF_NULL before allocating any filter state.
       } else if (effect === "splice") {
-        if (effectArgs().length) throw new Error("splice supports only the no-argument identity");
-        // SoX 14.4.2 splice.c returns SOX_EFF_NULL when there are no splice positions.
+        const values = effectArgs();
+        if (values.length) precision = 32;
+        pcm = spliceAudio(pcm, values, check, charge, samples =>
+          checkWavOutput(samples, pcm.channels.length, 0), memory);
       } else if (effect === "earwax") {
         if (effectArgs().length) throw new Error("earwax takes no arguments");
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);

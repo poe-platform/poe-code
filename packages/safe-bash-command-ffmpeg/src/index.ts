@@ -25,6 +25,7 @@ import { renderShowwaves } from "./showwaves.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { subtitleDecoder } from "./subtitle-charset.js";
 import { parseLogLevel } from "./loglevel.js";
+import { pixelFormatNames } from "./pixel-format-names.js";
 import { validateAudioTag } from "./audio-tags.js";
 import { createXfadeTransition } from "./xfade.js";
 import { FsError } from "@poe-code/safe-fs/contracts";
@@ -12329,6 +12330,7 @@ interface InputSpec {
   readonly guessLayoutMax?: number | undefined;
   readonly videoSize?: string | undefined;
   readonly pixelFormat?: string | undefined;
+  readonly hwaccelOutputFormats?: readonly [string, string][];
   readonly colorRanges?: readonly [string, number][];
   readonly dumpAttachments?: readonly [string, string][];
   readonly sampleRate?: number | undefined;
@@ -12504,6 +12506,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingFps: number | undefined;
       let pendingVideoSize: string | undefined;
       let pendingPixelFormat: string | undefined;
+      let pendingHwaccelOutputFormats: [string, string][] = [];
       let pendingColorRanges: [string, number][] = [];
       let pendingStartNumber: number | undefined;
       let pendingStartNumberRange: number | undefined;
@@ -13050,6 +13053,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (!value?.trim() || !Number.isFinite(crf) || crf < 0 || crf > 51) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid CRF: expected a number from 0 to 51\n"), context.signal);
               return { exitCode: 1 };
+            }
+          } else if (arg === "-hwaccel_output_format" || arg.startsWith("-hwaccel_output_format:")) {
+            const value = args[++i];
+            if (value === undefined || i >= lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} requires a format before an input\n`), context.signal);
+              return { exitCode: 234 };
+            }
+            const specifier = arg.slice("-hwaccel_output_format:".length);
+            try {
+              budget.allocateMemory(64 + specifier.length * 2);
+              metadataMapTracks([], specifier);
+              pendingHwaccelOutputFormats.push([specifier, value]);
+            } catch (error) {
+              rethrowExecutionError(error);
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 234 };
             }
           } else if (arg === "-hwaccel") {
             const method = args[++i];
@@ -14207,6 +14226,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               videoDecoder: pendingVideoDecoder ?? pendingDecoder,
               subtitleDecoder: pendingSubtitleDecoder,
               pixelFormat: pendingPixelFormat,
+              hwaccelOutputFormats: pendingHwaccelOutputFormats,
               colorRanges: pendingColorRanges,
               startNumber: pendingStartNumber,
               patternType: pendingPatternType,
@@ -14260,6 +14280,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingVideoDecoder = undefined;
             pendingSubtitleDecoder = undefined;
             pendingPixelFormat = undefined;
+            pendingHwaccelOutputFormats = [];
             pendingColorRanges = [];
             pendingStartNumber = undefined;
             pendingStartNumberRange = undefined;
@@ -15926,6 +15947,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }, context.signal) };
               }
               if (!dumpedInputs.has(inp)) {
+                if (logLevel >= 24 && inp.hwaccelOutputFormats?.length) {
+                  const formats = new Map<MediaTrack, string>();
+                  budget.allocateMemory(doc.tracks.length * 64);
+                  for (const [specifier, format] of inp.hwaccelOutputFormats) {
+                    budget.checkCpu();
+                    for (const track of metadataMapTracks(doc.tracks, specifier)) formats.set(track, format);
+                  }
+                  for (const format of formats.values()) {
+                    budget.checkCpu();
+                    if (!pixelFormatNames.has(format) && !pixelFormatNames.has(`${format}le`)) {
+                      await writeBytes(context.stderr, encodeUtf8(`Unrecognised hwaccel output format: ${format}\n`), context.signal);
+                    }
+                  }
+                  budget.releaseMemory(doc.tracks.length * 64);
+                }
                 if (logLevel >= 16 && doc.demuxErrors?.length) {
                   await writeBytes(context.stderr, encodeUtf8(doc.demuxErrors.join("\n") + "\n"), context.signal);
                 }

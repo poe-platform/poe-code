@@ -18,7 +18,6 @@ function inspect(output: Uint8Array, expected: [string, boolean][]) {
   for (const run of runs) {
     const properties = run.children.find(node => node.localName === "rPr");
     const text = [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join("");
-    assert.equal(properties?.children.find(node => node.localName === "iCs"), undefined);
     actual.push(...Array.from(text, character => [character, !!properties?.children.find(node => node.localName === "i" && !["0", "false", "off"].includes(attr(node, "val") ?? "true"))] as [string, boolean]));
   }
   assert.deepEqual(actual, expected.flatMap(([text, italic]) => Array.from(text, character => [character, italic])));
@@ -71,7 +70,10 @@ it("inherits postures independently and restores nested spans and paragraphs", a
   const input = document('<text:p>甲A</text:p><text:p text:style-name="Child">乙B<text:span text:style-name="Asian">丙C<text:span text:style-name="Western">丁D</text:span>戊E</text:span>己F<text:span text:style-name="Asian"/>庚G</text:p><text:p>辛H</text:p>',
     style("Child", "paragraph", "", "Parent") + style("Asian", "text", 'style:font-style-asian="normal"') + style("Western", "text", 'fo:font-style="italic"'),
     '<style:default-style style:family="paragraph"><style:text-properties fo:font-style="normal" style:font-style-asian="normal" style:font-style-complex="italic"/></style:default-style>' + style("Parent", "paragraph", 'style:font-style-asian="italic"'));
-  inspect(await convert(input), [["甲A", false], ["乙", true], ["B丙C丁", false], ["D", true], ["戊E", false], ["己", true], ["F", false], ["庚", true], ["G辛H", false]]);
+  const output = await convert(input);
+  inspect(output, [["甲A", false], ["乙", true], ["B丙C丁", false], ["D", true], ["戊E", false], ["己", true], ["F", false], ["庚", true], ["G辛H", false]]);
+  const runs = [...elements(parseXml(decode(readZipArchiveEntries(output).get("word/document.xml"))))].filter(node => node.localName === "r");
+  for (const run of runs) assert.ok(run.children.find(node => node.localName === "rPr")?.children.some(node => node.localName === "iCs" && !["0", "false", "off"].includes(attr(node, "val") ?? "true")));
 });
 it("keeps CJK neutral when only Western posture is authored", async () => {
   inspect(await convert(document('<text:p text:style-name="P">中文AB</text:p>', style("P", "paragraph", 'fo:font-style="italic"'))), [["中文", false], ["AB", true]]);

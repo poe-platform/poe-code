@@ -1794,7 +1794,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     // Writer defaults ordinary Western text to 12pt, independently of family.
     const size = asianSize ?? (Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0));
     const complexFormat = await runs?.complexFonts.get(BigInt(offset)) ?? 0n;
-    const complexSize = complexFormat >> 2n;
+    const complexSize = complexFormat >> 4n;
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     if (inRuby) rubySize ??= halfPoints || 24;
     const italic = asianItalic ?? (format & 2n ? true : format & 4n ? false : undefined);
@@ -1807,6 +1807,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (language && language !== "none") languages += ` w:${attribute}="${escapeHtmlText(language + (country && country !== "none" ? `-${country}` : ""))}"`;
     }
     const properties = (complexFormat & 1n ? "<w:bCs/>" : complexFormat & 2n ? '<w:bCs w:val="0"/>' : "") +
+      (complexFormat & 4n ? "<w:iCs/>" : complexFormat & 8n ? '<w:iCs w:val="0"/>' : "") +
       (asianBold === false ? '<w:b w:val="0"/>' : (asianBold ?? Boolean(format & 1n)) ? "<w:b/>" : "") + (italic === undefined ? "" : italic ? "<w:i/>" : '<w:i w:val="0"/>') +
       ((format & 49152n) === 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
       (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +

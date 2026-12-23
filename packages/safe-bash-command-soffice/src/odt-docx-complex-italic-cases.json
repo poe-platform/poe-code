@@ -1,0 +1,352 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "name": "arabic-italic-plain",
+      "sourceSha256": "411a14bb7cdd7bd2613e4ee7767a0c4e739318db17b4d1bd60bb2943350ad2e9",
+      "referenceSha256": "ed859f687d9a9a2af4d696430848b37c5e93865c3681d253e94103b566d8a613",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-italic-complex",
+      "sourceSha256": "b506705684cf3435477d2831c2425c0e3bb29cb8fd8aebd31d687e596903b9e2",
+      "referenceSha256": "69649b9a6cfce96d5e4c6fd549317ddce9fbe444e0075423d6780b8c28affc80",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            false,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-italic-western",
+      "sourceSha256": "b9b805a045dc9ace5cd89a7ff275c5e90c1eed744bf4deaf649be6e4fd06d776",
+      "referenceSha256": "959f6e2670dbc07cad62ab21250a169ec35d2fd8afd85d1a58f236ccad0e4826",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            true,
+            false
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            true,
+            false
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            true,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-italic-both",
+      "sourceSha256": "28a7e186181d1f950d0f4e475d6ac93cdeaad587ebdaaf7a2448238508fbdd3d",
+      "referenceSha256": "5fc963c12f9032446576096d7930c0e71c07032248578cbccb40a321d632aa95",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            true,
+            true
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            true,
+            true
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            true,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-italic-inherited",
+      "sourceSha256": "d97a36b82a1a7a0996dd1f6a053c7c751a82ef6fc4782c41d1f88f2db13badff",
+      "referenceSha256": "ccc636490c528b2c0216035011ca7ecf0e6a3ea703042e7f673b8dde106dc0ec",
+      "paragraphs": [
+        [
+          [
+            "سلام سلام",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            false,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "arabic-italic-mixed",
+      "sourceSha256": "bbca3d9f08d7600704ba86247bb685f26d3e7e43669ca6dd98781af22404f65f",
+      "referenceSha256": "32262942256125f17ab98be5acf4c2d385cfd9f2d8e0065bb38b522e1bf2527c",
+      "paragraphs": [
+        [
+          [
+            "سلام ",
+            false,
+            true
+          ],
+          [
+            "سلام",
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "AB سلام سلام 12",
+            false,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-italic-plain",
+      "sourceSha256": "41b0d3b56dce5d81a98e6fe02476f1b1b78356b5f122b54064a7d76118589f28",
+      "referenceSha256": "0bf9a9c3bd5472c657706684cf76ad5aaa2db983ba714384dfad75860d576b12",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-italic-complex",
+      "sourceSha256": "a3f6944754959e060dd76ef32ae90ce058deb0849aa759d881d951577762c92c",
+      "referenceSha256": "381e2adc12b926a6d752934b9d056625d5884f04881ec91d1b4c1dacb2292c45",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            false,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-italic-western",
+      "sourceSha256": "bcc76e659717776070ab557e55ea637085e073e80ee561c30547b1986a3c3da9",
+      "referenceSha256": "2521d5883f5f1469ec0d7b51ddd9a5aee0279e83bd4309427affb8aed52cff68",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            true,
+            false
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            true,
+            false
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            true,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-italic-both",
+      "sourceSha256": "0b157c6a0cb43a84bc38d190b01a024d25958dd0ed360df19773bf5ea7dd83e5",
+      "referenceSha256": "9ada511461a8ae181d50e9116a23b5af79661cc50083e53cf1645009657605de",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            true,
+            true
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            true,
+            true
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            true,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-italic-inherited",
+      "sourceSha256": "71702ae88d85bac9683ec684167f1e2ab6f6b527066efe0046c22264c76fcede",
+      "referenceSha256": "5ee35aaafa4eb22da58276dfbce341fb6b7a9588a5cf02587925a30814961bba",
+      "paragraphs": [
+        [
+          [
+            "שלום שלום",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            false,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "hebrew-italic-mixed",
+      "sourceSha256": "0609234fa2b728289b3cd2598dc3e926741d636e1e70dc82e07714dc22ddddc6",
+      "referenceSha256": "9020e1b72d00d3ddad3c4bc9b8042a651a78b1e470793aa3a7839aafba712420",
+      "paragraphs": [
+        [
+          [
+            "שלום ",
+            false,
+            true
+          ],
+          [
+            "שלום",
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            "ABCD1234",
+            false,
+            true
+          ]
+        ],
+        [
+          [
+            "AB שלום שלום 12",
+            false,
+            true
+          ]
+        ]
+      ]
+    }
+  ],
+  "properties": "Effective Western i and complex iCs, including paragraph style inheritance (AuditChild → AuditBase)."
+}

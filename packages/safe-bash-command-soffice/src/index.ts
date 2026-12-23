@@ -3065,14 +3065,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (edgeBorder.style === "double") {
               for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
                 {x1: fromX, y1: fromY, x2: toX, y2: toY}, lineIndex === 0, lastLine, height)) page.drawLine({...line, stroke});
-            } else if (edgeBorder.style === "dotted") {
+            } else if (edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
               const reverse = edge === "bottom" || edge === "left";
               const content = page.getContentAst();
               content.push({kind: "graphics-group", ops: [
                 {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
                 {kind: "state-op", operator: "w", operands: [cosNumber(edgeBorder.width)]},
                 {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-                {kind: "state-op", operator: "d", operands: [{kind: "array", items: [0.5, 1].map(value => cosNumber(value))}, cosNumber(0)]},
+                {kind: "state-op", operator: "d", operands: [{kind: "array", items: (edgeBorder.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
                 {kind: "path-op", paint: "S", segments: [{kind: "move", x: reverse ? toX : fromX, y: reverse ? toY : fromY}, {kind: "line", x: reverse ? fromX : toX, y: reverse ? fromY : toY}]}
               ]});
               page.setContentAst(content);

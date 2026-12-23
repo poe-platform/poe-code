@@ -1,0 +1,127 @@
+[
+  {
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrdash\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "c53c1176dfede5e3aea008d7e14dbb76c3d2654dfbd3c8be038a228665e3d476",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "dashed",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "dash": [
+            8,
+            2.5
+          ],
+          "phase": 0,
+          "segments": [
+            {
+              "kind": "move",
+              "x": 72,
+              "y": 719.5
+            },
+            {
+              "kind": "line",
+              "x": 539.95,
+              "y": 719.5
+            }
+          ]
+        }
+      ],
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          708.3
+        ],
+        [
+          "S",
+          72.1,
+          694.85
+        ]
+      ]
+    }
+  },
+  {
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrdash\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "b60ef1e9751b05ad0e167ee921c63e6cf66eeb1e06b64862af18c60883c80d2b",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "0.99pt dashed #000000",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "dash": [
+            8,
+            2.5
+          ],
+          "phase": 0,
+          "segments": [
+            {
+              "kind": "move",
+              "x": 56.7,
+              "y": 734.8
+            },
+            {
+              "kind": "line",
+              "x": 555.25,
+              "y": 734.8
+            }
+          ]
+        }
+      ],
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          723.1
+        ],
+        [
+          "S",
+          56.8,
+          709.3
+        ]
+      ]
+    }
+  }
+]

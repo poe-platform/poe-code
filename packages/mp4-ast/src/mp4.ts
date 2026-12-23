@@ -2002,16 +2002,35 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
   const relativeSampleOffsetsPerTrack: number[][] = materializedTracks.map(() => []);
   let mdatPayloadSize = 0;
 
+  // Sample tables start at zero; edits place that media on the movie timeline.
+  // Include empty-edit delays and media preroll before comparing track clocks.
+  const decodeOffsets = materializedTracks.map(mt => {
+    let delay = 0;
+    let mediaTime = 0;
+    for (const edit of mt.track.editList ?? []) {
+      budget.checkCpu();
+      if (edit.mediaTime >= 0) {
+        mediaTime = edit.mediaTime;
+        break;
+      }
+      delay += edit.segmentDuration;
+    }
+    return Math.round(delay * mt.track.timescale / movieTimescale) - mediaTime - mt.samples[0]!.dts;
+  });
+
   // Merge decode-ordered tracks, keeping track order for equal timestamps.
   while (true) {
     let nextTrack = -1;
     let nextTime = Infinity;
     for (let i = 0; i < materializedTracks.length; i++) {
+      budget.checkCpu();
       const mt = materializedTracks[i]!;
       const sample = mt.samples[relativeSampleOffsetsPerTrack[i]!.length];
-      if (sample && sample.dts / mt.track.timescale < nextTime) {
+      if (!sample) continue;
+      const time = (sample.dts + decodeOffsets[i]!) / mt.track.timescale;
+      if (time < nextTime) {
         nextTrack = i;
-        nextTime = sample.dts / mt.track.timescale;
+        nextTime = time;
       }
     }
     if (nextTrack < 0) break;

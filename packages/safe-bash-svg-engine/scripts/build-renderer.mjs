@@ -28,11 +28,44 @@ const fields = {
   MemoryGrow: ["delta"], MemoryInit: ["dest", "offset", "size"], DataDrop: [], MemoryCopy: ["dest", "source", "size"], MemoryFill: ["dest", "value", "size"]
 };
 const children = new Map(Object.entries(fields).map(([name, keys]) => [binaryen[name + "Id"], keys]));
+let luminanceConversions = 0;
 function visit(ref) {
   if (!ref) return;
   const info = binaryen.getExpressionInfo(ref), keys = children.get(info.id);
   if (!keys) throw new Error("Unsupported SVG WASM expression " + info.id);
   for (const key of keys) for (const child of Array.isArray(info[key]) ? info[key] : [info[key]]) visit(child);
+  if (info.id === binaryen.UnaryId && info.op === binaryen.CeilFloat32) {
+    const expressions = [], pending = [info.value];
+    while (pending.length) {
+      const expression = binaryen.getExpressionInfo(pending.pop());
+      expressions.push(expression);
+      for (const key of children.get(expression.id)) {
+        for (const child of Array.isArray(expression[key]) ? expression[key] : [expression[key]]) if (child) pending.push(child);
+      }
+    }
+    const constants = expressions.filter(expression => expression.id === binaryen.ConstId).map(expression => expression.value);
+    if ([0.2126, 0.7152, 0.0722].every(value => constants.includes(Math.fround(value)))) {
+      // tiny-skia normalizes/demultiplies RGB and rounds luminance upward.
+      // Match librsvg's fixed-point conversion of premultiplied RGB bytes instead.
+      // The pinned renderer's ceil subtree loads alpha from pixel + 3; RGB loads
+      // precede it. Validate this structure so an upstream change fails the build.
+      const loads = expressions.filter(expression => expression.id === binaryen.LoadId);
+      if (loads.length !== 1 || loads[0].bytes !== 1 || loads[0].offset !== 0 || loads[0].isSigned) throw new Error("Unexpected SVG luminance alpha load");
+      const pointer = binaryen.getExpressionInfo(loads[0].ptr);
+      if (pointer.id !== binaryen.BinaryId || pointer.op !== binaryen.AddInt32) throw new Error("Unexpected SVG luminance pointer");
+      const pixel = binaryen.getExpressionInfo(pointer.left), offset = binaryen.getExpressionInfo(pointer.right);
+      if (pixel.id !== binaryen.LocalGetId || offset.id !== binaryen.ConstId || offset.value !== 3) throw new Error("Unexpected SVG luminance pixel");
+      const channels = [14042, 47240, 4769].map((weight, offset) => module.i32.mul(
+        module.i32.load8_u(offset, 1, module.local.get(pixel.index, binaryen.i32)), module.i32.const(weight)
+      ));
+      const alpha = module.i32.shr_u(module.i32.mul(
+        module.i32.add(module.i32.add(channels[0], channels[1]), channels[2]), module.i32.const(255)
+      ), module.i32.const(24));
+      binaryen._BinaryenUnarySetOp(ref, binaryen.ConvertUInt32ToFloat32);
+      binaryen._BinaryenUnarySetValue(ref, alpha);
+      luminanceConversions++;
+    }
+  }
   if (info.id === binaryen.MemoryGrowId) binaryen._BinaryenMemoryGrowSetDelta(ref, module.call("svgReserve", [info.delta], binaryen.i32));
   if (info.id === binaryen.LoopId) binaryen._BinaryenLoopSetBody(ref, module.block(null, [charge(), info.body], binaryen.getExpressionType(info.body)));
 }
@@ -42,6 +75,7 @@ for (let index = 0; index < module.getNumFunctions(); index++) {
   visit(info.body);
   binaryen.Function.setBody(fn, module.block(null, [charge(), info.body], binaryen.getExpressionType(info.body)));
 }
+if (luminanceConversions !== 1) throw new Error("Expected one SVG luminance conversion");
 if (!module.validate()) throw new Error("Invalid bounded SVG WASM");
 const wasm = Buffer.from(module.emitBinary());
 module.dispose();

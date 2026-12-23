@@ -23,7 +23,7 @@ test("selects generic font families, weight and style and paints stroke-only tex
 test("applies stylesheet specificity, inline declarations, and language fallback", async () => {
   const result = await glyphs('<style>text { fill: blue } .label { fill:red; font-family:monospace } #chosen { fill:green }</style><switch><text systemLanguage="fr">Non</text><text id="chosen" class="label" x="10" y="30" style="font-weight:bold">Yes</text><text>Never</text></switch>');
   expect(result.map(g => g.unicode).join("")).toBe("Yes");
-  expect(result[0]).toMatchObject({ fontName: "Courier-Bold", color: { r: 0, g: 0.501961, b: 0 } });
+  expect(result[0]).toMatchObject({ fontName: "Courier-Bold", color: { r: 0, g: expect.closeTo(128 / 255, 6), b: 0 } });
 });
 
 test("positions character lists, rotation, spacing, and a centered mixed-span chunk", async () => {

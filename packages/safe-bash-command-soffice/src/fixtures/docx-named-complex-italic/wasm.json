@@ -1,0 +1,40 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "edit": "Change only common Effect style:font-style-complex to normal.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "14c16232592dedf8787964427c3cff6e243216ee16c6024b2508a9b5b98a4d48",
+      "commonPosture": "italic",
+      "originalPosture": "italic",
+      "editedPosture": "normal"
+    },
+    {
+      "name": "child",
+      "sha256": "44ea6835966ece3e37b488b0b741c2ce81e9a0d7847ec2d4d6d07542cdb80062",
+      "commonPosture": "italic",
+      "originalPosture": "italic",
+      "editedPosture": "normal"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "c031b2efc8ad64cf4418d3649db1512b023403de11f938d48eea0682b65158d1",
+      "commonPosture": "italic",
+      "originalPosture": "italic",
+      "editedPosture": "italic"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "5078145050c680831db44faa7ff1bdd22855248a80ad90a52c90d473c7d333ca",
+      "commonPosture": "italic",
+      "originalPosture": "normal",
+      "editedPosture": "normal"
+    }
+  ]
+}

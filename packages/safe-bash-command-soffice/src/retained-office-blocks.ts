@@ -154,6 +154,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
   private readonly textAlignments: IntegerTable;
+  private readonly hyphenation: IntegerTable;
   private readonly widows: IntegerTable;
   private readonly unsnapped: IntegerTable;
   private readonly suppressedLineNumbers: IntegerTable;
@@ -205,6 +206,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.odtLists = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
     this.textAlignments = new IntegerTable(storage);
+    this.hyphenation = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
     this.unsnapped = new IntegerTable(storage);
     this.suppressedLineNumbers = new IntegerTable(storage);
@@ -528,6 +530,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async suppressLineNumbers(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.suppressedLineNumbers.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async setHyphenation(first: number, end: number): Promise<void> {
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.hyphenation.set(BigInt(index), 1n);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async autoHyphenation(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.hyphenation.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
   async setWidowControl(first: number, end: number): Promise<void> {
     for (let index = first; index < end; index++) {

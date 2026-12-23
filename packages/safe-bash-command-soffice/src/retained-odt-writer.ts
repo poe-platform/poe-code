@@ -1312,7 +1312,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // Writer converts retained points through twips to hundredths of a millimetre before ODF
       // exports inches to four decimal places.
       const dropCap = cap ? `<style:drop-cap style:lines="${cap.lines}"${cap.length === 1 ? "" : ` style:length="${cap.length}"`}${cap.distance ? ` style:distance="${(Math.round(cap.distance * 20 * 127 / 72) / 2540).toFixed(4)}in"` : ""}/>` : "";
-      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}><style:tab-stops>${tabs}</style:tab-stops>${dropCap}</style:paragraph-properties>`, pendingMaster, parent);
+      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}><style:tab-stops>${tabs}</style:tab-stops>${dropCap}</style:paragraph-properties><style:text-properties fo:hyphenate="${await document.autoHyphenation(snapshot, block)}"/>`, pendingMaster, parent);
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);

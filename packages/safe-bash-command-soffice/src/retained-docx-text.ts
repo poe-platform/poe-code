@@ -407,6 +407,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
+  let autoHyphenation = false;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, defaultAsianFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined, complexThemeLanguage: string | undefined;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
@@ -3035,6 +3036,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = (documentBlocks || html) && fontTheme ? await open(fontTheme) : undefined;
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
+      if (settings) for await (const option of settings.elements(0, settings.count, ["autoHyphenation"], true)) {
+        const val = await settings.attribute(option, "val");
+        let value = "";
+        if (val && val.length <= 16) for await (const bytes of settings.xml.value(val, true)) value += new TextDecoder().decode(bytes);
+        autoHyphenation = !val || ["1", "true", "on"].includes(value);
+      }
       if (settings) for await (const language of settings.elements(0, settings.count, ["themeFontLang"], true)) {
         for (const slot of ["eastAsia", "bidi"] as const) {
           const range = await settings.attribute(language, slot);
@@ -4118,6 +4125,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setOutline(firstBlock!, documentBlocks.snapshot().count, Number(await outlineLevels?.get(BigInt(block.first)) ?? 0n));
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
+        if (documentBlocks && (await paragraphProperties?.hyphenation.get(BigInt(block.first)) ?? BigInt(autoHyphenation)) === 1n)
+          await documentBlocks.setHyphenation(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && await paragraphProperties?.unsnapped.get(BigInt(block.first)))
           await documentBlocks.setUnsnapped(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && await paragraphProperties?.suppressedLineNumbers.get(BigInt(block.first)))

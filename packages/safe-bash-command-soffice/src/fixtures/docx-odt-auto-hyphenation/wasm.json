@@ -1,0 +1,220 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0"
+  },
+  "scope": "Editable automatic-hyphenation eligibility only; the reference does not demonstrate dictionary-driven hyphen insertion or changed PDF layout.",
+  "cases": [
+    {
+      "name": "en-US-absent",
+      "sha256": "a786fc0fc24fcad6953ee863de79a55e58c2459d0c565d8ee66640237641bbde",
+      "referenceSHA256": "4eb77672d46cd784a7085c48f8ace7fa4d52aff4410867ebfe2fb9dee56f3f51",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": false
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "en-US-on",
+      "sha256": "621da4c1b2ff55113d6ba933697598b4ad0b9065850738ba8e0c1fa65e8fbec9",
+      "referenceSHA256": "8636b261d4675083af512987a16c440e60fc31461e8e2e1d5e8db9d6b59e9974",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": true
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": true
+        }
+      ]
+    },
+    {
+      "name": "en-US-off",
+      "sha256": "0a8b877f3cb51a6b7268b00cd0645dd97837073f25f24b4434aacd6c72ecd30c",
+      "referenceSHA256": "a8c26e3cafe91c2ee559e8644618bd9728bc1f5128be233817e9b78a6c3cf01c",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": false
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "en-US-suppressed",
+      "sha256": "42a2b81174d3be7c12f40cae20c0bdea97bdc63822b681ffc7a8c1a500508aac",
+      "referenceSHA256": "d6d843bae2060cbad7399872420efc112ccae1ce0972f7cfc0fe394b8d1284fb",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": false
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "de-DE-absent",
+      "sha256": "d23d0547a921459c8876364d872f9f08075eadda3eb9a5d512611d8e3756e8c0",
+      "referenceSHA256": "4ff9ab9edfb54741e74ff3f03a513a95c104ad9f550536c1f105d45958a69744",
+      "paragraphs": [
+        {
+          "text": "Silbentrennung Dokumentverarbeitung Textverarbeitung Darstellung Zusammenarbeit",
+          "hyphenate": false
+        },
+        {
+          "text": "SILBENTRENNUNG DOKUMENTVERARBEITUNG TEXTVERARBEITUNG DARSTELLUNG ZUSAMMENARBEIT",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "de-DE-on",
+      "sha256": "1f3d29d382a96e125b39be92b1b8a42678f27c443964fbf5c8069b6509c3fed1",
+      "referenceSHA256": "3cff9e171bed69b9887b1cd50dbabfb2e201021a26f35242934abeede9d7ede6",
+      "paragraphs": [
+        {
+          "text": "Silbentrennung Dokumentverarbeitung Textverarbeitung Darstellung Zusammenarbeit",
+          "hyphenate": true
+        },
+        {
+          "text": "SILBENTRENNUNG DOKUMENTVERARBEITUNG TEXTVERARBEITUNG DARSTELLUNG ZUSAMMENARBEIT",
+          "hyphenate": true
+        }
+      ]
+    },
+    {
+      "name": "de-DE-off",
+      "sha256": "1f9cb4e1b3d896429b36cf2397a527c32a6f6a491f3c2eb04a9e9c304d646f82",
+      "referenceSHA256": "197385399a42633ea18b1f3fc149338f56cef7c1f18cefbc0922aed6ff2a5a2b",
+      "paragraphs": [
+        {
+          "text": "Silbentrennung Dokumentverarbeitung Textverarbeitung Darstellung Zusammenarbeit",
+          "hyphenate": false
+        },
+        {
+          "text": "SILBENTRENNUNG DOKUMENTVERARBEITUNG TEXTVERARBEITUNG DARSTELLUNG ZUSAMMENARBEIT",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "de-DE-suppressed",
+      "sha256": "5fe6ee7d8e36c146907070f3085b29265a3165727c2a3df7175720ce28db44c3",
+      "referenceSHA256": "f218f994b9fc3bedf281cd5f92f72d8848424360b9f4bdf73fd31390bbd8cf37",
+      "paragraphs": [
+        {
+          "text": "Silbentrennung Dokumentverarbeitung Textverarbeitung Darstellung Zusammenarbeit",
+          "hyphenate": false
+        },
+        {
+          "text": "SILBENTRENNUNG DOKUMENTVERARBEITUNG TEXTVERARBEITUNG DARSTELLUNG ZUSAMMENARBEIT",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "paragraph-enable",
+      "sha256": "ce29eb8d37c052bbeccb707f7ccba1247b25163bfbe6e093f0ef4b95cc8befa3",
+      "referenceSHA256": "f7cc4987db36f26bded9c4efc9d7e08c96701dad67767f1f15dcf7c1533e7aa4",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": true
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": true
+        }
+      ]
+    },
+    {
+      "name": "mixed",
+      "sha256": "b6a7fdbec764b9e8f44dc5a8c74ce7401a12c20b1af80d4eeafa6dd44ed2e718",
+      "referenceSHA256": "8a957dfb53469e574de63e217f3107a55b49a662ccc17f6149da5735f4fab6d5",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": true
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "style-disable",
+      "sha256": "2e9d6f9f130db6fcae3c9b5ff83a9ed3585d875574c8d40390a91e2150d77ec2",
+      "referenceSHA256": "fb356997f02a55f5a19beb5dc01851eeec234c0a69ee2cb2b6f6d00d04c1c73c",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": false
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": false
+        }
+      ]
+    },
+    {
+      "name": "style-enable",
+      "sha256": "14660ed8b53105adf07989d8fb9be4eaa1ab4deb9aefe8e2571b88975777e94f",
+      "referenceSHA256": "826a5919d6f68d3dd921642b284555d489ed31a5bf11824988f0e4455b40882a",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": true
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": true
+        }
+      ]
+    },
+    {
+      "name": "override-enable",
+      "sha256": "f04cae267ecc124d18ef1e549c982e8eee444c37c38abd8fb5727a460631274e",
+      "referenceSHA256": "2d898529e3b5e6c71067f99218a5d5e2ea4e2f61642f8202d79c63ad62e03efc",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": true
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": true
+        }
+      ]
+    },
+    {
+      "name": "override-disable",
+      "sha256": "d1aa67c57c93f1a5911b1d5f1c8dacb8c9c63d04221946b0fe66970c47a3340b",
+      "referenceSHA256": "40b2807305efc4ddc2f72fe1bdce377d32649576977f7029e5c7f7f33811ad12",
+      "paragraphs": [
+        {
+          "text": "extraordinary representation international organization typography paragraph automatic hyphenation",
+          "hyphenate": false
+        },
+        {
+          "text": "EXTRAORDINARY REPRESENTATION INTERNATIONAL ORGANIZATION TYPOGRAPHY PARAGRAPH AUTOMATIC HYPHENATION",
+          "hyphenate": false
+        }
+      ]
+    }
+  ]
+}

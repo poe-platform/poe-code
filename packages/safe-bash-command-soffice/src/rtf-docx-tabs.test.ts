@@ -68,14 +68,16 @@ it(`preserves recorded editable RTF tabs: ${sample.name} (${route})`, async () =
       return;
     }
     const expected = sample.reference.paragraphs.map(p => p.characters.map(c => c.text).join(""));
-    if (sample.name === "docx-tab-tab-whitespace-component") {
-      assert.deepEqual(expected, [" BEFORE \t SAMPLE\tAFTER. ", "SECOND."]);
-      assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), ["BEFORE \t SAMPLE\tAFTER.", "SECOND."], "literal edge spaces remain a separate import residual");
-    } else assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), expected);
+    assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), expected);
     const tabs = actual.paragraphs.flatMap(p => p.characters.filter(c => c.kind === "tab"));
     assert.equal(tabs.length, sample.referenceTabStyles.length);
     assert.ok(actual.paragraphs.every(p => p.characters.every(c => c.text !== "\t" || c.kind === "tab")), "no literal TAB remains inside w:t");
     assert.deepEqual(tabs.map(c => tabStyle(c.properties)), sample.referenceTabStyles);
+    if (sample.name === "docx-tab-tab-whitespace-component") {
+      const characters = before.paragraphs[0]!.characters;
+      characters.unshift({...characters[0]!, text: " "});
+      characters.push({...characters.at(-1)!, text: " "});
+    }
     assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.filter(c => c.text !== "\t")), before.paragraphs.flatMap(p => p.characters.filter(c => c.text !== "\t")), "all non-tab characters and properties remain exact");
     assert.deepEqual(actual.paragraphs.filter(p => p.characters.some(c => c.text !== "\t")).map(p => p.properties), before.paragraphs.filter(p => p.characters.some(c => c.text !== "\t")).map(p => p.properties));
     assert.deepEqual(actual.other, before.other, "sections and other body structures remain exact");

@@ -1,0 +1,66 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta\\par}",
+    "inputSHA256": "5f640a59f90f54194e348beb3cc5cf0cccc9d8fe830c2d10aee027420d306203",
+    "paragraphs": [
+      "Alpha Beta"
+    ]
+  },
+  {
+    "name": "leading",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24  Alpha Beta\\par}",
+    "inputSHA256": "b82874c6d8346b8e966dbe805b8f0db8f688030821ae917dc7217b4122b2a35a",
+    "paragraphs": [
+      " Alpha Beta"
+    ]
+  },
+  {
+    "name": "trailing",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta \\par}",
+    "inputSHA256": "abe53b196d029944a4541414564c3ae9fe12b1cbdb927f81a02b65ec44f193bd",
+    "paragraphs": [
+      "Alpha Beta "
+    ]
+  },
+  {
+    "name": "lexical-newline",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\nBeta\\par}",
+    "inputSHA256": "289866a04e7496eefaa59f9a6c5775f7da45ad9e38ed5341dd62cf4671c75dc8",
+    "paragraphs": [
+      "AlphaBeta"
+    ]
+  },
+  {
+    "name": "nbsp",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\~Beta\\par}",
+    "inputSHA256": "4b81b3fdf8b03a93778f1fcac4a38d45fd6d45123dc3b97ddd725f3871646c6f",
+    "paragraphs": [
+      "Alpha Beta"
+    ]
+  },
+  {
+    "name": "spaces-leading-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24   Alpha Beta\\par}",
+    "inputSHA256": "df91714f8476dc5435a62198b36d5e94e70472e9a44d4b4628cd0d47c5e203b2",
+    "paragraphs": [
+      "  Alpha Beta"
+    ]
+  },
+  {
+    "name": "spaces-trailing-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha Beta  \\par}",
+    "inputSHA256": "a97558f7959941e49cc4b4ff00d56729985deaf9e6df5b6104172dfbae08a947",
+    "paragraphs": [
+      "Alpha Beta  "
+    ]
+  },
+  {
+    "name": "times-modern-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "3d670d9949b5c61e20d92888a0911f8edbd30b9dc17d51969c3eee3fdc511028",
+    "paragraphs": [
+      "Alpha  Beta"
+    ]
+  }
+]

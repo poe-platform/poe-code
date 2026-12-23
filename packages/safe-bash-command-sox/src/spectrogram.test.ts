@@ -94,13 +94,19 @@ it.each([
 });
 
 it.each([
-  ...annotated.cases.map(fixture => ({ ...fixture, suppressAxes: false })),
+  ...annotated.cases.map(fixture => ({ ...fixture, suppressAxes: false, title: undefined as string | undefined })),
+  ...[
+    ["Audit A", "19b6b47c740a488ffe3c1bfce2d725bfe51b569d8659bfbeca33b09cfe9f903d"],
+    ["Audit B", "1b73889dea40bbf052b2746619f56f21b6cdb21765be28739c6427b175bc3a88"]
+  ].map(([title, rgbSha256]) => ({ ...annotated.cases[0]!, name: title!, title,
+    suppressAxes: false, imageHeight: 163, rgbSha256: rgbSha256! })),
   { ...annotated.cases[0]!, name: "suppressed axes", suppressAxes: true,
-    rgbSha256: "e5d1808e9b89d08f5274d2b915d2a5f2c1d6d5d056454efb646249829ffa5559" }
+    title: undefined, rgbSha256: "e5d1808e9b89d08f5274d2b915d2a5f2c1d6d5d056454efb646249829ffa5559" }
 ])("renders native annotations and preserves silent PCM: $name", async (fixture) => {
   const channels = [new Float64Array(fixture.frames)];
   const result = await run(["spectrogram", "-x", String(fixture.width), "-y", String(fixture.height),
-    "-o", "spectrum.png", ...(fixture.light ? ["-l"] : []), ...(fixture.suppressAxes ? ["-a"] : [])],
+    "-o", "spectrum.png", ...(fixture.light ? ["-l"] : []), ...(fixture.suppressAxes ? ["-a"] : []),
+    ...(fixture.title === undefined ? [] : ["-t", fixture.title])],
   {}, channels, fixture.rate);
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.audio)).toEqual({ sampleRate: fixture.rate, channels });
@@ -127,11 +133,11 @@ it.each([
   expect(createHash("sha256").update(rgb).digest("hex")).toBe(fixture.rgbSha256);
 });
 
-it("accepts axis suppression in raw mode without changing pixels or audio", async () => {
+it.each([["-a"], ["-t", "Audit A"]])("accepts annotation options in raw mode without changing pixels or audio: %j", async (...options) => {
   const channels = [new Float64Array(800)];
   const args = ["spectrogram", "-r", "-x", "100", "-y", "65", "-o", "spectrum.png"];
   const baseline = await run(args, {}, channels);
-  const suppressed = await run([...args, "-a"], {}, channels);
+  const suppressed = await run([...args, ...options], {}, channels);
   expect(baseline.exitCode, baseline.stderr).toBe(0);
   expect(suppressed.exitCode, suppressed.stderr).toBe(0);
   expect(suppressed.png).toEqual(baseline.png);
@@ -155,8 +161,10 @@ it.each([
   expect(encodeWav).not.toHaveBeenCalled();
 });
 
-it.each([false, true])("enforces the combined PNG and WAV byte budget (raw: %s)", async (raw) => {
-  const args = raw ? effect : effect.filter(arg => arg !== "-r");
+it.each([
+  { raw: true, title: undefined }, { raw: false, title: undefined }, { raw: false, title: "Audit A" }
+])("enforces the combined PNG and WAV byte budget: %j", async ({ raw, title }) => {
+  const args = [...(raw ? effect : effect.filter(arg => arg !== "-r")), ...(title === undefined ? [] : ["-t", title])];
   const successful = await run(args);
   expect(successful.exitCode, successful.stderr).toBe(0);
   const total = successful.audio.length + successful.png.length;
@@ -167,10 +175,27 @@ it.each([false, true])("enforces the combined PNG and WAV byte budget (raw: %s)"
   expect(exact.exitCode, exact.stderr).toBe(0);
 });
 
+it.each(["", "A".repeat(41)])("reserves the title area without drawing empty or oversized titles: %j", async (title) => {
+  const pcm = { sampleRate: 8000, channels: [Float64Array.from({ length: 800 }, (_, i) => .25 * Math.sin(i))] };
+  const args = ["-x", "100", "-y", "65"];
+  const baseline = Buffer.from(spectrogram(pcm, args, () => {}, () => {}, 100000).bytes);
+  const titled = Buffer.from(spectrogram(pcm, [...args, "-t", title], () => {}, () => {}, 100000).bytes);
+  expect(titled.readUInt32BE(20)).toBe(baseline.readUInt32BE(20) + 20);
+  const raster = (png: Buffer) => {
+    for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12)
+      if (png.toString("ascii", at + 4, at + 8) === "IDAT")
+        return inflateSync(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+    throw new Error("Missing PNG data");
+  };
+  const pixels = raster(titled);
+  expect(pixels.subarray(0, 20 * 245)).toEqual(Buffer.alloc(20 * 245));
+  expect(pixels.subarray(20 * 245)).toEqual(raster(baseline));
+});
+
 it.each([
   ["spectrogram", "-r", "-x", "99"], ["spectrogram", "-r", "-y", "63"],
   ["spectrogram", "-r", "-y", "64.5"], ["spectrogram", "-r", "-z", "60"],
-  ["spectrogram", "-r", "-o"],
+  ["spectrogram", "-r", "-o"], ["spectrogram", "-t"],
   ["spectrogram", "-r", "-Y"], ["spectrogram", "-r", "-Y", "129"],
   ["spectrogram", "-r", "-Y", "1201"], ["spectrogram", "-r", "-Y", "NaN"],
   ["spectrogram", "-r", "-Y", "550", "-y", "129"],
@@ -231,7 +256,8 @@ it("emits valid stored DEFLATE across multiple blocks", async () => {
   expect(inflateSync(png.subarray(idat + 8, idat + 8 + length))).toEqual(expected);
 });
 
-it.each([0, 1, 2, 3])("accounts for the full annotated raster and releases failed allocation %i", (deny) => {
+it.each([0, 1, 2, 3].flatMap(deny => [undefined, "Audit A"].map(title => ({ deny, title }))))(
+  "accounts for the full annotated raster and releases failed allocations: %j", ({ deny, title }) => {
   let live = 0, allocation = 0;
   const sizes: number[] = [];
   const memory = new AudioMemory({ reserve(bytes) {
@@ -241,12 +267,13 @@ it.each([0, 1, 2, 3])("accounts for the full annotated raster and releases faile
     return () => { live -= bytes; };
   } });
   const execute = () => spectrogram({ sampleRate: 8000, channels: [new Float64Array(800)] },
-    ["-x", "100", "-y", "65"], () => {}, () => {}, 100000, undefined, memory);
+    ["-x", "100", "-y", "65", ...(title === undefined ? [] : ["-t", title])],
+    () => {}, () => {}, 100000, undefined, memory);
   try {
     if (deny) expect(execute).toThrow("memory limit");
     else {
       const output = execute();
-      expect(sizes).toEqual([(128 * 3 + 65) * 8, 245 * 143, output.bytes.length]);
+      expect(sizes).toEqual([(128 * 3 + 65) * 8, 245 * (title === undefined ? 143 : 163), output.bytes.length]);
       expect(live).toBe(output.bytes.length);
       memory.free([output.bytes]);
     }

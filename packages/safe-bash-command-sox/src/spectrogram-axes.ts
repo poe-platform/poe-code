@@ -1,6 +1,6 @@
 import glyphs from "./spectrogram-font.json" with { type: "json" };
 
-// Five-pixel glyphs recorded from SoX 14.4.2's rendered labels. Each row
+// SoX 14.4.2's five-pixel glyphs, including printable ASCII and its fallback. Each row
 // contains five bits; the twelve-row cell advances by six pixels.
 const font: Readonly<Record<string, readonly number[]>> = glyphs;
 
@@ -17,9 +17,9 @@ function ticks(end: number, count: number) {
 
 export function spectrogramAxes(
   raster: Uint8Array, width: number, height: number, duration: number, sampleRate: number, maximum: number, quantisation: number,
-  suppressAxes: boolean, checkpoint: () => void
+  suppressAxes: boolean, title: string | undefined, checkpoint: () => void
 ): void {
-  const columns = width + 144, rows = height + 78;
+  const columns = width + 144, rows = height + (title === undefined ? 78 : 98);
   const pixel = (x: number, y: number, color: number) => {
     if (x >= 0 && x < columns && y >= 0 && y < rows)
       raster[(rows - 1 - y) * (columns + 1) + x + 1] = color;
@@ -27,7 +27,7 @@ export function spectrogramAxes(
   const text = (label: string, x: number, y: number, color: number, vertical = false) => {
     checkpoint();
     for (const character of label) {
-      const glyph = font[character]!;
+      const glyph = font[character] ?? font["\u007f"]!;
       for (let row = 0; row < 12; row++)
         for (let column = 0; column < 5; column++)
           if (glyph[row]! & (16 >> column))
@@ -37,6 +37,8 @@ export function spectrogramAxes(
     }
   };
 
+  if (title !== undefined && title.length * 6 <= columns)
+    text(title, Math.trunc((columns - title.length * 6) / 2), rows - 12, 1);
   text("Created by SoX", 1, 12, 1);
   if (!suppressAxes) {
     for (let x = 57; x <= 58 + width; x++) {

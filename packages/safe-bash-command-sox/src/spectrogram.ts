@@ -23,6 +23,7 @@ export function spectrogram(
   let slack = false;
   let suppressAxes = false;
   let start = 0, permutation = 0, quantisation = 249;
+  let title: string | undefined;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
@@ -39,6 +40,9 @@ export function spectrogram(
       const position = seconds(args[++index], pcm.sampleRate) * pcm.sampleRate;
       start = Math.round(position);
       if (position < 0 || !Number.isSafeInteger(start)) throw new Error("Invalid spectrogram start");
+    } else if (option === "-t") {
+      title = args[++index];
+      if (title === undefined) throw new Error("Missing spectrogram title");
     } else if (option === "-o") {
       name = args[++index] ?? "";
       if (!name) throw new Error("Missing spectrogram filename");
@@ -94,7 +98,8 @@ export function spectrogram(
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
   const paletteBytes = (quantisation + 6) * 3;
   // Admit even the smallest annotated canvas before allocating transform storage.
-  const minimumRasterBytes = (raw ? 2 : 146) * (height + (raw ? 0 : 78));
+  const titleHeight = title === undefined ? 0 : 20;
+  const minimumRasterBytes = (raw ? 2 : 146) * (height + (raw ? 0 : 78 + titleHeight));
   if (maxBytes < 69 + paletteBytes + minimumRasterBytes + 5 * Math.ceil(minimumRasterBytes / 65535) + 6)
     throw new Error("Output byte limit exceeded");
   const scratchSamples = size * 3 + height;
@@ -118,7 +123,7 @@ export function spectrogram(
     const padding = Math.floor((size - step) / 2);
     const transforms = Math.floor(samples.length / step) + (samples.length % step >= (step >> 1) ? 1 : 0);
     width = Math.min(width, Math.max(1, Math.ceil(transforms / blockSteps)));
-    const imageWidth = width + (raw ? 0 : 144), imageHeight = height + (raw ? 0 : 78);
+    const imageWidth = width + (raw ? 0 : 144), imageHeight = height + (raw ? 0 : 78 + titleHeight);
     const rasterBytes = (imageWidth + 1) * imageHeight;
     const deflateBytes = rasterBytes + 5 * Math.ceil(rasterBytes / 65535) + 6;
     const length = 69 + paletteBytes + deflateBytes;
@@ -168,12 +173,12 @@ export function spectrogram(
       for (let bin = 0; bin < height; bin++) {
         // SoX retains dB values as float before selecting the default 120dB palette.
         const db = Math.fround(10 * Math.log10(power[bin]! / Math.max(1, count)) - maximum);
-        raster[(height - 1 - bin + (raw ? 0 : 30)) * (imageWidth + 1) + column + 1 + (raw ? 0 : 58)] =
+        raster[(height - 1 - bin + (raw ? 0 : 30 + titleHeight)) * (imageWidth + 1) + column + 1 + (raw ? 0 : 58)] =
           4 + (db < -120 ? 0 : db >= 0 ? quantisation + 1 : Math.floor(1 + (1 + db / 120) * quantisation));
       }
     }
     if (!raw) spectrogramAxes(raster, width, height, width * step * blockSteps / pcm.sampleRate,
-      pcm.sampleRate, maximum, quantisation, suppressAxes, () => { signal?.throwIfAborted(); charge(0); });
+      pcm.sampleRate, maximum, quantisation, suppressAxes, title, () => { signal?.throwIfAborted(); charge(0); });
     signal?.throwIfAborted();
     const output = memory.allocate(length, () => new Uint8Array(length));
     bytes = output;

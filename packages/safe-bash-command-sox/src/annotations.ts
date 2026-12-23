@@ -59,6 +59,7 @@ export async function audioAnnotations(audio: AudioAst, signal: AbortSignal): Pr
       title: "Title", artist: "Artist", album: "Album", track: "Tracknumber",
       date: "Year", genre: "Genre", comment: "Comment", disc: "Discnumber"
     };
+    // ID3 text line breaks are spaces within a single SoX annotation record.
     return [
       ...Object.entries(labels).flatMap(([key, label]) => {
         let value = audio.tags[key];
@@ -66,10 +67,10 @@ export async function audioAnnotations(audio: AudioAst, signal: AbortSignal): Pr
         // ID3v2.3 stores numeric genre references in parentheses; v2.4 text is literal.
         if (key === "genre" && audio.nodes.find(node => node.type === "ID3")?.fields?.version === 3)
           value = value.replace(/^\((\d+)\)$/, "$1");
-        return `${label}=${value}`.split("\n");
+        return `${label}=${value}`.replaceAll("\n", " ");
       }),
       ...Object.entries(audio.tags).flatMap(([key, value]) =>
-        Object.hasOwn(labels, key) ? [] : `${key}=${value}`.split("\n"))
+        Object.hasOwn(labels, key) ? [] : `${key}=${value}`.replaceAll("\n", " "))
     ];
   }
   return Object.entries(audio.tags)

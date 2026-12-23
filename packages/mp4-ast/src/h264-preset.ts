@@ -76,5 +76,6 @@ export function encodeH264PresetTrack(
   const sps = parseH264Sps(avcC.sps[0]!);
   return { ...track, width, height, timescale, samples, decodedVideoFrames: undefined,
     editList: undefined, codecDescriptions: [{ formatFourCC: "avc1", codecName: "h264", width, height,
-      profile: sps.profileName, level: sps.levelIdc, pixFmt: sps.pixFmt, avcC }] };
+      profile: sps.profileName, level: sps.levelIdc, pixFmt: sps.pixFmt, avcC,
+      sarWidth: track.codecDescriptions[0]?.sarWidth, sarHeight: track.codecDescriptions[0]?.sarHeight }] };
 }

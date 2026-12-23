@@ -28,9 +28,7 @@ const nativePng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAAI
             expect(outputView.getUint32(pos + 40)).toBe(crc32(output.subarray(pos + 4, pos + 40)));
             actual.push(coordinates.map((_, index) => outputView.getUint32(pos + 8 + index * 4)));
         }
-        expect(actual).toEqual(tagged ? [coordinates] : []);
-        if (tagged) {
-            expect(chunks.indexOf("cHRM")).toBeLessThan(chunks.indexOf("IDAT"));
-            if (chunks.includes("PLTE")) expect(chunks.indexOf("cHRM")).toBeLessThan(chunks.indexOf("PLTE"));
-        }
+        expect(actual).toEqual([tagged ? coordinates : [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000]]);
+        expect(chunks.indexOf("cHRM")).toBeLessThan(chunks.indexOf("IDAT"));
+        if (chunks.includes("PLTE")) expect(chunks.indexOf("cHRM")).toBeLessThan(chunks.indexOf("PLTE"));
     });

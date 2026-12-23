@@ -1,0 +1,160 @@
+[
+  {
+    "name": "rgba8",
+    "input": "00000000ffffff01ff00007f26b24cfe01fe7fffffffff00ff00000126b24c7f01fe7ffe000000ffff00000026b24c0101fe7f7f000000feffffffff",
+    "depth": 8,
+    "args": [
+      "-size",
+      "5x3",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "RGBA:/in"
+    ],
+    "rgba": "00000000ffffff01ff00007f26b24cfe01fe7fffffffff00ff00000126b24c7f01fe7ffe000000ffff00000026b24c0101fe7f7f000000feffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "ppm8",
+    "input": "50360a3520330a3235350a000000ffffffff000026b24c01fe7fffffffff000026b24c01fe7f000000ff000026b24c01fe7f000000ffffff",
+    "depth": 8,
+    "args": [
+      "/in"
+    ],
+    "rgba": "000000ffffffffffff0000ff26b24cff01fe7fffffffffffff0000ff26b24cff01fe7fff000000ffff0000ff26b24cff01fe7fff000000ffffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "pam8",
+    "input": "50370a574944544820350a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a00000000ffffff01ff00007f26b24cfe01fe7fffffffff00ff00000126b24c7f01fe7ffe000000ffff00000026b24c0101fe7f7f000000feffffffff",
+    "depth": 8,
+    "args": [
+      "/in"
+    ],
+    "rgba": "00000000ffffff01ff00007f26b24cfe01fe7fffffffff00ff00000126b24c7f01fe7ffe000000ffff00000026b24c0101fe7f7f000000feffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "png8-none",
+    "input": "89504e470d0a1a0a0000000d49484452000000050000000308060000005b36c5f80000003249444154789c15ca411100300c0241305335f5144f1508bdf062764e626d5d69cebb71a60b020c0c906d160418186e88fa013eeb1b52afd5655c0000000049454e44ae426082",
+    "depth": 8,
+    "args": [
+      "/in"
+    ],
+    "rgba": "00000000ffffff01ff00007f26b24cfe01fe7fffffffff00ff00000126b24c7f01fe7ffe000000ffff00000026b24c0101fe7f7f000000feffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "bmp24",
+    "input": "424d660000000000000036000000280000000500000003000000010018000000000030000000000000000000000000000000000000000000ff4cb2267ffe01000000ffffff00ffffff0000ff4cb2267ffe0100000000000000ffffff0000ff4cb2267ffe0100",
+    "depth": 8,
+    "args": [
+      "/in"
+    ],
+    "rgba": "000000ffffffffffff0000ff26b24cff01fe7fffffffffffff0000ff26b24cff01fe7fff000000ffff0000ff26b24cff01fe7fff000000ffffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "ppm16",
+    "input": "50360a3520330a36353533350a000000000000ffffffffffffffff000000002666b3324ccc0001fffe7fffffffffffffffffff000000002666b3324ccc0001fffe7fff000000000000ffff000000002666b3324ccc0001fffe7fff000000000000ffffffffffff",
+    "depth": 16,
+    "args": [
+      "/in"
+    ],
+    "rgba": "000000000000ffffffffffffffffffffffff00000000ffff2666b3324cccffff0001fffe7fffffffffffffffffffffffffff00000000ffff2666b3324cccffff0001fffe7fffffff000000000000ffffffff00000000ffff2666b3324cccffff0001fffe7fffffff000000000000ffffffffffffffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "pam16",
+    "input": "50370a574944544820350a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a0000000000000000ffffffffffff0001ffff000000007fff2666b3324cccfffe0001fffe7fffffffffffffffffff0000ffff0000000000012666b3324ccc7fff0001fffe7ffffffe000000000000ffffffff0000000000002666b3324ccc00010001fffe7fff7fff000000000000fffeffffffffffffffff",
+    "depth": 16,
+    "args": [
+      "/in"
+    ],
+    "rgba": "0000000000000000ffffffffffff0001ffff000000007fff2666b3324cccfffe0001fffe7fffffffffffffffffff0000ffff0000000000012666b3324ccc7fff0001fffe7ffffffe000000000000ffffffff0000000000002666b3324ccc00010001fffe7fff7fff000000000000fffeffffffffffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  },
+  {
+    "name": "png16-none",
+    "input": "89504e470d0a1a0a0000000d49484452000000050000000310060000000ba619bb0000004249444154789c35cc511100200844c1a38c01cc610e6b10ca1a66e24439df0c3fb003a0f882e564ce36571f9b919bf07b1140015801a740fc371fa000ac806bcba03a7bce3a66de23f94d0000000049454e44ae426082",
+    "depth": 16,
+    "args": [
+      "/in"
+    ],
+    "rgba": "0000000000000000ffffffffffff0001ffff000000007fff2666b3324cccfffe0001fffe7fffffffffffffffffff0000ffff0000000000012666b3324ccc7fff0001fffe7ffffffe000000000000ffffffff0000000000002666b3324ccc00010001fffe7fff7fff000000000000fffeffffffffffffffff",
+    "chromaticity": [
+      31270,
+      32900,
+      64000,
+      33000,
+      30000,
+      60000,
+      15000,
+      6000
+    ]
+  }
+]

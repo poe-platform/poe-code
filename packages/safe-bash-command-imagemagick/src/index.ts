@@ -14353,6 +14353,8 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     if (pngCoder === "png48" || pngCoder === "png64" || isRawCoder(format) || format === "miff" || format === "mpc" || format === "tiff") image = yield* prepare16BitOutput(image);
     if (format === "png" && image.virtualCanvas?.width === 0 && image.virtualCanvas.height === 0) image = { ...image, virtualCanvas: { ...image.virtualCanvas, width: image.width, height: image.height } };
     if (format === "png" && image.properties) image = { ...image, properties: Object.fromEntries(Object.entries(image.properties).filter(([key]) => !key.toLowerCase().startsWith("artifact:"))) };
+    // Native PNG supplies sRGB primaries only for sRGB images without explicit chromaticity.
+    if (format === "png" && image.chromaticity === undefined && (image.space === "srgb" || image.space === "rgb16") && (image.magickColorspace === undefined || image.magickColorspace === "sRGB")) image = { ...image, chromaticity: {} };
     // Raw RGB converts CMYK through the write mask, preserving protected ink samples.
     if (format === "rgb" && image.space === "cmyk" && (image.writeMask || image.region)) {
         const original = image, mask = image.writeMask ?? image.region!;
@@ -14484,6 +14486,8 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     }
     if (format === "png" && image.virtualCanvas?.width === 0 && image.virtualCanvas.height === 0) image = { ...image, virtualCanvas: { ...image.virtualCanvas, width: image.width, height: image.height } };
     if (format === "png" && image.properties) image = { ...image, properties: Object.fromEntries(Object.entries(image.properties).filter(([key]) => !key.toLowerCase().startsWith("artifact:"))) };
+    // Native PNG supplies sRGB primaries only for sRGB images without explicit chromaticity.
+    if (format === "png" && image.chromaticity === undefined && (image.space === "srgb" || image.space === "rgb16") && (image.magickColorspace === undefined || image.magickColorspace === "sRGB")) image = { ...image, chromaticity: {} };
     // Match the buffered raw RGB conversion without materializing the stored image.
     if (format === "rgb" && image.space === "cmyk" && (image.storedWriteMask || image.region)) {
         const original = image, mask = image.storedWriteMask ?? image.region!;

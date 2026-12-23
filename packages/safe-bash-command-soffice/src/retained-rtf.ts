@@ -586,8 +586,8 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "style-definition") {
-        if ((pdf || docx) && step.family === "paragraph") {
-          const key = BigInt(step.index) * 2n;
+        if (pdf || docx) {
+          const key = BigInt(step.index) * 4n + (step.family === "character" ? 2n : 0n);
           await styleProperties.set(key, step.basedOn === undefined ? 0n : BigInt(step.basedOn) + 1n);
           await styleProperties.set(key + 1n, step.bold === undefined ? 0n : step.bold ? 2n : 1n);
         }
@@ -605,8 +605,8 @@ export class RetainedRtfText {
         }
         next = steps.next();
       }
-      else if (step.kind === "paragraph-style-read") {
-        const value = await styleProperties.get(BigInt(step.index) * 2n + (step.property === "bold" ? 1n : 0n));
+      else if (step.kind === "style-read") {
+        const value = await styleProperties.get(BigInt(step.index) * 4n + (step.family === "character" ? 2n : 0n) + (step.property === "bold" ? 1n : 0n));
         next = steps.next(value ? Number(value - 1n) : undefined);
       }
       else if (step.kind === "paragraph-style-select") {if (!story) selectedStyle = step.index; next = steps.next();}

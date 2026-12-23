@@ -1,0 +1,342 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "inputSHA256": "e465c13d6e95226f45e74d64b77e4919d86af0078f80710f63809cfe192720c2",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-named",
+      "inputSHA256": "15d9377048b2ad412af601c99d0b6ecd4cbafa431acdb5270a6d0ae722d97b88",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-style",
+      "inputSHA256": "ed2a6c8e4d4a32a1cedce0bc90c00073625703275b2a2eb81280c5d00c803983",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-explicit",
+      "inputSHA256": "9359bc11bc754beaf80b2de718c67bea3f5a5f0ab6cb9d35a2a15d91e04b5437",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "named",
+          "font": "Carlito-Bold",
+          "size": 11.0
+        },
+        {
+          "text": " after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-child",
+      "inputSHA256": "3811eb27d55727339477666990c8754323d5e4802674c4ab39d995150ac48206",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "named",
+          "font": "LiberationSerif-Bold",
+          "size": 12.0
+        },
+        {
+          "text": " after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-reset",
+      "inputSHA256": "7ba71bed1c58d9347a58f863376e9a76975bf3808c99cdf81317853bef1c0395",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "na",
+          "font": "Carlito-Bold",
+          "size": 11.0
+        },
+        {
+          "text": "med after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "inputSHA256": "7f3bce5a50299ecaddd65ef9f9d10570504c8afec53621e2b5a8d1860dd8aecd",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-named",
+      "inputSHA256": "5bf8720758d7762360a5eb0c5043eb762289b2fae1289ce420c247145f642f96",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-style",
+      "inputSHA256": "55270355c3ba97cfcd36df76e642da06df0331f2e8c29ec978f3485b8cfdd089",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-explicit",
+      "inputSHA256": "9dbab459e59fcab2f02b1270669cde317b4ee7bf8d04dcb7a71e96378b844f8e",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "named",
+          "font": "LiberationSerif-Bold",
+          "size": 12.0
+        },
+        {
+          "text": " after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-child",
+      "inputSHA256": "9e48f288a6e61e39522bbc30af89905a22e86c795bcab2cd7dfebf99d9042829",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "named",
+          "font": "LiberationSerif-Bold",
+          "size": 12.0
+        },
+        {
+          "text": " after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-reset",
+      "inputSHA256": "e4ea043c9966ea8abfe76a6fb96e063d92a3a8364cbc8b08f9410339683ec3b2",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "na",
+          "font": "LiberationSerif-Bold",
+          "size": 12.0
+        },
+        {
+          "text": "med after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "docx-child-parent-plain",
+      "inputSHA256": "eb13309dcce3913c02d52f50154647a76f50be20c045158104ed805991c82456",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "named",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": " after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-child-direct-off",
+      "inputSHA256": "e7fde6261896f529548104df687863f283be7e1436184244c2a32424edf419f5",
+      "spans": [
+        {
+          "text": "Before ",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "named",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": " after.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "odt-child-parent-plain",
+      "inputSHA256": "d6b31b70a323fd10ce484d33fe27330e88f7545654660bf5f5535c71e8e7ef52",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-child-direct-off",
+      "inputSHA256": "67604e731a8dd25ac50dc1350e2ec39d44fc38c14a04ef249a893ec5ac830bbc",
+      "spans": [
+        {
+          "text": "Before named after.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    }
+  ]
+}

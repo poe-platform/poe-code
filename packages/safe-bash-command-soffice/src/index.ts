@@ -5920,8 +5920,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "revision-author") {revisionAuthors.set(step.index, (revisionAuthors.get(step.index) ?? "") + step.value); next = steps.next();}
     else if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "list-read") next = steps.next(listState.get(step.index));
-    else if (step.kind === "paragraph-style-read") {
-      const value = paragraphStyles.get(step.index)?.[step.property];
+    else if (step.kind === "style-read") {
+      const value = (step.family === "character" ? characterStyles : paragraphStyles).get(step.index)?.[step.property];
       next = steps.next(value === undefined ? undefined : Number(value));
     }
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);

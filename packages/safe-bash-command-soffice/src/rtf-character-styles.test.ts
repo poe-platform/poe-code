@@ -7,9 +7,62 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import reference from "./rtf-character-styles-cases.json" with {type: "json"};
+import paint from "./rtf-character-bold-cases.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+for (const route of ["sync", "file"] as const) for (const recorded of paint.cases)
+it(`matches recorded character style bold paint: ${recorded.name} (${route})`, async () => {
+  const sample = reference.cases.find(c => c.name === recorded.name)!;
+  assert.equal(createHash("sha256").update(sample.rtf).digest("hex"), recorded.inputSHA256);
+  const pdf = PdfDocument.load(await convert(sample.rtf, "pdf", route));
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+  assert.deepEqual(glyphs.flatMap(g => [...g.unicode].map(c => [c, g.fontName.endsWith("-Bold")])),
+    recorded.spans.flatMap(s => [...s.text].filter(c => c.trim()).map(c => [c, s.font.endsWith("-Bold")])));
+  // The Times-12 cohort isolates weight; the Calibri cohort has a separate
+  // recorded default font/size change on child styles outside this fix.
+  if (sample.format === "odt") assert.deepEqual(glyphs.map(g => [g.fontName.split("+").at(-1)!.replace("-Regular", ""), g.fontSize]),
+    recorded.spans.flatMap(s => [...s.text].filter(c => c.trim()).map(() => [s.font.replace("-Regular", ""), s.size])));
+});
+for (const route of ["command", "async"] as const) it(`exposes character inherited bold PDF through ${route}`, async () => {
+  const sample = reference.cases.find(c => c.name === "odt-child")!;
+  const glyphs = PdfDocument.load(await convert(sample.rtf, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.filter(g => g.fontName.endsWith("-Bold")).map(g => g.unicode).join(""), "named");
+});
+for (const route of ["sync", "file"] as const) it(`scopes inherited character bold and bounds ancestry (${route})`, async () => {
+  const sample = reference.cases.find(c => c.name === "odt-child")!;
+  for (const [body, expected] of [
+    [String.raw`{\cs3 A{\b0 B}C\b0 D\b E}F`, [true, false, true, false, true, false]],
+    [String.raw`{\cs3 A{\cs1 B}C\plain D}E`, [true, false, true, false, false]],
+    [String.raw`{\cs3 A{\cs2 B}C}D`, [true, false, true, false]],
+  ] as const) {
+    const source = sample.rtf.replace("Before {\\cs3 named} after.", body);
+    const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+    assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEF".slice(0, expected.length) + "Secondvisible.");
+    assert.deepEqual(glyphs.map(g => g.fontName.endsWith("-Bold")), [...expected, ...Array<boolean>(14).fill(false)]);
+    assert.deepEqual(weights(await convert(source, "docx", route), "docx"), [...expected, ...Array<boolean>(15).fill(false)]);
+  }
+  for (const [parent, definitions, expected] of [
+    ["7", String.raw`{\*\cs7\sbasedon2 Audit Grandchild;}`, true],
+    ["7", String.raw`{\*\cs7\sbasedon2\b0 Audit Regular;}`, false],
+    ["2147483647", String.raw`{\*\cs2147483647\b Audit Sparse;}`, true],
+    ["3", "", false],
+    ["7", String.raw`{\*\cs7\sbasedon3 Audit Cycle;}`, false],
+    ["7", "", false],
+    ["7", String.raw`{\s7\b Paragraph Only;}`, false],
+  ] as const) {
+    const source = sample.rtf.replace(String.raw`{\*\cs3\additive\sbasedon2`, `${definitions}{\\*\\cs3\\additive\\sbasedon${parent}`);
+    const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.filter(g => g.fontName.endsWith("-Bold")).map(g => g.unicode).join(""), expected ? "named" : "");
+  }
+});
+for (const route of ["sync", "file"] as const) it(`restores character inheritance after header and footer defaults (${route})`, async () => {
+  const sample = reference.cases.find(c => c.name === "odt-child")!;
+  const source = sample.rtf.replace(String.raw`\cs3 named`, String.raw`\cs3{\header H\par}{\footer Z\par}named`);
+  const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.filter(g => g.fontName.endsWith("-Bold")).map(g => g.unicode).join(""), "named");
+});
 async function convert(source: string, format: string, route: "sync" | "async" | "command" | "file") {
   const input = encode(source), original = input.slice(), args = ["--convert-to", format, "/input.rtf"];
   if (route === "sync" || route === "async") {
@@ -134,12 +187,12 @@ it(`restores character selection across groups and PLAIN (${format}, ${route})`,
   assert.deepEqual(weights(await convert(source, format, route), format).slice(0, 5), [false, true, false, false, false]);
 });
 
-for (const mode of ["name limit", "input limit", "output limit", "publish", "cancel"] as const) it(`keeps character style exports atomic and cleans retained storage on ${mode}`, async t => {
+for (const format of ["docx", "pdf"]) for (const mode of (format === "pdf" ? ["input limit", "output limit", "publish", "cancel"] : ["name limit", "input limit", "output limit", "publish", "cancel"])) it(`keeps character style ${format} exports atomic and cleans retained storage on ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), scratch = new Set<unknown>();
   t.after(() => fs.destroy());
-  const sample = reference.cases.find(c => c.name === "docx-named")!;
+  const sample = reference.cases.find(c => c.name === "docx-child")!;
   const input = encode(mode === "name limit" ? sample.rtf.replace("Audit Char", "A".repeat(1025)) : sample.rtf), saved = encode("previous document");
-  await writeFuseFile(fs, "/input.rtf", input); await writeFuseFile(fs, "/input.docx", saved);
+  await writeFuseFile(fs, "/input.rtf", input); await writeFuseFile(fs, `/input.${format}`, saved);
   const backing = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof fs.release>) {scratch.delete(args[1]); return fs.release(...args);},
@@ -150,12 +203,12 @@ for (const mode of ["name limit", "input limit", "output limit", "publish", "can
       return fs.publish!(...args);
     }
   };
-  const run = () => runSofficeFileCli(["--convert-to", "docx", "/input.rtf"], {filesystem: backing, stdout: {async write() {}}, stderr: {async write() {}}, signal: controller.signal,
+  const run = () => runSofficeFileCli(["--convert-to", format, "/input.rtf"], {filesystem: backing, stdout: {async write() {}}, stderr: {async write() {}}, signal: controller.signal,
     limits: mode === "input limit" ? {maxInputBytes: input.length - 1} : mode === "output limit" ? {maxOutputBytes: 1} : {}});
   if (mode === "name limit") assert.notEqual((await run()).exitCode, 0);
   else await assert.rejects(run);
   assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
-  assert.deepEqual(await readFuseFile(fs, "/input.docx"), saved);
+  assert.deepEqual(await readFuseFile(fs, `/input.${format}`), saved);
   assert.equal(scratch.size, 0);
 });
 

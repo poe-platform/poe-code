@@ -1,0 +1,47 @@
+{
+  "name": "@matbee/libreoffice-converter",
+  "version": "2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+  "assets": {
+    "dist/server.js": "64ff4afdf7dedcd00006a74f9834415033da1ac6a9424b37651f17527a73f3f7",
+    "dist/node.worker.cjs": "38179785b77b49582ee6171e8e9261c76ed61becc248bc5fb5caf934420d1296",
+    "wasm/loader.cjs": "7cebd863dcd071a5eb02bc26fa7701e7dc5c865d1e130e5595672e56a34934cf",
+    "wasm/soffice.cjs": "b67acadcb30171e6ec018754fcbe5b527443a3ef1c84f352e29aecff6d210e43",
+    "wasm/soffice.wasm": "ea3d8f3b69bd1e586a8ea973e0dfa61c758612fcc529dc94ac2e30519f8b4f7b",
+    "wasm/soffice.data": "8f4e98aa67e108e161cecc7906d7ac0dd3941ef9347f999c3b9dbc049f165020",
+    "wasm/soffice.worker.cjs": "458bc142e7f837baf44a2d186a0b65b0a11ece760e5dab79ebca2789c9feeef5"
+  },
+  "qualification": "Actual saved WASM PDF exports of the unchanged DOCX inputs. The npm tarball integrity and loaded worker, loader, WASM and font-data asset bytes were verified. reference.json is retained unchanged as historical evidence.",
+  "measurements": {
+    "addedInteriorBreakPt": 9.2,
+    "historicalCommandAdvancePt": 17.5,
+    "historicalSyncAdvancePt": 22,
+    "currentRoutes": [
+      "command",
+      "sync"
+    ],
+    "remainingResiduals": [
+      "Generated note label remains 18pt rather than the reference 11pt, with a lower note baseline.",
+      "After remains 30.55pt below the reference for empty and 23.7pt below for visible-control.",
+      "Visible X and After occupy separate lines; the reference puts them on the same line.",
+      "Command note-link rectangle still differs; sync still omits the two navigation links.",
+      "Sync retains its original embedded glyph widths and run origins; intra-run positions now follow the reference PDF width grid."
+    ]
+  },
+  "commandNoteLink": {
+    "rect": [
+      72.1,
+      670.758,
+      76.222,
+      693.87
+    ],
+    "uri": "#page1"
+  },
+  "outputs": {
+    "inherited-endnote-one-break-empty-valid.wasm.pdf": "e6a7556fd2e124f21d87b588fe3b03064c10b861710fdcf92e2e131893e90467",
+    "inherited-endnote-one-break-visible-control-valid.wasm.pdf": "4b5e71975c0cb0c6320c1418958ac791034669d344dd7cd23eb3b3c14a755a43",
+    "inherited-endnote-two-breaks-empty-valid.wasm.pdf": "373c0365f82c1a0c24bac39b663b1cdd903ea8ebe9b2af848bd2d1da84735ccf",
+    "inherited-endnote-two-breaks-visible-control-valid.wasm.pdf": "3a012821885f268c39cd123a9693948ab9962d5656c9e2a047d773800afe2e8f"
+  }
+}

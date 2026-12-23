@@ -1,3 +1,4 @@
+import { magickHelp } from "./help.js";
 import { fourierPixelSteps } from "./fourier.js";
 import { MagickDebug } from "./debug.js";
 import { MagickResourceLimits } from "./resource-limits.js";
@@ -18598,7 +18599,7 @@ function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, U
     if (argv.length === 0 || optionArgs.includes("--help") || optionArgs.includes("-help") || optionArgs.includes("-h")) {
         return {
             exitCode: 0,
-            stdout: "Usage: magick [input-options] input-file [operators] output-file\n",
+            stdout: magickHelp,
             stderr: ""
         };
     }

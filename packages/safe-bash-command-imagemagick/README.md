@@ -4,6 +4,8 @@ Prepare images for the document, report, or interface a workflow is building. Th
 
 An agent can produce a thumbnail or composed graphic with shell operations, while the application keeps the same file and stream interface it uses for other artifacts.
 
+Run `magick -help` to browse supported settings and operators, including their arguments and purpose.
+
 ```mermaid
 flowchart LR
     Input["Images to include in a report or interface"] --> Action["Resize, compose, draw, or inspect"]

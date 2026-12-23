@@ -2324,7 +2324,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     let width = 432, height = 226.8, transforms = 0, flipHorizontal = false, flipVertical = false;
                     let margins: RetainedImage["margins"];
                     let colorMode: RetainedImage["colorMode"];
-                    if (pdf) for await (const blip of story.elements(drawing.open + 1, drawing.end, ["blip"]))
+                    if (pdf || documentBlocks.preserveTextCase) for await (const blip of story.elements(drawing.open + 1, drawing.end, ["blip"]))
                       if (!(await story.elements(blip.open + 1, blip.end, ["grayscl"], true).next()).done) colorMode = "greyscale";
                     for await (const item of story.elements(drawing.open + 1, drawing.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
                       const name = await story.name(item.name);
@@ -2387,7 +2387,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const effects = (documentBlocks.preserveTextCase || pdf && !rotation) && !pagePosition && !flipHorizontal && !flipVertical
                       ? await docxImageEffects(story, drawing, 0) : undefined;
                     const shadow = effects?.shadow;
-                    const monochromeThreshold = pdf ? await docxImageThreshold(story, drawing) : undefined;
+                    const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(story, drawing) : undefined;
+                    if (documentBlocks.preserveTextCase && monochromeThreshold !== undefined) colorMode = "mono";
                     content.addImage({...media, monochromeThreshold, colorMode}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
                     index = drawing.end; break;
                   }
@@ -3384,7 +3385,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   throw new Error("Invalid DOCX picture contrast");
                 contrast = value;
               }
-            const monochromeThreshold = pdf ? await docxImageThreshold(xml, drawing) : undefined;
+            const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(xml, drawing) : undefined;
             let colorMode: RetainedImage["colorMode"];
             for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
               for await (const effect of xml.elements(blip.open + 1, blip.end, ["grayscl", "biLevel"], true)) {

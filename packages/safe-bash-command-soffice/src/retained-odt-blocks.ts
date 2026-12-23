@@ -456,9 +456,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const bytes = new TextEncoder().encode(list.label);
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
-      if (!presentation && list.alignment === "center") {
+      if (!presentation && list.alignment) {
         const family = list.numbering?.font !== undefined ? odtFontFamily(list.numbering.font) : docxFontFamilies[Number(await families.get(BigInt(element.open)) ?? 0n) - 1];
-        labelOffset = docxRunWidth(list.label.endsWith("\t") ? list.label.slice(0, -1) : list.label, list.numbering?.size ?? size ?? bodyFontSize, list.numbering?.bold ?? bold ?? heading, list.numbering?.italic ?? italic ?? false, family, autoKerning) / 2;
+        labelOffset = docxRunWidth(list.label.endsWith("\t") ? list.label.slice(0, -1) : list.label, list.numbering?.size ?? size ?? bodyFontSize, list.numbering?.bold ?? bold ?? heading, list.numbering?.italic ?? italic ?? false, family, autoKerning) / (list.alignment === "center" ? 2 : 1);
       }
       if (endnotesStarted || !presentation && (list.numbering?.font !== undefined || list.numbering?.size !== undefined || list.numbering?.bold !== undefined || list.numbering?.italic !== undefined || list.numbering?.strike !== undefined)) {
         // Authored list font properties apply only to the label; story labels otherwise use the paragraph font.

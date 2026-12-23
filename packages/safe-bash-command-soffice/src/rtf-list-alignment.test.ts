@@ -7,7 +7,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
-import cases from "./fixtures/rtf-list-center.json" with {type: "json"};
+import cases from "./fixtures/rtf-list-alignment.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -47,7 +47,8 @@ function checkEditable(output: Uint8Array, target: string, alignment: string) {
     const list = nodes.find(n => n.name === "text:list")!;
     const style = styles.find(n => n.name === "text:list-style" && attr(n, "style:name") === attr(list, "text:style-name"))!;
     const properties = [...elements(style)].find(n => n.name === "style:list-level-properties")!;
-    assert.equal(attr(properties, "fo:text-align") ?? "left", alignment);
+    const actual = attr(properties, "fo:text-align") ?? "left";
+    assert.equal(actual === "end" ? "right" : actual, alignment);
     assert.equal(nodes.filter(n => n.name === "text:list-item").length, 2);
     assert.equal(nodes.find(n => n.name === "office:text")!.children.at(-1)!.name, "text:p");
   }
@@ -70,22 +71,22 @@ it(`preserves label alignment without moving body text: ${sample.target}/${sampl
   const output = await convert(sample.rtf, sample.target, route);
   if (sample.target === "pdf") checkPdf(output, sample); else checkEditable(output, sample.target, sample.alignment);
 });
-for (const route of ["async", "command"] as const) it(`preserves centered labels through ${route}`, async () => {
-  const sample = cases.find(c => c.target === "pdf" && c.variant === "center")!;
+for (const variant of ["center", "right"]) for (const route of ["async", "command"] as const) it(`preserves ${variant} labels through ${route}`, async () => {
+  const sample = cases.find(c => c.target === "pdf" && c.variant === variant)!;
   checkPdf(await convert(sample.rtf, "pdf", route), sample);
 });
-for (const target of ["docx", "odt"]) it(`retains centered labels on ${target} reread`, async () => {
-  const sample = cases.find(c => c.target === target && c.variant === "center")!;
+for (const variant of ["center", "right"]) for (const target of ["docx", "odt"]) it(`retains ${variant} labels on ${target} reread`, async () => {
+  const sample = cases.find(c => c.target === target && c.variant === variant)!;
   const output = await convert(sample.rtf, target, "file"), files = new Map([[`/input.${target}`, output]]);
   const other = target === "docx" ? "odt" : "docx";
   const result = await runSofficeCli(["--convert-to", other, `/input.${target}`], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  checkEditable(files.get(`/input.${other}`)!, other, "center");
+  checkEditable(files.get(`/input.${other}`)!, other, variant);
 });
 
-for (const target of ["docx", "odt"]) it(`keeps label centers and body tabs through ${target} PDF rereads`, async () => {
+for (const alignment of ["center", "right"]) for (const target of ["docx", "odt"]) it(`keeps ${alignment} labels and body tabs through ${target} PDF rereads`, async () => {
   const results = [];
-  for (const variant of ["center", "tab"]) {
+  for (const variant of [alignment, "tab"]) {
     const sample = cases.find(c => c.target === target && c.variant === variant)!;
     const output = await convert(sample.rtf, target, "file"), files = new Map([[`/input.${target}`, output]]);
     const result = await runSofficeCli(["--convert-to", "pdf", `/input.${target}`], files);
@@ -94,10 +95,10 @@ for (const target of ["docx", "odt"]) it(`keeps label centers and body tabs thro
     assert.equal(glyphs.map(g => g.unicode).join(""), "9.Firstitem.10.Seconditem.AFTER.");
     results.push(glyphs);
   }
-  const [center, left] = results;
-  const reference = cases.find(c => c.target === target && c.variant === "center")!.glyphs.filter(g => g.c.trim());
+  const [aligned, left] = results;
+  const reference = cases.find(c => c.target === target && c.variant === alignment)!.glyphs.filter(g => g.c.trim());
   const control = cases.find(c => c.target === target && c.variant === "tab")!.glyphs.filter(g => g.c.trim());
-  for (const [index, glyph] of center!.entries()) {
+  for (const [index, glyph] of aligned!.entries()) {
     const shift = left![index]!.matrix[4] - glyph.matrix[4];
     const expected = control[index]!.x - reference[index]!.x;
     // Compare alignment shifts in ems; unrelated editable font defaults retain their own metrics.
@@ -106,23 +107,23 @@ for (const target of ["docx", "odt"]) it(`keeps label centers and body tabs thro
   }
 });
 
-for (const control of ["", String.raw`\leveljc0`, String.raw`\leveljc1\leveljc0`])
+for (const control of ["", String.raw`\leveljc0`, String.raw`\leveljc1\leveljc0`, String.raw`\leveljc2\leveljc0`])
 it(`defaults and resets label alignment to left: ${control}`, async () => {
   const sample = cases.find(c => c.target === "pdf" && c.variant === "tab")!;
   checkPdf(await convert(sample.rtf.replace(String.raw`\leveljc0`, control), "pdf", "sync"), sample);
 });
 
 it("keeps alignment and separators local to bounded list-level records", async () => {
-  const rtf = String.raw`{\rtf1{\*\listtable{\list{\listlevel\levelnfc0\leveljc1\levelfollow1}{\listlevel\levelnfc0\levelfollow2}{\listlevel\levelnfc0\leveljc1}\listid1}}{\*\listoverridetable{\listoverride\listid1\ls1}}\pard\ls1\ilvl0 First\par\pard\ls1\ilvl1 Second\par\pard\ls1\ilvl2 Third\par\pard AFTER\par}`;
+  const rtf = String.raw`{\rtf1{\*\listtable{\list{\listlevel\levelnfc0\leveljc1\levelfollow1}{\listlevel\levelnfc0\levelfollow2}{\listlevel\levelnfc0\leveljc2}\listid1}}{\*\listoverridetable{\listoverride\listid1\ls1}}\pard\ls1\ilvl0 First\par\pard\ls1\ilvl1 Second\par\pard\ls1\ilvl2 Third\par\pard AFTER\par}`;
   const output = await convert(rtf, "docx", "file");
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("word/numbering.xml"))))];
-  assert.deepEqual(nodes.filter(n => n.name === "w:lvlJc").map(n => attr(n, "w:val")), ["center", "left", "center"]);
+  assert.deepEqual(nodes.filter(n => n.name === "w:lvlJc").map(n => attr(n, "w:val")), ["center", "left", "right"]);
   assert.deepEqual(nodes.filter(n => n.name === "w:suff").map(n => attr(n, "w:val")), ["space", "nothing", "tab"]);
 });
 
-for (const failure of ["cancel", "output limit"] as const) it(`keeps centered-list writes bounded and atomic on ${failure}`, async t => {
-  const input = encode(cases.find(c => c.target === "docx" && c.variant === "center")!.rtf);
-  const previous = encode("saved DOCX"), fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel centered list");
+for (const alignment of ["center", "right"]) for (const failure of ["cancel", "output limit"] as const) it(`keeps ${alignment} list writes bounded and atomic on ${failure}`, async t => {
+  const input = encode(cases.find(c => c.target === "docx" && c.variant === alignment)!.rtf);
+  const previous = encode("saved DOCX"), fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(`cancel ${alignment} list`);
   const handles = new Set<unknown>(), write = PagedStorage.prototype.write;
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},
@@ -132,7 +133,7 @@ for (const failure of ["cancel", "output limit"] as const) it(`keeps centered-li
   let cancelled = false;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
-    if (failure === "cancel" && decode(bytes).includes('<w:lvlJc w:val="center"/>')) {cancelled = true; controller.abort(reason);}
+    if (failure === "cancel" && decode(bytes).includes(`<w:lvlJc w:val="${alignment}"/>`)) {cancelled = true; controller.abort(reason);}
     return write.call(this, position, bytes);
   });
   try {

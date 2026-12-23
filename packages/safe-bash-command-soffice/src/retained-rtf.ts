@@ -559,8 +559,8 @@ export class RetainedRtfText {
             const script = docx && !inRow ? step.script : 0;
             const {size, baselineRise} = step.script && !script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             const color = docx && step.autoColor ? 0x1000000 : step.color;
-            if (pdf && step.listLabel && list?.levels[list.level]?.alignment === 1)
-              labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, docxFontFamilies[font], step.autoKerning) * 10);
+            if (pdf && step.listLabel && list?.levels[list.level]?.alignment)
+              labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, docxFontFamilies[font], step.autoKerning) * (list.levels[list.level]!.alignment === 1 ? 10 : 20));
             const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;

@@ -7,7 +7,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; alignment?: "center"; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; pattern?: string; font?: string; bold?: boolean; italic?: boolean; strike?: boolean; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; alignment?: "center" | "right"; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; pattern?: string; font?: string; bold?: boolean; italic?: boolean; strike?: boolean; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -60,7 +60,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; bold?: boolean; italic?: boolean; strike?: boolean; size?: number; relativeSize?: number; alignment?: "center"; indent: DocxIndent; separator: string; tabStop: number} | undefined;
+      let rule: {format: "decimal" | "upperRoman" | "lowerLetter"; start: number; prefix: string; suffix: string; bullet?: string; font?: string; bold?: boolean; italic?: boolean; strike?: boolean; size?: number; relativeSize?: number; alignment?: "center" | "right"; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
@@ -100,7 +100,8 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
             }
           }
           for await (const properties of owner.elements(level.open + 1, level.end, ["list-level-properties"], true)) {
-            if (await value(owner, properties, "text-align") === "center") rule.alignment = "center";
+            const alignment = await value(owner, properties, "text-align");
+            if (alignment === "center" || alignment === "right" || alignment === "end") rule.alignment = alignment === "end" ? "right" : alignment;
             const before = odtLength(await value(owner, properties, "space-before") ?? "0pt");
             const width = odtLength(await value(owner, properties, "min-label-width") ?? "0pt");
             rule.indent = {left: before + width, firstLine: -width};

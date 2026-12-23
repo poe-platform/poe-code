@@ -1,4 +1,6 @@
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
+import { textEncodings } from "./encoded-text.js";
+import { starCalcCsvEncoder } from "./starcalc-csv.js";
 import { isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
@@ -353,7 +355,23 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         if (written !== size) throw new FsError("EIO", { message: "Text encoder returned fewer bytes than measured" });
         output = { position, size };
       }
-      if (format === "txt" && (explicitFilter === "Text" || !explicitFilter && input.toLowerCase().endsWith(".rtf")) &&
+      const textEncoding = format === "txt" && explicitFilter === "Text" ? textEncodings[(filterOptions?.split(",")[0] ?? "").toUpperCase()] : undefined;
+      if (textEncoding && textEncoding !== "76") {
+        const decoder = new TextDecoder(), encoder = starCalcCsvEncoder(textEncoding), position = storage.allocate(0);
+        let offset = 0, size = 0;
+        do {
+          signal.throwIfAborted();
+          const chunk = await storage.read(output.position + offset, Math.min(16384, output.size - offset));
+          offset += chunk.length;
+          const bytes = encoder.encode(decoder.decode(chunk, { stream: offset < output.size }));
+          for (let start = 0; start < bytes.length; start += 16384) {
+            signal.throwIfAborted();
+            await storage.append(bytes.subarray(start, start + 16384));
+          }
+          size += bytes.length;
+        } while (offset < output.size);
+        output = { position, size };
+      } else if (format === "txt" && (explicitFilter === "Text" || !explicitFilter && input.toLowerCase().endsWith(".rtf")) &&
         ![".xlsx", ".csv", ".ods", ".pptx", ".odp"].some(extension => input.toLowerCase().endsWith(extension))) {
         const prefix = new Uint8Array(await storage.read(output.position, Math.min(3, output.size)));
         if (!(prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf)) {

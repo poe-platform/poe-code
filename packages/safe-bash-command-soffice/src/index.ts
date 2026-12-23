@@ -19,7 +19,7 @@ import {docxWord97Comment} from "./docx-word97-comment.js";
 import {docxWord97Endnotes} from "./docx-word97-endnotes.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
-import { encodedText } from "./encoded-text.js";
+import { encodedText, textEncodings } from "./encoded-text.js";
 import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
 import {docxWord97Footnotes} from "./docx-word97-footnotes.js";
 import { writeWord97 } from "./word97-writer.js";
@@ -6878,6 +6878,10 @@ function* runSofficeSteps(
         })!;
       }
       if (targetExt === "txt" && filterNameRaw === "Text (encoded)") outBytes = encodedText(outBytes, filterOpts);
+      if (targetExt === "txt" && filterNameRaw === "Text") {
+        const charset = filterOpts?.split(",")[0] ?? "", encoding = textEncodings[charset.toUpperCase()];
+        if (encoding && encoding !== "76") outBytes = starCalcCsvEncoder(encoding).encode(new TextDecoder().decode(outBytes));
+      }
 
       if (targetExt === "pdf") outBytes = applyPdfFilter(outBytes, filterOpts, isWordPackage(lowerIn));
 

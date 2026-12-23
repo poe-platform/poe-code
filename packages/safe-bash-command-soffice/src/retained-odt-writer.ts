@@ -1001,7 +1001,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const name = properties ? await style("text", `<style:text-properties${properties}/>`) : "";
         if (part.characterStyle) await append(masters, `<text:span text:style-name="C${part.characterStyle}">`);
         if (name) await append(masters, `<text:span text:style-name="${name}">`);
-        await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.pageFieldFormat === "decimal" ? ' style:num-format="1"' : part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "alphabetic" ? "a" : part.numberFormat === "ALPHABETIC" ? "A" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
+        const tag = part.field === "PAGE" ? "text:page-number" : "text:page-count";
+        await append(masters, `<${tag}${part.field === "PAGE" ? ' text:select-page="current"' : ""}${part.pageFieldFormat === "decimal" ? ' style:num-format="1"' : part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "alphabetic" ? "a" : part.numberFormat === "ALPHABETIC" ? "A" : "i"}"` : ""}>1</${tag}>`);
         if (name) await append(masters, "</text:span>");
         if (part.characterStyle) await append(masters, "</text:span>");
       }

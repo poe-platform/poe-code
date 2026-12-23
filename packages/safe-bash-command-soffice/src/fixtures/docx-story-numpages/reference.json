@@ -1,0 +1,387 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSHA256": "26b89e1b8c07c9fc5f36305ce3baaf82d7e64cd41abede53a215e087706483fa",
+  "reread": "Recorded header ROMAN ODT/RTF: III on three pages, IV after appending a page. Footer alphabetic: c then d. Fields and caches unchanged.",
+  "cases": [
+    {
+      "file": "header-numpages-default-simple.docx",
+      "sha256": "1b6565d4d53eb99a418b093df02199262310e30142758a4073db86b3fa25dd56",
+      "pages": [
+        [
+          "Header field: iii",
+          "Body page 1"
+        ],
+        [
+          "Header field: iii",
+          "Body page 2"
+        ],
+        [
+          "Header field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "header-numpages-roman-simple.docx",
+      "sha256": "5022f397bc72455e87056865d7b306c1a6c6ece1e7d762ca8fd3982615080d14",
+      "pages": [
+        [
+          "Header field: iii",
+          "Body page 1"
+        ],
+        [
+          "Header field: iii",
+          "Body page 2"
+        ],
+        [
+          "Header field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "i"
+    },
+    {
+      "file": "header-numpages-ROMAN-simple.docx",
+      "sha256": "51ef825b9d4624d1e08fe482d4c021fc59692fb45a274495d75c3c972af59ea7",
+      "pages": [
+        [
+          "Header field: III",
+          "Body page 1"
+        ],
+        [
+          "Header field: III",
+          "Body page 2"
+        ],
+        [
+          "Header field: III",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "I"
+    },
+    {
+      "file": "header-numpages-alphabetic-simple.docx",
+      "sha256": "de649a5e319ef57a2271c23683d31d941caba9baf7f7376a6fc72b1439b9fd29",
+      "pages": [
+        [
+          "Header field: c",
+          "Body page 1"
+        ],
+        [
+          "Header field: c",
+          "Body page 2"
+        ],
+        [
+          "Header field: c",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "a"
+    },
+    {
+      "file": "header-numpages-ALPHABETIC-simple.docx",
+      "sha256": "d5fe4e0d4dd2356a183c78486091ac6dfe971ea090b2cfea574c63e828006b16",
+      "pages": [
+        [
+          "Header field: C",
+          "Body page 1"
+        ],
+        [
+          "Header field: C",
+          "Body page 2"
+        ],
+        [
+          "Header field: C",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "A"
+    },
+    {
+      "file": "header-numpages-Arabic-simple.docx",
+      "sha256": "50ab92956cf19b3f6359e13a9e1074307decf57ba7d4198a620f8834ca1c5f14",
+      "pages": [
+        [
+          "Header field: 3",
+          "Body page 1"
+        ],
+        [
+          "Header field: 3",
+          "Body page 2"
+        ],
+        [
+          "Header field: 3",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "1"
+    },
+    {
+      "file": "header-numpages-ARABIC-simple.docx",
+      "sha256": "db0fc6c6e7861122497d116aba7af5e08f6d64adcf358ad47425474f38008d68",
+      "pages": [
+        [
+          "Header field: iii",
+          "Body page 1"
+        ],
+        [
+          "Header field: iii",
+          "Body page 2"
+        ],
+        [
+          "Header field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "header-numpages-arabic-simple.docx",
+      "sha256": "05d227288bb369f2163b074489d47609a1e89a55bf88063a6016f44bb73f1d00",
+      "pages": [
+        [
+          "Header field: iii",
+          "Body page 1"
+        ],
+        [
+          "Header field: iii",
+          "Body page 2"
+        ],
+        [
+          "Header field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "header-numpages-merge-ROMAN-simple.docx",
+      "sha256": "f9f32143f83ef05c783ce613508be6cb119552c65d5908c4558bab68f1b2fd1d",
+      "pages": [
+        [
+          "Header field: iii",
+          "Body page 1"
+        ],
+        [
+          "Header field: iii",
+          "Body page 2"
+        ],
+        [
+          "Header field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "footer-numpages-default-simple.docx",
+      "sha256": "1a2543747ec931ea58dcf81f726e1d1909931c7d24cf286a10917a86da243569",
+      "pages": [
+        [
+          "Footer field: iii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "footer-numpages-roman-simple.docx",
+      "sha256": "db1013a9821d321669cea0d9a7cfe2e795cc8cdc3d206b2c6366840621c242fa",
+      "pages": [
+        [
+          "Footer field: iii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "i"
+    },
+    {
+      "file": "footer-numpages-ROMAN-simple.docx",
+      "sha256": "324292c00ccf6a16de3130bb6dac49c7f90d7d9ac360bda880ba0321828d1632",
+      "pages": [
+        [
+          "Footer field: III",
+          "Body page 1"
+        ],
+        [
+          "Footer field: III",
+          "Body page 2"
+        ],
+        [
+          "Footer field: III",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "I"
+    },
+    {
+      "file": "footer-numpages-alphabetic-simple.docx",
+      "sha256": "053dc243e32bdb40132f6fadeeacc202d00aeb382dc2ce1fc43fe23d60f4273e",
+      "pages": [
+        [
+          "Footer field: c",
+          "Body page 1"
+        ],
+        [
+          "Footer field: c",
+          "Body page 2"
+        ],
+        [
+          "Footer field: c",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "a"
+    },
+    {
+      "file": "footer-numpages-ALPHABETIC-simple.docx",
+      "sha256": "b1c92b46081ce64bdc275770f40a135545f3748cd372d8cbaece4f590c31f873",
+      "pages": [
+        [
+          "Footer field: C",
+          "Body page 1"
+        ],
+        [
+          "Footer field: C",
+          "Body page 2"
+        ],
+        [
+          "Footer field: C",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "A"
+    },
+    {
+      "file": "footer-numpages-Arabic-simple.docx",
+      "sha256": "85a84561cb03f0c9cb59d11b467312b0e050e05e7ad03e523af8d94b0c78d155",
+      "pages": [
+        [
+          "Footer field: 3",
+          "Body page 1"
+        ],
+        [
+          "Footer field: 3",
+          "Body page 2"
+        ],
+        [
+          "Footer field: 3",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "1"
+    },
+    {
+      "file": "footer-numpages-ARABIC-simple.docx",
+      "sha256": "512c9b5935eb84aab2a9670d36594b9fe2c3b97053bdd6ca2fcf82aa0f76ae6e",
+      "pages": [
+        [
+          "Footer field: iii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "footer-numpages-arabic-simple.docx",
+      "sha256": "113e75482fcaed91b59e5c8e976cdf69ccd29f58ac1997229813a70c622a7368",
+      "pages": [
+        [
+          "Footer field: iii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "footer-numpages-merge-ROMAN-simple.docx",
+      "sha256": "240d57bcbb6fb3c3b1156db1f902d02c1a0424cc090292051029dd1c7922f4b7",
+      "pages": [
+        [
+          "Footer field: iii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": null
+    },
+    {
+      "file": "header-numpages-roman-complex.docx",
+      "sha256": "548a78f98f16daee0d3f49279a7d6b225bdf53ad415440cc3ed40974ad97f002",
+      "pages": [
+        [
+          "Header field: iii",
+          "Body page 1"
+        ],
+        [
+          "Header field: iii",
+          "Body page 2"
+        ],
+        [
+          "Header field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "i"
+    },
+    {
+      "file": "footer-numpages-roman-complex.docx",
+      "sha256": "2ec43577de7a4d7b93cdcf714cfd030f8d1c81556dd11250a0f0732700776e02",
+      "pages": [
+        [
+          "Footer field: iii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: iii",
+          "Body page 3"
+        ]
+      ],
+      "odtFormat": "i"
+    }
+  ]
+}

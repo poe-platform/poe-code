@@ -310,8 +310,10 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     last.height += after;
     if (after) last.spaceAfter = after;
   };
-  const fieldText = (part: Extract<DocxStoryPart<Image>, {field: string}>) => part.field === "PAGE"
-    ? formatOdtPageField(page, total, part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : part.numberFormat === "alphabetic" ? "lowerLetter" : part.numberFormat === "ALPHABETIC" ? "upperLetter" : pageNumberFormat), part.odtPageField) : formatCounter(total, part.pageFieldFormat ?? pageNumberFormat);
+  const fieldText = (part: Extract<DocxStoryPart<Image>, {field: string}>) => {
+    const format = part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : part.numberFormat === "alphabetic" ? "lowerLetter" : part.numberFormat === "ALPHABETIC" ? "upperLetter" : pageNumberFormat);
+    return part.field === "PAGE" ? formatOdtPageField(page, total, format, part.odtPageField) : formatCounter(total, format);
+  };
   // Measure through formatting boundaries, but never past another tab or line.
   // Story parts are already bounded by the physical page during collection.
   const tabField = (index: number, offset: number): [number, number] => {

@@ -9944,7 +9944,7 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "morphology") {
                 return { exitCode: 0, stdout: "Correlate\nConvolve\nDilate\nErode\nClose\nOpen\nDilateIntensity\nErodeIntensity\nCloseIntensity\nOpenIntensity\nDilateI\nErodeI\nCloseI\nOpenI\nSmooth\nEdgeOut\nEdgeIn\nEdge\nTopHat\nBottomHat\nHmt\nHitNMiss\nHitAndMiss\nThinning\nThicken\nDistance\nIterativeDistance\n", stderr: "" };
             }
-            if (listType === "intensity") {
+            if (listType === "intensity" || listType === "pixelintensity") {
                 return {
                     exitCode: 0,
                     stdout: "Average\nBrightness\nLightness\nMean\nMS\nRec601Luma\nRec601Luminance\nRec709Luma\nRec709Luminance\nRMS\n",

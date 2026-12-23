@@ -11,14 +11,18 @@ test("bundled df rejects malformed block sizes directly and during command subst
     { source: "disk", fstype: "vfs", target: "/", totalBytes: 1024000, usedBytes: 0, totalInodes: 10, usedInodes: 0 },
   ] }));
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
-  const invalid = await shell.exec("df -B1Ki");
-  assert.equal(invalid.exitCode, 1);
-  assert.equal(invalid.stdout, "");
-  assert.equal(invalid.stderr, "df: invalid -B argument '1Ki'\n");
-  const substituted = await shell.exec('printf "[%s]" "$(df --block-size=1iB)"');
-  assert.equal(substituted.exitCode, 0);
-  assert.equal(substituted.stdout, "[]");
-  assert.equal(substituted.stderr, "df: invalid --block-size argument '1iB'\n");
+  for (const size of ["1Ki", "1B"]) {
+    const invalid = await shell.exec(`df -B${size}`);
+    assert.equal(invalid.exitCode, 1);
+    assert.equal(invalid.stdout, "");
+    assert.equal(invalid.stderr, `df: invalid -B argument '${size}'\n`);
+  }
+  for (const size of ["1iB", "1b"]) {
+    const substituted = await shell.exec(`printf "[%s]" "$(df --block-size=${size})"`);
+    assert.equal(substituted.exitCode, 0);
+    assert.equal(substituted.stdout, "[]");
+    assert.equal(substituted.stderr, `df: invalid --block-size argument '${size}'\n`);
+  }
   const valid = await shell.exec("df -B1KiB --output=size");
   assert.equal(valid.exitCode, 0);
   assert.equal(valid.stdout, "1K-blocks\n     1000\n");

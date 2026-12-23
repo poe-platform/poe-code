@@ -52,7 +52,7 @@ export const exiftoolRegistry = Object.freeze({
   }),
   tags: Object.freeze([...jpegMetadataTags, ...Object.keys(writeChunks), ...Object.values(xmlMetadataTags).flat(), "WebP_Flags", "ImageWidth", "ImageHeight", "BitDepth", "Gamma", "BitsPerSample", "ColorType", "BackgroundColor", "Filter", "Interlace", "SRGBRendering", "WhitePointX", "WhitePointY", "RedX", "RedY", "GreenX", "GreenY", "BlueX", "BlueY", "SignificantBits", "PixelsPerUnitX", "PixelsPerUnitY", "PixelUnits", "SubjectUnits", "SubjectPixelWidth", "SubjectPixelHeight", "ImageOffset", "FileName", "Directory", "FileSize", "FileTypeExtension", "FileType", "MIMEType", "ImageSize", "Subject", "Keywords", "Creator", "CreatorTool", "Producer", "CreateDate", "PDFVersion", "PageCount", "Make", "Model", "Orientation", "DateTime", "XResolution", "YResolution", "ResolutionUnit", "ExposureTime", "FNumber", "ISO", "DateTimeOriginal", "FocalLength", "LensModel", "UserComment", "ProfileName", "ProfileDescription", "ProfileCopyright", "DeviceMfgDesc", "DeviceModelDesc", "ICC_Profile"]),
   writeChunks,
-  scalarShiftErrorGroups: Object.freeze({ Title: "XMP-xmp" } as Readonly<Record<string, string>>),
+  scalarShiftErrorGroups: Object.freeze({ Title: "XMP-xmp", FocalLength: "ExifIFD" } as Readonly<Record<string, string>>),
 });
 
 /** Language-qualified PNG and ICC text retains the tag name and language suffix. */

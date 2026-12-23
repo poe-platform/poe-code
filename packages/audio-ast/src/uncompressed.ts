@@ -5,17 +5,25 @@ export function parseAiff(bytes: Uint8Array): AudioAst {
   const r = new Reader(bytes);
   const form = r.text(8, 4);
   if (form !== "AIFF" && form !== "AIFC") throw new Error("Unsupported AIFF form");
-  const end = r.u32(4) + 8;
-  r.check(0, end);
+  const declaredEnd = r.u32(4) + 8;
+  const end = Math.min(declaredEnd, bytes.length);
   if (end < 12) throw new Error("Short AIFF FORM");
   const nodes: AudioNode[] = [];
   const tags: AudioTags = {};
   let stream: AudioStream | undefined;
   let soundBytes: number | undefined;
+  let streaming = false;
   for (let offset = 12; offset < end;) {
     if (end - offset < 8) throw new Error("Short AIFF chunk header");
-    const type = r.text(offset, 4), size = r.u32(offset + 4), start = offset + 8;
-    if (size + size % 2 > end - start) throw new Error("AIFF chunk exceeds FORM bounds");
+    const type = r.text(offset, 4), start = offset + 8;
+    let size = r.u32(offset + 4);
+    // SoX's non-seekable writer declares 0x7f000000 sound bytes. Only the
+    // matching FORM/SSND pair permits EOF; metadata retains COMM's frame count.
+    if (type === "SSND" && size === 0x7f000008 && declaredEnd === start + size && declaredEnd > end) {
+      streaming = true;
+      size = end - start;
+    }
+    if (size + (streaming ? 0 : size % 2) > end - start) throw new Error("AIFF chunk exceeds FORM bounds");
     nodes.push({ type, offset, size: size + 8, data: r.slice(start, size) });
     if (type === "COMM") {
       if (stream || size < (form === "AIFC" ? 22 : 18)) throw new Error("Invalid AIFF COMM");
@@ -58,8 +66,9 @@ export function parseAiff(bytes: Uint8Array): AudioAst {
     }
     offset = start + size + size % 2;
   }
+  if (!streaming) r.check(0, declaredEnd);
   if (!stream || soundBytes === undefined) throw new Error("AIFF requires COMM and SSND");
-  if (stream.samples * stream.channels * Math.ceil(stream.bitsPerSample! / 8) > soundBytes)
+  if (!streaming && stream.samples * stream.channels * Math.ceil(stream.bitsPerSample! / 8) > soundBytes)
     throw new Error("Truncated AIFF samples");
   return { format: "aiff", data: bytes, nodes, tags, pictures: [], streams: [stream],
     duration: stream.duration, bitrate: stream.duration ? bytes.length * 8 / stream.duration : 0 };

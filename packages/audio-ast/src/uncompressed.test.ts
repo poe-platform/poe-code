@@ -41,6 +41,46 @@ it.each([aiff(), au()])("rejects truncated payloads and invalid timing", (bytes)
   else invalid.fill(0, 16, 20);
   expect(() => probeAudio(invalid)).toThrow();
 });
+
+it("reads SoX streaming sizes as metadata while bounding SSND to physical bytes", () => {
+  const bytes = aiff().subarray(0, 62).slice();
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, 0x7f00002e);
+  view.setUint32(22, 0x3f800000);
+  view.setUint32(42, 0x7f000008);
+  const audio = parseAudio(bytes);
+  expect(audio.streams[0]).toMatchObject({ samples: 1065353216, duration: 133169.152, sampleRate: 8000, channels: 1 });
+  expect(audio.nodes.at(-1)).toMatchObject({ type: "SSND", offset: 38, size: 24 });
+  expect(audio.nodes.at(-1)!.data).toEqual(bytes.subarray(46));
+  expect(audio.nodes.at(-1)!.data.buffer).toBe(bytes.buffer);
+
+  for (const length of [12, 19, 37, 45, 53])
+    expect(() => parseAudio(bytes.subarray(0, length))).toThrow();
+  view.setUint32(46, 9);
+  expect(() => parseAudio(bytes)).toThrow("AIFF sound offset exceeds chunk");
+});
+
+it("does not treat ordinary truncated FORM, SSND or sample counts as streaming placeholders", () => {
+  for (const [offset, value] of [[4, 500], [42, 500], [22, 500], [4, 0x7f00002e], [42, 0x7f000008]]) {
+    const bytes = aiff();
+    new DataView(bytes.buffer).setUint32(offset!, value!);
+    expect(() => parseAudio(bytes)).toThrow();
+  }
+});
+
+it.each([["NONE", 16], ["fl32", 32], ["fl64", 64]] as const)("preserves streamed AIFC %s header timing", (compression, bits) => {
+  const bytes = aiff(compression).subarray(0, 68).slice();
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, 0x7f000034);
+  view.setUint32(22, 0x7f000000 / (bits / 8));
+  view.setUint16(26, bits);
+  view.setUint32(48, 0x7f000008);
+  const audio = parseAudio(bytes);
+  expect(audio.streams[0]).toMatchObject({ bitsPerSample: bits, samples: 0x7f000000 / (bits / 8), sampleRate: 8000 });
+  expect(audio.nodes.at(-1)!.data.length).toBe(16);
+  // Even an incomplete sample at EOF cannot extend the physical node bounds.
+  expect(parseAudio(bytes.subarray(0, 67)).nodes.at(-1)!.data.length).toBe(15);
+});
 it("rejects chunks outside FORM and unsupported AIFF/AU codecs", () => {
   const bytes = aiff();
   new DataView(bytes.buffer).setUint32(16, 500);

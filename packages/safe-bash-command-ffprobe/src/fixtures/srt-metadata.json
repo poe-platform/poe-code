@@ -1,0 +1,41 @@
+{
+  "input": "1\n00:00:01,250 --> 00:00:02,000\nHello world\n\n2\n00:00:03,000 --> 00:00:04,500\nSecond line\n\n",
+  "streams": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "subrip",
+        "codec_type": "subtitle",
+        "time_base": "1/1000",
+        "start_pts": 1250,
+        "start_time": "1.250000",
+        "nb_read_packets": "2"
+      }
+    ],
+    "format": {
+      "format_name": "srt"
+    }
+  },
+  "packets": [
+    {
+      "codec_type": "subtitle",
+      "stream_index": 0,
+      "pts": 1250,
+      "pts_time": "1.250000",
+      "duration": 750,
+      "duration_time": "0.750000",
+      "size": "11"
+    },
+    {
+      "codec_type": "subtitle",
+      "stream_index": 0,
+      "pts": 3000,
+      "pts_time": "3.000000",
+      "duration": 1500,
+      "duration_time": "1.500000",
+      "size": "11"
+    }
+  ]
+}

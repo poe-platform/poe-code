@@ -28,7 +28,7 @@ const avif = readFileSync(new URL("./fixtures/image-ast/avif/mini.avif", import.
     const filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
     for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
-    const args = ["/input.avif", "/out.png"];
+    const args = ["/input.avif", "PNG24:/out.png"];
 
     const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);

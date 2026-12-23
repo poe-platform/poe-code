@@ -33,7 +33,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const files = new Map([["/in.jpg", input], ["/out.png", unchanged]]), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     await writeFuseFile(fs, "/in.jpg", input); await writeFuseFile(fs, "/out.png", unchanged);
-    const argv = ["/in.jpg", ...(control === "strip" ? ["-strip"] : []), "/out.png"];
+    const argv = ["/in.jpg", ...(control === "strip" ? ["-strip"] : []), "PNG24:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
       command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,

@@ -42,7 +42,9 @@ function rawProfiles(bytes: Uint8Array) {
       return runMagickCliSync(args, files);
     };
     for (const format of ["PNG24:", ""]) for (const options of [[], ["-strip"], ["+profile", "8bim"], ["+profile", "iptc"], ["+profile", "*"]]) {
-      expect(await run(["/input.jpg", "-set", "comment", "profile preservation", ...options, `${format}/out.png`])).toMatchObject({ exitCode: 0, stderr: "" });
+      const warning = !format && !options.includes("-strip") && !options.includes("*")
+        ? "magick: profile 'icc': 'RGB ': RGB color space not permitted on grayscale PNG\n" : "";
+      expect(await run(["/input.jpg", "-set", "comment", "profile preservation", ...options, `${format}/out.png`])).toMatchObject({ exitCode: 0, stderr: warning });
       const output = files.get("/out.png")!;
       const actual = rawProfiles(output), expected = references["original " + [...options, `${format || "PNG:"}-`].join(" ")];
       expect(actual["8bim"] ? createHash("sha256").update(actual["8bim"]).digest("hex") : null).toBe(expected.photoshop);

@@ -53,7 +53,7 @@ for (const retained of [false, true]) {
             expect(await runIdentifyCli(['-format', '%m', path], input)).toMatchObject({ exitCode: 0, stdout: 'PNG', stderr: '' });
         }
         for (const coder of ["heic", "heif"]) {
-            expect(await runConvertCli([`${coder}:input.heif`, "out.png"], input)).toMatchObject({ exitCode: 0, stderr: "" });
+            expect(await runConvertCli([`${coder}:input.heif`, "PNG24:out.png"], input)).toMatchObject({ exitCode: 0, stderr: "" });
             expect(await runIdentifyCli(["-format", "%w %h", `${coder}:input.heif`], input)).toMatchObject({ exitCode: 0, stdout: "8 8", stderr: "" });
         }
     });

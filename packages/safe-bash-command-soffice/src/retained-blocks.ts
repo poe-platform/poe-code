@@ -69,6 +69,7 @@ export interface RetainedTextBlocks {
   readonly propLineSpacingShrinksFirstLine?: boolean;
   readonly addExternalLeading?: boolean;
   readonly ignoreTabsAndBlanksForLineCalculation?: boolean;
+  readonly applyTextAttrToEmptyLineAtEndOfParagraph?: boolean;
   readonly bodyTextOriginOffset?: number;
   /** Body glyph paint only; does not select DOCX widths or decoration origins. */
   readonly bodyGlyphOriginOffset?: number;

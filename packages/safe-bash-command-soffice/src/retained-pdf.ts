@@ -2574,9 +2574,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(layoutWidth * 20) / 20;
         await portions?.return?.();
       }
-      // Writer seeks before the paragraph end for the empty line after an ODT
-      // break, retaining that character's font even after its span closes.
-      const terminalFont = odtBodyPaint && first === count && previousSourceCharacter === "\n" ? previousStyle : undefined;
+      // Writer normally inherits the final break's font. Disabling text-attribute
+      // inheritance leaves the empty line to the paragraph-font branch below.
+      const terminalFont = odtBodyPaint && text.applyTextAttrToEmptyLineAtEndOfParagraph !== false
+        && first === count && previousSourceCharacter === "\n" ? previousStyle : undefined;
       if (terminalFont) {
         natural = docxFontHeight(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading);
         ascent = docxParagraphAscent(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading) + ascentOffset;

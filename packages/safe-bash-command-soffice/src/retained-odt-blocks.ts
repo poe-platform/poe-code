@@ -1429,8 +1429,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (!presentation && properties.centerLastLine) await blocks.setCenterLastLine(lastParagraph, blocks.snapshot().count);
       if (!presentation && !properties.snapToGrid) await blocks.setUnsnapped(lastParagraph, blocks.snapshot().count);
       if (!presentation && first === element.open + 1) await dropCaps(element, lastParagraph);
-      if (blocks.ignoreTabsAndBlanksForLineCalculation && !presentation && !textFrame) {
-        // An all-blank first line falls back to its paragraph font, not the span.
+      if ((blocks.ignoreTabsAndBlanksForLineCalculation || blocks.applyTextAttrToEmptyLineAtEndOfParagraph === false) && !presentation && !textFrame) {
+        // Blank first lines and terminal lines without text-attribute inheritance
+        // need the paragraph font independently of the surrounding spans.
         const {size, bold, italic, face} = await font(element, "paragraph");
         const packed = BigInt(Math.round((size ?? (heading ? 18 : bodyFontSize)) * 2)) << 5n
           | (bold ?? (heading && !await attribute(element, "style-name", 4096)) ? 2n : 0n) | (italic ? 4n : 0n);

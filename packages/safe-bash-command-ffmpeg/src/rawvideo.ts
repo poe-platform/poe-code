@@ -50,7 +50,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   const floatFormat = pixelFormat === "grayf32le" ? 183 : pixelFormat === "gbrpf32le" ? 175
     : pixelFormat === "gbrapf32le" ? 177 : undefined;
   const fullRange = colorRange === 2 || colorRange !== 1 &&
-    (yuvj || yuvj422 || rgb16 || gray16 || gray || floatFormat === 175 || floatFormat === 177);
+    (yuvj || yuvj422 || rgb16 || gray16 || gray || pixelFormat === "gbrp" || floatFormat === 175 || floatFormat === 177);
   if (floatFormat === undefined && !rgb16 && !rgb565 && !gray && pixelFormat !== "gbrp" && pixelFormat !== "gbrap" && pixelFormat !== "bgra" && pixelFormat !== "bgr24" && pixelFormat !== "rgb24" && pixelFormat !== "rgba" && !gray16 && !yuv && pixelFormat !== "ya8") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
   const ySize = width * height;
   const chromaSize = yuvj || (yuv16 && pixelFormat !== "yuv420p16le") || pixelFormat === "yuv444p" || pixelFormat === "yuva444p" ? ySize : Math.ceil(width / 2) * (pixelFormat === "yuv422p" || yuvj422 || packed422 ? height : Math.ceil(height / 2));
@@ -184,8 +184,8 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       rgba[pixel * 4 + 3] = pixelFormat === "ya8" ? data[pixel * 2 + 1]! : 255;
     }
     const frame: MediaVideoFrame = { width, height, data: rgba, offset: index * frameBytes,
-      ...(floatFormat !== undefined || rgb16 || yuv || gray16 || gray ? { native: { rgba, pixels: data, width, height,
-        format: floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : yuvj422 ? 13 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: fullRange ? 1 : 0 } } : {}),
+      ...(floatFormat !== undefined || rgb16 || yuv || gray16 || gray || pixelFormat === "gbrp" ? { native: { rgba, pixels: data, width, height,
+        format: pixelFormat === "gbrp" ? 71 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : yuvj422 ? 13 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: fullRange ? 1 : 0 } } : {}),
       ptsSeconds: index / timescale,
       durationSeconds: 1 / timescale, keyframe: true, pictureType: 1 };
     frames.push(frame);

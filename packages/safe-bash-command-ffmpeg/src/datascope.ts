@@ -27,6 +27,8 @@ export async function datascopeFrame(
 ): Promise<MediaVideoFrame> {
   budget.recordFrame(width, height);
   const source = frame.native;
+  const gbrp = source?.format === 71 && source.rgba === frame.data &&
+    source.width === frame.width && source.height === frame.height;
   const yuv = source?.format === 5 && source.rgba === frame.data &&
     source.width === frame.width && source.height === frame.height ? source : undefined;
   const size = width * height;
@@ -51,7 +53,8 @@ export async function datascopeFrame(
           yuv.pixels[frame.width * frame.height * 2 + inputOffset]!]
         : frame.data.subarray(inputOffset * 4, inputOffset * 4 + 3);
       for (let channel = 0; channel < 3; channel++) {
-        const value = values[channel]!;
+        // Planar GBR labels follow plane order; glyph colors remain RGB.
+        const value = values[gbrp ? (channel + 1) % 3 : channel]!;
         for (let digit = 0; digit < 2; digit++) {
           const glyph = hexGlyphs[(value >> (digit === 0 ? 4 : 0)) & 15]!;
           for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {

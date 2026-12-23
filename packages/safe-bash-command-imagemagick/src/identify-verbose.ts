@@ -17,7 +17,7 @@ export function identifyVerboseFormat(meta: ImageMetadata, channelCount: string)
         ((meta.pages ?? 1) > 1 || meta.format === "gif" ? `  Delay: %Tx${meta.ticksPerSecond ?? 100}\n  Iterations: ${meta.loop ?? 1}\n  Scene: %s of %n\n` : "");
 }
 
-const formats: Partial<Record<ImageMetadata["format"], readonly [string, string]>> = {
+export const imageFormatDescriptions: Partial<Record<string, readonly [string, string]>> = {
     jpeg: ["Joint Photographic Experts Group JFIF format", "image/jpeg"],
     png: ["Portable Network Graphics", "image/png"],
     gif: ["CompuServe graphics interchange format", "image/gif"],
@@ -34,7 +34,7 @@ const formats: Partial<Record<ImageMetadata["format"], readonly [string, string]
 export function identifyVerboseDetails(meta: ImageMetadata & Pick<RgbaImage, "indexedColors" | "pngPalette">, filename: string, attributes: string, signature: string): string {
     const depth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
     attributes = attributes.replace(`  Depth: ${depth}/${depth}-bit\n`, `  Depth: ${depth}-bit\n`);
-    const format = formats[meta.format];
+    const format = imageFormatDescriptions[meta.format];
     const isPalette = meta.isPalette ?? !!(meta.indexedColors || meta.pngPalette);
     const background = meta.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255 };
     const color = background.a === 255 ? histogramColorNames[(background.r << 16) | (background.g << 8) | background.b] : undefined;

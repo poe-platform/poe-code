@@ -1,5 +1,6 @@
 import { stringify } from "yaml";
 import type { RgbaImage } from "@poe-code/image-ast/portable";
+import { imageFormatDescriptions } from "./identify-verbose.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
@@ -22,6 +23,8 @@ export function imageDescriptionOutput(spec: string): ImageDescriptionOutput | u
 export function imageDescription(image: DescriptionImage, properties: Record<string, string>, channelStatistics: Record<string, Record<string, number>>, depth?: number, format: ImageDescriptionOutput["format"] = "json"): string {
     const source = image[magickInput];
     const filePath = source?.filePath ?? "";
+    const inputFormat = source?.inputFormat ?? image.format.toUpperCase();
+    const formatDetails = imageFormatDescriptions[inputFormat.toLowerCase()];
     const unit = image.resolution?.unit ?? image.magickUnits ?? (image.format === "tiff" ? "inch" : undefined);
     const scale = unit === "meter" ? 100 : 1;
     const x = (image.resolution?.x ?? 0) / scale, y = (image.resolution?.y ?? 0) / scale;
@@ -30,7 +33,8 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
         image: {
             name: source?.inputFormat === "XC" ? `xc:${filePath}` : filePath,
             baseName: filePath.slice(filePath.lastIndexOf("/") + 1),
-            format: source?.inputFormat ?? image.format.toUpperCase(),
+            format: inputFormat,
+            ...(formatDetails ? { formatDescription: formatDetails[0], mimeType: formatDetails[1] } : {}),
             class: image.isPalette ? "PseudoClass" : "DirectClass",
             geometry: { width: image.width, height: image.height, x: 0, y: 0 },
             ...(x && y ? {

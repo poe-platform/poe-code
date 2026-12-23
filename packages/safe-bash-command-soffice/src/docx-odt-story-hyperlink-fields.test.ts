@@ -44,7 +44,15 @@ for (const expected of reference.cases) it(`matches recorded WASM story field li
     const links = [...elements(story)].filter(node => node.name === "text:a");
     assert.deepEqual(links.map(node => ({href: attr(node, "xlink:href"), text: text(node)})), expected.links);
     assert.equal(nodes.filter(node => node.name === "text:a").length, links.length);
-    assert.equal(inspect(output, "content.xml").filter(node => node.name === "text:a").length, 0);
+    const body = inspect(output, "content.xml");
+    assert.equal(body.filter(node => node.name === "text:a").length, 0);
+    assert.deepEqual(body.filter(node => node.name === "text:bookmark-start" || node.name === "text:bookmark-end")
+      .map(node => [node.name, attr(node, "text:name")]), [["text:bookmark-start", "Topic"], ["text:bookmark-end", "Topic"]]);
+    const destination = body.find(node => node.name === "text:p" && text(node) === "Before target Destination after target.")!;
+    const start = destination.children.findIndex(node => node.name === "text:bookmark-start");
+    const end = destination.children.findIndex(node => node.name === "text:bookmark-end");
+    assert.ok(start >= 0 && end > start);
+    assert.equal(destination.children.slice(start + 1, end).map(text).join(""), "Destination");
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}

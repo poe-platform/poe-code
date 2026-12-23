@@ -53,6 +53,32 @@
           "text": "Open guide"
         }
       ]
+    },
+    {
+      "file": "internal-header-simple.docx",
+      "story": "header",
+      "inputSHA256": "a5a1470a3d65d85ee6cfe0e59518d8e4bad3e0bc36fd9e3b8dc0ab08cab7c162",
+      "outputSHA256": "f6434ce0ba764f1790638b0ac47ea2994707a8d61dd9d84691299c4bf989479b",
+      "text": "Before Open guide after.",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "#Topic"
+        }
+      ]
+    },
+    {
+      "file": "internal-footer-complex.docx",
+      "story": "footer",
+      "inputSHA256": "890edf33b1483f54a400d4d1e5bc44b9261b355e3183dbf7ae2c6d1313dddfde",
+      "outputSHA256": "0f5b1a08e6408927ba4b8b87cc4e803d933240cb57a91198bb58e0df1d2647cd",
+      "text": "Before Open guide after.",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "#Topic"
+        }
+      ]
     }
   ]
 }

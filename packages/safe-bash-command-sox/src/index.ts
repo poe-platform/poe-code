@@ -4,6 +4,7 @@ import { inputGlob } from "./input-glob.js";
 import { environmentArguments } from "./environment-options.js";
 import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
+import { mp3InfoSamples } from "./mp3-info.js";
 import { effects, formatNames, numeric, resolveFileFormat } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
 import { normalizePath, readFuseFileStream, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
@@ -183,11 +184,20 @@ export async function audioInfo(
         return reportFailure(file, error);
       }
       const s = audio.streams[0]!;
+      let samples = s.samples, seconds = s.duration, bitrate = audio.bitrate;
+      if (audio.format === "mp3" && file !== "-") {
+        const scanned = mp3InfoSamples(audio, context.signal);
+        if (scanned !== undefined) {
+          samples = scanned;
+          seconds = samples / s.sampleRate;
+          bitrate = seconds ? data.length * 8 / seconds : 0;
+        }
+      }
       successfulFiles++;
       let text = "";
-      totalSamples += s.samples;
-      totalDuration += s.duration;
-      const duration = infoDuration(s.duration);
+      totalSamples += samples;
+      totalDuration += seconds;
+      const duration = infoDuration(seconds);
       const encoding =
         s.codec === "pcm"
           ? audio.format === "wav" && s.bitsPerSample === 8
@@ -221,12 +231,12 @@ export async function audioInfo(
         t: audio.format,
         r: String(s.sampleRate),
         c: String(s.channels),
-        s: String(s.samples),
+        s: String(samples),
         d: duration,
-        D: s.duration.toFixed(6),
+        D: seconds.toFixed(6),
         b: String(bits),
         p: String(precision),
-        B: infoMetric(audio.bitrate),
+        B: infoMetric(bitrate),
         e: encoding
       };
       if (flag) {
@@ -247,8 +257,8 @@ export async function audioInfo(
         const extension = basename.includes(".") ? basename.slice(basename.lastIndexOf(".") + 1).toLowerCase() : "";
         const suffix = (aliases[format] ?? [format]).includes(extension) ? "" : ` (${format})`;
         text += `\nInput File     : '${file}'${suffix}\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit`;
-        if (s.samples) {
-          text += `\nDuration       : ${duration} = ${s.samples} samples ${s.sampleRate === 44100 ? "=" : "~"} ${Number((s.duration * 75).toPrecision(6))} CDDA sectors`;
+        if (samples) {
+          text += `\nDuration       : ${duration} = ${samples} samples ${s.sampleRate === 44100 ? "=" : "~"} ${Number((seconds * 75).toPrecision(6))} CDDA sectors`;
           if (file !== "-") text += `\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}`;
         }
         text += `\nSample Encoding: ${sampleBits}${encoding}\n`;

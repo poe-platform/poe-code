@@ -78,10 +78,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const asianFamily = (asianName ? await (owner === content ? contentFaces : styleFaces).get(asianName) : undefined) ?? await face(owner, properties, "font-family-asian");
       if (asianFamily) result.asianFace = asianFamily;
       // An authored language without a country is regionless, not the parent region.
-      for (const [languageAttribute, countryAttribute, languageProperty, countryProperty, rfcAttribute] of [
-        ["language", "country", "westernLanguage", "westernCountry", "rfc-language-tag"],
-        ["language-asian", "country-asian", "asianLanguage", "asianCountry", "rfc-language-tag-asian"],
-        ["language-complex", "country-complex", "complexLanguage", "complexCountry", "rfc-language-tag-complex"]
+      for (const [languageAttribute, countryAttribute, languageProperty, countryProperty, rfcAttribute, scriptAttribute] of [
+        ["language", "country", "westernLanguage", "westernCountry", "rfc-language-tag", "script"],
+        ["language-asian", "country-asian", "asianLanguage", "asianCountry", "rfc-language-tag-asian", "script-asian"],
+        ["language-complex", "country-complex", "complexLanguage", "complexCountry", "rfc-language-tag-complex", undefined]
       ] as const) {
         const rfcLanguage = rfcAttribute && await value(owner, properties, rfcAttribute);
         const tag = rfcLanguage && rfcLanguage !== "none" ? rfcLanguage : undefined;
@@ -90,8 +90,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
         // A full tag occupies the existing language span; it must not acquire
         // the authored or inherited pair's country suffix.
         const country = tag ? "none" : await value(owner, properties, countryAttribute) ?? (languageValue ? "none" : undefined);
-        if (!tag && languageProperty === "westernLanguage" && languageValue && languageValue !== "none") {
-          const script = await value(owner, properties, "script");
+        if (!tag && scriptAttribute && languageValue && languageValue !== "none") {
+          const script = await value(owner, properties, scriptAttribute);
           if (script && script !== "none") {
             try {
               const locale = new Intl.Locale(languageValue + (country && country !== "none" ? `-${country}` : ""));

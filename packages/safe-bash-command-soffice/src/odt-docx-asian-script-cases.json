@@ -1,0 +1,293 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, direct WASM conversion. All three w:lang channels. Each without-script control removes only style:script-asian.",
+  "cases": [
+    {
+      "name": "asian-script-alternate",
+      "sourceSha256": "6db15d4f26ecf553f9d52ebdd919df1d94bd9bbb37b6495cb143cf351c28ba97",
+      "docxSha256": "0387ed5fed664cff11db556b7e25aae7b31564b2015640deb63c61310fd17fbb",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Hans-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-script-alternate-without-script",
+      "sourceSha256": "647fc42d3c95b82227edf86a41dc5b848b53d64fb04df7a192fdec847ab0ca2f",
+      "docxSha256": "3faa1c780c78248b10f2a0e9efac537ac8028f1a668085b34ce34497335e703d",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-alternate-reversed",
+      "sourceSha256": "5f0181eb65bc772beb5f4a390cf30535b45d2c3461a638951934ce82705f20cc",
+      "docxSha256": "0387ed5fed664cff11db556b7e25aae7b31564b2015640deb63c61310fd17fbb",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Hans-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-alternate-reversed-without-script",
+      "sourceSha256": "2b6449cf7a32716c192bb528c74e761d30dc3d5881701c92cc047d784e3654b4",
+      "docxSha256": "3faa1c780c78248b10f2a0e9efac537ac8028f1a668085b34ce34497335e703d",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-inherited-script",
+      "sourceSha256": "f87a70b720749969316530e09b8bf32d1d48d24e93c9512058d5e25791460bfe",
+      "docxSha256": "f1ad7464ff78bd1350e9e5b6b10be7af00b7b513c64a7914bc8fa6206d45e6ad",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-Hans-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-inherited-script-without-script",
+      "sourceSha256": "415a549bd4b791bd4ec088a91cfb9a1d3096978015aa1d6cf69d8fe3d9b0b5a1",
+      "docxSha256": "19321dea52c8b4b5747be61100c2e95bf41386531ffd651a79ff7a17842c753c",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-nested-script-reset",
+      "sourceSha256": "fe1f1edb360af546151471447ddebca011201104efb31c9ad57085a9f020d756",
+      "docxSha256": "31e89a85bed3f0e8c37cadbd3b0b323de145f8b9b1f42cb4cb54f2aaccd7173e",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "zh-Hans-HK",
+            "hi-IN"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "zh-Hans-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-nested-script-reset-without-script",
+      "sourceSha256": "a0c5c2cfea6f4d562fe0ca2443d9f2521ecbb620827c3f5afe2e3d7dab59a32d",
+      "docxSha256": "7c8dbef02db9a3505586f684a751db5521300fac8aa7fab3a0926a29c8661a3c",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-script",
+      "sourceSha256": "96520d9f7898c50fad203dafaf21506e896944040de1a4868d4b63ee53882f7f",
+      "docxSha256": "84feaa9385ac45bb947f15d9582434ca826961b7490020b4f6a2075f48e192e8",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-script-without-script",
+      "sourceSha256": "647fc42d3c95b82227edf86a41dc5b848b53d64fb04df7a192fdec847ab0ca2f",
+      "docxSha256": "894d2fac6bbf47bfa0f508a4d888f42f18cb09c4ed39a7d8095c4afe159fb0ef",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-script-reversed",
+      "sourceSha256": "c28a4220e225b9c92ce4cafb162b117e0fc740d8ca6557d4eaa5efbd68abaf95",
+      "docxSha256": "84feaa9385ac45bb947f15d9582434ca826961b7490020b4f6a2075f48e192e8",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-script-reversed-without-script",
+      "sourceSha256": "2b6449cf7a32716c192bb528c74e761d30dc3d5881701c92cc047d784e3654b4",
+      "docxSha256": "894d2fac6bbf47bfa0f508a4d888f42f18cb09c4ed39a7d8095c4afe159fb0ef",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-HK",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import recorded from "./odt-docx-asian-language-cases.json" with {type: "json"};
 import rfcRecorded from "./odt-docx-asian-rfc-cases.json" with {type: "json"};
+import scriptRecorded from "./odt-docx-asian-script-cases.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -70,6 +71,15 @@ for (const entry of rfcRecorded.cases) it(`preserves recorded East Asian RFC lan
     }
   }
 });
+for (const entry of scriptRecorded.cases) it(`preserves recorded East Asian script: ${entry.name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-asian-script/${entry.name}.odt`, import.meta.url)));
+  const output = await convert(input);
+  inspect(output, entry.paragraphs);
+  const root = parseXml(decode(readZipArchiveEntries(output).get("word/document.xml")));
+  for (const language of [...elements(root)].filter(node => node.localName === "lang")) {
+    assert.equal(attr(language, "bidi"), "hi-IN");
+  }
+});
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {
   return createStoredZipArchive({
@@ -89,7 +99,8 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps langu
 });
 for (const [attributes, locale] of [
   ['style:language-asian="ja" style:country-asian="JP"', "ja-JP"],
-  ['style:rfc-language-tag-asian="zh-Hant-TW-u-nu-hanidec"', "zh-Hant-TW-u-nu-hanidec"]
+  ['style:rfc-language-tag-asian="zh-Hant-TW-u-nu-hanidec"', "zh-Hant-TW-u-nu-hanidec"],
+  ['style:language-asian="zh" style:script-asian="Hans" style:country-asian="HK"', "zh-Hans-HK"]
 ] as const) it(`keeps ${locale} across paged UTF-8 text and preserves other run properties`, async () => {
   const text = "é".repeat(8200) + "&amp;&lt;中Z";
   const properties = 'fo:font-weight="bold" fo:font-style="italic" fo:font-size="14pt" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single"';
@@ -110,4 +121,13 @@ it("inherits full East Asian tags through defaults and restores nested pair-only
     style("Japanese", "text", 'style:language-asian="ja" style:country-asian="JP"') + style("Tag", "text", 'style:rfc-language-tag-asian="zh-Latn-wadegile"') + style("None", "text", 'style:rfc-language-tag-asian="none"') + style("Empty", "text", 'style:rfc-language-tag-asian=""'),
     '<style:default-style style:family="paragraph"><style:text-properties style:rfc-language-tag-asian="zh-Latn-pinyin" style:language-asian="zh" style:country-asian="CN"/></style:default-style>');
   inspect(await convert(input), [[["A", "en-US", "zh-Latn-pinyin"], ["B", "en-US", "ja-JP"], ["C", "en-US", "zh-Latn-wadegile"], ["D", "en-US", "ja-JP"], ["EFGH", "en-US", "zh-Latn-pinyin"]]]);
+});
+it("inherits East Asian scripts from defaults and restores nested pair and full-tag overrides", async () => {
+  const input = document('<text:p>A<text:span text:style-name="Pair">B<text:span text:style-name="Tag">C</text:span>D</text:span>E<text:span text:style-name="Simplified"/>F</text:p>',
+    style("Pair", "text", 'style:language-asian="zh" style:country-asian="HK"') + style("Tag", "text", 'style:language-asian="zh" style:script-asian="Hans" style:country-asian="HK" style:rfc-language-tag-asian="zh-Latn-pinyin"') + style("Simplified", "text", 'style:language-asian="zh" style:script-asian="Hans" style:country-asian="HK"'),
+    '<style:default-style style:family="paragraph"><style:text-properties style:language-asian="zh" style:script-asian="Hant" style:country-asian="CN"/></style:default-style>');
+  inspect(await convert(input), [[["A", "en-US", "zh-Hant-CN"], ["B", "en-US", "zh-HK"], ["C", "en-US", "zh-Latn-pinyin"], ["D", "en-US", "zh-HK"], ["EF", "en-US", "zh-Hant-CN"]]]);
+});
+for (const script of ["none", "", "invalid", "Hans-extra", "1ans", "x".repeat(65)]) it(`ignores an invalid or absent East Asian script: ${script}`, async () => {
+  inspect(await convert(document('<text:p text:style-name="P">A</text:p>', style("P", "paragraph", `style:language-asian="zh" style:country-asian="HK" style:script-asian="${script}"`))), [[["A", "en-US", "zh-HK"]]]);
 });

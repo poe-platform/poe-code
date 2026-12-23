@@ -28,7 +28,6 @@ for (const [filter, expected] of [
   ["format=gray", gray],
   ["format=gray,negate=y", inverted],
   ["format=gray8,negate=components=y", inverted],
-  ["format=ya8,negate=y", inverted],
   ["format=gray,negate=components=16", inverted],
   ["format=gray,negate", inverted],
   ["format=gray,negate=components=0", gray],
@@ -60,14 +59,16 @@ for (const filter of [
   });
 }
 
-for (const [negate, alpha] of [["y", 255], ["y+a", 0], ["y:negate_alpha=1", 0]] as const) {
-  it(`handles grayscale alpha for negate=${negate}`, async () => {
-    const { result, errors, volume } = await render(`format=ya8,negate=${negate}`, "rgba");
-    assert.equal(result.exitCode, 0, errors);
-    const expected = Buffer.from([205, 82, 215, 92, 148, 102, 158, 112]
-      .flatMap(value => [value, value, value, alpha]));
-    assert.deepEqual(volume.readFileSync("/out.raw"), expected);
-  });
+// FFmpeg 7.0.2 negotiates YA8 to packed RGB before validating negate's mask.
+for (const outputFormat of ["rgb24", "rgba"]) {
+  for (const negate of ["y", "y+a", "y:negate_alpha=1", "components=16", "components=y", "y:enable=0"]) {
+    it(`rejects YA8 luma selection ${negate} before publishing ${outputFormat}`, async () => {
+      const { result, errors, volume } = await render(`format=ya8,negate=${negate}`, outputFormat);
+      assert.equal(result.exitCode, 234, errors);
+      assert.match(errors, /negate: Requested components not available/);
+      assert.ok(!volume.existsSync("/out.raw") || volume.statSync("/out.raw").size === 0);
+    });
+  }
 }
 
 // FFmpeg 7.0.2 converts YA8 to RGBA before negate with an empty component mask.

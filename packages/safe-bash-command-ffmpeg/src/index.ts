@@ -6012,9 +6012,9 @@ async function applyVideoFilterChain(
         } while (position < flags.length);
       };
       for (const flags of components) setComponents(flags);
-      // Default and empty masks negotiate packed RGB with alpha for YA8. Frames
-      // already store RGBA; use its component selection and output rounding.
-      if (pixelFormat === "ya8" && (mask === 0x77 || mask === 0)) pixelFormat = diagnostics.pixelFormat = "rgba";
+      // Negate negotiates packed ARGB for YA8 before validating components. Frames already store RGBA;
+      // selecting that format preserves alpha and enables swscale rounding on output.
+      if (pixelFormat === "ya8") pixelFormat = diagnostics.pixelFormat = "rgba";
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
       const commands = videoCommands.filter(command => command.target === name || command.target === instance);
       // Native sendcmd delivers a command to the first matching instance.
@@ -6028,8 +6028,8 @@ async function applyVideoFilterChain(
         const planar = source && [0, 4, 5, 12, 13, 14, 29, 30, 33, 79].includes(source.format) ? source : undefined;
         const planarAlpha = planar?.format === 33 || planar?.format === 79;
         const packed = source && (source.format === 34 || source.format === 104 || source.format === 105) ? source : undefined;
-        const gray = pixelFormat === "gray" || pixelFormat === "gray8" || pixelFormat === "gray16be" || pixelFormat === "gray16le" || pixelFormat === "ya8";
-        const available = packed ? (packed.format === 34 ? 0x07 : 0x0f) : planar ? ((planar.format === 29 || planar.format === 30) ? 0x10 : planarAlpha ? 0x78 : 0x70) : gray ? (pixelFormat === "ya8" ? 0x18 : 0x10) :
+        const gray = pixelFormat === "gray" || pixelFormat === "gray8" || pixelFormat === "gray16be" || pixelFormat === "gray16le";
+        const available = packed ? (packed.format === 34 ? 0x07 : 0x0f) : planar ? ((planar.format === 29 || planar.format === 30) ? 0x10 : planarAlpha ? 0x78 : 0x70) : gray ? 0x10 :
           pixelFormat === "rgb24" || pixelFormat === "bgr24" || pixelFormat === "gbrp" ? 0x07 : 0x0f;
         while (nextCommand < commands.length && commands[nextCommand]!.time <= f.ptsSeconds) {
           if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
@@ -6048,7 +6048,7 @@ async function applyVideoFilterChain(
         // The all-color mask selects only the negotiated format's components.
         // Packed RGBA alpha is selected by components; GBRAP's default mask honors negate_alpha.
         const selected = (mask === 0x77 ? available & 0x77 : mask) |
-          ((pixelFormat === "ya8" || pixelFormat === "gbrap" && mask === 0x77) && negateAlpha ? 0x08 : 0);
+          (pixelFormat === "gbrap" && mask === 0x77 && negateAlpha ? 0x08 : 0);
         if (selected & ~available) throw new Error("negate: Requested components not available");
         if (named.enable !== undefined) {
           const variables = { n, t: f.ptsSeconds, w: f.width, h: f.height, pos: f.offset ?? NaN, NAN: NaN, INF: Infinity };

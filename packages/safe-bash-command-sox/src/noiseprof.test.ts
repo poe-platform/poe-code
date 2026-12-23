@@ -72,6 +72,41 @@ it("writes one line per channel", async () => {
   expect(new TextDecoder().decode(result.side)).toBe(profile + profile.replace("Channel 0", "Channel 1"));
 });
 
+it.each([1, 2048, 2049, 4096])("profiles impulses across %i frames without changing the audio", async (frames) => {
+  const first = Array<number>(frames).fill(0);
+  first[0] = .5;
+  if (frames > 2048) first[2048] = .25;
+  const channels = [first, Array<number>(frames).fill(0)];
+  const result = await run(["noiseprof", "profile.txt"], {}, channels);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000, channels: channels.map(channel => Float64Array.from(channel)) });
+  const value = frames > 2048 ? "-2.079442" : "-1.386294";
+  expect(new TextDecoder().decode(result.side)).toBe(
+    "Channel 0: " + Array(1025).fill(value).join(", ") + "\n" + profile.replace("Channel 0", "Channel 1")
+  );
+});
+
+it("excludes zero-power windows from the log-power average", async () => {
+  const samples = Array<number>(4096).fill(0);
+  samples[0] = .5;
+  const result = await run(["noiseprof", "profile.txt"], {}, [samples]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(result.side)).toBe("Channel 0: " + Array(1025).fill("-1.386294").join(", ") + "\n");
+});
+
+it("preserves SoX's first unused sample when draining a partial final window", async () => {
+  const samples = Array<number>(2049).fill(0);
+  samples[1] = .5;
+  samples[2048] = .25;
+  const result = await run(["noiseprof", "profile.txt"], {}, [samples]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const bins = new TextDecoder().decode(result.side).slice("Channel 0: ".length).trim().split(", ");
+  // The final window contains [.25, .5], so DC is .75 and Nyquist is -.25.
+  expect(bins[0]).toBe("-0.980829");
+  expect(bins[1024]).toBe("-2.079442");
+});
+
 it.each([
   { limits: { maxSamples: 7 }, error: "sample limit" },
   { limits: { maxSamples: 1024 }, error: "sample limit" },
@@ -94,7 +129,6 @@ it("admits the exact combined WAV and profile byte boundary", async () => {
 
 it.each([
   { args: ["noiseprof", "profile.txt", "extra"], channels: [[0]], output: "out.wav", error: "noiseprof accepts at most one profile filename" },
-  { args: ["noiseprof", "profile.txt"], channels: [[0.25]], output: "out.wav", error: "noiseprof supports only silent audio" },
   { args: ["noiseprof"], channels: [[0]], output: "-", error: "stdout already in use" }
 ])("rejects unsupported input without side effects: $error", async ({ args, channels, output, error }) => {
   const result = await run(args, {}, channels, output);

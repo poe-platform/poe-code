@@ -90,6 +90,7 @@ export interface RetainedTextBlocks {
   readonly doNotExpandShiftReturn?: boolean;
   readonly justifyLinesWithShrinking?: boolean;
   readonly defaultTabStop?: number;
+  readonly alignTabStopPosition?: boolean;
   readonly defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   readonly addParagraphSpacing?: boolean;
   readonly addParaTableSpacing?: boolean;

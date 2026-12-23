@@ -1818,7 +1818,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       return nextDocxTab(tabStops, position, contentWidth,
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
-        decimal, text.defaultTabStop, !!text.writerPageGeometry && bodyFit);
+        decimal, text.defaultTabStop, !!text.writerPageGeometry && bodyFit, text.alignTabStopPosition);
     };
     let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, gapBorder = 0n;
     const finishWord = async (hyphenWidth = 0) => {

@@ -1,0 +1,821 @@
+[
+  {
+    "file": "odt-default-tab-min-gap-34-absent.odt",
+    "sha256": "c474b25c57beea16a28ef04ae4bbc6c93e9b8eb5d83217a23974817745504bce",
+    "interval": 34,
+    "setting": "absent",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34-true.odt",
+    "sha256": "15f23cf53ac4005adbafe7a90473676e351f1a98f26ed34b56ac1dfdc353ab70",
+    "interval": 34,
+    "setting": "true",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34-false.odt",
+    "sha256": "0c36a558d342788c04fa13a3e5f93a0cc6a479549a40759e0843bf274e6d3877",
+    "interval": 34,
+    "setting": "false",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p8-absent.odt",
+    "sha256": "70b178624fb577f369d19628a6e6d53a9f7e8dabeb8ba6f0381c5c25bcee6540",
+    "interval": 34.8,
+    "setting": "absent",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.80000305175781
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.80000305175781
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.80000305175781
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p8-true.odt",
+    "sha256": "12cfe91060bf309de4f28a249b1075dd70890d33252df203bab301882e2b08de",
+    "interval": 34.8,
+    "setting": "true",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.80000305175781
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.80000305175781
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.80000305175781
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p8-false.odt",
+    "sha256": "122428a2282d65f3fa908eb38e1089af6450d8d224a3691ae935bd1c0e358186",
+    "interval": 34.8,
+    "setting": "false",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.80000305175781
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.80000305175781
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.80000305175781
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p9-absent.odt",
+    "sha256": "18156bed45b756ab8da156dd1c8b7d24fe1f3c6a0e240832c77dda2cb12abe81",
+    "interval": 34.9,
+    "setting": "absent",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.900001525878906
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.900001525878906
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.900001525878906
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p9-true.odt",
+    "sha256": "8d67bf76a3ecbb7a653fda15ef7ad1c1cd6b129268a89337d9beb90dc5bcfb65",
+    "interval": 34.9,
+    "setting": "true",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.900001525878906
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.900001525878906
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.900001525878906
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p9-false.odt",
+    "sha256": "a10fb96112d333df70461d97b0ca79db4658d7ed355e801eab6a5834e797a67e",
+    "interval": 34.9,
+    "setting": "false",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.900001525878906
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.900001525878906
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.900001525878906
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p95-absent.odt",
+    "sha256": "d7d6c400cf242767a7adaea2dbed0c49a4cd6e7569e931e92ce63ac787fb7f61",
+    "interval": 34.95,
+    "setting": "absent",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.95000457763672
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.95000457763672
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.95000457763672
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p95-true.odt",
+    "sha256": "bd4227d95ee3987ea3d92bec2b0ab8112c3a7fa562f77ac359f8ead906e394b3",
+    "interval": 34.95,
+    "setting": "true",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.95000457763672
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.95000457763672
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.95000457763672
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-34p95-false.odt",
+    "sha256": "065b01b28d71b7a18ec66ec4f2c56b8f5605dc303c65e916288db113335b26c4",
+    "interval": 34.95,
+    "setting": "false",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 34.95000457763672
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 34.95000457763672
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 34.95000457763672
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-35-absent.odt",
+    "sha256": "6efd4b5dd2a1c28d16260fe6b92b2df7534fe117dafc837f106e098129ca269d",
+    "interval": 35,
+    "setting": "absent",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 35.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 35.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 35.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-35-true.odt",
+    "sha256": "e58955506aabda07a98ed6b4661460efd59c405c32bcf6d309a3f9e4da671196",
+    "interval": 35,
+    "setting": "true",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 35.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 35.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 35.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-35-false.odt",
+    "sha256": "a4e35bbd22b6498c0fda20ee76c579557e34fa2319513830e12610bc845ced99",
+    "interval": 35,
+    "setting": "false",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 35.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 35.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 35.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-36-absent.odt",
+    "sha256": "eca11ea6d556422ae3ce78d068e14ef34a851163e66d3415da819daa4097969a",
+    "interval": 36,
+    "setting": "absent",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 36.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-36-true.odt",
+    "sha256": "d1af0a81724e4bb6020762f2ea9324de5e467c422890af0467662691b8221008",
+    "interval": 36,
+    "setting": "true",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 36.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-min-gap-36-false.odt",
+    "sha256": "8622566f1092f5312b9841a3f8df98c4fc3b63f12fe21d0d76cbb64977f6a341",
+    "interval": 36,
+    "setting": "false",
+    "kind": "first",
+    "lines": [
+      {
+        "text": "MMM\tA",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MM\tB",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MMM\tC",
+        "relativeX": 36.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p5-absent.odt",
+    "sha256": "85d012964d0953da6e66728edc242b59e85fb9d2de824678930546f26ad02188",
+    "interval": 33.5,
+    "setting": "absent",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.5
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p5-true.odt",
+    "sha256": "e8ccfe56d49d3c629824336ccc5c0e816fa3ebb76281f3dffa0c8644bc30189f",
+    "interval": 33.5,
+    "setting": "true",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.5
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p5-false.odt",
+    "sha256": "f52f686910a03b92a2221bffd8b015cc04ef291de163ed819be778a3c4dc997c",
+    "interval": 33.5,
+    "setting": "false",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 100.50000762939453
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.5
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 100.50000762939453
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p6-absent.odt",
+    "sha256": "43e3163ee7387fdade4e1c3e0e3a663a8f5f0d5503f75088f275349da2ce1031",
+    "interval": 33.6,
+    "setting": "absent",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.20000457763672
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.599998474121094
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.20000457763672
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p6-true.odt",
+    "sha256": "aa77d948cff4fb7ce626b3ed9612e40a75a8bc8f3b5dfabb161b9d189b1784c9",
+    "interval": 33.6,
+    "setting": "true",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.20000457763672
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.599998474121094
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.20000457763672
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p6-false.odt",
+    "sha256": "637e82812c9d2dae5d6109acfe4801adcedaf689088dcbe09317cf6d2ef555e4",
+    "interval": 33.6,
+    "setting": "false",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 100.79999542236328
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.599998474121094
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 100.79999542236328
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p65-absent.odt",
+    "sha256": "25d394bfd629a2d895e2080dfebb596cfc647b34daaeae9455e30e3196989e9e",
+    "interval": 33.65,
+    "setting": "absent",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.30000305175781
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.650001525878906
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.30000305175781
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p65-true.odt",
+    "sha256": "444614f8d7379ffb79f51308a824caeecadb487f6d9b70f6c0e9c4e1cac852dd",
+    "interval": 33.65,
+    "setting": "true",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.30000305175781
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.650001525878906
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.30000305175781
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p65-false.odt",
+    "sha256": "09631d22651be7c44bcf288cefae6234f3b5ea9c42dad6c71d33b5728a060a5f",
+    "interval": 33.65,
+    "setting": "false",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 100.95000457763672
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.650001525878906
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 100.95000457763672
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p7-absent.odt",
+    "sha256": "9651a3820327b944e43d4aea4f055830f8798c7bb6f8a72e2d212ec5d2b790eb",
+    "interval": 33.7,
+    "setting": "absent",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.4000015258789
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.70000457763672
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.4000015258789
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p7-true.odt",
+    "sha256": "474f6f29450f43a72e5860c2bba497bec650e311df187614055e78fa3c69ebf0",
+    "interval": 33.7,
+    "setting": "true",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.4000015258789
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.70000457763672
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.4000015258789
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-33p7-false.odt",
+    "sha256": "0f7f8352b31a1b20cbbf7fb07633c249bc3c5487f4f484fe313918f80042eae0",
+    "interval": 33.7,
+    "setting": "false",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.4000015258789
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 33.70000457763672
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.4000015258789
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-34-absent.odt",
+    "sha256": "429bc421ffa3fb59fd111089f9fed2f513369c8ead82ec822aa2e19fd993c7db",
+    "interval": 34,
+    "setting": "absent",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 68.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 68.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-34-true.odt",
+    "sha256": "dd54a590e166326930fcfa4f74393a75e6b31f6de0f9a3bedeb15caf0f037e96",
+    "interval": 34,
+    "setting": "true",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 68.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 68.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-34-false.odt",
+    "sha256": "ec96d4ce2310d2742965cba2decc605d20410858c709f045bc9e831ac1a51c09",
+    "interval": 34,
+    "setting": "false",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 68.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 34.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 68.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-36-absent.odt",
+    "sha256": "516b58cb27cdbd6109e82d4ac6ec05f780e03527107c9d059f8cdad108d54cb9",
+    "interval": 36,
+    "setting": "absent",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 72.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 72.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-36-true.odt",
+    "sha256": "37429798759d49b5556f8c4926bbfeb04bdc7f8fc125f21c09621ef38c498fb1",
+    "interval": 36,
+    "setting": "true",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 72.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 72.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-fallback-gap-36-false.odt",
+    "sha256": "eea0cdb874b1ecb97a64c591cfcbcb9a85d4208079a4316dfe61d78ab7c019f2",
+    "interval": 36,
+    "setting": "false",
+    "kind": "fallback",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 72.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 36.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 72.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-explicit-control-absent.odt",
+    "sha256": "02c6f7e3c55e90c5a050ff3348b56d38e7e4887a40432a4a319b46b17978b0f4",
+    "interval": 33.5,
+    "setting": "absent",
+    "kind": "explicit",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-explicit-control-true.odt",
+    "sha256": "2c064bb5d44376cd0db9b6eb8f53c1926fa9ccfe5d26226022bacd0e48ba676f",
+    "interval": 33.5,
+    "setting": "true",
+    "kind": "explicit",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.0
+      }
+    ]
+  },
+  {
+    "file": "odt-default-tab-explicit-control-false.odt",
+    "sha256": "7104af9580cebadee003c7364be31f5b91684a98b70576644d7ff429340f70ed",
+    "interval": 33.5,
+    "setting": "false",
+    "kind": "explicit",
+    "lines": [
+      {
+        "text": "MMMMMM\tA",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMM\tB",
+        "relativeX": 67.0
+      },
+      {
+        "text": "MMMMMM\tC",
+        "relativeX": 67.0
+      }
+    ]
+  }
+]

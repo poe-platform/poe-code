@@ -98,7 +98,9 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     const last = Math.max(0, ...stops.map(stop => stop.position));
     for (let position = (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {
       if (stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
-      stops.push({position, alignment: "left"});
+      // With no authored list Writer stores the first default stop. Subsequent
+      // grid positions (or every position after an authored list) are fallback.
+      stops.push({position, alignment: "left", ...(result.stops?.length || position > distance + 0.001 ? {automaticInterval: distance} : {})});
     }
     // A final stop clips tabs at the text area's edge instead of using Word's grid.
     stops.push({position: width, alignment: "left"});

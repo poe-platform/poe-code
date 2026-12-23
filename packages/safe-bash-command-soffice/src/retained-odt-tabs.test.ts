@@ -60,12 +60,12 @@ it("quantizes interval units before the grid, preserving inherited custom stops 
       const custom = [{position: 90.012, alignment: "right"}];
       assert.deepEqual(await tabs.stops(paragraphs[i]!), custom, distance);
       assert.deepEqual(await tabs.stops(paragraphs[i]!, 140), [...custom,
-        {position: 113.4, alignment: "left"},
+        {position: 113.4, alignment: "left", automaticInterval: 56.7},
         {position: 140, alignment: "left"}], distance);
     }
     assert.deepEqual(await tabs.stops(paragraphs.at(-1)!, 140), [
       {position: 0, alignment: "left"},
-      {position: 56.7, alignment: "left"}, {position: 113.4, alignment: "left"}, {position: 140, alignment: "left"}
+      {position: 56.7, alignment: "left"}, {position: 113.4, alignment: "left", automaticInterval: 56.7}, {position: 140, alignment: "left"}
     ]);
     controller.abort();
     await assert.rejects(tabs.stops(paragraphs[0]!, 140), {name: "AbortError"});

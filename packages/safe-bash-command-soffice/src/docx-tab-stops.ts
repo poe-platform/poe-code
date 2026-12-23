@@ -1,5 +1,5 @@
 export const docxTabAlignments = ["left", "right", "center", "decimal"] as const;
-export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined; leaderCharacter?: string; decimalCharacter?: string }
+export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined; leaderCharacter?: string; decimalCharacter?: string; automaticInterval?: number }
 
 /** Explicit stops are measured in points from the text area's left margin. */
 export function addDocxTabStop(stops: DocxTabStop[], alignment: string | undefined, position: string | undefined, leader?: string): void {
@@ -11,18 +11,21 @@ export function addDocxTabStop(stops: DocxTabStop[], alignment: string | undefin
   stops.push({position: Number(value) / 20, alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined});
 }
 
-export function nextDocxTab(stops: readonly DocxTabStop[], position: number, right: number, width = 0, decimal = width, interval = 36, wordBody = false): number {
-  let cursor = position, next = Infinity, alignment: DocxTabStop["alignment"] = "left";
+export function nextDocxTab(stops: readonly DocxTabStop[], position: number, right: number, width = 0, decimal = width, interval = 36, wordBody = false, alignTabStopPosition = true): number {
+  let cursor = position, next = Infinity, alignment: DocxTabStop["alignment"] = "left", automaticInterval = 0;
   for (const stop of stops) {
     // Raw glyph advances can finish just below a rounded right stop. Treat that
     // stop as reached, including when continuing on the document default grid.
     if (wordBody && stop.alignment === "right" && stop.position === Math.round(position * 20) / 20) cursor = stop.position;
     if (stop.position > cursor + 0.001 && stop.position < next) {
-      next = stop.position; alignment = stop.alignment;
+      next = stop.position; alignment = stop.alignment; automaticInterval = stop.automaticInterval ?? 0;
     }
   }
   // After the last explicit stop, continue on the document default grid.
   if (next === Infinity) next = (Math.floor((cursor + 0.001) / interval) + 1) * interval;
+  // Writer applies its 50-twip minimum only after stored ODT stops run out.
+  // Advance once on the paragraph's own grid, preserving first/authored stops.
+  if (!alignTabStopPosition && automaticInterval && Math.round(next * 20) - Math.round(cursor * 20) <= 50) next += automaticInterval;
   // Writer subtracts a whole-twip following portion width for Word body tabs.
   // Center tabs halve that integer width; shared hosts and decimal tabs keep
   // their existing metrics.

@@ -20,5 +20,13 @@ test("bundled exiftool flattens XMP creator contact locations in direct and subs
   assert.equal(substituted.exitCode, 0, substituted.stderr);
   assert.equal(substituted.stderr, "");
   assert.equal(substituted.stdout, "Boston\n");
+  const structured = await shell.exec("exiftool -j -struct -CreatorContactInfo xmp.jpg");
+  assert.equal(structured.exitCode, 0, structured.stderr);
+  assert.equal(structured.stderr, "");
+  assert.deepEqual(JSON.parse(structured.stdout), [{ SourceFile: "xmp.jpg", CreatorContactInfo: { CiAdrCity: "Boston", CiAdrCtry: "USA" } }]);
+  const nested = await shell.exec('contact=$(exiftool -j -struct -CreatorContactInfo xmp.jpg); exiftool -p "$contact" xmp.jpg');
+  assert.equal(nested.exitCode, 0, nested.stderr);
+  assert.equal(nested.stderr, "");
+  assert.equal(nested.stdout, structured.stdout);
   assert.deepEqual(await readFuseFile(fs, "/xmp.jpg"), input);
 });

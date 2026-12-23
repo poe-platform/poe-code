@@ -321,9 +321,13 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
             if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
           }
         }
-        for await (const page of document.pages()) {
-          count++;
-          if (!page.reference && highest + ++inlineCount === objectNumber && generationNumber === 0) inlinePage = page.dict;
+        // An existing stream needs neither a page count nor the inline-page fallback.
+        // Combined inspections still walk the tree when they consume page information.
+        if (selectedLength === undefined || !(options.rawStreamData || options.filteredStreamData) || options.check || options.showNpages || options.showPages || options.showLinearization) {
+          for await (const page of document.pages()) {
+            count++;
+            if (!page.reference && highest + ++inlineCount === objectNumber && generationNumber === 0) inlinePage = page.dict;
+          }
         }
       } catch (error) {
         signal.throwIfAborted(); if (!(error instanceof PdfError) || error.code === "E_LIMIT" || (error.code === "E_CAPABILITY" && error.message !== "Invalid PDF password")) throw error;

@@ -47,13 +47,19 @@ async function run(args = ["trim", "0", "8000s", ...effect], limits: Partial<Sox
 // maps every bin to black, or white with -l. Palette hashes were recorded from
 // Ubuntu SoX 14.4.2+git20190427-4build4; compression bytes need not match.
 it.each([
-  { trim: true, frames: 8000, height: 64, light: false },
-  { trim: false, frames: 8000, height: 64, light: false },
-  { trim: false, frames: 800, height: 65, light: false },
-  { trim: false, frames: 800, height: 65, light: true }
-])("preserves silent PCM and emits native colors: %j", async ({ trim, frames, height, light }) => {
+  { trim: true, frames: 8000, height: 64, light: false, size: ["-y", "64"] },
+  { trim: false, frames: 8000, height: 64, light: false, size: ["-y", "64"] },
+  { trim: false, frames: 800, height: 65, light: false, size: ["-y", "65"] },
+  { trim: false, frames: 800, height: 65, light: true, size: ["-y", "65"] },
+  // Recorded SoX 14.4.2 total-height controls: all pixels are black.
+  { trim: false, frames: 800, height: 129, light: false, size: ["-Y", "130"] },
+  { trim: false, frames: 800, height: 129, light: false, size: ["-Y", "256"] },
+  { trim: false, frames: 800, height: 513, light: false, size: ["-Y", "550"] },
+  { trim: false, frames: 800, height: 129, light: false, size: ["-y", "129"] },
+  { trim: false, frames: 800, height: 513, light: false, size: [] }
+])("preserves silent PCM and emits native colors: %j", async ({ trim, frames, height, light, size }) => {
   const channels = [new Float64Array(frames)];
-  const args = ["spectrogram", "-r", "-x", "100", "-y", String(height), "-o", "spectrum.png", ...(light ? ["-l"] : [])];
+  const args = ["spectrogram", "-r", "-x", "100", ...size, "-o", "spectrum.png", ...(light ? ["-l"] : [])];
   const result = await run(trim ? ["trim", "0", `${frames}s`, ...args] : args, {}, channels);
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.audio)).toEqual({ sampleRate: 8000, channels });
@@ -148,7 +154,11 @@ it.each([false, true])("enforces the combined PNG and WAV byte budget (raw: %s)"
 it.each([
   ["spectrogram", "-r", "-x", "99"], ["spectrogram", "-r", "-y", "63"],
   ["spectrogram", "-r", "-y", "64.5"], ["spectrogram", "-r", "-z", "60"],
-  ["spectrogram", "-r", "-o"]
+  ["spectrogram", "-r", "-o"],
+  ["spectrogram", "-r", "-Y"], ["spectrogram", "-r", "-Y", "129"],
+  ["spectrogram", "-r", "-Y", "1201"], ["spectrogram", "-r", "-Y", "NaN"],
+  ["spectrogram", "-r", "-Y", "550", "-y", "129"],
+  ["spectrogram", "-r", "-y", "129", "-Y", "550"]
 ])("rejects unsupported options without mutation: %j", async (...args) => {
   expect((await run(args)).exitCode).toBe(1);
 });
@@ -162,15 +172,17 @@ it.each([[Float64Array.of(0), Float64Array.of(0)]])(
 );
 
 it.each([
-  ["samples", true], ["work", true], ["bytes", true],
-  ["samples", false], ["work", false], ["bytes", false]
-] as const)("admits image setup before allocation with one input frame: %s raw=%s", async (limit, raw) => {
+  ["samples", true, "-y"], ["work", true, "-y"], ["bytes", true, "-y"],
+  ["samples", false, "-y"], ["work", false, "-y"], ["bytes", false, "-y"],
+  ["samples", true, "-Y"], ["work", true, "-Y"], ["bytes", true, "-Y"],
+  ["samples", false, "-Y"], ["work", false, "-Y"], ["bytes", false, "-Y"]
+] as const)("admits image setup before allocation with one input frame: %s raw=%s %s", async (limit, raw, option) => {
   const { spectrogram } = await import("./spectrogram.js");
   const pcm = { sampleRate: 8000, channels: [Float64Array.of(0)] };
   const { AudioMemory } = await import("./memory.js");
   const allocate = vi.spyOn(AudioMemory.prototype, "allocate");
   const failure = () => { throw new Error("injected limit"); };
-  expect(() => spectrogram(pcm, [...(raw ? ["-r"] : []), "-y", "1200"],
+  expect(() => spectrogram(pcm, [...(raw ? ["-r"] : []), option, "1200"],
     limit === "samples" ? failure : () => {},
     limit === "work" ? failure : () => {}, limit === "bytes" ? 1 : 100000)).toThrow(/limit/);
   expect(allocate).not.toHaveBeenCalled();

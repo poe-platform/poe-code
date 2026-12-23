@@ -15,7 +15,7 @@ export function spectrogram(
   signal?: AbortSignal,
   memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
-  let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
+  let width = 0, height = 0, totalHeight = 0, raw = false, light = false, name = "spectrogram.png";
   let highColour = false;
   let density: number | undefined, duration: number | undefined;
   let adjustment = 0;
@@ -64,6 +64,10 @@ export function spectrogram(
     } else if (option === "-X") {
       density = numeric(args[++index], "spectrogram -X");
       if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
+    } else if (option === "-Y") {
+      const value = numeric(args[++index], "spectrogram -Y");
+      if (value < 130 || value > 1200) throw new Error("Invalid spectrogram -Y");
+      totalHeight = Math.trunc(value);
     } else if (option === "-x" || option === "-y") {
       const value = numeric(args[++index], `spectrogram ${option}`);
       if (!Number.isInteger(value) || value < (option === "-x" ? 100 : 64) ||
@@ -77,6 +81,9 @@ export function spectrogram(
     throw new Error("Only two of spectrogram -x, -X, -d may be given");
   if (pcm.channels.length !== 1) throw new Error("spectrogram supports only mono audio");
   if (!pcm.channels[0]!.length) throw new Error("spectrogram requires nonempty audio");
+  if (height && totalHeight) throw new Error("Only one of spectrogram -y, -Y may be given");
+  // SoX reserves two rows per channel and selects a power-of-two transform.
+  if (!height) height = 1 + 2 ** Math.floor(Math.log2((totalHeight || 550) - 2));
   // Analyze a view so the effect chain retains the complete audio allocation.
   const samples = pcm.channels[0]!.subarray(start);
   const span = duration || samples.length / pcm.sampleRate;

@@ -1,0 +1,34 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOfficeDev 24.8.8.0.0 Emscripten)",
+  "edit": "Change only common Effect fo:font-variant to normal; source letters stay Mixed Case. Recorded repaired originals and edits match reference pixels at 144 dpi.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "164316f54eef166cb46c38ae9c639574a99a13fd38cf51e329d6a3d01b882f86",
+      "commonVariant": "small-caps",
+      "originalVariant": "small-caps",
+      "editedVariant": "normal"
+    },
+    {
+      "name": "child",
+      "sha256": "f8b00a45305276f5816844a188ff2a2b728d54fa4dbed37362af9343b3cd68f4",
+      "commonVariant": "small-caps",
+      "originalVariant": "small-caps",
+      "editedVariant": "normal"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "526babf1260ff2c5fc34f9067a5c46560c7eeee7fd04ca4c470ca66dda7a6878",
+      "commonVariant": "small-caps",
+      "originalVariant": "small-caps",
+      "editedVariant": "small-caps"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "7c27ed190d8d2fa680c96de126f7b9af356b9fe410201d947c71e7ea1290d091",
+      "commonVariant": "small-caps",
+      "originalVariant": "normal",
+      "editedVariant": "normal"
+    }
+  ]
+}

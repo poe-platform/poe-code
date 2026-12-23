@@ -18135,11 +18135,12 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (method.split(":")[0] === "convolve" || method.split(":")[0] === "correlate") {
                 const { iterations } = parseMagickMorphologyMethod(method);
                 const { optionProperties } = state;
+                const channels = state.channelExplicit ? state.channels : undefined;
                 stack = yield* mapMagickImagesSteps(stack, function* (im) {
                     for (const part of kernelSpec.split(";")) {
                         const kernel = parseMagickConvolveKernel(part, false, method.split(":")[0] === "convolve", im.properties?.["artifact:convolve:scale"] ?? optionProperties?.["convolve:scale"]);
                         for (let pass = 0; kernel.weights.length && pass < iterations; pass++)
-                            im = yield* applyMagickRasterSteps(im, convolvePixelSteps(im, kernel, 0), signal);
+                            im = yield* applyMagickRasterSteps(im, convolvePixelSteps(im, kernel, 0, undefined, channels), signal);
                     }
                     return im;
                 });
@@ -22090,11 +22091,12 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             if (method.split(":")[0] === "convolve" || method.split(":")[0] === "correlate") {
                 const { iterations } = parseMagickMorphologyMethod(method);
                 const { optionProperties } = state;
+                const channels = state.channelExplicit ? state.channels : undefined;
                 steps.push(async (image, backend) => {
                     for (const part of spec.split(";")) {
                         const kernel = parseMagickConvolveKernel(part, false, method.split(":")[0] === "convolve", image?.properties?.["artifact:convolve:scale"] ?? optionProperties?.["convolve:scale"]);
                         for (let pass = 0; image && kernel.weights.length && pass < iterations; pass++)
-                            image = await transformStoredMagickRaster(image, backend, convolvePixelSteps(image, kernel, 0), signal);
+                            image = await transformStoredMagickRaster(image, backend, convolvePixelSteps(image, kernel, 0, undefined, channels), signal);
                     }
                     return image;
                 });

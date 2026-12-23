@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import * as config from "poe-code/config";
+import { openMemory, startMemoryMcpServer } from "poe-code/memory";
 import { FsError } from "poe-code/safe-fs";
 import { FsError as PublicFsError } from "@poe-platform/safe-fs/core";
 
@@ -30,6 +31,18 @@ try {
   assert.equal(result.exitCode, 0, searchError);
   assert.equal(searchOutput, "1:hello\n");
   assert.equal(searchError, "");
+  const { server } = await startMemoryMcpServer(openMemory({ root: "/notes", fs }), { allowWrites: false });
+  const session = server.createMessageSession();
+  cleanup.push(() => session.close());
+  const initialized = await session.handleMessage("initialize", { protocolVersion: "2025-11-25" });
+  assert.equal(initialized.error, undefined);
+  assert.equal(initialized.result.serverInfo.name, "poe-code-memory");
+  const tools = await session.handleMessage("tools/list");
+  assert.equal(tools.error, undefined);
+  assert.ok(tools.result.tools.some(tool => tool.name === "list_pages"));
+  const pages = await session.handleMessage("tools/call", { name: "list_pages", arguments: {} });
+  assert.equal(pages.error, undefined);
+  assert.deepEqual(pages.result.structuredContent, { pages: [] });
   await writeFuseFile(fs, "/copy", await readFuseFile(fs, "/input"));
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/copy")), "hello");
   await assert.rejects(readFuseFile(fs, "/missing"), error => error instanceof FsError && error.code === "ENOENT" && error.errno < 0);
@@ -37,4 +50,4 @@ try {
   for (const dispose of cleanup.reverse()) await dispose();
   await fs.destroy();
 }
-console.log("Direct packed filesystem smoke passed");
+console.log("Direct packed filesystem, search, and MCP smoke passed");

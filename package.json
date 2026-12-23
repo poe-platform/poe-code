@@ -626,7 +626,8 @@
     },
     "@poe-code/agent-harness-tools": {
       "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40"
-    }
+    },
+    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server"
   },
   "name": "poe-code",
   "types": "./dist/index.d.ts",
@@ -675,7 +676,7 @@
     "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.15",
-    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
+    "tiny-stdio-mcp-server": "https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.35.tgz",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.12",
     "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
@@ -702,7 +703,6 @@
     "@poe-code/agent-skill-config",
     "@poe-code/frontmatter",
     "@poe-code/task-list",
-    "tiny-stdio-mcp-server",
     "@poe-code/poe-acp-client",
     "auth-store",
     "tiny-mcp-client",

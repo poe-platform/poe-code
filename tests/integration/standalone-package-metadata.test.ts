@@ -66,7 +66,8 @@ describe("standalone package publish metadata", () => {
   it("does not install workspace packages already included in the root bundle", () => {
     const dependencies = readPackageJson("package.json").dependencies;
     expect(dependencies).not.toHaveProperty("toolcraft");
-    expect(dependencies?.["tiny-stdio-mcp-server"]).toMatch(/^npm:@poe-platform\/tiny-stdio-mcp-server@\d+\.\d+\.\d+$/);
+    expect(dependencies?.["tiny-stdio-mcp-server"]).toBe("https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.35.tgz");
+    expect(readPackageJson("package.json").bundleDependencies).not.toContain("tiny-stdio-mcp-server");
     expect(dependencies).not.toHaveProperty("poe-code");
   });
 

@@ -32,7 +32,7 @@ async function convert(file: string, format: "docx" | "pdf") {
 
 // Compact recorded WASM expectations; no converter or native oracle runs in tests.
 // DOCX checks both header distance and occupied body top. Direct PDF checks
-// authored-distance deltas independently of absolute font-baseline parity.
+// authored distances and absolute baselines from the resolved font metrics.
 for (const font of ["Arial", "Times New Roman", "Courier New"]) {
   const cases = recorded.cases.filter(row => row.font === font);
   const control = cases.find(row => row.top === 36)!;
@@ -46,8 +46,15 @@ for (const font of ["Arial", "Times New Roman", "Courier New"]) {
       assert.deepEqual([page.width, page.height], [612, 792]);
       const glyphs = page.evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${row.headerY === null ? "" : "Header marker"}Body markerNext paragraph`, row.file);
-      if (row.headerY === null) continue;
+      if (row.headerY === null) {
+        const bodyY = font === "Arial" ? [70.9, 91.6] : font === "Times New Roman" ? [70.8, 91.5] : [69, 89.4];
+        const baselines = [...new Set(glyphs.map(glyph => page.height - glyph.baselineY))];
+        assert.equal(baselines.length, bodyY.length);
+        baselines.forEach((y, index) => assert.ok(Math.abs(y - bodyY[index]!) < 0.015, row.file));
+        continue;
+      }
       const first = glyphs[0]!;
+      assert.ok(Math.abs(page.height - first.baselineY - row.headerY) < 0.015, `${row.file}: expected ${row.headerY}, got ${page.height - first.baselineY}`);
       assert.equal(first.fontSize, 18);
       assert.equal(first.fontName.split("+").at(-1), baselineGlyph.fontName.split("+").at(-1));
       // Compare each font against its own control; do not bake its baseline residual into margins.
@@ -69,5 +76,28 @@ for (const font of ["Arial", "Times New Roman", "Courier New"]) {
       const header = [...elements(parseXml(new TextDecoder().decode(parts.get("word/header1.xml"))))];
       assert.deepEqual(header.filter(node => node.localName === "t").map(node => node.text), ["Header marker"]);
     } else assert.equal(parts.has("word/header1.xml"), false);
+  });
+}
+
+// Additional recorded WASM controls at the same 36pt page top separate font
+// metrics from authored header distance. The 18pt matrix is covered above.
+for (const [font, family, baselines] of [
+  ["arial", "Helvetica", [46.3, 58.55]],
+  ["times", "Times-Roman", [46.25, 58.4]],
+  ["courier", "LiberationMono", [45.15, 56]]
+] as const) for (const [index, size] of [11, 24].entries()) {
+  it(`anchors the ${size}pt ${font} ODT header using its resolved font ascent`, async () => {
+    const pdf = PdfDocument.load(await convert(`${font}-top36-size${size}.odt`, "pdf"));
+    assert.equal(pdf.pageCount, 1);
+    const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Header markerBody markerNext paragraph");
+    const header = glyphs.slice(0, "Header marker".length);
+    for (const glyph of header) {
+      assert.equal(glyph.fontSize, size);
+      assert.equal(glyph.fontName.split("+").at(-1), family);
+      assert.ok(Math.abs(page.height - glyph.baselineY - baselines[index]!) < 0.015,
+        `expected ${baselines[index]}, got ${page.height - glyph.baselineY}`);
+    }
   });
 }

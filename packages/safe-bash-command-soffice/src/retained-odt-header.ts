@@ -415,6 +415,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     blocks.stories ??= {header: [], footer: [], margins};
     blocks.stories[kind] = story.parts;
+    if (kind === "header") blocks.stories.headerFontMetrics = true;
     if (kind === "header" && headerMinHeight !== undefined) blocks.stories.headerMinHeight = headerMinHeight;
     if (kind === "header") blocks.stories.headerBottomSpacing = headerBottomSpacing ?? 0;
     if (kind === "footer") blocks.stories.footerMinHeight = footerMinHeight;

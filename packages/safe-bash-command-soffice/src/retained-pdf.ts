@@ -162,6 +162,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
   let pageNumber = initialPageNumber, lineNumber = initialSize.lineNumbering?.start ?? 0;
   let hasPageFields = false;
+  let skippedEmptyPages = 0;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
   docxGridBody(layout, currentSize.lineGrid);
   let {contentWidth, left} = layout;
@@ -525,6 +526,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (measuring && !hasBalance && !(alignedFrame || keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
     signal.throwIfAborted();
     const dimensions = await text.pageSizeAt?.(snapshot, block);
+    const numberStart = await text.pageNumberStartAt?.(snapshot, block);
     if (dimensions && (measuring ? !sameDocxPageSize(dimensions, currentSize) : docxPageSizeStartsPage(currentSize, dimensions))) {
       if (!measuring && (y !== layout.top || column)) await finishPage();
       currentSize = dimensions;
@@ -546,14 +548,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }
     if (dimensions && (dimensions.sectionIndex ?? 0) !== sectionIndex) {
-      if (!measuring && (dimensions.sectionType === "oddPage" || dimensions.sectionType === "evenPage")) {
+      if (!measuring && (numberStart !== undefined || dimensions.sectionType === "oddPage" || dimensions.sectionType === "evenPage")) {
         if (y !== layout.top || column) await finishPage();
-        if (pageNumber % 2 !== (dimensions.sectionType === "evenPage" ? 0 : 1)) {
-          // The parity page advances numbering even when it is omitted from the PDF.
+        const parity = numberStart !== undefined ? numberStart % 2 : dimensions.sectionType === "evenPage" ? 0 : 1;
+        const currentPage = numberStart !== undefined ? page + skippedEmptyPages : pageNumber;
+        if (currentPage % 2 !== parity) {
+          // Omitted parity pages still belong to the layout and NUMPAGES.
           if (!skipEmptyPages) {
             await pdf.finishPage({width, height});
             page++;
-          }
+          } else skippedEmptyPages++;
           pageNumber++;
         }
       }
@@ -587,7 +591,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       balanceHeight = step.value; balanceUsed = 0;
     } else if (!stories?.balanceColumns) { balanceHeight = undefined; balanceCursor = 0; }
     if (!measuring) pageBlock = block;
-    const numberStart = await text.pageNumberStartAt?.(snapshot, block);
     const numberFormat = await text.pageNumberFormatAt?.(snapshot, block) ?? dimensions?.pageNumberFormat;
     if (!measuring && (numberStart !== undefined || numberFormat !== undefined && numberFormat !== pageNumberFormat)) {
       const atTop = y === layout.top;
@@ -4938,17 +4941,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   }
   }
   await finishPage();
+  const layoutPageCount = pdf.pageCount + skippedEmptyPages;
   // Rebuild both citations and note lines: changed marker widths participate in
   // wrapping and pagination, rather than being replaced in the painted PDF.
   if (changedFootnotes && text.renumberFootnotes && footnoteNumbers) {
     signal.throwIfAborted();
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     const next = await text.renumberFootnotes(footnoteNumbers);
-    return retainTextPdf(storage, next.text, next.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass + 1, sourceOdt);
+    return retainTextPdf(storage, next.text, next.snapshot, title, context, filterOptions, layoutPageCount, fieldValues, footnotePass + 1, sourceOdt);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
-  if (hasPageFields && pdf.pageCount > storyPageCount)
-    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass, sourceOdt);
+  if (hasPageFields && layoutPageCount > storyPageCount)
+    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, layoutPageCount, fieldValues, footnotePass, sourceOdt);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let page = 1; stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();
@@ -4960,9 +4964,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;
     const sectionPage = Number(await sectionPages.get(BigInt(page)));
     const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage, pageNumberFormat, signal);
-    const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage, pageNumberFormat, signal);
+    const after = docxStoryLayout(width, height, stories, page, layoutPageCount, number, size?.margins, sectionPage, pageNumberFormat, signal);
     if (after.top < before.top || after.bottom > before.bottom)
-      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass, sourceOdt);
+      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, layoutPageCount, fieldValues, footnotePass, sourceOdt);
   }
   // Use only final placement, after keep/widow, column and page-field passes.
   // The block being attempted at a natural break belongs to the next page;
@@ -4979,9 +4983,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
   }
   const resolved = await text.resolveFooterSequences?.(bodyPages());
-  if (resolved) return retainTextPdf(storage, resolved.text, resolved.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass, sourceOdt);
+  if (resolved) return retainTextPdf(storage, resolved.text, resolved.snapshot, title, context, filterOptions, layoutPageCount, fieldValues, footnotePass, sourceOdt);
   let imageSection: number | undefined;
-  if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {
+  if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page) => {
     if (!await sectionPages.get(BigInt(page))) return;
     let {width, height} = (await pdf.pageSize(page - 1))!;
     const block = Number(await pageBlocks.get(BigInt(page)));
@@ -5014,7 +5018,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       storyImages.clear(); imageSection = size?.sectionIndex;
     }
     const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
-    const finalLayout = docxStoryLayout(width, height, stories, page, total, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage, pageNumberFormat, signal);
+    const finalLayout = docxStoryLayout(width, height, stories, page, layoutPageCount, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage, pageNumberFormat, signal);
     const foregroundImages: Parameters<typeof pdf.image>[] = [];
     // Decorations precede the retained body stream. Paint story anchors before
     // story text too: wrapNone pictures are background for either behindDoc value.

@@ -1973,6 +1973,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
+  let skippedEmptyPages = 0;
   let pageNumberOffset = (blocks[0]?.pageNumberStart ?? 1) - 1;
   const pageNumbers: number[] = [];
   const pageNumberFormats: string[] = [];
@@ -2343,13 +2344,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
-      if (!measuring && (size.sectionType === "oddPage" || size.sectionType === "evenPage")) {
+      if (!measuring && (block.pageNumberStart !== undefined || size.sectionType === "oddPage" || size.sectionType === "evenPage")) {
         if (y !== layout.top || column) {
           finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
           page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
         }
-        if ((doc.pageCount + pageNumberOffset) % 2 !== (size.sectionType === "evenPage" ? 0 : 1)) {
+        const parity = block.pageNumberStart !== undefined ? block.pageNumberStart % 2 : size.sectionType === "evenPage" ? 0 : 1;
+        const currentPage = doc.pageCount + (block.pageNumberStart !== undefined ? skippedEmptyPages : pageNumberOffset);
+        if (currentPage % 2 !== parity) {
           if (skipEmptyPages) {
+            skippedEmptyPages++;
             pageNumberOffset++;
             pageNumbers[doc.pageCount - 1] = doc.pageCount + pageNumberOffset;
           } else {
@@ -5341,24 +5345,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
 
   }
   finishNotes(); finishColumnSeparators();
+  const layoutPageCount = doc.pageCount + skippedEmptyPages;
   if (changedFootnotes && renumberFootnotes) {
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
-  if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, doc.pageCount, footnotePass);
+  if (hasPageFields && layoutPageCount > storyPageCount)
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
     const page = doc.getPage(index), number = pageNumbers[index]!, pageNumberFormat = pageNumberFormats[index]!;
     const stories = storySections?.[pageSections[index]!];
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
-    const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
+    const after = docxStoryLayout(page.width, page.height, stories, index + 1, layoutPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, layoutPageCount, footnotePass);
   }
   for (const [index, block] of blocks.entries()) {
     if (++work % 32 === 0) yield undefined;
@@ -5385,7 +5390,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       ]});
       page.setContentAst(content);
     }
-    const finalLayout = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, pageNumbers[index]!, pageMargins[index], sectionPages[index], pageNumberFormats[index]);
+    const finalLayout = docxStoryLayout(page.width, page.height, stories, index + 1, layoutPageCount, pageNumbers[index]!, pageMargins[index], sectionPages[index], pageNumberFormats[index]);
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {

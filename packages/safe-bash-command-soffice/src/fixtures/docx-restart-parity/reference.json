@@ -1,0 +1,403 @@
+{
+  "source": "@matbee/libreoffice-converter 2.7.2 WASM, LibreOfficeDev 24.8.8.0.0",
+  "cases": [
+    {
+      "input": "first-1-second-0.docx",
+      "filter": "pdf:writer_pdf_Export:{\"IsSkipEmptyPages\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "inputSHA256": "e9bb240345e0f1473b02ff8a8ce3355f1ceee865dac73e0d1971a1afeda4a1ce",
+      "outputSHA256": "1268c89068c9fe7de6888b095ebdd1b5fb78b5e6deb4e6297381bfef96b6f9a8",
+      "pages": [
+        {
+          "text": [
+            "Header simple: page 1 / total 5",
+            "Header complex: page 1 / total 5",
+            "Footer simple: page 1 / total 5",
+            "Footer complex: page 1 / total 5",
+            "Body section 1 simple: page 1 / total 5",
+            "Body section 1 complex: page 1 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 5",
+            "Header complex: page 2 / total 5",
+            "Footer simple: page 2 / total 5",
+            "Footer complex: page 2 / total 5",
+            "Body section 1 simple: page 2 / total 5",
+            "Body section 1 complex: page 2 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 0 / total 5",
+            "Header complex: page 0 / total 5",
+            "Footer simple: page 0 / total 5",
+            "Footer complex: page 0 / total 5",
+            "Body section 2 simple: page 0 / total 5",
+            "Body section 2 complex: page 0 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 1 / total 5",
+            "Header complex: page 1 / total 5",
+            "Footer simple: page 1 / total 5",
+            "Footer complex: page 1 / total 5",
+            "Body section 2 simple: page 1 / total 5",
+            "Body section 2 complex: page 1 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "first-1-second-1.docx",
+      "filter": "pdf:writer_pdf_Export:{\"IsSkipEmptyPages\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "inputSHA256": "07f092e73a61dd8230ecab4c5ed6ed35fd686a81aa8f2efa4d9eb3fb3d4ef912",
+      "outputSHA256": "6a87b53c8ff2b0fe6e69bc7a3f16bd335aec657fa04fa7f4a4cb36aed7fbab7d",
+      "pages": [
+        {
+          "text": [
+            "Header simple: page 1 / total 4",
+            "Header complex: page 1 / total 4",
+            "Footer simple: page 1 / total 4",
+            "Footer complex: page 1 / total 4",
+            "Body section 1 simple: page 1 / total 4",
+            "Body section 1 complex: page 1 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 4",
+            "Header complex: page 2 / total 4",
+            "Footer simple: page 2 / total 4",
+            "Footer complex: page 2 / total 4",
+            "Body section 1 simple: page 2 / total 4",
+            "Body section 1 complex: page 2 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 1 / total 4",
+            "Header complex: page 1 / total 4",
+            "Footer simple: page 1 / total 4",
+            "Footer complex: page 1 / total 4",
+            "Body section 2 simple: page 1 / total 4",
+            "Body section 2 complex: page 1 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 4",
+            "Header complex: page 2 / total 4",
+            "Footer simple: page 2 / total 4",
+            "Footer complex: page 2 / total 4",
+            "Body section 2 simple: page 2 / total 4",
+            "Body section 2 complex: page 2 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "first-1-second-2.docx",
+      "filter": "pdf",
+      "inputSHA256": "713be6594e960d940ebe7aa49e83493d6ce59db3099cb8475268c4d007ee8b62",
+      "outputSHA256": "f5438c7820a1940d1d9bff5bd0eff19ab51ec68aaf0e27c43645d41c2569afc3",
+      "pages": [
+        {
+          "text": [
+            "Header simple: page 1 / total 5",
+            "Header complex: page 1 / total 5",
+            "Footer simple: page 1 / total 5",
+            "Footer complex: page 1 / total 5",
+            "Body section 1 simple: page 1 / total 5",
+            "Body section 1 complex: page 1 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 5",
+            "Header complex: page 2 / total 5",
+            "Footer simple: page 2 / total 5",
+            "Footer complex: page 2 / total 5",
+            "Body section 1 simple: page 2 / total 5",
+            "Body section 1 complex: page 2 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 5",
+            "Header complex: page 2 / total 5",
+            "Footer simple: page 2 / total 5",
+            "Footer complex: page 2 / total 5",
+            "Body section 2 simple: page 2 / total 5",
+            "Body section 2 complex: page 2 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 3 / total 5",
+            "Header complex: page 3 / total 5",
+            "Footer simple: page 3 / total 5",
+            "Footer complex: page 3 / total 5",
+            "Body section 2 simple: page 3 / total 5",
+            "Body section 2 complex: page 3 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "first-1-second-2.docx",
+      "filter": "pdf:writer_pdf_Export:{\"IsSkipEmptyPages\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "inputSHA256": "713be6594e960d940ebe7aa49e83493d6ce59db3099cb8475268c4d007ee8b62",
+      "outputSHA256": "2b8884438c184528597dc22d00c51a4ae77980b8acb8375dcb8a94580f54ecb3",
+      "pages": [
+        {
+          "text": [
+            "Header simple: page 1 / total 5",
+            "Header complex: page 1 / total 5",
+            "Footer simple: page 1 / total 5",
+            "Footer complex: page 1 / total 5",
+            "Body section 1 simple: page 1 / total 5",
+            "Body section 1 complex: page 1 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 5",
+            "Header complex: page 2 / total 5",
+            "Footer simple: page 2 / total 5",
+            "Footer complex: page 2 / total 5",
+            "Body section 1 simple: page 2 / total 5",
+            "Body section 1 complex: page 2 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 5",
+            "Header complex: page 2 / total 5",
+            "Footer simple: page 2 / total 5",
+            "Footer complex: page 2 / total 5",
+            "Body section 2 simple: page 2 / total 5",
+            "Body section 2 complex: page 2 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 3 / total 5",
+            "Header complex: page 3 / total 5",
+            "Footer simple: page 3 / total 5",
+            "Footer complex: page 3 / total 5",
+            "Body section 2 simple: page 3 / total 5",
+            "Body section 2 complex: page 3 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "first-1-second-0.docx",
+      "filter": "pdf",
+      "inputSHA256": "e9bb240345e0f1473b02ff8a8ce3355f1ceee865dac73e0d1971a1afeda4a1ce",
+      "outputSHA256": "686fc0a388b22fb98e3098382ba993f2ced16b47f48c2cfc5315d6a64d9a0d38",
+      "pages": [
+        {
+          "text": [
+            "Header simple: page 1 / total 5",
+            "Header complex: page 1 / total 5",
+            "Footer simple: page 1 / total 5",
+            "Footer complex: page 1 / total 5",
+            "Body section 1 simple: page 1 / total 5",
+            "Body section 1 complex: page 1 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 5",
+            "Header complex: page 2 / total 5",
+            "Footer simple: page 2 / total 5",
+            "Footer complex: page 2 / total 5",
+            "Body section 1 simple: page 2 / total 5",
+            "Body section 1 complex: page 2 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 0 / total 5",
+            "Header complex: page 0 / total 5",
+            "Footer simple: page 0 / total 5",
+            "Footer complex: page 0 / total 5",
+            "Body section 2 simple: page 0 / total 5",
+            "Body section 2 complex: page 0 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 1 / total 5",
+            "Header complex: page 1 / total 5",
+            "Footer simple: page 1 / total 5",
+            "Footer complex: page 1 / total 5",
+            "Body section 2 simple: page 1 / total 5",
+            "Body section 2 complex: page 1 / total 5"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "first-1-second-1.docx",
+      "filter": "pdf",
+      "inputSHA256": "07f092e73a61dd8230ecab4c5ed6ed35fd686a81aa8f2efa4d9eb3fb3d4ef912",
+      "outputSHA256": "32d0649fd149f7f29ecaafa09409aaa7b78a22929a1356b92475e771ba05b269",
+      "pages": [
+        {
+          "text": [
+            "Header simple: page 1 / total 4",
+            "Header complex: page 1 / total 4",
+            "Footer simple: page 1 / total 4",
+            "Footer complex: page 1 / total 4",
+            "Body section 1 simple: page 1 / total 4",
+            "Body section 1 complex: page 1 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 4",
+            "Header complex: page 2 / total 4",
+            "Footer simple: page 2 / total 4",
+            "Footer complex: page 2 / total 4",
+            "Body section 1 simple: page 2 / total 4",
+            "Body section 1 complex: page 2 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 1 / total 4",
+            "Header complex: page 1 / total 4",
+            "Footer simple: page 1 / total 4",
+            "Footer complex: page 1 / total 4",
+            "Body section 2 simple: page 1 / total 4",
+            "Body section 2 complex: page 1 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": [
+            "Header simple: page 2 / total 4",
+            "Header complex: page 2 / total 4",
+            "Footer simple: page 2 / total 4",
+            "Footer complex: page 2 / total 4",
+            "Body section 2 simple: page 2 / total 4",
+            "Body section 2 complex: page 2 / total 4"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -9955,6 +9955,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stderr: ""
                 };
             }
+            if (listType === "mode") {
+                return { exitCode: 0, stdout: "Concatenate\nFrame\nUnframe\n", stderr: "" };
+            }
             if (listType === "channel" || listType === "metric") {
                 return {
                     exitCode: 0,

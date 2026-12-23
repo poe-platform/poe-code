@@ -220,7 +220,7 @@ for (const kind of ["header", "footer"]) it(`recalculates the supplied MERGEFORM
 for (const complex of [false, true]) for (const instruction of [
   "PAGE \\* MERGEFORMAT \\* Roman", "PAGE \\* MERGEFORMAT \\* UNKNOWN",
   "PAGE \\* MERGEFORMAT roman", "PAGE \\* MERGEFORMAT \\*",
-  "PAGE \\* MERGEFORMAT \\* roman \\* MERGEFORMAT", "NUMPAGES \\* MERGEFORMAT \\* roman",
+  "PAGE \\* MERGEFORMAT \\* roman \\* MERGEFORMAT", "NUMPAGES \\* MERGEFORMAT \\* Roman",
   "PAGE \\* MERGEFORMAT \\* roman".padEnd(257)
 ]) it(`rejects malformed MERGEFORMAT-first fields atomically (complex=${complex}, ${instruction.trim()})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = source(complex, true, instruction), previous = encoder.encode("saved");

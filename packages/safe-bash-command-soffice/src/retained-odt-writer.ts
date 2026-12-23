@@ -635,8 +635,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
             }
           }
-          if (active?.pageField === "PAGE") await append(output, `<text:page-number text:select-page="current"${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
-          else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
+          if (active?.pageField) {
+            const tag = active.pageField === "PAGE" ? 'text:page-number text:select-page="current"' : "text:page-count";
+            await append(output, `<${tag}${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
+          }
           if (documentField?.name === "bibliography-mark") {
             const identifier = escape(documentField.identifier).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
             await append(output, `<text:bibliography-mark text:identifier="${identifier}" text:bibliography-type="article" text:title="`);

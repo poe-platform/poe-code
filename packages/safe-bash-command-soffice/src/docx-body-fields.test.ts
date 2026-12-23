@@ -94,7 +94,7 @@ it("shares case-sensitive PAGE switch parsing with story fields", async () => {
   assert.deepEqual(docxPageInstruction("page \\* roman \\* MERGEFORMAT"), {field: "PAGE", numberFormat: "lowerRoman"});
   assert.deepEqual(docxPageInstruction("PAGE \\* ROMAN \\* mergeformat"), {field: "PAGE", numberFormat: "upperRoman"});
   assert.deepEqual(docxPageInstruction("PAGE \\* MERGEFORMAT \\* roman"), {field: "PAGE"});
-  for (const instruction of ["PAGE \\* Roman", "PAGE \\* roman \\* ROMAN", "NUMPAGES \\* roman", "PAGE \\* roman junk", "PAGE \\* __proto__", " PAGE " + " ".repeat(256)])
+  for (const instruction of ["PAGE \\* Roman", "PAGE \\* roman \\* ROMAN", "PAGE \\* roman junk", "PAGE \\* __proto__", " PAGE " + " ".repeat(256)])
     assert.equal(docxPageInstruction(instruction), undefined, instruction);
 });
 
@@ -103,7 +103,7 @@ it("bounds the Arabic case-alias grammar without losing live PAGE identity", asy
   for (const spelling of ["ARABIC", "arabic"]) {
     for (const instruction of [`PAGE \\* ${spelling}`, `page \\* ${spelling} \\* MERGEFORMAT`, `PAGE \\* MERGEFORMAT \\* ${spelling}`])
       assert.deepEqual(docxPageInstruction(instruction), {field: "PAGE"}, instruction);
-    for (const instruction of [`NUMPAGES \\* ${spelling}`, `PAGE \\* ${spelling} junk`, `PAGE \\* ${spelling} \\* ROMAN`, `PAGE \\* ${spelling} \\* MERGEFORMAT junk`, `PAGE \\* ${spelling}`.padEnd(257)])
+    for (const instruction of [`PAGE \\* ${spelling} junk`, `PAGE \\* ${spelling} \\* ROMAN`, `PAGE \\* ${spelling} \\* MERGEFORMAT junk`, `PAGE \\* ${spelling}`.padEnd(257)])
       assert.equal(docxPageInstruction(instruction), undefined, instruction);
   }
 });
@@ -113,7 +113,7 @@ it("keeps uppercase alphabetic PAGE switches case-sensitive and bounded", async 
   for (const instruction of ["PAGE \\* ALPHABETIC", "page \\* ALPHABETIC \\* MERGEFORMAT"])
     assert.deepEqual(docxPageInstruction(instruction), {field: "PAGE", numberFormat: "upperLetter"}, instruction);
   assert.deepEqual(docxPageInstruction("PAGE \\* MERGEFORMAT \\* ALPHABETIC"), {field: "PAGE"});
-  for (const instruction of ["PAGE \\* Alphabetic", "NUMPAGES \\* ALPHABETIC", "PAGE \\* ALPHABETIC junk", "PAGE \\* ALPHABETIC \\* ROMAN", "PAGE \\* ALPHABETIC".padEnd(257)])
+  for (const instruction of ["PAGE \\* Alphabetic", "PAGE \\* ALPHABETIC junk", "PAGE \\* ALPHABETIC \\* ROMAN", "PAGE \\* ALPHABETIC".padEnd(257)])
     assert.equal(docxPageInstruction(instruction), undefined, instruction);
 });
 
@@ -198,4 +198,17 @@ it("retains default AUTONUM Arabic aliases and MERGEFORMAT without an explicit n
     }
   }
   assert.deepEqual(docxAutoNumInstruction("AUTONUM \\* Arabic"), {sequence: "AutoNr", formulaFromCache: true, numberFormat: "1"});
+});
+
+it("retains NUMPAGES numeric switches with the same first-switch and grammar bounds as PAGE", async () => {
+  const {docxPageInstruction} = await import("./docx-body-fields.js");
+  for (const [spelling, numberFormat] of [["roman", "lowerRoman"], ["ROMAN", "upperRoman"], ["alphabetic", "lowerLetter"], ["ALPHABETIC", "upperLetter"], ["Arabic", "decimal"], ["ARABIC", undefined], ["arabic", undefined]] as const) {
+    for (const instruction of [`NUMPAGES \\* ${spelling}`, `numpages \\* ${spelling} \\* MERGEFORMAT`.padEnd(256)])
+      assert.deepEqual(docxPageInstruction(instruction), {field: "NUMPAGES", ...(numberFormat ? {numberFormat} : {})}, instruction);
+    assert.deepEqual(docxPageInstruction(`NUMPAGES \\* MERGEFORMAT \\* ${spelling}`), {field: "NUMPAGES"});
+    for (const instruction of [`NUMPAGES \\* ${spelling} junk`, `NUMPAGES \\* ${spelling} \\* ROMAN`, `NUMPAGES \\* ${spelling} \\* MERGEFORMAT junk`, `NUMPAGES \\* ${spelling}`.padEnd(257)])
+      assert.equal(docxPageInstruction(instruction), undefined, instruction);
+  }
+  for (const instruction of ["NUMPAGES \\* Roman", "NUMPAGES \\* Alphabetic", "NUMPAGES \\* __proto__"])
+    assert.equal(docxPageInstruction(instruction), undefined, instruction);
 });

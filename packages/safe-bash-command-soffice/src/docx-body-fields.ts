@@ -318,12 +318,12 @@ export function docxPageInstruction(instruction: string): {field: "PAGE" | "NUMP
   if (field !== "PAGE" && field !== "NUMPAGES") return;
   // Only Arabic explicitly selects decimal; its case aliases inherit the section format.
   const formats: Record<string, string | undefined> = {roman: "lowerRoman", ROMAN: "upperRoman", alphabetic: "lowerLetter", ALPHABETIC: "upperLetter", Arabic: "decimal", ARABIC: undefined, arabic: undefined};
-  const numericSwitch = field === "PAGE" && Object.hasOwn(formats, words[2]!);
+  const numericSwitch = Object.hasOwn(formats, words[2]!);
   const numberFormat = numericSwitch ? formats[words[2]!] : undefined;
   if (!(words.length === 1 ||
     words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numericSwitch) ||
     words.length === 5 && words[1] === "\\*" && words[3] === "\\*" &&
-      (numericSwitch && words[4]?.toUpperCase() === "MERGEFORMAT" || field === "PAGE" && words[2]?.toUpperCase() === "MERGEFORMAT" && Object.hasOwn(formats, words[4]!)))) return;
+      (numericSwitch && words[4]?.toUpperCase() === "MERGEFORMAT" || words[2]?.toUpperCase() === "MERGEFORMAT" && Object.hasOwn(formats, words[4]!)))) return;
   return {field, ...(numberFormat ? {numberFormat} : {})};
 }
 

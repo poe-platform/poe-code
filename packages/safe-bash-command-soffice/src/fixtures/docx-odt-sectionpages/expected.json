@@ -1,0 +1,68 @@
+[
+  {
+    "name": "body-sectionpages-simple",
+    "kind": "body",
+    "inputSHA256": "09c7b28f33dae7e2bfff6b69a516420b0d158f4b816800eaa4db18b2749a8ffd",
+    "type": "vnd.oasis.opendocument.field.UNHANDLED",
+    "params": {
+      "vnd.oasis.opendocument.field.code": "SECTIONPAGES",
+      "vnd.oasis.opendocument.field.id": "66"
+    },
+    "cache": "77"
+  },
+  {
+    "name": "body-sectionpages-complex",
+    "kind": "body",
+    "inputSHA256": "7152c29efa2dda52d072e7fb56f3759c5a75a92782b173b8923f9b081a5a57f1",
+    "type": "vnd.oasis.opendocument.field.UNHANDLED",
+    "params": {
+      "vnd.oasis.opendocument.field.code": "SECTIONPAGES",
+      "vnd.oasis.opendocument.field.id": "66"
+    },
+    "cache": "77"
+  },
+  {
+    "name": "header-sectionpages-simple",
+    "kind": "header",
+    "inputSHA256": "aa2d41dd19827f8c1d212775cb4e122eef168d97d5cbc1b8d6b0458ede5da464",
+    "type": "vnd.oasis.opendocument.field.UNHANDLED",
+    "params": {
+      "vnd.oasis.opendocument.field.code": "SECTIONPAGES",
+      "vnd.oasis.opendocument.field.id": "66"
+    },
+    "cache": "77"
+  },
+  {
+    "name": "header-sectionpages-complex",
+    "kind": "header",
+    "inputSHA256": "1e57bd2bab5a001dcf7f2c853f0a27474a8d6d697bc47e85121aefa98fa090a7",
+    "type": "vnd.oasis.opendocument.field.UNHANDLED",
+    "params": {
+      "vnd.oasis.opendocument.field.code": "SECTIONPAGES",
+      "vnd.oasis.opendocument.field.id": "66"
+    },
+    "cache": "77"
+  },
+  {
+    "name": "footer-sectionpages-simple",
+    "kind": "footer",
+    "inputSHA256": "c2bbd279a4badf5257a2bb6623345b5174703e044d2274b54d8d219b6dc6cdcf",
+    "type": "vnd.oasis.opendocument.field.UNHANDLED",
+    "params": {
+      "vnd.oasis.opendocument.field.code": "SECTIONPAGES",
+      "vnd.oasis.opendocument.field.id": "66"
+    },
+    "cache": "77"
+  },
+  {
+    "name": "footer-sectionpages-complex",
+    "kind": "footer",
+    "inputSHA256": "116a58f367555a3843536348ce5a0b00901b91a54eba374238bee45102da918b",
+    "type": "vnd.oasis.opendocument.field.UNHANDLED",
+    "params": {
+      "vnd.oasis.opendocument.field.code": "SECTIONPAGES",
+      "vnd.oasis.opendocument.field.id": "66"
+    },
+    "cache": "77"
+  }
+]

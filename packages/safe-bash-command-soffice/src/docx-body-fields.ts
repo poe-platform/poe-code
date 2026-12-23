@@ -5,6 +5,7 @@ export interface DocxConditionalInstruction {
 }
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
+  {name: "section-pages"; instruction: string} |
   {name: "section"; instruction: string} |
   {name: "bookmark-page"; target: string} |
   {name: "form-checkbox"; checked?: boolean} |
@@ -24,6 +25,11 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
+
+/** Writer retains SECTIONPAGES as an unhandled field, without evaluating it. */
+export function docxSectionPagesInstruction(instruction: string): string | undefined {
+  if (instruction.length <= 256 && !instruction.includes("\0") && docxFieldWords(instruction)[0]?.toUpperCase() === "SECTIONPAGES") return instruction;
+}
 
 /** SECTION is an unhandled Word field: preserve its instruction and cached text. */
 export function docxSectionInstruction(instruction: string): string | undefined {
@@ -478,6 +484,8 @@ export class DocxBodyFields {
       else if (!this.result) this.instruction = " ".repeat(257);
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
+      const sectionPages = docxSectionPagesInstruction(this.instruction);
+      if (sectionPages !== undefined) { this.document = {name: "section-pages", id: this.id, fixed: false, instruction: sectionPages}; return false; }
       const assignment = this.stringAssignment;
       if (assignment) { this.document = assignment; this.suppress = true; return false; }
       const section = docxSectionInstruction(this.instruction);

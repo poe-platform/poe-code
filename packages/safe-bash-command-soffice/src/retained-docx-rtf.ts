@@ -30,6 +30,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   // DOCX defaults to 11pt (10pt with an empty rPrDefault); RTF plain resets to 12pt.
   const defaultSize = document.defaultFont?.size ?? 11;
   const fonts = new SpanMap(storage, signal), names = new IntegerTable(storage);
+  const referencedStyles = new SpanMap(storage, signal), namedStyles = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage);
   let fontCount = 0, outputBytes = 0;
   const append = async (value: string, target = output) => {
     const bytes = encoder.encode(value);
@@ -141,6 +142,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     for await (const run of styles) {
       await yieldTurn(signal);
+      if (run.documentField?.name === "style-ref") {
+        const bytes = encoder.encode(run.documentField.style);
+        await referencedStyles.set({position: await storage.append(bytes), size: bytes.length}, {position: 1, size: 0});
+      }
       for (const color of [run.color, run.underlineColor, run.highlight ? "FFFF00" : undefined]) {
         if (color) await addColor(color);
       }
@@ -176,8 +181,23 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   // Citation import also uses its color; the palette must precede these styles.
   await append("{\\stylesheet");
   let paragraphStyle = 0;
-  const style = async (font: {size?: number | undefined; sourceFontFamily?: string | undefined; bold?: boolean; italic?: boolean; color?: string | undefined}) => {
-    await append(`{\\s${++paragraphStyle}${font.color ? `\\cf${await colors.get(BigInt(parseInt(font.color, 16)))}` : ""}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}\\fs${(font.size ?? defaultSize) * 2}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Paragraph${paragraphStyle};}`);
+  const style = async (font: {size?: number | undefined; sourceFontFamily?: string | undefined; bold?: boolean; italic?: boolean; color?: string | undefined}, identity?: bigint) => {
+    paragraphStyle++;
+    let name = `Paragraph${paragraphStyle}`;
+    const definition = identity === undefined ? undefined : await document.paragraphStyleDefinitions?.get(identity);
+    if (definition !== undefined) {
+      const bytes = await storage.read(Number(definition), 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+      const key = {position: view.getFloat64(0), size: view.getFloat64(8)};
+      if (await referencedStyles.get(key)) {
+        const previous = await namedStyles.get(identity!);
+        if (previous !== undefined) await paragraphStyles.set(BigInt(paragraphStyle), previous);
+        else {
+          await namedStyles.set(identity!, BigInt(paragraphStyle));
+          name = new TextDecoder().decode(await storage.read(key.position, key.size));
+        }
+      }
+    }
+    await append(`{\\s${paragraphStyle}${font.color ? `\\cf${await colors.get(BigInt(parseInt(font.color, 16)))}` : ""}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}\\fs${(font.size ?? defaultSize) * 2}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} ${escape(name).replaceAll(";", "\\u59?")};}`);
   };
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
@@ -193,7 +213,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else {
       const font = await document.paragraphFont(snapshot, block);
       const image = await document.image(snapshot, block);
-      await style(image ? font : {size: font.size, sourceFontFamily: font.sourceFontFamily, color: font.color});
+      await style(image ? font : {size: font.size, sourceFontFamily: font.sourceFontFamily, color: font.color}, (await document.paragraphSpacing(snapshot, block)).context?.style);
     }
   }
   let storyStyle = paragraphStyle;
@@ -201,6 +221,45 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
+  const nextParagraphStyle = async () => {
+    const index = ++paragraphStyle;
+    return await paragraphStyles.get(BigInt(index)) ?? index;
+  };
+  let bodyBlock = 0;
+  let styleReferences: {first: SpanMap; previous: SpanMap; through: number} | undefined;
+  const styleReferenceText = async (name: string) => {
+    // Keep forward and preceding matches in paged storage, advancing once in
+    // body order. A non-outline custom style must never select a heading.
+    const initial = !styleReferences;
+    styleReferences ??= {first: new SpanMap(storage, signal), previous: new SpanMap(storage, signal), through: 0};
+    for (let index = styleReferences.through; index < (initial ? snapshot.count : bodyBlock + 1); index++) {
+      await yieldTurn(signal);
+      const identity = (await document.paragraphSpacing(snapshot, index)).context?.style;
+      const definition = identity === undefined ? undefined : await document.paragraphStyleDefinitions?.get(identity);
+      if (definition === undefined) continue;
+      const bytes = await storage.read(Number(definition), 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+      const key = {position: view.getFloat64(0), size: view.getFloat64(8)};
+      if (!await referencedStyles.get(key)) continue;
+      const first = initial && !await styleReferences.first.get(key);
+      if (!first && index > bodyBlock) continue;
+      // Store index + 1 as a scalar handle, including the first block.
+      const value = {position: index + 1, size: 0};
+      if (first) await styleReferences.first.set(key, value);
+      if (index <= bodyBlock) await styleReferences.previous.set(key, value);
+    }
+    styleReferences.through = bodyBlock + 1;
+    const bytes = encoder.encode(name), key = {position: await storage.append(bytes), size: bytes.length};
+    const reference = await styleReferences.previous.get(key) ?? await styleReferences.first.get(key);
+    if (!reference) {await append("Error: Reference source not found"); return;}
+    const block = reference.position - 1, list = await document.docxList(snapshot, block), decoder = new TextDecoder();
+    let skip = list?.prefixBytes ?? 0;
+    for await (const bytes of document.streamBlock(snapshot, block)) {
+      const start = Math.min(skip, bytes.length); skip -= start;
+      await append(escape(decoder.decode(bytes.subarray(start), {stream: true})));
+      await yieldTurn(signal);
+    }
+    await append(escape(decoder.decode()));
+  };
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine<unknown>[] = [], marks?: AsyncIterable<RetainedCommentMark>, bookmarks?: AsyncIterable<RetainedBookmark>) => {
     await append(`{\\plain\\kerning0\\fs${defaultSize * 2} `);
     const iterator = styles[Symbol.asyncIterator]();
@@ -287,6 +346,23 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         bookmark = await bookmarkIterator!.next();
       }
     };
+    const runProperties = async (run: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer Run> ? Run : never) => {
+    let properties = `\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`;
+    if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
+    if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
+    if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
+    if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
+    const languageComplex = run.languageComplex && rtfLanguageId(run.languageComplex);
+    if (languageComplex) properties += `\\rtlch\\alang${languageComplex}\\ltrch\\loch`;
+    const language = run.language && rtfLanguageId(run.language);
+    if (language) properties += `\\loch\\lang${language}`;
+    const languageAsian = run.languageAsian && rtfLanguageId(run.languageAsian);
+    if (languageAsian) properties += `\\langfe${languageAsian}`;
+    properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.shadow ? "\\shad" : ""}${run.imprint ? "\\impr" : ""}${run.emboss ? "\\embo" : ""}${run.outline ? "\\outl" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
+    // Fixed offsets use signed half points without automatic script scaling.
+    if (run.position) properties += `{\\*\\updnprop10000}\\${run.position > 0 ? "up" : "dn"}${Math.abs(run.position)}`;
+      return properties;
+    };
     const advanceStyles = async () => {
       while (!next.done && position >= next.value.start + next.value.length) {
         if (ruby && !ruby.started) await text(decoder.decode());
@@ -318,6 +394,11 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (next.value.documentField.name === "text-input") await inputField(next.value.documentField.description);
           else await append(`{\\field{\\*\\fldinst ${next.value.documentField.name === "section" || next.value.documentField.name === "section-pages" ? escape(next.value.documentField.instruction) : "FORMTEXT"}}{\\fldrslt `);
         }
+        if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "style-ref" && field === undefined) {
+          field = next.value.documentField.id;
+          await append(`{\\field${await runProperties(next.value)}{\\*\\fldinst ${escape(`STYLEREF "${next.value.documentField.style.replaceAll('"', '\\"')}"`)}}{\\fldrslt `);
+          await styleReferenceText(next.value.documentField.style);
+        }
         await yieldTurn(signal);
         next = await iterator.next();
         if (ruby && (next.done || next.value.ruby?.id !== ruby.id)) await finishRuby();
@@ -347,20 +428,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         if (run && position >= run.start && !closing) {
           await text(decoder.decode());
-          let properties = `\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`;
-          if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
-          if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
-          if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
-          if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
-          const languageComplex = run.languageComplex && rtfLanguageId(run.languageComplex);
-          if (languageComplex) properties += `\\rtlch\\alang${languageComplex}\\ltrch\\loch`;
-          const language = run.language && rtfLanguageId(run.language);
-          if (language) properties += `\\loch\\lang${language}`;
-          const languageAsian = run.languageAsian && rtfLanguageId(run.languageAsian);
-          if (languageAsian) properties += `\\langfe${languageAsian}`;
-          properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.shadow ? "\\shad" : ""}${run.imprint ? "\\impr" : ""}${run.emboss ? "\\embo" : ""}${run.outline ? "\\outl" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
-          // Fixed offsets use signed half points without automatic script scaling.
-          if (run.position) properties += `{\\*\\updnprop10000}\\${run.position > 0 ? "up" : "dn"}${Math.abs(run.position)}`;
+          const properties = await runProperties(run);
           if (ruby && !ruby.started) {
             // Writer puts the base style on the field, with annotation text in
             // the EQ instruction. Keep the two ranges separate in paged storage.
@@ -372,11 +440,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append("),");
             ruby.started = true;
           }
-          if ((run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
+          if ((run.documentField?.name === "style-ref" || run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction = "NUMWORDS";
             if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
+            else if (run.documentField.name === "style-ref") instruction = `STYLEREF "${run.documentField.style.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "section" || run.documentField.name === "section-pages") instruction = run.documentField.instruction;
             else if (run.documentField.name === "character-count") instruction = "NUMCHARS";
             else if (run.documentField.name === "bibliography-mark") instruction = run.documentField.identifier;
@@ -397,7 +466,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             // Keep the resolved run properties on the field itself, scoped away
             // from adjacent text, before the importer reaches its separator.
             if (run.documentField.name === "text-input") await inputField(run.documentField.description);
-            else await append(`{\\field${run.documentField.name === "user-defined" || run.documentField.name === "character-count" ? "\\fldlock" : ""}${(run.documentField.name === "word-count" || run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            else await append(`{\\field${run.documentField.name === "user-defined" || run.documentField.name === "character-count" ? "\\fldlock" : ""}${(run.documentField.name === "style-ref" || run.documentField.name === "word-count" || run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            if (run.documentField.name === "style-ref") await styleReferenceText(run.documentField.style);
           }
           if (run.uri && !uri) {
             uri = run.uri;
@@ -424,7 +494,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         const end = Math.min(chunk.length, boundary, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
         // Writer exports AutoNr with an empty result; its cache is an ODT-only formula.
-        if (!run?.noteLabel && (!noteReference || customNoteLabel !== undefined) && (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache)))
+        if (run?.documentField?.name !== "style-ref" && !run?.noteLabel && (!noteReference || customNoteLabel !== undefined) && (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache)))
           await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
         position += end - offset; offset = end;
       }
@@ -529,6 +599,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
+    bodyBlock = block;
     const startsSection = await section(block);
     const image = await document.image(snapshot, block);
     if (image) {
@@ -550,7 +621,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       }
       const alignment = await document.alignment(snapshot, block);
       const spacing = await document.paragraphSpacing(snapshot, block);
-      await append(`{\\pard\\plain\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
+      await append(`{\\pard\\plain\\s${await nextParagraphStyle()}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
       let goalWidth = Math.round(image.width * 20), goalHeight = Math.round(image.height * 20), crop = "";
@@ -601,7 +672,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           for await (const paragraph of table.sourceParagraphs!(row, column)) {
             if (!first) await append("\\par\n");
             first = false;
-            await append(`\\pard\\plain\\kerning0\\s${++paragraphStyle}\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"}${paragraph.before === undefined ? "" : `\\sb${Math.round(paragraph.before * 20)}`}${paragraph.after === undefined ? "" : `\\sa${Math.round(paragraph.after * 20)}`}`);
+            await append(`\\pard\\plain\\kerning0\\s${await nextParagraphStyle()}\\intbl\\${paragraph.alignment === "center" ? "qc" : paragraph.alignment === "right" ? "qr" : paragraph.alignment === "both" ? "qj" : "ql"}${paragraph.before === undefined ? "" : `\\sb${Math.round(paragraph.before * 20)}`}${paragraph.after === undefined ? "" : `\\sa${Math.round(paragraph.after * 20)}`}`);
             const {lineSpacing} = paragraph;
             if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
             if (paragraph.sourceFontFamily) await append(`\\f${await fontId(paragraph.sourceFontFamily)}`);
@@ -617,7 +688,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else {
       const alignment = await document.alignment(snapshot, block);
       const spacing = await document.paragraphSpacing(snapshot, block);
-      await append(`{\\pard\\plain\\kerning0\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
+      await append(`{\\pard\\plain\\kerning0\\s${await nextParagraphStyle()}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
       const textAlignment = await document.textAlignment(snapshot, block);

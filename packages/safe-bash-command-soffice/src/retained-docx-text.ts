@@ -3578,10 +3578,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     } finally { try { await theme?.xml.close(); } finally { await settings?.xml.close(); } }
     if (documentBlocks) {
+      documentBlocks.paragraphStyleDefinitions = paragraphProperties?.styleDefinitions;
       if (documentBlocks.preserveTextCase) {
         if (runProperties) await storyCharacterStyles.add(runProperties.characterStyleDefinitions);
         documentBlocks.characterStyleDefinitions = await storyCharacterStyles.finish();
-        documentBlocks.paragraphStyleDefinitions = paragraphProperties?.styleDefinitions;
       }
       const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;

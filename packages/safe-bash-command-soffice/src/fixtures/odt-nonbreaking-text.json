@@ -1,0 +1,52 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "filterOptions": "UTF8",
+  "cases": [
+    {
+      "name": "nbsp-literal",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>\u00a0Alpha\u00a0</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfc2a0416c706861c2a00a"
+    },
+    {
+      "name": "nbsp-left",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>\u00a0Alpha</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfc2a0416c7068610a"
+    },
+    {
+      "name": "nbsp-right",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>Alpha\u00a0</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbf416c706861c2a00a"
+    },
+    {
+      "name": "nbsp-only",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>\u00a0\u00a0</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfc2a0c2a00a"
+    },
+    {
+      "name": "nbsp-middle",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>Alpha\u00a0Beta</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbf416c706861c2a0426574610a"
+    },
+    {
+      "name": "nbsp-decimal",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>&#160;Alpha&#160;</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfc2a0416c706861c2a00a"
+    },
+    {
+      "name": "nbsp-hex",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>&#xA0;Alpha&#xA0;</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfc2a0416c706861c2a00a"
+    },
+    {
+      "name": "narrow-literal",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>\u202fAlpha\u202f</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfe280af416c706861e280af0a"
+    },
+    {
+      "name": "narrow-decimal",
+      "xml": "<office:document-content xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Break\" style:family=\"paragraph\"><style:paragraph-properties fo:break-before=\"page\" /></style:style><style:style style:name=\"HiddenTextProbe\" style:family=\"text\"><style:text-properties text:display=\"none\" /></style:style></office:automatic-styles><office:body><office:text><text:p>&#8239;Alpha&#8239;</text:p></office:text></office:body></office:document-content>",
+      "expectedHex": "efbbbfe280af416c706861e280af0a"
+    }
+  ]
+}

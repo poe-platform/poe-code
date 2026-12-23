@@ -2154,7 +2154,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await paragraphStart(tag, next.value);
         await docxRuns(tag); await paragraphEnd(next.value); blocks++; continue;
       }
-      const block = await retainXmlText(storage, textUntil(tag), signal);
+      const block = await retainXmlText(storage, textUntil(tag), signal, options.plainText ? "odf" : true);
       if (block.size || prefixSize || options.plainText || docx && tag === "text:p") {
         if (html) {
           const element = tag === "text:h" ? "h1" : "p";

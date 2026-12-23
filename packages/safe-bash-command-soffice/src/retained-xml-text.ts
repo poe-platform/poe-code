@@ -2,8 +2,8 @@ import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { SofficeSnapshot } from "./retained-input.js";
 
-/** Preserve Writer's trim-before-entity-expansion behavior without retaining a text value. */
-export async function retainXmlText(storage: PagedStorage, source: AsyncIterable<Uint8Array>, signal: AbortSignal, trim = true): Promise<SofficeSnapshot> {
+/** Trim before entity expansion; ODF text trims only XML whitespace. */
+export async function retainXmlText(storage: PagedStorage, source: AsyncIterable<Uint8Array>, signal: AbortSignal, trim: boolean | "odf" = true): Promise<SofficeSnapshot> {
   const position = storage.allocate(0), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   let size = 0, first = -1, last = 0, offset = 0, entities = false;
   const inspect = (text: string) => {
@@ -11,7 +11,7 @@ export async function retainXmlText(storage: PagedStorage, source: AsyncIterable
     for (const character of text) {
       const point = character.codePointAt(0)!;
       const length = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-      if (character.trim()) { if (first < 0) first = offset; last = offset + length; }
+      if (trim === "odf" ? point !== 32 && point !== 9 && point !== 10 && point !== 13 : character.trim()) { if (first < 0) first = offset; last = offset + length; }
       if (character === "&") entities = true;
       offset += length;
     }

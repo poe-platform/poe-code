@@ -5,6 +5,7 @@ import { importRecords } from "./imports.js";
 import { matchesTag } from "./selectors.js";
 import { formatDate } from "./date-format.js";
 import { listFormats } from "./formats.js";
+import { listGroups } from "./groups.js";
 import { encodeLatin } from "./latin.js";
 import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
 import { inspectNetpbm } from "./netpbm.js";
@@ -269,6 +270,8 @@ Examples:
   exiftool -Title=Example image.png
   exiftool -Title= -overwrite_original image.png
   exiftool -j -- --help
+  exiftool -listg
+  exiftool -listg1
 
 Formats:
   PBM/PGM/PPM: binary Netpbm header dimensions only; no pixel decoding or writing.
@@ -361,6 +364,10 @@ Limits:
         if (!invocation) {
           await output("Error: " + argumentError + "\n", true);
           return await finish(1);
+        }
+        if (invocation.listGroups !== undefined) {
+          for (const line of listGroups(invocation.listGroups, resources)) await output(line);
+          return await finish(0);
         }
         if (invocation.listFormats) {
           for (const line of listFormats(invocation.listFormats, invocation.long, resources)) await output(line);
@@ -930,6 +937,14 @@ export function evalSyncExiftool(
     if (invocation.errorFile !== undefined) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.
     if (invocation.echo.length || invocation.diff !== undefined) return undefined;
+    if (invocation.listGroups !== undefined) {
+      let output = "";
+      for (const line of listGroups(invocation.listGroups, resources)) {
+        resources.admit("output", line.length);
+        output += line;
+      }
+      return output;
+    }
     const copySource = invocation.sources[0];
     if (invocation.sources.length > 1 || copySource && (copySource.format !== "copy" || copySource.mappings.length || copySource.file.includes("%") || copySource.file === "@" || invocation.assignments.length)) return undefined;
     filterExtensions(invocation, resources);

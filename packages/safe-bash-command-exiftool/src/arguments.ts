@@ -40,6 +40,7 @@ export interface Invocation {
   quiet: number;
   progress?: boolean;
   listFormats?: true | "writable";
+  listGroups?: 0 | 1;
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
@@ -125,6 +126,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-progress") { result.progress = true; continue; }
     if (option === "-scanforxmp") { result.scanForXMP = true; continue; }
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }
+    if (option === "-listg" || option === "-listg0" || option === "-listg1") { result.listGroups = option === "-listg1" ? 1 : 0; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-listwf") { result.listFormats = "writable"; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
@@ -274,13 +276,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else if (selectorName(name)) (result.sources.at(-1)?.tags ?? result.tags).push(selectorName(name)!);
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
+  const listing = result.listFormats || result.listGroups !== undefined;
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
   if (result.struct && (!result.json || writing)) throw new Error("Structured metadata currently requires JSON extraction");
-  if (result.plot && (writing || result.appendTextOut || result.overwriteTextOut || result.tagOut || result.diff !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Plot requires numeric metadata extraction");
-  if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires text or binary extraction from explicit files");
-  if (result.textOut !== undefined && (writing || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.files.includes("-"))) throw new Error("-w currently requires plain text extraction from explicit files");
+  if (result.plot && (writing || result.appendTextOut || result.overwriteTextOut || result.tagOut || result.diff !== undefined || listing || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Plot requires numeric metadata extraction");
+  if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || listing || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires text or binary extraction from explicit files");
+  if (result.textOut !== undefined && (writing || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || listing || result.files.includes("-"))) throw new Error("-w currently requires plain text extraction from explicit files");
   if (result.diff !== undefined) {
-    if (writing || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.long || result.tagIds !== undefined || result.groupFamily === 4) throw new Error("Diff requires plain text extraction");
+    if (writing || listing || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.long || result.tagIds !== undefined || result.groupFamily === 4) throw new Error("Diff requires plain text extraction");
     if (result.diff === "-") throw new Error("Diff requires an explicit comparison file");
     if (result.files.length + 1 > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
     result.duplicates = true;
@@ -288,12 +291,12 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if ((result.alternateFiles.length || result.groupFamily === 8) && (writing || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.verbose)) throw new Error("Alternate files and -G8 currently require plain text extraction");
   if (result.verbose && (writing || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Verbose output currently requires JPEG text extraction");
   if (result.sourceFile !== undefined && writing) throw new Error("-srcfile currently requires extraction");
-  if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
-  if (!result.files.length && !result.listFormats) throw new Error("No file specified");
+  if (listing && writing) throw new Error("Listing formats or groups cannot be combined with metadata writes");
+  if (!result.files.length && !listing) throw new Error("No file specified");
   if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
   if (result.files.length * (result.alternateFiles.length + 1) > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
-  if (result.long && !result.listFormats && (writing || result.csv || result.binary || result.html || result.argFormat || result.xml || result.tab || result.tabular || result.template !== undefined)) throw new Error("Long output requires plain text or JSON extraction");
+  if (result.long && !listing && (writing || result.csv || result.binary || result.html || result.argFormat || result.xml || result.tab || result.tabular || result.template !== undefined)) throw new Error("Long output requires plain text or JSON extraction");
   if (result.long && shortLevel < 2) result.style = shortLevel ? "description" : "long";
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");

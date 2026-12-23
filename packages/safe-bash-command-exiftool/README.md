@@ -14,6 +14,7 @@ flowchart LR
 | ------------------- | ---------------------------------------- |
 | List supported formats | `exiftool -listf -l` |
 | List writable formats | `exiftool -listwf` |
+| List metadata groups | `exiftool -listg` or `exiftool -listg1` |
 | Plot numeric metadata | `exiftool -plot -w chart.svg -ISO -Artist image.jpg other.jpg` |
 | Compare selected metadata | `exiftool -diff other.jpg -LensModel -ISO -Artist image.jpg` |
 | Sort selected tags | `exiftool -s -sort -Title -Author /image.png` |
@@ -46,6 +47,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 `-listwf` lists only this package’s writable file extensions without opening files or stdin. Add `-l` for format descriptions. Read-only formats remain available through `-listf`; the SDK selects writable formats with `listFormats: "writable"`.
+
+`-listg` (or `-listg0`) and `-listg1` list the ExifTool 13.59 group names in family 0 and family 1, respectively, without opening files or stdin. The SDK accepts `{ files: [], listGroups: 0 }` or `listGroups: 1`. These reference catalogs include groups beyond this package’s supported metadata readers and writers.
 
 Combine `-W %t.%s` with `-b` to extract JPEG thumbnails as `ThumbnailImage.jpg` and text such as `Artist` as `Artist.txt`, without adding newlines. `%s` follows the extracted data: JPEG bytes use `jpg`, ICC profiles `icc`, XMP packets `xmp`, and other values use `txt` or `dat` when they contain NUL. The SDK uses `tagOut: { format: "%t.%s" }, format: "binary"`. Binary exports retain the existing file collision, append, overwrite, resource limit, and cancellation behavior.
 

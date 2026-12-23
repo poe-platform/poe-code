@@ -5018,7 +5018,7 @@
     "miniflare": "4.20260708.1",
     "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.30",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.43",
+    "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.45",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.35",
     "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.7",
     "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.98",
@@ -5030,7 +5030,7 @@
     "safe-bash-command-qpdf-wasm": "npm:@poe-platform/safe-bash-command-qpdf-wasm@0.0.6",
     "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.9",
     "safe-bash-command-xmllint-wasm": "npm:@poe-platform/safe-bash-command-xmllint-wasm@0.0.1",
-    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.300",
+    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.304",
     "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.1"
   },
   "main": "./dist/index.js",

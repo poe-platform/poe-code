@@ -143,7 +143,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
     let graphicProperties = Boolean(image.flipHorizontal) !== Boolean(image.flipVertical) ? ' style:mirror="horizontal"' : "";
     if (image.colorMode) graphicProperties += ` draw:color-mode="${image.colorMode}"`;
-    if (image.brightness !== undefined) graphicProperties += ` draw:luminance="${image.brightness / 1000}%"`;
+    if (image.brightness !== undefined) graphicProperties += ` draw:luminance="${Math.trunc(image.brightness / 1000)}%"`;
     if (image.contrast !== undefined) graphicProperties += ` draw:contrast="${image.contrast / 1000}%"`;
     const margins = rotation ? odtPictureMargins(image) : image.margins;
     for (const side of ["left", "top", "right", "bottom"] as const) {

@@ -85,7 +85,7 @@ it(`keeps distributed RTF source and existing output intact on ${failure}`, asyn
       assert.equal((await operation).exitCode, 1);
       assert.ok(stderr.includes("outputBytes limit exceeded"), stderr);
     }
-    else await assert.rejects(operation, error => error instanceof Error && (failure === "cancel publication" ? error.name === "AbortError" : error.message.includes("limit")));
+    else await assert.rejects(async () => await operation, error => error instanceof Error && (failure === "cancel publication" ? error.name === "AbortError" : error.message.includes("limit")));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.rtf"]);

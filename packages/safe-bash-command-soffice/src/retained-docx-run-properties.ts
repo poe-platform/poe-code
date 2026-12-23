@@ -622,8 +622,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const inherited = await inherit(paragraphStyle, paragraphDefaults, true, tableSpacing === undefined ? defaultSpacing : Number(tableSpacing) - 2147483648);
         ({activeLanguage, activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
         // Retain only downward paragraph-style offsets; positive and character
-        // style escapement have different import semantics. Store the magnitude.
-        activePosition = BigInt(-Math.min(0, inherited.inheritedPosition ?? 0));
+        // style escapement have different import semantics. Store the percentage.
+        // Resolve against the paragraph font before runs override its size.
+        const paragraphSize = Number((active >> 5n) & 2047n) / 2 || 11;
+        activePosition = BigInt(Math.min(13999, Math.round(-Math.min(0, inherited.inheritedPosition ?? 0) * 50 / paragraphSize)));
         activeEmphasis = inherited.inheritedEmphasis ?? Number((pdf ? await tableEmphases?.get(BigInt(node.name.start)) : undefined) ?? BigInt(defaultEmphasis));
         activeShading = inherited.inheritedShading ?? (pdf ? await tableShadings?.get(BigInt(node.name.start)) : undefined) ?? defaultShading;
         tableDoubleStrike = !pdf || strikeDefined || inherited.inheritedDoubleStrike !== undefined ? 0n : await tableDoubleStrikes?.get(BigInt(node.name.start)) ?? 0n;

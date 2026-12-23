@@ -1202,7 +1202,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
           if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position, directHidden, directBold} = await runStyle(current));
           directBaselineReset = verticalAlign === "baseline";
-          position ??= -Number(await runProperties?.positions.get(BigInt(run.name.start)) ?? 0n) || undefined;
           if (current && fonts) {
             const position = Number(await fonts.runsCs.get(BigInt(current.first * 2)) ?? 0n);
             const size = Number(await fonts.runsCs.get(BigInt(current.first * 2 + 1)) ?? 0n);
@@ -1229,6 +1228,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (!resolveNotes.has(name) && (inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
         // Resolve the document default before cell measurement and paint share this span.
         if (pdf && table && !resolveNotes.has(name) && !math && !image) size ??= documentBlocks?.defaultFont?.size;
+        // Adapt the inherited percentage to the retained half-point record only
+        // after resolving the final run size; direct positions already own it.
+        position ??= -Number(await runProperties?.positions.get(BigInt(run.name.start)) ?? 0n) * (size ?? (table ? 10 : heading ? 18 : 11)) / 50 || undefined;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {

@@ -123,7 +123,7 @@ for (const table of [false, true]) it(`keeps explicit offsets, resets and nomina
 });
 
 // The WASM reference renders inherited downward paragraph positions exactly like
-// direct positions, preserving the nominal size (including in table cells).
+// direct positions at equal font sizes, preserving the nominal size (including in table cells).
 for (const table of [false, true]) for (const size of [12, 24, 36]) for (const position of [-6, -12]) for (const childZero of [false, true])
 it(`inherits paragraph baseline ${position} at ${size}pt (table=${table}, childZero=${childZero})`, async () => {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -140,7 +140,8 @@ it(`inherits paragraph baseline ${position} at ${size}pt (table=${table}, childZ
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(run => run.text), ["A", "B", "C", "Zero", "Direct"]);
   const percent = (halfPoints: number) => `${halfPoints * 50 / size}% 100%`;
-  assert.deepEqual(runs.map(run => run.position), [percent(6), percent(position), percent(6), percent(position), percent(-2)]);
+  const inherited = `${-Math.round(-position * 50 / size)}% 100%`;
+  assert.deepEqual(runs.map(run => run.position), [percent(6), inherited, percent(6), inherited, percent(-2)]);
   assert.deepEqual(runs.map(run => attr(run.properties, "font-size")), Array(5).fill(`${size}pt`));
 });
 
@@ -182,7 +183,7 @@ for (const route of ["file", "command"] as const) it(`resolves paragraph offsets
     assert.deepEqual(runs.map(run => run.text), ["Inherited", "Reset", "Positive", "Nearest", "Plain"]);
     // A character-style negative position supplies automatic subscript where
     // no paragraph offset wins, as recorded in docx-character-style-position.
-    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-300 / 11}% 100%`, "sub 58%", `${-600 / 11}% 100%`, "sub 58%"]);
+    assert.deepEqual(runs.map(run => run.position), ["-27% 100%", "-27% 100%", "sub 58%", "-55% 100%", "sub 58%"]);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), inheritedPositionInput);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}

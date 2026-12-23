@@ -66,14 +66,13 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
     assert.ok(glyphs.slice(8).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
   });
 
-  it(`preserves cached explicit PAGE formats beside live decimal fields (${mode})`, async () => {
+  it(`preserves unsupported PAGE instructions beside live decimal fields (${mode})`, async () => {
     const instructions = [
-      [String.raw`PAGE \\* ROMAN`, "IV"],
-      [String.raw`PAGE \\* roman \\* MERGEFORMAT`, "iv"],
-      [String.raw`PAGE \\* alphabetic`, "d"],
-      [String.raw`PAGE \\* Arabic`, "04"],
-      [String.raw`PAGE \\* MERGEFORMAT \\* ROMAN`, "IV"],
       [String.raw`PAGE \\* UNKNOWN`, "cached"],
+      [String.raw`PAGE \\* Roman`, "mixed"],
+      [String.raw`PAGE \\* ROMAN extra`, "extra"],
+      [String.raw`PAGE \\* ROMAN \\* UNKNOWN`, "unknown"],
+      [String.raw`PAGE \\* ROMAN`.padEnd(129), "bounded"],
       ["PAGE".padEnd(128), "long"]
     ];
     const fields = instructions.map(([instruction, cached]) => String.raw`{\field{\*\fldinst ${instruction}}{\fldrslt {\b\fs36 ${cached}}}}`).join(" ");

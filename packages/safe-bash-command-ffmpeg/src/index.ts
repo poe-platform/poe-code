@@ -24920,7 +24920,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               workingDoc = { ...workingDoc, tracks };
             }
 
-            if (h264Encoding && (videoLevel !== undefined || videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
+            const h264ColorSignaling = outputColors.length > 0 || workingDoc.tracks.some(track => track.type === "video" &&
+              track.codecDescriptions.some(codec => codec.colorRange === "pc" || codec.colorPrimaries || codec.colorTransfer || codec.colorSpace || codec.colorMetadata));
+            if (h264Encoding && (h264ColorSignaling || videoLevel !== undefined || videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
               // The format filter already removed chroma; encode those gray frames in the supported YUV420 layout.
               const encoderPixelFormat = rawPixelFormat === "gray" || rawPixelFormat === "gray8" ? "yuv420p" : rawPixelFormat;
               workingDoc = applyOutputColors(workingDoc, outputColors);

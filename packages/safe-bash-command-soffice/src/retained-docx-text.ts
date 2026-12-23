@@ -2218,7 +2218,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       bold: Boolean(paragraphRun & 2n), italic: Boolean(paragraphRun & 4n)
                     }} : {}),
                     direction: await properties.directions.get(key) === 1n ? "rtl" : "ltr",
-                    alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+                    alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : alignment === 3n ? "both" : "left",
                     ...(tabStops.length ? {tabStops} : {}),
                     ...(before === undefined ? {} : {before: Number(before - 1n) / 20}),
                     ...(after === undefined ? {} : {after: Number(after - 1n) / 20}),

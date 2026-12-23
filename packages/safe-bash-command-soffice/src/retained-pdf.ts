@@ -3,6 +3,7 @@ import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character
 import {formatOdtPageField} from "./odt-page-field.js";
 import type {ZipSealedArchive} from "@poe-code/office-package";
 import {docxTextAlignmentRise} from "./docx-text-alignment.js";
+import {footnoteTableLines} from "./docx-footnote-table.js";
 import { docxGridBody, docxGridLine } from "./docx-line-grid.js";
 import {dropCapCharacters, retainDropCap} from "./retained-drop-cap.js";
 import {pictureContourIntervals} from "./odt-picture-contour.js";
@@ -182,14 +183,30 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const rule = docxNoteSeparator(left, contentWidth, layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight);
       await pdf.append(`q\n0 g 0 G 0.1 w\n${rule.x} ${rule.y} ${rule.width} ${rule.height} re B\nQ\n`);
     }
-    const baselines = footnoteBaselines(pageNotes, layout.bottom);
-    for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
+    const noteBaselines = footnoteBaselines(pageNotes, layout.bottom);
+    const paintNotes: FootnoteLine<RetainedImage>[] = [], baselines: number[] = [];
+    for (const [index, line] of pageNotes.entries()) {
+      const top = noteBaselines[index]!;
+      if (typeof line === "string" || !line.table) {paintNotes.push(line); baselines.push(top); continue;}
+      const table = line.table;
+      for (const border of docxTableBorderLines(table.borders, left, top, table.widths.reduce((sum, n) => sum + n, 0), line.height - (table.last ? table.borders.bottom?.width ?? 0 : 0), table.widths.length, table.first, table.last, table.widths)) {
+        signal.throwIfAborted();
+        await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n0 J\n[${border.dashArray.join(" ")}] ${border.dashPhase} d\n${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
+      }
+      for (const cell of footnoteTableLines(table, top)) {
+        const line = cell.line;
+        paintNotes.push(typeof line === "string" ? line : {...line, runs: line.runs.map(run => ({...run, x: run.x + cell.x})),
+          ...(line.bidiSpan ? {bidiSpan: {...line.bidiSpan, x: line.bidiSpan.x + cell.x}} : {})});
+        baselines.push(cell.baseline);
+      }
+    }
+    for (const [index, line] of paintNotes.entries()) if (typeof line !== "string")
       for (const border of docxStoryBorderLines(line, left, baselines[index]!)) {
         signal.throwIfAborted();
         await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.style === "dashed" ? "[8 2.5] 0 d\n0 J\n" : border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
       }
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
-    for (const [index, line] of pageNotes.entries()) {
+    for (const [index, line] of paintNotes.entries()) {
       // Keep one pending span per painted line. Gaps and line wraps end it;
       // formatting changes within the same hyperlink only extend its bounds.
       let link: {uri: {position: number; size: number}; rect: [number, number, number, number]} | undefined;
@@ -1587,6 +1604,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousAfter = spacing?.after ?? 0;
         y -= border + previousAfter;
       }
+      // Inline note frames include the bottom border in their occupied height.
+      else if (endnoteSeparator !== undefined) y -= table.borders?.bottom?.width ?? 0;
       // Page-margin layouts already reserve the following paragraph ascent.
       else if (!layout.baselineInset && !(text instanceof RetainedRtfText)) y -= 14;
       continue;
@@ -1646,7 +1665,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const addExternalLeading = !text.roundBodyFontHeight || text.addExternalLeading !== false;
     const endnotePaint = endnoteSeparator !== undefined && !bidi;
     const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);
-    const retainLeadingGap = bodyFit && retainGaps;
+    const retainLeadingGap = (bodyFit || endnotePaint) && retainGaps;
     const measureFit = bodyFit ? docxCursorWidth : docxRunWidth;
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const textAlignment = await text.textAlignment?.(snapshot, block);

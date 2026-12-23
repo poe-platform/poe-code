@@ -1,5 +1,6 @@
 import {resolveDocxLink} from "./retained-docx-link.js";
 import {retainDocxNoteTables} from "./retained-docx-note-tables.js";
+import {retainFootnoteTable, footnoteTableRow, type FootnoteCell} from "./docx-footnote-table.js";
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import {retainedDocxTextFrame} from "./docx-text-frame.js";
 import {htmlNoteAnchor} from "./html-note.js";
@@ -2722,6 +2723,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           } finally { await linkRels.xml.close(); }
         }
+        const tableCells = new IntegerTable(storage);
         const noteParagraphs = new SpanMap(storage, signal), noteBookmarks = new SpanMap(storage, signal), noteTables = new SpanMap(storage, signal);
         const tableElements = new IntegerTable(storage);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, !documentBlocks.preserveHiddenText);
@@ -2756,6 +2758,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             const noteMarks = new RetainedSpans(storage, signal), noteStarts = new SpanMap(storage, signal);
             const noteRanges = new RetainedDocxBookmarks(storage, signal);
+            let footnoteTableEnd = -1;
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
             let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
             let runPropertiesEnd = -1, hyperlinkEnd = -1;
@@ -2805,8 +2808,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const tableElement = await tableElements.get(BigInt(index));
               if (tableElement !== undefined) {index = Number(tableElement); continue;}
               if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
-              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink" && name !== "drawing")) {
+              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink" && name !== "drawing" && name !== "tbl")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
+                if (name === "tbl" && kind === "footnote" && pdf) {
+                  const width = documentBlocks.pageSize.width - (documentBlocks.pageSize.margins?.left ?? 90) - (documentBlocks.pageSize.margins?.right ?? 90);
+                  await retainFootnoteTable(noteXml, element, storage, signal, width, tableCells);
+                  footnoteTableEnd = element.end; index = element.open; break;
+                }
+                if (index < footnoteTableEnd && ["tblPr", "tblGrid", "tcPr", "tr", "tc"].includes(name)) {
+                  index = ["tblPr", "tblGrid", "tcPr"].includes(name)
+                    ? (await noteXml.elements(index, footnoteTableEnd, [name], true).next()).value!.end : element.open;
+                  break;
+                }
                 if (name === "hyperlink") {
                   const id = await noteXml.attribute(element, "id");
                   noteHref = id ? await noteLinks.get(await retain(noteXml.xml.value(id, true))) : undefined;
@@ -2934,6 +2947,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (indent !== undefined) bytes.set(await storage.read(Number(indent), 24), 40);
                   view.setFloat64(32, Number(await noteProperties.alignments.get(BigInt(element.first)) ?? 0n));
                   for (let field = 0; field < 4; field++) view.setFloat64(field * 8, Number(await noteProperties.spacing.get(BigInt(element.first * 4 + field))));
+                  const cell = await tableCells.get(BigInt(element.first * 2));
+                  if (cell !== undefined) {
+                    // PDF cell descriptors use the source-font slots needed only by editable exports.
+                    bytes[82] = 1;
+                    view.setFloat64(88, Number(cell));
+                    view.setFloat64(96, Number(await tableCells.get(BigInt(element.first * 2 + 1))));
+                  }
                   await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 }
                 // XML cannot contain these control bytes: retain authored breaks in bounded storage.
@@ -3156,7 +3176,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             return markerSpan;
           }
           const noteStart = segmentNotes.length;
-          const lines = new DocxStoryLines<RetainedImage>(layout.contentWidth, documentBlocks.pageSize.height);
+          let lines = new DocxStoryLines<RetainedImage>(layout.contentWidth, documentBlocks.pageSize.height);
           lines.roundFootnotePortions = true;
           lines.defaultTabStop = documentBlocks.defaultTabStop;
           lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
@@ -3173,6 +3193,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const marks = readBookmarkRanges(storage, signal, (await noteBookmarks.get(key))!);
             let bookmark = await marks.next();
             let cursor = 0, paragraph = 0, firstLine = 0;
+            let rowCells: FootnoteLine<RetainedImage>[][] = [];
             const finishParagraph = async () => {
               const bytes = await storage.read(paragraphs.position + paragraph++ * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
               lines.direction = bytes[81] ? "rtl" : "ltr";
@@ -3181,11 +3202,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 fontFamily: docxFontFamilies[bytes[80]! - 1]};
               lines.endParagraph(signal, paragraphFont);
               const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24);
-              segmentNotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
+              const cell: FootnoteCell | undefined = bytes[82] ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(88), view.getFloat64(96)))) : undefined;
+              const target = cell ? rowCells[cell.column] ??= [] : segmentNotes;
+              target.push(...docxFootnoteParagraph(lines.lines.slice(firstLine),
                 line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined,
                 before ? (before - 1) / 20 : 0, after ? (after - 1) / 20 : 0, noteSeparatorHeight,
                 paragraphFont));
+              if (footnoteHeight(target) > documentBlocks.pageSize.height) throw new Error("DOCX footnote cell does not fit on page");
+              if (cell?.end && cell.column === cell.widths.length - 1) {
+                segmentNotes.push(footnoteTableRow(rowCells, cell)); rowCells = [];
+              }
               if (paragraph * 104 < paragraphs.size) {
+                const next = await storage.read(paragraphs.position + paragraph * 104, 104), nextView = new DataView(next.buffer, next.byteOffset, 104);
+                const nextCell: FootnoteCell | undefined = next[82] ? JSON.parse(new TextDecoder().decode(await storage.read(nextView.getFloat64(88), nextView.getFloat64(96)))) : undefined;
+                lines = new DocxStoryLines<RetainedImage>(nextCell ? nextCell.widths[nextCell.column]! - 10.8 : layout.contentWidth, documentBlocks.pageSize.height);
+                lines.roundFootnotePortions = true; lines.defaultTabStop = documentBlocks.defaultTabStop;
+                lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
                 const bytes = await storage.read(paragraphs.position + paragraph * 104 + 32, 40);
                 const indentView = new DataView(bytes.buffer, bytes.byteOffset, 40);
                 lines.tabStops = await readDocxTabStops(storage, indentView.getFloat64(32));
@@ -3193,7 +3225,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const alignment = indentView.getFloat64(0);
                 lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : alignment === 4 ? "distribute" : "left";
               }
-              firstLine = lines.lines.length;
+              firstLine = 0;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
             const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "combineBrackets" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false, storyHref?: SofficeSnapshot) => {

@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine<Image = never> = string | (DocxStoryLine<Image> & {content?: {text: SofficeSnapshot; styles: SofficeSnapshot; paragraphs: SofficeSnapshot; bookmarks?: SofficeSnapshot; tables?: SofficeSnapshot}; numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
+export type FootnoteLine<Image = never> = string | (DocxStoryLine<Image> & {table?: import("./docx-footnote-table.js").FootnoteRow<Image>; content?: {text: SofficeSnapshot; styles: SofficeSnapshot; paragraphs: SofficeSnapshot; bookmarks?: SofficeSnapshot; tables?: SofficeSnapshot}; numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
 export type DocxNoteLabel = {text: string; fontFamily?: DocxFontFamily};
 

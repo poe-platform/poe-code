@@ -2,6 +2,7 @@ import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character
 import {rtfDocxSection} from "./rtf-docx-section.js";
 import {rtfColumns} from "./rtf-columns.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, rtfDocxStyleMetadata, type RtfStyle} from "./rtf-styles.js";
+import {footnoteTableRow, footnoteTableLines, type FootnoteCell} from "./docx-footnote-table.js";
 import { docxGridBody, docxGridLine } from "./docx-line-grid.js";
 import {rtfRevisionDate, rtfRevisionAttributes, type RtfRevision} from "./rtf-revisions.js";
 import {rtfListDefinition, rtfListMetadata, type RtfList} from "./rtf-lists.js";
@@ -104,7 +105,7 @@ import { docxImageRotation, docxImageRotationMatrix, docxInlineImageMargins } fr
 import { pictureOpacity } from "./pdf-image-opacity.js";
 import { docxImageOpacity } from "./docx-image-opacity.js";
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement, validateNotePictureElement } from "./docx-footnotes.js";
-import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { DocxStoryContent, parseDocxStories, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxPdfPageGeometry, sameDocxPageSize, docxPageSizeStartsPage, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
 import {docxDuotoneImage} from "./docx-image-duotone.js";
@@ -519,6 +520,40 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           run.children.some(child => child.localName !== "rPr" && child.localName !== "delText" && (child.localName !== "t" || child.text.length))));
       };
       visible(note);
+      const tableCells = new Map<XmlElement, FootnoteCell>();
+      if (pdf && kind === "footnote") for (const table of note.children.filter(child => child.localName === "tbl")) {
+        const properties = table.children.find(child => child.localName === "tblPr");
+        const grid = table.children.find(child => child.localName === "tblGrid");
+        const widths = grid?.children.map(col => docxStoryMargin(attribute(col, "w"), 0)) ?? [];
+        const total = widths.reduce((sum, n) => sum + n, 0);
+        const width = properties?.children.find(child => child.localName === "tblW");
+        if (!widths.length || widths.some(n => n <= 10.8) || total > contentWidth || !width || attribute(width, "type") !== "dxa" || docxStoryMargin(attribute(width, "w"), 0) !== total) throw new Error("Invalid DOCX footnote table grid");
+        const borders: import("./docx-table-borders.js").DocxTableBorders = {};
+        for (const border of properties?.children.find(child => child.localName === "tblBorders")?.children ?? []) {
+          if (!["top", "left", "bottom", "right", "insideH", "insideV"].includes(border.localName)) throw new Error("Unsupported DOCX footnote table border");
+          borders[border.localName as "top"] = docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"));
+        }
+        const validateTable = (element: XmlElement) => {
+          if (element.localName === "p") return;
+          if (!["tbl", "tblPr", "tblGrid", "tblW", "tblLayout", "tblBorders", "gridCol", "tr", "tc", "tcPr", "tcW", "top", "left", "bottom", "right", "insideH", "insideV"].includes(element.localName) || element !== table && element.localName === "tbl") throw new Error(`Unsupported DOCX footnote table content: ${element.localName}`);
+          if (element.localName === "tblLayout" && attribute(element, "type") !== "fixed") throw new Error("Unsupported DOCX footnote table layout");
+          for (const child of element.children) validateTable(child);
+        };
+        validateTable(table);
+        const rows = table.children.filter(child => child.localName === "tr");
+        if (!rows.length) throw new Error("Invalid DOCX footnote table row");
+        for (const [row, element] of rows.entries()) {
+          const cells = element.children.filter(child => child.localName === "tc");
+          if (cells.length !== widths.length) throw new Error("Invalid DOCX footnote table row");
+          for (const [column, cell] of cells.entries()) {
+            const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
+            if (width && (attribute(width, "type") !== "dxa" || docxStoryMargin(attribute(width, "w"), 0) !== widths[column])) throw new Error("Invalid DOCX footnote table cell width");
+            const paragraphs = cell.children.filter(child => child.localName === "p");
+            if (!paragraphs.length) throw new Error("Invalid DOCX footnote table cell");
+            for (const [index, p] of paragraphs.entries()) tableCells.set(p, {column, widths, borders, first: row === 0, last: row === rows.length - 1, end: index === paragraphs.length - 1});
+          }
+        }
+      }
       let markers = 0;
       const pictures = new Map<XmlElement, {image: Uint8Array; width: number; height: number; margins: {left: number; right: number}}>();
       const visit = (element: XmlElement, parent?: XmlElement) => {
@@ -543,6 +578,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const extent = pptxElements(element, "extent").next().value;
           pictures.set(element, {image, width: docxImageDimension(extent && attribute(extent, "cx"), 432), height: docxImageDimension(extent && attribute(extent, "cy"), 226.8),
             margins: {left: attribute(inline[0]!, "distL") === undefined ? docxDefaultInlineDistance : 0, right: attribute(inline[0]!, "distR") === undefined ? docxDefaultInlineDistance : 0}});
+          return;
+        }
+        if (element.localName === "tbl" && tableCells.size) {
+          for (const paragraph of pptxElements(element, "p")) visit(paragraph);
           return;
         }
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
@@ -593,10 +632,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = []; portionBoundaries = [];
       };
-      const lines = kind === "footnote" ? new DocxStoryLines<Uint8Array>(contentWidth, height) : undefined;
+      let lines = kind === "footnote" ? new DocxStoryLines<Uint8Array>(contentWidth, height) : undefined;
+      let rowCells: FootnoteLine<Uint8Array>[][] = [], firstParagraph = true;
       if (lines) { lines.roundFootnotePortions = true; lines.defaultTabStop = defaultTabStop; }
       try {
         for (const paragraph of pptxElements(note, "p")) {
+          const cell = tableCells.get(paragraph);
+          if (lines) {
+            lines = new DocxStoryLines<Uint8Array>(cell ? cell.widths[cell.column]! - 10.8 : contentWidth, height);
+            lines.roundFootnotePortions = true; lines.defaultTabStop = defaultTabStop;
+          }
           const firstLine = lines?.lines.length ?? 0;
           const {spacing, alignment, direction, indent: indentation, tabStops} = paragraphProperties(paragraph);
           noteDirection = direction;
@@ -611,7 +656,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           lines?.setIndent(noteIndent);
           noteAlignment = alignment === "center" || alignment === "right" || alignment === "both" || alignment === "distribute" ? alignment : undefined;
           if (lines) { lines.direction = direction; lines.alignment = noteAlignment ?? "left"; lines.doNotExpandShiftReturn = doNotExpandShiftReturn; }
-          if (lines && firstLine === 0) {
+          if (lines && firstParagraph) {
             text = marker;
             for (const run of pptxElements(paragraph, "r")) {
               if (pptxElements(run, "footnoteRef").next().done) continue;
@@ -687,9 +732,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             }
           } else if (lines) {
             text += "\n"; lines.endParagraph(new AbortController().signal, {...paragraphFont, size: paragraphFont.size ?? 11});
-            pendingFootnotes.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
+            const target = cell ? rowCells[cell.column] ??= [] : pendingFootnotes;
+            target.push(...docxFootnoteParagraph(lines.lines.slice(firstLine), noteLineSpacing,
               docxParagraphSpacing(spacing?.[0]) ?? 0, docxParagraphSpacing(spacing?.[1]) ?? 0, noteSeparatorHeight,
               {...paragraphFont, size: paragraphFont.size ?? 11}));
+            if (footnoteHeight(target) > height) throw new Error("DOCX footnote cell does not fit on page");
+            if (cell?.end && cell.column === cell.widths.length - 1) {pendingFootnotes.push(footnoteTableRow(rowCells, cell)); rowCells = [];}
+            firstParagraph = false;
             if (footnoteHeight(pendingFootnotes) > height) throw new Error("DOCX footnotes do not fit on page");
           }
         }
@@ -2005,9 +2054,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const trailingLeading = last && typeof last !== "string" ? last.leading ?? 0 : 0;
     if (first && typeof first !== "string" && first.separatorHeight)
       page.drawRect(docxNoteSeparator(left(), contentWidth(), layout.bottom + footnoteHeight(pageNotes) - trailingLeading, first.separatorHeight));
-    const baselines = footnoteBaselines(pageNotes, layout.bottom);
-    let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
+    const noteBaselines = footnoteBaselines(pageNotes, layout.bottom);
+    const paintNotes: FootnoteLine<Uint8Array>[] = [], baselines: number[] = [];
     for (const [index, line] of pageNotes.entries()) {
+      const top = noteBaselines[index]!;
+      if (typeof line === "string" || !line.table) {paintNotes.push(line); baselines.push(top); continue;}
+      const table = line.table;
+      for (const border of docxTableBorderLines(table.borders, left(), top, table.widths.reduce((sum, n) => sum + n, 0), line.height - (table.last ? table.borders.bottom?.width ?? 0 : 0), table.widths.length, table.first, table.last, table.widths)) page.drawLine(border);
+      for (const cell of footnoteTableLines(table, top)) {
+        const line = cell.line;
+        paintNotes.push(typeof line === "string" ? line : {...line, runs: line.runs.map(run => ({...run, x: run.x + cell.x})),
+          ...(line.bidiSpan ? {bidiSpan: {...line.bidiSpan, x: line.bidiSpan.x + cell.x}} : {})});
+        baselines.push(cell.baseline);
+      }
+    }
+    let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
+    for (const [index, line] of paintNotes.entries()) {
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction, line.bidi.paragraphFont, true, true);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan, shaped = noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions));
@@ -2156,7 +2218,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
       }
     }
-    for (const [index, line] of pageNotes.entries()) if (typeof line !== "string")
+    for (const [index, line] of paintNotes.entries()) if (typeof line !== "string")
       for (const border of docxStoryBorderLines(line, left(), baselines[index]!)) {
         const content = page.getContentAst();
         content.push({kind: "graphics-group", ops: [

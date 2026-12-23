@@ -17,7 +17,10 @@ const cases = [
   })),
   { name: "unqualified suppression", options: ["-map_metadata", "-1"],
     title: undefined, languages: ["und", "und"], titles: ["Camera é", "Voice"] },
-  { name: "stream suppression", options: ["-map_metadata:s", "-1"],
+  // Native FFmpeg 9.0.2: an unqualified input scope defaults to global metadata.
+  { name: "stream suppression with implicit global source", options: ["-map_metadata:s", "-1"],
+    title: undefined, languages: ["und", "und"], titles: [undefined, undefined] },
+  { name: "stream-only suppression", options: ["-map_metadata:s", "-1:s"],
     title: "Session", languages: ["und", "und"], titles: [undefined, undefined] },
   { name: "global and stream suppression", options: ["-map_metadata:g", "-1", "-map_metadata:s", "-1"],
     title: undefined, languages: ["und", "und"], titles: [undefined, undefined] },

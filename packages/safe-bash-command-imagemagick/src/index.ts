@@ -9960,6 +9960,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "tool") {
                 return { exitCode: 0, stdout: "compare\ncomposite\nconvert\nidentify\nmogrify\nmontage\n", stderr: "" };
             }
+            if (listType === "quantumformat") {
+                return { exitCode: 0, stdout: "FloatingPoint\nSigned\nUnsigned\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

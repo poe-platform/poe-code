@@ -1,0 +1,21 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "name": "range",
+      "inputSha256": "73d0aa1f6e68bef0ca3323f4a4b9e3a0ca0596f8af6ddcd8a76a9fe12e8ebdf0",
+      "rtfSha256": "0c376b8c802cc06b5f4c08790ef3a0adc0bc11abe79afdd02165f5ac9caf2a3c",
+      "rereadSha256": "c6f9e979298a3c65b96c976bdaa3d96099aa104d1105a57f9409d0f66c28b85c",
+      "start": 14,
+      "end": 27
+    },
+    {
+      "name": "point",
+      "inputSha256": "8187e990a5050c6b99f908d53bc81659a50c0dd29d2824fb7742757fb1585755",
+      "rtfSha256": "896d6cb085747c456997ec4a13eba28bfe398bc93369e193b40bfc4187d65cdd",
+      "rereadSha256": "f4f16363de1f4bcf9ff5fb17df8a8643d8bfc414b3066ff2df7e75d71e2ecdc5",
+      "start": 14,
+      "end": 14
+    }
+  ]
+}

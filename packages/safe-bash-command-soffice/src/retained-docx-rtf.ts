@@ -2,6 +2,7 @@ import {writeRtfComment} from "./retained-rtf-comments.js";
 import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
 import {rtfLanguageId} from "./rtf-languages.js";
 import type {RetainedCommentMark} from "./retained-docx-comments.js";
+import type {RetainedBookmark} from "./retained-docx-bookmarks.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -200,7 +201,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
-  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine<unknown>[] = [], marks?: AsyncIterable<RetainedCommentMark>) => {
+  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine<unknown>[] = [], marks?: AsyncIterable<RetainedCommentMark>, bookmarks?: AsyncIterable<RetainedBookmark>) => {
     await append(`{\\plain\\kerning0\\fs${defaultSize * 2} `);
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
@@ -226,6 +227,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     };
     const markIterator = marks?.[Symbol.asyncIterator]();
     let mark = await markIterator?.next();
+    const bookmarkIterator = bookmarks?.[Symbol.asyncIterator]();
+    let bookmark = await bookmarkIterator?.next();
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
     let formResult: RetainedSpans | undefined;
@@ -265,6 +268,23 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await text(decoder.decode());
         await writeRtfComment(storage, signal, mark.value, append);
         mark = await markIterator!.next();
+      }
+    };
+    const advanceBookmarks = async () => {
+      while (bookmark && !bookmark.done && position >= bookmark.value.offset) {
+        await text(decoder.decode());
+        const {kind, name} = bookmark.value;
+        // Collapsed bookmarks need both RTF destinations at the same position.
+        for (const control of kind === "bookmark" ? ["bkmkstart", "bkmkend"] : [kind === "bookmark-start" ? "bkmkstart" : "bkmkend"]) {
+          await append(`{\\*\\${control} `);
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          for (let offset = 0; offset < name.size; offset += 16384) {
+            await yieldTurn(signal);
+            await append(escape(decoder.decode(await storage.read(name.position + offset, Math.min(16384, name.size - offset)), {stream: true})));
+          }
+          await append(escape(decoder.decode()) + "}");
+        }
+        bookmark = await bookmarkIterator!.next();
       }
     };
     const advanceStyles = async () => {
@@ -314,7 +334,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       while (offset < chunk.length) {
         await advanceStyles();
         await advanceComments();
-        const boundary = mark && !mark.done ? offset + mark.value.offset - position : chunk.length;
+        await advanceBookmarks();
+        const boundary = Math.min(mark && !mark.done ? offset + mark.value.offset - position : chunk.length,
+          bookmark && !bookmark.done ? offset + bookmark.value.offset - position : chunk.length);
         const run = next.done ? undefined : next.value;
         if (run?.ruby?.annotation && position >= run.start) {
           ruby ??= {id: run.ruby.id, alignment: run.ruby.alignment, annotation: new RetainedSpans(storage, signal), font: run.sourceFontFamily ?? "Arial", size: run.size ?? 6, started: false};
@@ -404,6 +426,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
     await advanceStyles();
     await advanceComments();
+    await advanceBookmarks();
     await text(decoder.decode());
     await finishNote();
     await append(closing + (uri ? "}}" : ""), formResult);
@@ -598,7 +621,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       for (const stop of await document.tabStops(snapshot, block))
         if (stop.alignment === "left") await append(`\\tx${Math.round(stop.position * 20)}`);
       await append(" ");
-      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), document.docxComments?.marks(snapshot.firstBlock + block));
+      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), document.docxComments?.marks(snapshot.firstBlock + block), document.bookmarkRanges?.(snapshot, block));
       await append("\\par}\n");
     }
   }

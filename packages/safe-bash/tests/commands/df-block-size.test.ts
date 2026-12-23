@@ -11,13 +11,13 @@ test("bundled df rejects malformed block sizes directly and during command subst
     { source: "disk", fstype: "vfs", target: "/", totalBytes: 1024000, usedBytes: 0, totalInodes: 10, usedInodes: 0 },
   ] }));
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
-  for (const size of ["1Ki", "1B"]) {
+  for (const size of ["1Ki", "1B", "1Kb"]) {
     const invalid = await shell.exec(`df -B${size}`);
     assert.equal(invalid.exitCode, 1);
     assert.equal(invalid.stdout, "");
     assert.equal(invalid.stderr, `df: invalid -B argument '${size}'\n`);
   }
-  for (const size of ["1iB", "1b"]) {
+  for (const size of ["1iB", "1b", "1KIB"]) {
     const substituted = await shell.exec(`printf "[%s]" "$(df --block-size=${size})"`);
     assert.equal(substituted.exitCode, 0);
     assert.equal(substituted.stdout, "[]");

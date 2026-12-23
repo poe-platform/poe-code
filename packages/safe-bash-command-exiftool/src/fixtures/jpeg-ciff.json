@@ -1,0 +1,102 @@
+[
+  {
+    "files": {
+      "frame.jpg": "ffd8ffe000104a46494600010200000100010000ffe0004c4d4d0000001a484541504a50474d00000000000000000000000053747564696f20426c756500000000000000000000000000000000000000000000010810000000200000000000000020fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+    },
+    "cases": [
+      {
+        "args": [
+          "-j",
+          "-OwnerName",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"OwnerName\": \"Studio Blue\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "-j",
+          "-n",
+          "-OwnerName",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"OwnerName\": \"Studio Blue\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "-G1",
+          "-s",
+          "-OwnerName",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[CIFF]          OwnerName                       : Studio Blue\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "-j",
+          "-ImageWidth",
+          "-ImageHeight",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "files": {
+      "frame.jpg": "ffd8ffe000104a46494600010200000100010000ffe0004c49491a000000484541504a50474d00000000000000000000000053747564696f20476f6c6400000000000000000000000000000000000000000001001008200000000000000020000000fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+    },
+    "cases": [
+      {
+        "args": [
+          "-j",
+          "-OwnerName",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"OwnerName\": \"Studio Gold\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "-j",
+          "-n",
+          "-OwnerName",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"OwnerName\": \"Studio Gold\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "-G1",
+          "-s",
+          "-OwnerName",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[CIFF]          OwnerName                       : Studio Gold\n",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "-j",
+          "-ImageWidth",
+          "-ImageHeight",
+          "frame.jpg"
+        ],
+        "code": 0,
+        "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+        "stderr": ""
+      }
+    ]
+  }
+]

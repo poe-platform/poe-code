@@ -47,6 +47,47 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
         cursor += size;
       }
     }
+    if (part.marker === 224 && signature.slice(6, 14) === "HEAPJPGM"
+      && (signature.startsWith("II") || signature.startsWith("MM"))) {
+      const little = bytes[0] === 73, base = view.getUint32(2, little);
+      if (base < 14 || base > bytes.length - 6) throw new Error("Invalid CIFF header");
+      resources.admit("retained", 128);
+      const pending = [{ base, end: bytes.length }], visited = new Set<number>();
+      while (pending.length) {
+        resources.admit("work", 16);
+        const { base, end } = pending.pop()!;
+        const directory = base + view.getUint32(end - 4, little);
+        if (directory > end - 6 || visited.has(directory)) throw new Error("Invalid CIFF directory");
+        resources.admit("retained", 64);
+        visited.add(directory);
+        const count = view.getUint16(directory, little);
+        if (count * 10 > end - 4 - directory - 2) throw new Error("Invalid CIFF directory");
+        for (let index = 0; index < count; index++) {
+          resources.admit("work", 16);
+          const entry = directory + 2 + index * 10, tag = view.getUint16(entry, little);
+          if (tag & 0x8000) throw new Error("Invalid CIFF tag");
+          const id = tag & 0x3fff, type = tag & 0x3800, inline = (tag & 0x4000) !== 0;
+          const child = !inline && (type === 0x2800 || type === 0x3000);
+          if (id !== 0x0810 && !child) continue;
+          const size = inline ? 8 : view.getUint32(entry + 2, little);
+          const start = inline ? entry + 2 : base + view.getUint32(entry + 6, little);
+          if (start > end || size > end - start) throw new Error("Invalid CIFF value");
+          if (child) {
+            if (size < 6) throw new Error("Invalid CIFF directory");
+            resources.admit("retained", 128);
+            pending.push({ base: start, end: start + size });
+            continue;
+          }
+          resources.admit("work", size * 2);
+          resources.admit("decoded", size * 2);
+          resources.admit("retained", size * 4);
+          const raw = bytes.subarray(start, start + size), nul = raw.indexOf(0);
+          const value = new TextDecoder().decode(nul < 0 ? raw : raw.subarray(0, nul));
+          add("OwnerName", value, "CIFF", part.start + 4 + start, { id });
+        }
+      }
+    }
+    if (part.marker === 229 && signature.startsWith("RMETA\0")) readRicohRmeta(bytes, part.start + 4, resources, add);
     if (part.marker === 232 && signature.startsWith("SPIFF\0")) {
       // Version and profile precede the extra two bytes in ExifTool's 1.2 sample.
       // These offsets do not impose that sample's dimension layout on other APP8 data.

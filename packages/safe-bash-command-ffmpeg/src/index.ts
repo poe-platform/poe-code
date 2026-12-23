@@ -9754,12 +9754,14 @@ function selectAutomaticStreams(documents: readonly MediaDocument[], output: Med
   let bestScore = -1;
   let video: MediaTrack | undefined;
   let bestArea = -1;
+  let subtitle: MediaTrack | undefined;
   for (const document of documents) {
     for (const track of document.tracks) {
       if (track.type === "video") {
         const area = (track.width ?? 0) * (track.height ?? 0);
         if (area > bestArea) { video = track; bestArea = area; }
       }
+      if (track.type === "subtitle") subtitle ??= track;
       if (track.type !== "audio") continue;
       // FFmpeg prefers default audio, then channel count, then input order.
       const score = ((track.disposition?.default ?? track.enabled) ? 1 << 22 : 0)
@@ -9776,6 +9778,7 @@ function selectAutomaticStreams(documents: readonly MediaDocument[], output: Med
     tracks: document.tracks.filter(track => {
       if (track.type === "video") return output?.supportedVideoCodecs.length !== 0 && track === video;
       if (track.type === "audio") return output?.supportedAudioCodecs.length !== 0 && track === selected;
+      if (track.type === "subtitle") return track === subtitle;
       return true;
     })
   }));

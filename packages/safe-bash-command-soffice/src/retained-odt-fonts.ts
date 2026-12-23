@@ -18,7 +18,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
   const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
   const namedStyles = new IntegerTable(storage);
   let count = 0;
-  const defaults: {turkishCase?: boolean; textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; autoKerning?: boolean; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; overlineWords?: boolean; combine?: boolean; rotation?: boolean | 270; emphasis?: number; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double"; underline?: boolean | number; strike?: boolean | "double" | "bold" | "/" | "X"; face?: SofficeSnapshot; asianFace?: SofficeSnapshot} = {};
+  const defaults: {turkishCase?: boolean; textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; autoKerning?: boolean; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; asianSize?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; overlineWords?: boolean; combine?: boolean; rotation?: boolean | 270; emphasis?: number; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double"; underline?: boolean | number; strike?: boolean | "double" | "bold" | "/" | "X"; face?: SofficeSnapshot; asianFace?: SofficeSnapshot} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -66,7 +66,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     }
   }
   const font = async (owner: OfficeXml, element: OfficeElement) => {
-    const result: {turkishCase?: boolean; sizeDelta?: number; sizePercent?: number; textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; autoKerning?: boolean; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; overlineWords?: boolean; combine?: boolean; rotation?: boolean | 270; emphasis?: number; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double"; underline?: boolean | number; strike?: boolean | "double" | "bold" | "/" | "X"; face?: SofficeSnapshot; asianFace?: SofficeSnapshot} = {};
+    const result: {turkishCase?: boolean; sizeDelta?: number; sizePercent?: number; textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; autoKerning?: boolean; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; asianSize?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; overlineWords?: boolean; combine?: boolean; rotation?: boolean | 270; emphasis?: number; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double"; underline?: boolean | number; strike?: boolean | "double" | "bold" | "/" | "X"; face?: SofficeSnapshot; asianFace?: SofficeSnapshot} = {};
     for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
       const name = await key(owner, properties, "font-name");
       const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
@@ -199,20 +199,22 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
       const relative = await value(owner, properties, "font-size-rel");
       if (relative !== undefined) result.sizeDelta = odtLength(relative);
-      const raw = await value(owner, properties, "font-size");
-      if (!raw) continue;
-      if (raw.endsWith("%")) {
-        const number = raw.slice(0, -1);
-        const percent = Number(number);
-        if (number && [...number].every(c => c === "." || c >= "0" && c <= "9") && Number.isFinite(percent) && percent > 0) result.sizePercent = percent;
-        continue;
+      for (const [attribute, property] of [["font-size", "size"], ["font-size-asian", "asianSize"]] as const) {
+        const raw = await value(owner, properties, attribute);
+        if (!raw) continue;
+        if (raw.endsWith("%")) {
+          const number = raw.slice(0, -1);
+          const percent = Number(number);
+          if (property === "size" && number && [...number].every(c => c === "." || c >= "0" && c <= "9") && Number.isFinite(percent) && percent > 0) result.sizePercent = percent;
+          continue;
+        }
+        const units: Record<string, number> = {pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pc: 12};
+        const number = raw.slice(0, -2);
+        if (!number || [...number].some(c => c !== "." && (c < "0" || c > "9"))) continue;
+        const points = Number(number) * (units[raw.slice(-2)] ?? NaN);
+        // Writer imports CharHeight as float, then rounds to integer twips.
+        if (Number.isFinite(points) && points > 0) result[property] = Math.floor(Math.fround(Math.max(1, points)) * 20 + 0.5) / 20;
       }
-      const units: Record<string, number> = {pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pc: 12};
-      const number = raw.slice(0, -2);
-      if (!number || [...number].some(c => c !== "." && (c < "0" || c > "9"))) continue;
-      const points = Number(number) * (units[raw.slice(-2)] ?? NaN);
-      // Writer imports CharHeight as float, then rounds to integer twips.
-      if (Number.isFinite(points) && points > 0) result.size = Math.floor(Math.fround(Math.max(1, points)) * 20 + 0.5) / 20;
     }
     return result;
   };
@@ -235,8 +237,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {turkishCase?: boolean | undefined; textTransform?: OdtTextTransform | undefined; smallCaps?: boolean | undefined; horizontalScale?: number | undefined; autoKerning?: boolean | undefined; characterSpacing?: number | undefined; relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; strikeWords?: boolean | undefined; underlineWords?: boolean | undefined; overlineWords?: boolean | undefined; combine?: boolean | undefined; rotation?: boolean | 270 | undefined; emphasis?: number | undefined; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined; underline?: boolean | number | undefined; strike?: boolean | "double" | "bold" | "/" | "X" | undefined; face?: SofficeSnapshot | undefined; asianFace?: SofficeSnapshot | undefined}, source = content, paragraphMark = false) => {
-    let turkishCase: boolean | undefined, textTransform: OdtTextTransform | undefined, smallCaps: boolean | undefined, horizontalScale: number | undefined, autoKerning: boolean | undefined, characterSpacing: number | undefined, relief: OdtFontRelief | undefined, shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, strikeWords: boolean | undefined, underlineWords: boolean | undefined, overlineWords: boolean | undefined, combine: boolean | undefined, rotation: boolean | 270 | undefined, emphasis: number | undefined, overline: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined, underline: boolean | number | undefined, strike: boolean | "double" | "bold" | "/" | "X" | undefined, face: SofficeSnapshot | undefined, asianFace: SofficeSnapshot | undefined;
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {turkishCase?: boolean | undefined; textTransform?: OdtTextTransform | undefined; smallCaps?: boolean | undefined; horizontalScale?: number | undefined; autoKerning?: boolean | undefined; characterSpacing?: number | undefined; relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; asianSize?: number | undefined; bold: boolean | undefined; italic: boolean | undefined; strikeWords?: boolean | undefined; underlineWords?: boolean | undefined; overlineWords?: boolean | undefined; combine?: boolean | undefined; rotation?: boolean | 270 | undefined; emphasis?: number | undefined; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined; underline?: boolean | number | undefined; strike?: boolean | "double" | "bold" | "/" | "X" | undefined; face?: SofficeSnapshot | undefined; asianFace?: SofficeSnapshot | undefined}, source = content, paragraphMark = false) => {
+    let turkishCase: boolean | undefined, textTransform: OdtTextTransform | undefined, smallCaps: boolean | undefined, horizontalScale: number | undefined, autoKerning: boolean | undefined, characterSpacing: number | undefined, relief: OdtFontRelief | undefined, shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, asianSize: number | undefined, bold: boolean | undefined, italic: boolean | undefined, strikeWords: boolean | undefined, underlineWords: boolean | undefined, overlineWords: boolean | undefined, combine: boolean | undefined, rotation: boolean | 270 | undefined, emphasis: number | undefined, overline: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined, underline: boolean | number | undefined, strike: boolean | "double" | "bold" | "/" | "X" | undefined, face: SofficeSnapshot | undefined, asianFace: SofficeSnapshot | undefined;
     let sizeScale = 1, sizeDelta = 0, hasStyle = false, namedStyle = 0;
     let rtfBold: boolean | undefined, rtfItalic: boolean | undefined;
     let name = await key(source, element, "style-name");
@@ -273,9 +275,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
           }
           if (!Number.isFinite(sizeDelta) || !Number.isFinite(size ?? sizeScale) || (size ?? sizeScale) <= 0) throw new Error("Invalid ODT font size");
         }
+        asianSize ??= resolved.asianSize;
         turkishCase ??= resolved.turkishCase; textTransform ??= resolved.textTransform; smallCaps ??= resolved.smallCaps; horizontalScale ??= resolved.horizontalScale; autoKerning ??= resolved.autoKerning; characterSpacing ??= resolved.characterSpacing; relief ??= resolved.relief; shadow ??= resolved.shadow; outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition && {...resolved.textPosition, namedStyle: family === "text" && await namedStyles.get(BigInt(record.position)) === 1n}; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; asianFace ??= resolved.asianFace; strikeWords ??= resolved.strikeWords; underlineWords ??= resolved.underlineWords; overlineWords ??= resolved.overlineWords; combine ??= resolved.combine; rotation ??= resolved.rotation; emphasis ??= resolved.emphasis; overline ??= resolved.overline; underline ??= resolved.underline; strike ??= resolved.strike;
         // Complete automatic properties still need their named parent identity.
-        if ((family === "text" ? namedStyle : rtfBold !== undefined && rtfItalic !== undefined) && turkishCase !== undefined && textTransform !== undefined && smallCaps !== undefined && horizontalScale !== undefined && autoKerning !== undefined && characterSpacing !== undefined && relief !== undefined && shadow !== undefined && outline !== undefined && hidden !== undefined && textPosition !== undefined && size !== undefined && bold !== undefined && italic !== undefined && face !== undefined && asianFace !== undefined && strikeWords !== undefined && underlineWords !== undefined && overlineWords !== undefined && combine !== undefined && rotation !== undefined && emphasis !== undefined && overline !== undefined && underline !== undefined && strike !== undefined) return {hasStyle, namedStyle, hasStrike: family === "text" && strike !== undefined, hasUnderline: family === "text" && underline !== undefined, hasFontFamily: family === "text" && face !== undefined, hasFontSize: family === "text" && size !== undefined, rtfBold, rtfItalic, turkishCase, textTransform, smallCaps, horizontalScale, autoKerning, characterSpacing, relief, shadow, outline, hidden, textPosition, size, bold, italic, face, asianFace, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike};
+        if ((family === "text" ? namedStyle : rtfBold !== undefined && rtfItalic !== undefined) && turkishCase !== undefined && textTransform !== undefined && smallCaps !== undefined && horizontalScale !== undefined && autoKerning !== undefined && characterSpacing !== undefined && relief !== undefined && shadow !== undefined && outline !== undefined && hidden !== undefined && textPosition !== undefined && size !== undefined && asianSize !== undefined && bold !== undefined && italic !== undefined && face !== undefined && asianFace !== undefined && strikeWords !== undefined && underlineWords !== undefined && overlineWords !== undefined && combine !== undefined && rotation !== undefined && emphasis !== undefined && overline !== undefined && underline !== undefined && strike !== undefined) return {hasStyle, namedStyle, hasStrike: family === "text" && strike !== undefined, hasUnderline: family === "text" && underline !== undefined, hasFontFamily: family === "text" && face !== undefined, hasFontSize: family === "text" && size !== undefined, rtfBold, rtfItalic, turkishCase, textTransform, smallCaps, horizontalScale, autoKerning, characterSpacing, relief, shadow, outline, hidden, textPosition, size, asianSize, bold, italic, face, asianFace, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike};
         name = await key(owner, style, "parent-style-name");
       }
     }
@@ -295,6 +298,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       face: face ?? inherited?.face ?? (family === "paragraph" ? defaults.face : undefined),
       asianFace: asianFace ?? inherited?.asianFace ?? (family === "paragraph" ? defaults.asianFace : undefined),
       size,
+      asianSize: asianSize ?? inherited?.asianSize ?? (family === "paragraph" ? defaults.asianSize : undefined),
       bold: bold ?? inherited?.bold ?? (family === "paragraph" ? defaults.bold : undefined),
       italic: italic ?? inherited?.italic ?? (family === "paragraph" ? defaults.italic : undefined)};
   };

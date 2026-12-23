@@ -1,3 +1,4 @@
+import { odtScriptSpans } from "./retained-odt-scripts.js";
 import {docxTextAlignments} from "./docx-text-alignment.js";
 import {docxPageNumberFormats} from "./docx-page-size.js";
 import {retainOdtHtml} from "./retained-odt-html.js";
@@ -1765,15 +1766,20 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           span = {position, size: count};
         }
         collapseSpace = false;
-        await markup("<w:r>");
-        await runProperties(token.range.start);
-        await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
-        await add(await escaped(span, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
-        await markup(`</w:${deleted ? "delText" : "t"}></w:r>`);
+        const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;
+        const asianSize = Number(await runs?.asianSizes.get(BigInt(token.range.start)) ?? 24n);
+        const parts = asianSize === (Number(format >> 23n) || 24) ? [{...span, asian: false}] : odtScriptSpans(storage, span, signal);
+        for await (const part of parts) {
+          await markup("<w:r>");
+          await runProperties(token.range.start, part.asian ? asianSize : undefined);
+          await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
+          await add(await escaped(part, false, (format & 49152n) === 49152n));
+          await markup(`</w:${deleted ? "delText" : "t"}></w:r>`);
+        }
       }
     }
   };
-  const runProperties = async (offset: number) => {
+  const runProperties = async (offset: number, asianSize?: number) => {
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
     const background = await runs?.backgrounds.get(BigInt(offset));
@@ -1785,7 +1791,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const spacing = await runs?.spacing.get(BigInt(offset));
     const displacement = Number(numeric & 255n) - 101;
     // Writer defaults ordinary Western text to 12pt, independently of family.
-    const size = Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0);
+    const size = asianSize ?? (Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0));
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     if (inRuby) rubySize ??= halfPoints || 24;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +

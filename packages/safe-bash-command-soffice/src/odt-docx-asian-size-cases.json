@@ -1,0 +1,237 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct createConverter with pinned Noto CJK fonts. Inherited-only fixtures excluded: the reference export loses that property. Fixtures retain the original content.xml and styles.xml bytes only.",
+  "cases": [
+    {
+      "name": "asian",
+      "sourceSHA256": "cc1e2178c2c8cabd856053d574c87d33df0892dcddc2fa988f2855bb71bf0a76",
+      "referenceSHA256": "39b72661b2b95071277266fd6cd00e015edf3750e157ef355b1daa511c45fb85",
+      "runs": [
+        [
+          "中文中文中文中文",
+          48
+        ],
+        [
+          "ABCD1234",
+          24
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "AB",
+          24
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "12",
+          24
+        ]
+      ],
+      "fixtureSHA256": "a51c4cf371042cd18ee3bed3ee0b3b3dbc31ac66f57cd7a62c6ca06ddbcc4860"
+    },
+    {
+      "name": "western",
+      "sourceSHA256": "f2dfc1b130fff17fd4b5aac3e937bdde912ba5dc6183d7dd1e8db8a9e91ec6d6",
+      "referenceSHA256": "2069f5ec198a004978393c4dd7f207ed3aacfa26707e90acda76d61588af33de",
+      "runs": [
+        [
+          "中文中文中文中文",
+          24
+        ],
+        [
+          "ABCD1234",
+          48
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "AB",
+          48
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "12",
+          48
+        ]
+      ],
+      "fixtureSHA256": "af9ee470549a72a3c87fcf589b57f52bca93b7396ef51bf11c4920a9b3b0d920"
+    },
+    {
+      "name": "both",
+      "sourceSHA256": "8d53ac7ef0deea1cfa455632436a71710e692fc30b14b8efc121f30f7801577e",
+      "referenceSHA256": "89e65fc82653015e2812585b11886b79ea94c0aa12561e20ef7b474575a6e2c3",
+      "runs": [
+        [
+          "中文中文中文中文",
+          48
+        ],
+        [
+          "ABCD1234",
+          48
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "AB",
+          48
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "12",
+          48
+        ]
+      ],
+      "fixtureSHA256": "5dfe8ac1ef5e738538fe28fe0684daca0beff2a9af9e071b0e2edf33a3f2d0a4"
+    },
+    {
+      "name": "plain",
+      "sourceSHA256": "e4a93fe1b10e8befa7f9290da80270caed6f6459dde46a60f8c345439bb19dcb",
+      "referenceSHA256": "3a6f96e33f187bcba33e2d33a29931eae66cad1aa3f52caf26594c758bda10e7",
+      "runs": [
+        [
+          "中文中文中文中文",
+          24
+        ],
+        [
+          "ABCD1234",
+          24
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "AB",
+          24
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "12",
+          24
+        ]
+      ],
+      "fixtureSHA256": "37d8407c8a03ccf2399bd1d0276a717320496ec4706e1110bd657079a78a40e5"
+    },
+    {
+      "name": "override-on",
+      "sourceSHA256": "45122b48f529d90174a67196a8719d6725dddec7e84357cb1f72ba0d8e08ef8a",
+      "referenceSHA256": "fd47287bbc3d5020ba05c61e9022b590ef5cb5f6eb2e9feb7de79e6af303e3ff",
+      "runs": [
+        [
+          "中文中文中文中文",
+          48
+        ],
+        [
+          "ABCD1234",
+          24
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "AB",
+          24
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "12",
+          24
+        ]
+      ],
+      "fixtureSHA256": "c8c1ef1f174b5225911198a28910a1d5d94ee2719223dcc994b4c8270a63548d"
+    },
+    {
+      "name": "override-off",
+      "sourceSHA256": "83b116801db966828a518bc45e0e7e1408ec1fd191e2dc2b8958b64fb527c48f",
+      "referenceSHA256": "04efbf7e00fe8202b58ff99ab003b83c3b42932ceaed65506b10f71c95d6ea6c",
+      "runs": [
+        [
+          "中文中文中文中文",
+          24
+        ],
+        [
+          "ABCD1234",
+          24
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "AB",
+          24
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "12",
+          24
+        ]
+      ],
+      "fixtureSHA256": "304b1910c245b2d4fed225c5ccca80ae98cc5d58cab9821047cf60d1c55516f8"
+    },
+    {
+      "name": "mixed",
+      "sourceSHA256": "38cc1ac5eef5b484ecd30699dbeb8122ef3d2123ef8fe8f1a9fa327bf5475438",
+      "referenceSHA256": "dd75c1a69c07b92e0062678544d745b372c4044c81011da5c35df674afa4498f",
+      "runs": [
+        [
+          "中文",
+          48
+        ],
+        [
+          "中文",
+          24
+        ],
+        [
+          "中文中文",
+          48
+        ],
+        [
+          "ABCD1234",
+          24
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "AB",
+          24
+        ],
+        [
+          "中文",
+          48
+        ],
+        [
+          "12",
+          24
+        ]
+      ],
+      "fixtureSHA256": "cbd8a7bae1e1d9985192f054a16eb6ab52aa880c15adeb14f9088b59f7793f20"
+    }
+  ]
+}

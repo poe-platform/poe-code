@@ -35,14 +35,14 @@ export interface Invocation {
   destination: string | undefined;
   readonly sources: MetadataSource[];
   groupFamily: 1 | 4 | undefined;
-  argFormat: boolean; html: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
+  argFormat: boolean; html: boolean; php: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
 }
 export function parseArguments(args: readonly string[], limits: ResourceLimits, echo: EchoMessage[] = []): Invocation {
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
   const result: Invocation = { echo, extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
-    binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
+    binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, php: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
   let valueConvSelector = false;
@@ -91,6 +91,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       continue;
     }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
+    if (option === "-php") { result.php = true; continue; }
     if (option === "-fileorder") {
       const key = value().toLowerCase();
       const name = key.endsWith("#") ? key.slice(0, -1) : key;
@@ -204,8 +205,8 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");
   if (result.groupFamily === 4 && (!result.json || writing)) throw new Error("Group-family qualification outside JSON not yet supported");
   if (result.groupFamily === 1 && (result.csv || result.binary || result.xml || result.tabular || result.template !== undefined || writing)) throw new Error("-G1 requires text extraction in this profile");
-  if ([result.html, result.argFormat, result.json, result.csv, result.binary, result.xml, result.tab || result.tabular, result.template !== undefined].filter(Boolean).length > 1) throw new Error("Conflicting ExifTool output modes");
-  if ((result.html || result.argFormat || result.xml || result.tab || result.tabular || result.template !== undefined) && writing) throw new Error("Presentation modes require extraction");
+  if ([result.html, result.argFormat, result.json, result.php, result.csv, result.binary, result.xml, result.tab || result.tabular, result.template !== undefined].filter(Boolean).length > 1) throw new Error("Conflicting ExifTool output modes");
+  if ((result.html || result.argFormat || result.php || result.xml || result.tab || result.tabular || result.template !== undefined) && writing) throw new Error("Presentation modes require extraction");
   if (result.template !== undefined) {
     const parts = parseTemplate(result.template);
     while (!parts.next().done) { /* Validate the entire template before acquiring files. */ }

@@ -363,6 +363,7 @@ Limits:
           return await finish(1);
         }
         const json: string[] = [];
+        const php: string[] = [];
         const xml: string[] = [];
         const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
         const assignment = invocation.assignments.length === 1 ? invocation.assignments[0] : undefined;
@@ -547,13 +548,14 @@ Limits:
             continue;
           }
           read++;
-          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
-          if (invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
+          if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
             const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
-            if (invocation.xml) xml.push(rendered);
+            if (invocation.php) php.push(rendered);
+            else if (invocation.xml) xml.push(rendered);
             else await output(rendered);
             continue;
           }
@@ -626,6 +628,10 @@ Limits:
           }
         }
         if (invocation.json && !writing) await output("[" + json.join(",\n") + "]\n");
+        if (invocation.php) {
+          await output("Array(" + php.join(",\n") + ");\n");
+          if (!invocation.quiet && invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
+        }
         if (invocation.xml) {
           const footer = "</rdf:RDF>\n";
           const length = xmlHeader.length + footer.length;
@@ -706,7 +712,7 @@ export function evalSyncExiftool(
     if (invocation.destination !== undefined && (!writing || invocation.destination === "-" || invocation.destination.includes("%") || invocation.destination.endsWith("/"))) {
       return undefined;
     }
-    if (invocation.csv && invocation.files.length > 1) {
+    if ((invocation.csv || invocation.php && !invocation.quiet) && invocation.files.length > 1) {
       return undefined;
     }
     if (invocation.destination !== undefined && invocation.files.length > 1) {
@@ -721,6 +727,7 @@ export function evalSyncExiftool(
       out += text;
     };
     const json: string[] = [];
+    const php: string[] = [];
     const xml: string[] = [];
     const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
     let updated = 0, created = 0, unchanged = 0, textRead = 0;
@@ -775,13 +782,14 @@ export function evalSyncExiftool(
       if (invocation.fast === 2 && !png) return undefined;
       const metadata = jpeg ? inspectJpeg(bytes, resources, invocation.composite).tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
-      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
       sortTags(rawChosen, invocation, resources);
       const chosen = printConverted(rawChosen, invocation, resources);
-      if (invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
+      if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
         const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
-        if (invocation.xml) xml.push(rendered);
+        if (invocation.php) php.push(rendered);
+        else if (invocation.xml) xml.push(rendered);
         else emit(rendered);
         continue;
       }
@@ -853,6 +861,7 @@ export function evalSyncExiftool(
       }
     }
     if (invocation.json && !writing) emit("[" + json.join(",\n") + "]\n");
+    if (invocation.php) emit("Array(" + php.join(",\n") + ");\n");
     if (invocation.xml) emit(xmlHeader + xml.join("") + "</rdf:RDF>\n");
     if (csv) emit(csv.render());
     if (!invocation.quiet && textRead && invocation.files.length > 1) emit(String(textRead).padStart(5) + " image files read\n");

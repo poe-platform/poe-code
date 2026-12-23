@@ -76,6 +76,23 @@ export function encodeJsonScalar(value: string, options: ScalarOptions = {}): st
   return output + '"';
 }
 
+/** ExifTool 13.59 PHP text policy; numbers retain their original spelling. */
+export function encodePhpScalar(value: string, quote = false): string {
+  if (!quote && numericSpelling(value)) return value;
+  let end = value.length;
+  while (end && value.charCodeAt(end - 1) === 0) end--;
+  let output = '"';
+  for (let index = 0; index < end; index++) {
+    const code = value.charCodeAt(index);
+    const escape = jsonEscapes[code];
+    if (escape) output += escape;
+    else if (code === 36) output += "\\$";
+    else if (code < 32 || code === 127) output += "\\x" + code.toString(16).toUpperCase().padStart(2, "0");
+    else output += value[index];
+  }
+  return output + '"';
+}
+
 /** Plain text display only; do not use to reconstruct stored metadata. */
 export function printable(value: string, options: ScalarOptions = {}): string {
   admit(value, options);

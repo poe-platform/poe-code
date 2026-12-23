@@ -3,7 +3,7 @@ import { parseTemplate, type Invocation } from "./arguments.js";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
 import { escapeValue } from "./escaping.js";
-import { encodeJsonScalar, printable } from "./scalar.js";
+import { encodeJsonScalar, encodePhpScalar, printable } from "./scalar.js";
 import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
@@ -17,7 +17,7 @@ export function sortTags(tags: MetadataTag[], invocation: Invocation, resources:
   // before allocation. Comparisons charge the lengths of the selected keys.
   resources.admit("retained", tags.length * 192);
   const groups = new Map<string, number>();
-  const byName = (invocation.style !== "description" && invocation.style !== "long") || invocation.json || invocation.xml || invocation.csv;
+  const byName = (invocation.style !== "description" && invocation.style !== "long") || invocation.json || invocation.php || invocation.xml || invocation.csv;
   const entries = tags.map(tag => {
     resources.admit("work", tag.group.length + tag.name.length + 1);
     if (grouped && !groups.has(tag.group)) groups.set(tag.group, groups.size);
@@ -35,6 +35,39 @@ export function sortTags(tags: MetadataTag[], invocation: Invocation, resources:
 }
 
 export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string {
+  if (invocation.php) {
+    resources.admit("work", tags.length + invocation.tags.length + 1);
+    const extent = file.length + 32 + tags.reduce((sum, tag) => {
+      resources.admit("work", tag.listValues?.length ?? 0);
+      return sum + tag.name.length + tag.group.length + tag.value.length + 32
+        + (tag.listValues?.reduce((size, value) => size + value.length + 16, 0) ?? 0);
+    }, 0)
+      + invocation.tags.reduce((sum, name) => sum + name.length + 32, 0);
+    // Admit scans, escaping, keys, rows, both joins and final UTF-8 encoding
+    // before allocation. The command charges actual output bytes once.
+    resources.admit("work", extent * 16);
+    resources.admit("decoded", extent * 8);
+    resources.admit("retained", extent * 64);
+    const entries = ['  "SourceFile" => ' + encodePhpScalar(file, true)];
+    const names = new Set<string>(["SourceFile"]);
+    const present = new Set(tags.map(tag => tag.name));
+    for (const tag of tags) {
+      const name = invocation.groupFamily === 1 ? tag.group + ":" + tag.name : tag.name;
+      if (names.has(name)) continue;
+      names.add(name);
+      const quote = invocation.quoteScalars || stringMetadataTags.has(tag.name) || stringMetadataTags.has(tag.name.split("-")[0]!);
+      const value = tag.listValues
+        ? "Array(" + tag.listValues.map(item => encodePhpScalar(item, quote)).join(",") + ")"
+        : encodePhpScalar(tag.value, quote);
+      entries.push("  " + encodePhpScalar(name, true) + " => " + value);
+    }
+    if (invocation.missing) for (const name of invocation.tags) {
+      if (present.has(name) || names.has(name) || invocation.excludedTags.has(name.toLowerCase())) continue;
+      names.add(name);
+      entries.push("  " + encodePhpScalar(name, true) + ' => "-"');
+    }
+    return "Array(\n" + entries.join(",\n") + "\n)";
+  }
   if (invocation.tab && !invocation.tabular) {
     resources.admit("work", tags.length + invocation.tags.length);
     const extent = tags.reduce((sum, tag) => sum + tag.name.length * 2 + tag.group.length + tag.value.length + 64, 0)

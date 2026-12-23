@@ -18,6 +18,7 @@ flowchart LR
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
+| Read a PHP array | `exiftool -php -ISO -Artist /image.jpg` |
 | Read tab-separated labels and values | `exiftool -t -s -Title /image.png` |
 | Read a single value | `exiftool -n -s3 -ImageWidth /image.png` |
 | Set a title         | `exiftool -Title=Example /image.png`     |
@@ -37,6 +38,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 Select tags by name, group, or wildcard: `-EXIF:Artist`, `-XMP:all`, and `-GPS*`. `-x XMP:Title` excludes a matching group/tag; `-j -G1` qualifies JSON keys such as `IFD0:Artist`. GPS extraction remains available through `-GPSLatitude` and related tags.
+
+`-php` emits selected metadata as PHP array text, retaining numeric values such as ISO and quoting filenames and descriptive strings. Strings escape PHP interpolation and control characters. `-q` suppresses the multi-file summary on stderr. SDK callers use `format: "php"`; extraction leaves input files unchanged.
 
 Use `-d "%Y-%m-%d %H:%M:%S"` to format stored dates, including numeric timezone offsets with `%z`; `-n` and per-tag `#` keep raw values. `-sep "/"` joins list members, including JSON output, without splitting commas inside members. The SDK exposes `dateFormat` and `separator`. Supported `-api NAME=VALUE` settings are `DateFormat`, `ListJoin`, `PrintConv`, `Duplicates`, `Composite`, and `StructFormat=JSON|JSONQ`; SDK callers use `api`. `ListJoin` changes text presentation while JSON retains arrays. Unsupported date conversions and API settings fail explicitly; expressions are never evaluated.
 

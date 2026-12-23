@@ -2533,7 +2533,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const link of story.elements(index, story.count, [name], true)) {
                     const id = await story.attribute(link, "id");
                     storyHref = id ? await storyLinks.get(await retain(story.xml.value(id, true))) : undefined;
-                    const anchor = !id && pdf ? await story.attribute(link, "anchor") : undefined;
+                    const anchor = !id && (pdf || documentBlocks.preserveTextCase) ? await story.attribute(link, "anchor") : undefined;
                     if (anchor?.length) storyHref = await retain((async function* () {
                       yield encoder.encode("#");
                       yield* story.xml.value(anchor, true);

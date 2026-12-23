@@ -1,0 +1,161 @@
+{
+  "reference": "LibreOfficeDev 24.8.8.0.0 Emscripten, @matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "internal-header-element",
+      "fixture": "internal-header-element.docx",
+      "story": "header",
+      "inputSHA256": "56b2079ff358072d0f08227a36c624f036829475fb951bce17bbf822b63b5c07",
+      "outputSHA256": "3b1b05706693a7d427cd39b5dcd253ee7ebef42537475964c8570f8456fe7986",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "#Topic"
+        }
+      ],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    },
+    {
+      "name": "internal-footer-element",
+      "fixture": "internal-footer-element.docx",
+      "story": "footer",
+      "inputSHA256": "2a8880bc395583443a068512581656b1e07dc1fe20dbd9baf412d13e6bfba7ea",
+      "outputSHA256": "7c2f6fcae0ea3b30dfc2f824557285c5256ab6659c6c2dba5eeb847cd90a0127",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "#Topic"
+        }
+      ],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    },
+    {
+      "name": "internal-body-element",
+      "fixture": "internal-body-element.docx",
+      "story": "body",
+      "inputSHA256": "1a2f9ead2501dae62120afaf851eb88ed895b9d84d5924272d15caed65fe77c2",
+      "outputSHA256": "4e2be9b5fbd5ab9f1c6c35ac84805f052fe873b35d698f18588cc61e3685fbd7",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "#Topic"
+        }
+      ],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    },
+    {
+      "name": "external-header-element",
+      "fixture": "../docx-story-external-links/external-header-element.docx",
+      "story": "header",
+      "inputSHA256": "b057cf39db0816de0bfa47b76eb174bfb9e67c4d27a953f5cc2d5b99ead6cb34",
+      "outputSHA256": "addd53519fa5ab6a5f39285d85b7657dcf88775d6bbfef7f497f923b436a8d8e",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "https://example.org/guide?topic=one&lang=en#part"
+        }
+      ],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    },
+    {
+      "name": "external-footer-element",
+      "fixture": "../docx-story-external-links/external-footer-element.docx",
+      "story": "footer",
+      "inputSHA256": "45b1e429fa2beb23ec5a6da5e7232e41859c00f0f44cb0e2b26a915cc575ffff",
+      "outputSHA256": "6dc43de14a8413eba29d8755dd85aa94770971edaa6135af430f9485578c757b",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "https://example.org/guide?topic=one&lang=en#part"
+        }
+      ],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    },
+    {
+      "name": "external-body-element",
+      "fixture": "../docx-story-external-links/external-body-element.docx",
+      "story": "body",
+      "inputSHA256": "f9ef0c5a0a07ad582e0e59424446a6dadf367e54de7f9a5120dcf1e9f3b1cdd0",
+      "outputSHA256": "ac4ab6aef1a43dfe8574a6d1bdbf5213e34cce5312016eded5bafdad24590acb",
+      "links": [
+        {
+          "text": "Open guide",
+          "href": "https://example.org/guide?topic=one&lang=en#part"
+        }
+      ],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    },
+    {
+      "name": "plain-body-plain",
+      "fixture": "../docx-story-external-links/plain-body-plain.docx",
+      "story": "body",
+      "inputSHA256": "16338654c51de4c585dc2b75b87054cb008546ad434b231c073ac897652634b1",
+      "outputSHA256": "8d1b9cb57074b92a7f3b9c7683e0c478912b59e781b6abdd88cbb59fc0f22390",
+      "links": [],
+      "bookmarks": [
+        {
+          "kind": "bookmark-start",
+          "name": "Topic"
+        },
+        {
+          "kind": "bookmark-end",
+          "name": "Topic"
+        }
+      ]
+    }
+  ]
+}

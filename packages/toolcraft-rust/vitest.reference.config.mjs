@@ -19,6 +19,9 @@ export default defineConfig({
       name: "toolcraft-rust-reference",
       enforce: "pre",
       resolveId(name, importer) {
+        if (name === "tiny-mcp-client" && ["mcp-proxy-parity", "sdk-parity"].some(suite => importer === path(`tests/${suite}.test.ts`))) {
+          return this.resolve(name, path("../toolcraft/src/mcp-proxy.ts"), { skipSelf: true });
+        }
         if (safeBashSuites.some(suite => importer === path(`../toolcraft/src/${suite}.test.ts`))) {
           if (["toolcraft/safe-bash", "./safe-bash.js"].includes(name)) return path("dist/safe-bash.js");
           if (name === "./index.js") return path("tests/definition-entry.mjs");

@@ -148,6 +148,8 @@ Read DCX with `magick input.dcx output.png` or `magick dcx:input.dcx output.png`
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. `-ift` reconstructs magnitude/phase pairs and `+ift` reconstructs real/imaginary pairs with a portable inverse transform, preserving signed floating-point samples. `-fft` produces centered magnitude/phase planes; `+fft` produces real/imaginary planes. Forward transforms use portable numerical FFTs, normalize by the pixel count by default, and extend inputs to an even square using virtual pixels. No FFTW installation is needed.
 
+Read the first 24-bit Alias PIX RLE frame with `magick PIX:input.pix[0] -depth 8 RGBA:output.raw`. Runs may span rows; decoded pixels are opaque. Indexed PIX, multiple frames, and PIX output are not supported.
+
 MTV input (`image.mtv` or `mtv:image`) supports conversion and identification of RGB images, including concatenated frames. Metadata reads skip pixels; retained decoding bounds reads and checks storage limits and cancellation.
 
 CUT input (`image.cut` or `CUT:image`) reads Dr. Halo grayscale rasters with literal and repeated pixels for conversion and identification. External `.PAL` files are not loaded.

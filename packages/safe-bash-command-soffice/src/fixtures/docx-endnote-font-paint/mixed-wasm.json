@@ -1,0 +1,61 @@
+{
+  "reference": {"name":"@matbee/libreoffice-converter","version":"2.7.2","gitHead":"b72a3d584bc28c5111afafcf25def7a24fb5fcb0","dist":{"tarball":"https://registry.npmjs.org/@matbee/libreoffice-converter/-/libreoffice-converter-2.7.2.tgz","integrity":"sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="},"wasmSha256":"ea3d8f3b69bd1e586a8ea973e0dfa61c758612fcc529dc94ac2e30519f8b4f7b","dataSha256":"8f4e98aa67e108e161cecc7906d7ac0dd3941ef9347f999c3b9dbc049f165020"},
+  "packageParts": {"[Content_Types].xml":"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/><Override PartName=\"/word/endnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml\"/><Override PartName=\"/word/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/></Types>","_rels/.rels":"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"},
+  "samples": [
+    {
+      "kerning": false,
+      "inputSha256": "6be7de9ccda96949cfb58bade3b3a4e966b3a88a15b48dd796a4a3a041fab07f",
+      "pdfSha256": "8287a46bb6361821933bfdbc82ba68a74f3d499f79dd67c659793d8cfd49970f",
+      "note": [
+        {"text":"i","x":90.1,"y":651.6,"size":12,"font":"BAAAAA+LiberationSans"},
+        {"text":"t","x":92.75,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"},
+        {"text":"t","x":95.797,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":98.85,"y":651.6,"size":16,"font":"CAAAAA+LiberationSerif-BoldItalic"},
+        {"text":"A","x":109.506,"y":651.6,"size":16,"font":"CAAAAA+LiberationSerif-BoldItalic"},
+        {"text":"f","x":120.2,"y":651.6,"size":9,"font":"DAAAAA+LiberationMono"},
+        {"text":"f","x":125.60000000000001,"y":651.6,"size":9,"font":"DAAAAA+LiberationMono"},
+        {"text":"t","x":131,"y":656.35,"size":7,"font":"BAAAAA+LiberationSans"},
+        {"text":"t","x":132.932,"y":656.35,"size":7,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":134.85,"y":651.6,"size":8.8,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":141.70520000000002,"y":651.6,"size":8.8,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":148.6,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"},
+        {"text":"V","x":155.926,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"}
+      ],
+      "paths": [
+        {"segments":[{"kind":"rect","x":92.7,"y":649.25,"width":6.049999999999997,"height":12.649999999999977}],"fillColor":{"r":1,"g":1,"b":0},"fillAlpha":1,"strokeWidth":0.1,"fillRule":"evenodd","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]},
+        {"segments":[{"kind":"move","x":92.75,"y":654.5},{"kind":"line","x":98.85,"y":654.5}],"strokeColor":{"r":0,"g":0,"b":0},"strokeAlpha":1,"strokeWidth":0.6,"strokeMatrix":[1,0,0,1,92.75,651.6],"fillRule":"nonzero","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]},
+        {"segments":[{"kind":"move","x":92.65,"y":650.4},{"kind":"line","x":98.75,"y":650.4}],"strokeColor":{"r":0,"g":0,"b":0},"strokeAlpha":1,"strokeWidth":0.6,"strokeMatrix":[1,0,0,1,92.65,651.6],"fillRule":"nonzero","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]},
+        {"segments":[{"kind":"move","x":90,"y":671.6},{"kind":"line","x":234,"y":671.6},{"kind":"line","x":234,"y":672.1},{"kind":"line","x":90,"y":672.1},{"kind":"line","x":90,"y":671.6},{"kind":"close"}],"fillColor":{"r":0,"g":0,"b":0},"fillAlpha":1,"strokeColor":{"r":0,"g":0,"b":0},"strokeAlpha":1,"strokeWidth":0.1,"strokeMatrix":[1,0,0,1,0,0],"fillRule":"evenodd","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]}
+      ],
+      "residualX": {"command":[0.0,0.0,0.0,0.0,0.0,-0.0,-0.0,0,-0.001067381,0.011865234,0.016265234,-0.018934766,-0.018934766],"sync":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,-0.001067,0.011865,0.016265,-0.018935,-0.018935]}
+    },
+    {
+      "kerning": true,
+      "inputSha256": "02b079c2f28eadf659f2263e27ea0c0d45bf73fd89439e79ae190b3bdc50a294",
+      "pdfSha256": "51bc0303b34ec032380764477c02a95efb08d84c7e398ae9a482805377e59e93",
+      "note": [
+        {"text":"i","x":90.1,"y":651.6,"size":12,"font":"BAAAAA+LiberationSans"},
+        {"text":"t","x":92.75,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"},
+        {"text":"t","x":95.797,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":98.85,"y":651.6,"size":16,"font":"CAAAAA+LiberationSerif-BoldItalic"},
+        {"text":"A","x":109.506,"y":651.6,"size":16,"font":"CAAAAA+LiberationSerif-BoldItalic"},
+        {"text":"f","x":120.2,"y":651.6,"size":9,"font":"DAAAAA+LiberationMono"},
+        {"text":"f","x":125.60000000000001,"y":651.6,"size":9,"font":"DAAAAA+LiberationMono"},
+        {"text":"t","x":131,"y":656.35,"size":7,"font":"BAAAAA+LiberationSans"},
+        {"text":"t","x":132.932,"y":656.35,"size":7,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":134.85,"y":651.6,"size":8.8,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":141.70520000000002,"y":651.6,"size":8.8,"font":"BAAAAA+LiberationSans"},
+        {"text":"A","x":148.6,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"},
+        {"text":"V","x":155.112,"y":651.6,"size":11,"font":"BAAAAA+LiberationSans"}
+      ],
+      "paths": [
+        {"segments":[{"kind":"rect","x":92.7,"y":649.25,"width":6.049999999999997,"height":12.649999999999977}],"fillColor":{"r":1,"g":1,"b":0},"fillAlpha":1,"strokeWidth":0.1,"fillRule":"evenodd","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]},
+        {"segments":[{"kind":"move","x":92.75,"y":654.5},{"kind":"line","x":98.85,"y":654.5}],"strokeColor":{"r":0,"g":0,"b":0},"strokeAlpha":1,"strokeWidth":0.6,"strokeMatrix":[1,0,0,1,92.75,651.6],"fillRule":"nonzero","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]},
+        {"segments":[{"kind":"move","x":92.65,"y":650.4},{"kind":"line","x":98.75,"y":650.4}],"strokeColor":{"r":0,"g":0,"b":0},"strokeAlpha":1,"strokeWidth":0.6,"strokeMatrix":[1,0,0,1,92.65,651.6],"fillRule":"nonzero","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]},
+        {"segments":[{"kind":"move","x":90,"y":671.6},{"kind":"line","x":234,"y":671.6},{"kind":"line","x":234,"y":672.1},{"kind":"line","x":90,"y":672.1},{"kind":"line","x":90,"y":671.6},{"kind":"close"}],"fillColor":{"r":0,"g":0,"b":0},"fillAlpha":1,"strokeColor":{"r":0,"g":0,"b":0},"strokeAlpha":1,"strokeWidth":0.1,"strokeMatrix":[1,0,0,1,0,0],"fillRule":"evenodd","clipRect":[0,0.028,611.971,791.999],"clipPaths":[{"segments":[{"kind":"rect","x":0,"y":0.028,"width":611.971,"height":791.971}],"fillRule":"evenodd"}]}
+      ],
+      "residualX": {"command":[0.0,0.0,0.0,0.0,0.0,-0.0,-0.0,0,-0.001067381,0.011865234,0.016265234,-0.018934766,-0.018934766],"sync":[0.0,0.016016,0.016016,0.02832,0.02832,0.02207,0.02207,0.023828,0.030828,0.063477,0.077808,0.052539,0.052539]}
+    }
+  ],
+  "previousAssertions": {"sourceCommit":"a077edb715aa578ea2c50bb4e2b0d9df101846b9","command":{"lastA":148.581065,"lastV":155.101659},"sync":{"lastA":148.652539,"lastV":155.173047}}
+}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
@@ -6,6 +7,7 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import reference from "./fixtures/docx-endnote-font-paint/wasm.json" with {type: "json"};
+import mixedReference from "./fixtures/docx-endnote-font-paint/mixed-wasm.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -87,24 +89,34 @@ function mixedNote(kerning = false) {
     ["AV", "Arial", 11, kerning ? '<w:kern w:val="2"/>' : ""]
   ] as const;
   const xml = `<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="1"><w:p><w:r><w:endnoteRef/></w:r>${runs.map(([text, font, size, properties]) => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size * 2}"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p></w:endnote></w:endnotes>`;
-  return createStoredZipArchive({...base, "word/endnotes.xml": new TextEncoder().encode(xml)});
+  // Keep the reduced fixture's document parts intact, adding only the package
+  // metadata required to open this exact generated input in LibreOffice WASM.
+  const packageParts = Object.fromEntries(Object.entries(mixedReference.packageParts).map(([name, value]) => [name, new TextEncoder().encode(value)]));
+  return createStoredZipArchive({...base, ...packageParts, "word/endnotes.xml": new TextEncoder().encode(xml)});
 }
 for (const route of ["command", "sync"] as const) for (const kerning of [false, true])
 it(`preserves mixed endnote run layout and decorations (${route}, kerning=${kerning})`, async () => {
-  const page = (await convert(mixedNote(kerning), route)).getPage(0), display = page.evaluateDisplayList();
+  const input = mixedNote(kerning), expected = mixedReference.samples.find(sample => sample.kerning === kerning)!;
+  assert.equal(createHash("sha256").update(input).digest("hex"), expected.inputSha256, "exact WASM reference input");
+  const page = (await convert(input, route)).getPage(0), display = page.evaluateDisplayList();
   const note = display.glyphs.slice(-13);
   assert.equal(note.map(g => g.unicode).join(""), "ittAAffttAAAV");
+  assert.equal(display.glyphs.slice(0, -13).map(g => g.unicode).join(""), "Before iafter.Second body paragraph.");
   // Completed Arial tt and Times AA portions advance by 6.1pt and 21.35pt.
   // Internal glyph paint, shaping, tracking, scripts and decoration widths stay unchanged.
   const shaped = route === "sync" && kerning;
   const origins = shaped
-    ? [90, 92.666016, 95.713016, 98.77832, 109.43432, 120.12207, 125.52207, 130.923828, 132.862828, 134.813477, 141.683008, 148.552539, 155.073047]
-    : [90, 92.664, 95.711, 98.764, 109.42, 120.114, 125.514, 130.914, 132.844933, 134.775865, 141.635465, 148.495065, kerning ? 155.015659 : 155.821065];
+    ? [90, 92.666016, 95.713016, 98.77832, 109.43432, 120.12207, 125.52207, 130.923828, 132.862828, 134.813477, 141.683008, 148.552539]
+    : [90, 92.664, 95.711, 98.764, 109.42, 120.114, 125.514, 130.914, 132.844933, 134.775865, 141.635465, 148.495065, 155.821065];
   const fonts = ["LiberationSans", "LiberationSans", "LiberationSans", "LiberationSerif-BoldItalic", "LiberationSerif-BoldItalic", "LiberationMono", "LiberationMono", ...Array<string>(6).fill("LiberationSans")];
   const sizes = [12, 11, 11, 16, 16, 9, 9, 7, 7, 8.8, 8.8, 11, 11];
   for (const [index, glyph] of note.entries()) {
     // The 12pt label advances by 2.65pt instead of 2.664pt; the shaped route is separate.
-    close(glyph.matrix[4], origins[index]! + 0.1 - (!shaped && index > 0 ? 0.014 : 0), "mixed run paint origin");
+    if (kerning && index === 12) {
+      // Compare the pair independently of preceding tracking/script layout.
+      // Absolute residuals and the superseded measurements are retained with the reference.
+      close(glyph.matrix[4] - note[11]!.matrix[4], expected.note[12]!.x - expected.note[11]!.x, "WASM kerned AV paint advance");
+    } else close(glyph.matrix[4], origins[index]! + 0.1 - (!shaped && index > 0 ? 0.014 : 0), "mixed run paint origin");
     close(glyph.baselineY, index === 7 || index === 8 ? 656.35 : 651.6, "mixed run baseline");
     assert.equal(glyph.fontName, fonts[index]);
     assert.equal(glyph.fontSize, sizes[index]);

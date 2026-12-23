@@ -2320,7 +2320,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       // Revision history follows the current run properties.
                       if (propertyName === "rPrChange") break;
                       if (propertyName === "vanish") { if (documentBlocks.preserveHiddenText) style.hidden = !["0", "false", "off"].includes(await value(story, property, "val") ?? ""); continue; }
-                      if (propertyName === "position") { style.position = docxRunPosition(await value(story, property, "val") ?? ""); continue; }
+                      if (propertyName === "position") { style.position = docxRunPosition(await value(story, property, "val") ?? "") || undefined; continue; }
                       if (propertyName === "sz") { style.size = docxRunSize(await value(story, property, "val") ?? ""); continue; }
                       if (propertyName === "b") style.bold = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "i") style.italic = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
@@ -2390,6 +2390,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         const alignment = ((inherited ?? 0n) >> 48n & 3n);
                         style.baselineReset = documentBlocks.preserveTextCase && alignment === 3n || undefined;
                         const verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
+                        style.position ??= -Number(await storyRuns?.positions.get(BigInt(element.name.start)) ?? 0n) || undefined;
                         if (style.position !== undefined) painted = {...style, fontFamily,
                           baselineRise: docxPosition(style.position, style.size ?? 11, style.bold, style.italic, fontFamily).baselineRise};
                         else if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily, style.emphasis)};

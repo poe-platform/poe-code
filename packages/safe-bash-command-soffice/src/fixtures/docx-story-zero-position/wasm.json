@@ -1,0 +1,200 @@
+{
+  "reference": "LibreOffice 24.8.8 Emscripten, @matbee/libreoffice-converter 2.7.2 (b72a3d584bc28c5111afafcf25def7a24fb5fcb0)",
+  "archive": "word-editable-story-position-parity.tar.xz",
+  "archiveSHA256": "2dae4a53ed2b8d76d145e42f4eaba1523a7b451a6812d4adf6cbbd320f2e26ee",
+  "inputs": "Unmodified editable-story-position-{name}-{inherited|inherited-reset}-explicit-style-script.docx. The archive verifies these character-style vertAlign inputs render identically to the recorded original WASM PDFs. ODT positions come from the matching WASM exports.",
+  "cases": [
+    {
+      "name": "raise-header",
+      "story": "header",
+      "sha256": {
+        "zero": "11de05fc4c1a7847bce6fca726a94fb3c3ff2076e8918451931879f196285217",
+        "inherited": "fe858a1f485fb9a7c131718b289943afda0d5482e2da6773e1c7133fbfb00c39"
+      },
+      "position": "super 58%",
+      "spans": [
+        {
+          "text": "Mixed Case",
+          "font": "LiberationSans",
+          "size": 10.4,
+          "x": 54.1,
+          "y": 27.75
+        },
+        {
+          "text": " Normal",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 109.0,
+          "y": 34.9
+        },
+        {
+          "text": "Body",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 54.1,
+          "y": 196.9
+        }
+      ]
+    },
+    {
+      "name": "raise-footer",
+      "story": "footer",
+      "sha256": {
+        "zero": "9314b99fe9683f9f1cfd006f30ca157ccff1c4542656de78d50262d0ce42efa8",
+        "inherited": "7a7d536010020063ec9d51cf4104be6dec9391ca96c584613f9a3aada542f240"
+      },
+      "position": "super 58%",
+      "spans": [
+        {
+          "text": "Mixed Case",
+          "font": "LiberationSans",
+          "size": 10.4,
+          "x": 54.1,
+          "y": 763.05
+        },
+        {
+          "text": " Normal",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 109.0,
+          "y": 770.2
+        },
+        {
+          "text": "Body",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 54.1,
+          "y": 196.9
+        }
+      ]
+    },
+    {
+      "name": "raise-body",
+      "story": "body",
+      "sha256": {
+        "zero": "139a03835f7a3bc1e69b4f6cf9294a3613c016791c5c9ee116f86240a1cb1183",
+        "inherited": "e571ffc6b252d005a62926b2f0bc6949af09aac7fec5705cefac3261ba48ab44"
+      },
+      "position": "super 58%",
+      "spans": [
+        {
+          "text": "Header",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 54.1,
+          "y": 34.9
+        },
+        {
+          "text": "Mixed Case",
+          "font": "LiberationSans",
+          "size": 10.4,
+          "x": 54.1,
+          "y": 189.75
+        },
+        {
+          "text": " Normal",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 109.0,
+          "y": 196.9
+        }
+      ]
+    },
+    {
+      "name": "lower-header",
+      "story": "header",
+      "sha256": {
+        "zero": "fd3487b5af925fb43729a298b77db055610122d4de480549a04ca95c4007816b",
+        "inherited": "57ce2a54f1788581bdcc427c3f2b2359b83feb81624e28456086dafcd90f5c05"
+      },
+      "position": "sub 58%",
+      "spans": [
+        {
+          "text": "Mixed Case",
+          "font": "LiberationSans",
+          "size": 10.4,
+          "x": 54.1,
+          "y": 36.5
+        },
+        {
+          "text": " Normal",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 109.0,
+          "y": 34.9
+        },
+        {
+          "text": "Body",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 54.1,
+          "y": 196.9
+        }
+      ]
+    },
+    {
+      "name": "lower-footer",
+      "story": "footer",
+      "sha256": {
+        "zero": "8f42918ce67c024327f3452bf25e4a245127e859a6d605fd2718dd8fc000f2dc",
+        "inherited": "f013e54a37d4d06aa02040495c31107bf8353bf02c66bdf891e929d6eb5223cc"
+      },
+      "position": "sub 58%",
+      "spans": [
+        {
+          "text": "Mixed Case",
+          "font": "LiberationSans",
+          "size": 10.4,
+          "x": 54.1,
+          "y": 771.8
+        },
+        {
+          "text": " Normal",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 109.0,
+          "y": 770.2
+        },
+        {
+          "text": "Body",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 54.1,
+          "y": 196.9
+        }
+      ]
+    },
+    {
+      "name": "lower-body",
+      "story": "body",
+      "sha256": {
+        "zero": "55243ac82098080b29b2e01d5d95149a2dd0199a792f8046311068f557ba58d2",
+        "inherited": "998e2be70b8de33ae5b578d2744aee9797f055a40bfef0d996bfb04a628f5592"
+      },
+      "position": "sub 58%",
+      "spans": [
+        {
+          "text": "Header",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 54.1,
+          "y": 34.9
+        },
+        {
+          "text": "Mixed Case",
+          "font": "LiberationSans",
+          "size": 10.4,
+          "x": 54.1,
+          "y": 198.5
+        },
+        {
+          "text": " Normal",
+          "font": "LiberationSans",
+          "size": 18.0,
+          "x": 109.0,
+          "y": 196.9
+        }
+      ]
+    }
+  ]
+}

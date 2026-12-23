@@ -639,7 +639,7 @@ Limits:
             let fileErrors = false;
             for (const tag of chosen) {
               await yieldTurn(context.signal);
-              const extension = tagOutputExtension(tag, invocation.tagExtensionFilters, resources);
+              const extension = tagOutputExtension(tag, invocation, resources);
               if (extension === undefined) continue;
               const destination = outputPath(invocation.tagOut.format, file, 0, resources, undefined, tag.name, extension).path;
               const path = virtualPath(context.cwd, destination, resources);

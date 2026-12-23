@@ -42,6 +42,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Combine `-W %t.%s` with `-b` to extract JPEG thumbnails as `ThumbnailImage.jpg` and text such as `Artist` as `Artist.txt`, without adding newlines. `%s` follows the extracted data: JPEG bytes use `jpg`, ICC profiles `icc`, XMP packets `xmp`, and other values use `txt` or `dat` when they contain NUL. The SDK uses `tagOut: { format: "%t.%s" }, format: "binary"`. Binary exports retain the existing file collision, append, overwrite, resource limit, and cancellation behavior.
+
 `-htmlDump` renders a JPEG HTML byte dump followed by the selected metadata table. Addresses are relative to the TIFF header, or file offset zero when EXIF is absent. Append a decimal offset, such as `-htmlDump100`, to choose the address origin. SDK callers use `htmlDump: true` or `htmlDump: 100`. The dump includes hexadecimal bytes, printable characters and EXIF directory labels; extraction preserves the original files and shares the normal resource limits.
 
 Read an alternate virtual file with `-srcfile other.jpg -ISO -Artist image.jpg`, or use `-srcfile %f.jpg` to expand each operand's base filename. Only the selected source is read; extraction preserves both files. SDK callers use `sourceFile: "other.jpg"` or `sourceFile: "%f.jpg"`. This profile supports one source format for extraction; repeated sources, stdin sources and writes with `-srcfile` are rejected.

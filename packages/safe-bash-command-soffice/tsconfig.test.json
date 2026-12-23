@@ -2,12 +2,11 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "types": [
-      "node"
-    ]
+    "types": ["node"],
+    "paths": {
+      "#font-tables": ["./src/font-tables.ts"]
+    }
   },
-  "include": [
-    "src"
-  ],
+  "include": ["src"],
   "exclude": []
 }

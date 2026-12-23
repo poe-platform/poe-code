@@ -117,3 +117,10 @@ it("keeps borrowed reads and writes within 4 KiB for wide scanlines", async () =
     expect(Math.max(...write.mock.calls.map(([, chunk]) => chunk.length))).toBeLessThanOrEqual(4096);
   } finally { await storage.close(); await fs.destroy(); }
 });
+
+it("does not mistake WBMP pixel bytes for an RLA revision marker", async () => {
+  const bytes = new Uint8Array(36); bytes.set([0, 0, 8, 32]); bytes[26] = 255; bytes[27] = 254;
+  expect(readImageMetadata(bytes)).toMatchObject({ format: "wbmp", width: 8, height: 32 });
+  expect(await readImageMetadataFromSource(source(bytes), new AbortController().signal)).toMatchObject({ format: "wbmp", width: 8, height: 32 });
+  expect(decodeImage(bytes).data.length).toBe(8 * 32 * 4);
+});

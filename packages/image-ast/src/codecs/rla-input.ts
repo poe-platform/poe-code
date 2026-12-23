@@ -5,7 +5,8 @@ import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-s
 import { SourceBytes } from "./storage-source.js";
 
 export function isRlaBytes(bytes: Uint8Array): boolean {
-  return bytes[26] === 255 && bytes[27] === 254;
+  return bytes[18] === 0 && bytes[19] === 0 && bytes[20] === 0 && bytes[21] === 3
+    && bytes[26] === 255 && bytes[27] === 254;
 }
 
 export function readRlaHeader(bytes: Uint8Array, size = bytes.length) {

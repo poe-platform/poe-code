@@ -186,6 +186,25 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     await append(escaped, escape(decoder.decode()));
     await userValues.set(await retainLower(storage, read(name), signal), await escaped.finish());
   }
+  const openUserField = async (output: RetainedSpans, variable: string) => {
+    const bytes = encoder.encode(variable), name = {position: await storage.append(bytes), size: bytes.length};
+    const key = await retainLower(storage, read(name), signal), original = await userNames.get(key) ?? name;
+    await userNames.set(key, original);
+    const value = await userValues.get(key);
+    await append(output, `<text:user-field-get text:name="${escape(new TextDecoder("utf-8", {ignoreBOM: true}).decode(await storage.read(original.position, original.size))).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}">`);
+    if (value) await output.add(value);
+    return {key, name: original, ...(!value ? {cache: new RetainedSpans(storage, signal)} : {})};
+  };
+  const finishUserField = async (output: RetainedSpans, field: Awaited<ReturnType<typeof openUserField>>) => {
+    const value = await field.cache!.finish();
+    await userValues.set(field.key, value);
+    await output.add(value);
+    await append(missingVariables, '<text:user-field-decl office:value-type="string" text:name="');
+    await append(missingVariables, escape(new TextDecoder("utf-8", {ignoreBOM: true}).decode(await storage.read(field.name.position, field.name.size))).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+    await append(missingVariables, '" office:string-value="');
+    await missingVariables.add(value);
+    await append(missingVariables, '"/>');
+  };
   let styleReferences: {first: SpanMap; previous: SpanMap; through: number} | undefined;
   const styleReferenceText = async (output: RetainedSpans, name: string) => {
     // Index the first match once for forward lookup, then advance the preceding
@@ -464,7 +483,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     let documentField: typeof current.documentField;
     let odtControl: typeof current.odtControl;
     let inputAnswer: RetainedSpans | undefined;
-    let userField: {key: SofficeSnapshot; name: SofficeSnapshot; cache?: RetainedSpans} | undefined;
+    let userField: Awaited<ReturnType<typeof openUserField>> | undefined;
     let citationTitle: RetainedSpans | undefined;
     let ruby: {id: number; annotation: RetainedSpans; name: string} | undefined;
     const finishRuby = async () => {
@@ -505,14 +524,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       } else if (userField) {
         if (userField.cache) {
           await append(userField.cache, escape(decoder.decode()).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
-          const value = await userField.cache.finish();
-          await userValues.set(userField.key, value);
-          await output.add(value);
-          await append(missingVariables, '<text:user-field-decl office:value-type="string" text:name="');
-          await append(missingVariables, escape(new TextDecoder("utf-8", {ignoreBOM: true}).decode(await storage.read(userField.name.position, userField.name.size))).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
-          await append(missingVariables, '" office:string-value="');
-          await missingVariables.add(value);
-          await append(missingVariables, '"/>');
+          await finishUserField(output, userField);
         } else decoder.decode();
         userField = undefined;
       } else if (documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "style-ref" || documentField?.name === "table-formula" && documentField.result !== undefined) decoder.decode();
@@ -765,13 +777,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(inputAnswer, escape(cacheDecoder.decode()));
             }
           } else if (documentField?.name === "user-field-get") {
-            const bytes = encoder.encode(documentField.variable), name = {position: await storage.append(bytes), size: bytes.length};
-            const key = await retainLower(storage, read(name), signal), original = await userNames.get(key) ?? name;
-            await userNames.set(key, original);
-            const value = await userValues.get(key);
-            userField = {key, name: original, ...(!value ? {cache: new RetainedSpans(storage, signal)} : {})};
-            await append(output, `<text:user-field-get text:name="${escape(new TextDecoder("utf-8", {ignoreBOM: true}).decode(await storage.read(original.position, original.size))).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}">`);
-            if (value) await output.add(value);
+            userField = await openUserField(output, documentField.variable);
           } else if (documentField?.name === "variable-get") {
             await append(output, `<text:variable-get text:name="${escape(documentField.variable)}">`);
           } else if (documentField?.name === "bookmark-page") {
@@ -1106,6 +1112,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         } else if (part.bookmarkReference) {
           const name = escape(part.bookmarkReference).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
           await append(masters, `<text:bookmark-ref text:reference-format="text" text:ref-name="${name}">${escape(part.text)}</text:bookmark-ref>`);
+        } else if (part.userVariable) {
+          const field = await openUserField(masters, part.userVariable.variable);
+          if (field.cache) {
+            await append(field.cache, escape(part.text).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+            await finishUserField(masters, field);
+          }
+          await append(masters, "</text:user-field-get>");
         } else if (part.custom) {
           dataStyles.add(part.custom.dataStyle);
           const name = escape(part.custom.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");

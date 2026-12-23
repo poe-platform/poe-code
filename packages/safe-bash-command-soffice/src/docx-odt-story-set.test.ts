@@ -209,13 +209,13 @@ it("rejects unsupported story REF instructions atomically", async () => {
   }
 });
 
-it("keeps variable story RTF unsupported and leaves TXT unchanged", async () => {
+it("keeps story variable display in RTF and leaves TXT unchanged", async () => {
   const input = source(field('SET Customer "Ada"', true) + field('REF Customer', true));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
-  assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("field instruction"), result.stderr);
-  assert.equal(files.has("/source.rtf"), false);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const rtf = decode(files.get("/source.rtf"));
+  assert.ok(rtf.includes("Ada") && !rtf.includes("Old assignment"));
   assert.equal((await runSofficeCli(["--convert-to", "txt", "/source.docx"], files)).exitCode, 0);
   assert.deepEqual(files.get("/source.txt"), encode("\ufeffBody\n"));
 });

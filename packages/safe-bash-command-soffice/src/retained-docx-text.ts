@@ -2361,7 +2361,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const bookmark = variable !== undefined && !assigned ? await pdfBookmarkReferences?.get(await literal(variable)) : undefined;
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
-                  content.stringInput, (!pdf || bookmark) && !assigned ? variable : undefined);
+                  content.stringInput, (!pdf || bookmark) && !assigned ? variable : undefined,
+                  documentBlocks.preserveTextCase ? content.userVariable : undefined);
                 const part = content.parts.at(-1);
                 if (type === "end" && pdf && part && "text" in part && part.pageReference) {
                   const key = await literal(part.pageReference);

@@ -21,3 +21,21 @@ test("bundled exiftool decodes Office text directly and in command substitution"
   }
   assert.deepEqual(await readFuseFile(fs, "/report.docx"), docx);
 });
+
+test("bundled exiftool normalizes Office dates in direct and substituted commands", async t => {
+  // Independently generated deflated core.xml with UTC and offset timestamps.
+  const docx = new Uint8Array(Buffer.from("UEsDBBQAAAAIAAJel11NNrJGugAAAE4BAAARAAAAZG9jUHJvcHMvY29yZS54bWxtkMFuwjAMhl9l6nXq7GZQoSj0GXrgtJuVGKho2sgxEo9PVqFuII62v/+zbOeT9bNwL3Ni0YHzxy2OU7Y+7auzarIA2Z85Uv4qxFSGx1kiaSnlBIn8hU4MBrGFyEqBlOBXWKfVWD2UwStLzKs3XWVcLMHDMoGqcw/IemFSDp1Bs6mxrRs84Mbi1mL74+CVWmNxDsNx+J8z73Ir5sr9I2XtZZj+1pna7A7NzhosyU9s7Dc6eCGXxvPrujtQSwECFAMUAAAACAACXpddTTayRroAAABOAQAAEQAAAAAAAAAAAAAAgAEAAAAAZG9jUHJvcHMvY29yZS54bWxQSwUGAAAAAAEAAQA/AAAA6QAAAAAA", "base64"));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  await writeFuseFile(fs, "/report.docx", docx);
+  const dates = "2024:06:10 04:05:06Z\n2024:06:12 04:05:06Z\n2024:02:28 18:20:05+01:30\n";
+  for (const command of [
+    "exiftool -s3 -n -CreateDate -ModifyDate -LastPrinted report.docx",
+    'value=$(exiftool -s3 -CreateDate# -ModifyDate# -LastPrinted# report.docx); exiftool -p "$value" report.docx',
+  ]) {
+    const result = await shell.exec(command);
+    assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: 0, stdout: dates, stderr: "" });
+  }
+  assert.deepEqual(await readFuseFile(fs, "/report.docx"), docx);
+});

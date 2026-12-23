@@ -68,7 +68,7 @@ export interface DocBlock {
   widowControl?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
-  alignment?: "center" | "right" | "both" | "distribute" | undefined;
+  alignment?: "left" | "center" | "right" | "both" | "distribute" | undefined;
   doNotExpandShiftReturn?: boolean;
   justifyLinesWithShrinking?: boolean;
   preformatted?: boolean;

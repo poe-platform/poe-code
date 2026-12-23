@@ -1,0 +1,550 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "note": "Reference DOCX omits justification without an explicit alignment control; its reread may move RTL paragraphs. Direct PDF and ODT preserve source alignment. Mixed-script glyph metrics are outside this property regression.",
+  "cases": [
+    {
+      "name": "plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": false,
+          "alignment": "left"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {},
+        {}
+      ],
+      "pdfLines": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.1,
+        72.1
+      ]
+    },
+    {
+      "name": "ltr",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\ltrpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\ltrpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\ltrpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": false,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "lr-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.1,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.0,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-ltr",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar\\ltrpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\ltrpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\ltrpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": false,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "lr-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.1,
+        72.1
+      ]
+    },
+    {
+      "name": "ltr-rtl",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\ltrpar\\rtlpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\ltrpar\\rtlpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\ltrpar\\rtlpar Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.0,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-left",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar\\ql Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\ql Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\ql Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": "right"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "text-align": "start",
+          "justify-single-word": "false",
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.0,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-right",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar\\qr Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\qr Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\qr Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": "left"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "text-align": "end",
+          "justify-single-word": "false",
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        425.9,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-center",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar\\qc Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\qc Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\qc Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": "center"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "text-align": "center",
+          "justify-single-word": "false",
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        248.95,
+        72.1
+      ]
+    },
+    {
+      "name": "ltr-right",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\ltrpar\\qr Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\ltrpar\\qr Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\ltrpar\\qr Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": false,
+          "alignment": "right"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "text-align": "end",
+          "justify-single-word": "false",
+          "writing-mode": "lr-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        426.2,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar\\plain\\f0\\fs22\\kerning1 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\plain\\f0\\fs24\\kerning0 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\plain\\f0\\fs24\\kerning0 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.0,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-pard",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar\\pard\\plain\\f0\\fs22\\kerning1 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\pard\\plain\\f0\\fs24\\kerning0 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar\\pard\\plain\\f0\\fs24\\kerning0 Before Alpha 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": false,
+          "alignment": "left"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {},
+        {}
+      ],
+      "pdfLines": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.1,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-inherit",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar Before Alpha 123 after.\\par Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before Alpha 123 after.\\par Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before Alpha 123 after.\\par Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": null
+        },
+        {
+          "rtl": true,
+          "alignment": null
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "rl-tb"
+        },
+        {
+          "writing-mode": "rl-tb"
+        }
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        ".Second reset"
+      ],
+      "pdfLeft": [
+        72.0,
+        72.0
+      ]
+    },
+    {
+      "name": "rtl-mixed",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar Before \\u1488?\\u1489?\\u1490? 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before \\u1488?\\u1489?\\u1490? 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before \\u1488?\\u1489?\\u1490? 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before אבג 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".after 123 גבא Before",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.0,
+        72.1
+      ]
+    },
+    {
+      "name": "plain-mixed",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before \\u1488?\\u1489?\\u1490? 123 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before \\u1488?\\u1489?\\u1490? 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before \\u1488?\\u1489?\\u1490? 123 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before אבג 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": false,
+          "alignment": "left"
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {},
+        {}
+      ],
+      "pdfLines": [
+        "Before 123 גבא after.",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.1,
+        72.1
+      ]
+    },
+    {
+      "name": "rtl-group-clean",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\pard\\plain\\f0\\fs22\\kerning1\\rtlpar Before Alpha 123 after.\\par}Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before Alpha 123 after.\\par}Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\pard\\plain\\f0\\fs24\\kerning0\\rtlpar Before Alpha 123 after.\\par}Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha 123 after.",
+        "Second reset."
+      ],
+      "docx": [
+        {
+          "rtl": true,
+          "alignment": null
+        },
+        {
+          "rtl": false,
+          "alignment": "left"
+        }
+      ],
+      "odt": [
+        {
+          "writing-mode": "rl-tb"
+        },
+        {}
+      ],
+      "pdfLines": [
+        ".Before Alpha 123 after",
+        "Second reset."
+      ],
+      "pdfLeft": [
+        72.0,
+        72.1
+      ]
+    }
+  ]
+}

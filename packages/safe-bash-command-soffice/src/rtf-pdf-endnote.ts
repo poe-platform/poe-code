@@ -14,7 +14,7 @@ export class RtfPdfEndnote {
       this.first = false;
     }
     return {kind: "text", ...this.style, value, paragraphEnd, keepLines: false, keepNext: false, widowControl: false,
-      leftIndent: 0, rightIndent: 0, firstLineIndent: 0, uri: 0, alignment: undefined, color: 0, autoColor: true,
+      leftIndent: 0, rightIndent: 0, firstLineIndent: 0, uri: 0, alignment: undefined, direction: "ltr", color: 0, autoColor: true,
       highlight: 0, characterSpacing: undefined, strike: false, underline: 0, baselineRise: 0};
   }
 }

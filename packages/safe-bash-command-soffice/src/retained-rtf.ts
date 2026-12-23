@@ -130,7 +130,8 @@ export class RetainedRtfText {
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let before = 0, after = 0, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
-    let alignment: "center" | "right" | "both" | undefined;
+    let direction: "ltr" | "rtl" = "ltr";
+    let alignment: "left" | "center" | "right" | "both" | undefined;
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runPosition = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runCharacterSpacing: number | undefined;
     let runHorizontalScale: number | undefined;
@@ -243,7 +244,7 @@ export class RetainedRtfText {
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak ? 1n : 0n);
-      await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
+      await target.set(row + 5n, (alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
       labelOffset = 0;
       firstRun = this.runCount; start = undefined;
       paragraphTabHead = undefined;
@@ -551,7 +552,7 @@ export class RetainedRtfText {
         list = step.list;
         if ((pdf || docx) && !inRow) paragraphTabHead ??= tabHead;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
-        alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
+        direction = step.direction; alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
         const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
         if (step.value === "\n" && !inRow && !emptyParagraph && (!(pdf || html || docx) || step.paragraphEnd)) {
@@ -712,9 +713,12 @@ export class RetainedRtfText {
   async widowControl(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.widows.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined> {
-    const alignment = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5));
-    return alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"left" | "center" | "right" | "both" | undefined> {
+    const alignment = (await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) & 7n;
+    return alignment === 4n ? "left" : alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+  }
+  async direction(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl"> {
+    return (await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) & 8n ? "rtl" : "ltr";
   }
   async indent(snapshot: RetainedTextSnapshot, index: number) {
     const at = BigInt((snapshot.firstBlock + index) * 3);

@@ -88,11 +88,10 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(options?.format === "hrz")return decodeHrzToStorage;
  if(options?.format === "mtv")return decodeMtvToStorage;
  if(options?.format === "aai")return decodeAaiToStorage;
- const length=Math.min(132,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
+ const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");
  if(isDjvuBytes(prefix))return decodeDjvuToStorage;
  if(isXcfBytes(prefix))return decodeXcfToStorage;
- if(isDcmBytes(prefix))return decodeDcmToStorage;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isSf3Bytes(prefix))return decodeSf3ToStorage;
  if(isMatBytes(prefix))return decodeMatToStorage;
@@ -127,6 +126,13 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(isOtbBytes(prefix))return decodeOtbToStorage;
  const decoder=await detectHeifFormatFromSource(source,signal)?decodeHeifToStorage:isWebpBytes(prefix)?decodeWebpToStorage:isJpegBytes(prefix)?decodeJpegToStorage:isPngBytes(prefix)?decodePngToStorage:isNetpbmBytes(prefix)?decodeNetpbmToStorage:isBmpBytes(prefix)?decodeBmpToStorage:isTiffBytes(prefix)?decodeTiffToStorage:isGifBytes(prefix)?decodeGifToStorage:isMngBytes(prefix)?decodeMngToStorage:undefined;
  if(decoder)return decoder;
+ // DCM keeps its marker after a 128-byte preamble. Probe it only after the
+ // formats with smaller headers, preserving their pre-allocation read bounds.
+ if(source.size>=132) {
+  const header=await source.read(0,132,{signal});signal.throwIfAborted();
+  if(!(header instanceof Uint8Array)||header.length!==132)throw new Error("Truncated image source");
+  if(isDcmBytes(header))return decodeDcmToStorage;
+ }
  if(isWbmpBytes(prefix))return decodeWbmpToStorage;
  const size=Math.min(1029,source.size),header=await source.read(0,size,{signal});signal.throwIfAborted();
  if(!(header instanceof Uint8Array)||header.length!==size)throw new Error("Truncated image source");

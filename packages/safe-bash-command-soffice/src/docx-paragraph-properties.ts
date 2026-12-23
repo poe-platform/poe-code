@@ -1,3 +1,4 @@
+import type {DocxTextAlignment} from "./docx-text-alignment.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxHeadingBeforeSpacing, docxParagraphLineCount } from "./docx-paragraph-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
@@ -10,8 +11,8 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     const before = child(child(node, "pPr"), name);
     return before ? [undefined, "1", "true", "on"].includes(attribute(before, "val")) : undefined;
   };
-  const justification = (node: XmlElement | undefined) => {
-    const element = child(child(node, "pPr"), "jc");
+  const justification = (node: XmlElement | undefined, name = "jc") => {
+    const element = child(child(node, "pPr"), name);
     return element ? attribute(element, "val") ?? "" : undefined;
   };
   const indentation = (node: XmlElement | undefined) => {
@@ -79,6 +80,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   const defaultContextualSpacing = property(child(child(root, "docDefaults"), "pPrDefault"), "contextualSpacing");
   const defaultSuppressLineNumbers = property(child(child(root, "docDefaults"), "pPrDefault"), "suppressLineNumbers");
   const defaultRtl = property(child(child(root, "docDefaults"), "pPrDefault"), "bidi");
+  const defaultTextAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"), "textAlignment");
   const defaultAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"));
   const defaultIndent = indentation(child(child(root, "docDefaults"), "pPrDefault"));
   const defaultSpacing = spacing(child(child(root, "docDefaults"), "pPrDefault"));
@@ -96,7 +98,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
         type === "nextColumn" && Number(attribute(child(section, "cols"), "num") ?? 1) === 1)) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; keepLines: boolean | undefined; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]; shading: XmlElement | undefined} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; keepLines: boolean | undefined; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; textAlignment: DocxTextAlignment | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]; shading: XmlElement | undefined} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(child(child(paragraph, "pPr"), "tabs")?.children, stops);
     let enabled = property(paragraph);
@@ -106,6 +108,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     let rtl = property(paragraph, "bidi");
     let suppressLineNumbers = property(paragraph, "suppressLineNumbers");
     const directAlignment = justification(paragraph);
+    let textAlignment = justification(paragraph, "textAlignment");
     let alignment: string | undefined;
     const indent = indentation(paragraph);
     const styleIndent: (string | undefined)[] = [];
@@ -125,6 +128,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       rtl ??= property(style, "bidi");
       suppressLineNumbers ??= property(style, "suppressLineNumbers");
       alignment ??= justification(style);
+      textAlignment ??= justification(style, "textAlignment");
       styleNumbering ??= attribute(child(child(child(style, "pPr"), "numPr"), "numId"), "val");
       const inherited = indentation(style);
       if (styleIndent[1] !== undefined || styleIndent[2] !== undefined) { inherited[1] = undefined; inherited[2] = undefined; }
@@ -160,7 +164,9 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     spaces[3] ??= tableLineSpacing?.[1];
     spaces[1] ??= tableAfterSpacing;
     for (let index = 0; index < spaces.length; index++) spaces[index] ??= defaultSpacing[index];
+    textAlignment ??= defaultTextAlignment;
     return {
+      textAlignment: textAlignment === "auto" || textAlignment === "top" || textAlignment === "center" || textAlignment === "baseline" || textAlignment === "bottom" ? textAlignment : undefined,
       direction: rtl ? "rtl" : "ltr",
       shading: shading ?? child(child(defaultTabs, "pPr"), "shd"),
       keepLines: keepLines ?? defaultKeepLines,

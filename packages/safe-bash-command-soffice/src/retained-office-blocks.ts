@@ -1,3 +1,4 @@
+import {docxTextAlignments, type DocxTextAlignment} from "./docx-text-alignment.js";
 import {readDocxCommentPoints, type RetainedDocxComments} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -152,6 +153,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly dropCaps: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
+  private readonly textAlignments: IntegerTable;
   private readonly widows: IntegerTable;
   private readonly suppressedLineNumbers: IntegerTable;
   private readonly keptLines: IntegerTable;
@@ -201,6 +203,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.docxLists = new IntegerTable(storage);
     this.odtLists = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
+    this.textAlignments = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
     this.suppressedLineNumbers = new IntegerTable(storage);
     this.images = new IntegerTable(storage);
@@ -559,6 +562,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       await this.lineSpacings.set(BigInt(index), BigInt(value.line) * 4n + (value.rule === "leading" ? 3n : value.rule === "atLeast" ? 2n : value.rule === "exact" ? 1n : 0n));
       if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
     }
+  }
+  async setTextAlignment(first: number, end: number, alignment: bigint | undefined): Promise<void> {
+    if (alignment === undefined) return;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.textAlignments.set(BigInt(index), alignment);
+    }
+  }
+  async textAlignment(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTextAlignment | undefined> {
+    const value = await this.textAlignments.get(BigInt(snapshot.firstBlock + index));
+    return value === undefined ? undefined : docxTextAlignments[Number(value)];
   }
   async setDirection(first: number, end: number, rtl: boolean): Promise<void> {
     if (!rtl) return;

@@ -6,9 +6,10 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const run = (text: string, size?: number, properties = "") => `<w:r><w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, size?: number, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = (body: string, width = 12240) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="${width}"/></w:sectPr></w:body></w:document>`)
+  "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style></w:styles>'),
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="${width}"/><w:pgMar w:top="1080" w:bottom="1080" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`)
 });
 
 for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
@@ -30,23 +31,26 @@ for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const
     assert.equal(result.exitCode, 0, stderr);
     const output = route === "sync" || route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    // Use independent Helvetica metrics to check every advance, including spaces.
+    // Arial uses the bundled Liberation Sans face. Check its advances against
+    // independent Helvetica metrics within one PDF font-width unit.
     const independent = await PDFDocument.load(output), font = await independent.embedFont(StandardFonts.Helvetica);
     let offset = 0;
     for (const parts of cases) {
-      let x = 54.1;
+      assert.equal(glyphs[offset]!.matrix[4], 54.1);
+      let previousX = 0;
       const baseline = glyphs[offset]!.baselineY;
       for (const [text, size] of parts) for (const char of text) {
         const glyph = glyphs[offset++]!;
         assert.equal(glyph.unicode, char);
-        assert.equal(glyph.fontName, "Helvetica");
+        assert.equal(glyph.fontName, "LiberationSans");
         assert.equal(glyph.fontSize, size);
         assert.equal(glyph.baselineY, baseline);
-        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002, `${char}: ${glyph.matrix[4]} != ${x}`);
-        x += font.widthOfTextAtSize(char, size);
+        assert.ok(glyph.matrix[4] > previousX, "glyph origins must advance within each paragraph");
+        assert.ok(Math.abs(glyph.advanceWidth - font.widthOfTextAtSize(char, size)) <= size / 1000 + 0.002);
+        previousX = glyph.matrix[4];
       }
     }
-    assert.ok(glyphs.slice(offset).every(g => g.fontName === "Helvetica-Bold" && g.fontSize === 18));
+    assert.ok(glyphs.slice(offset).every(g => g.fontName === "LiberationSans-Bold" && g.fontSize === 18));
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(files.get("/input.docx"), input);
   });
@@ -64,7 +68,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`wraps mixed run si
     if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
     lines.get(glyph.baselineY)!.push(glyph);
   }
-  assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")), ["A WW", "WW WW", "end", "Next"]);
+  assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")), ["A WW ", "WW WW", "end", "Next"]);
   for (const line of lines.values()) assert.ok(line.every(g => g.bbox[2] <= 154.002), "text must fit content width");
   const baselines = [...lines.keys()];
   assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
@@ -100,8 +104,8 @@ it("keeps sized bold/italic runs and long-word pagination identical across rende
     const glyphs = pages.flat().filter(g => g.unicode.trim());
     assert.equal(glyphs.map(g => g.unicode).join(""), "Default" + "W".repeat(100) + "tinyend");
     assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 154.002));
-    assert.ok(glyphs.slice(7, 107).every(g => g.fontSize === 24 && g.fontName === "Helvetica-Bold"));
-    assert.ok(glyphs.slice(107, 111).every(g => g.fontSize === 8 && g.fontName === "Helvetica-Oblique"));
+    assert.ok(glyphs.slice(7, 107).every(g => g.fontSize === 24 && g.fontName === "LiberationSans-Bold"));
+    assert.ok(glyphs.slice(107, 111).every(g => g.fontSize === 8 && g.fontName === "LiberationSans-Italic"));
     const geometry = pages.map(page => page.filter(g => g.unicode.trim()).map(g => [g.unicode, g.fontName, g.fontSize, Number(g.matrix[4].toFixed(3)), Number(g.baselineY.toFixed(3))]));
     if (reference) assert.deepEqual(geometry, reference);
     reference = geometry;

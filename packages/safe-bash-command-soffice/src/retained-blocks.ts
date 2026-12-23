@@ -123,6 +123,7 @@ export interface RetainedTextBlocks {
   widowControl?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]>;
+  textAlignment?(snapshot: RetainedTextSnapshot, index: number): Promise<import("./docx-text-alignment.js").DocxTextAlignment | undefined>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"left" | "center" | "right" | "both" | "distribute" | undefined>;
   direction?(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl">;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined>;

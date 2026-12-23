@@ -75,6 +75,7 @@ export interface DocBlock {
   widowControl?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
+  textAlignment?: import("./docx-text-alignment.js").DocxTextAlignment | undefined;
   alignment?: "left" | "center" | "right" | "both" | "distribute" | undefined;
   doNotExpandShiftReturn?: boolean;
   justifyLinesWithShrinking?: boolean;

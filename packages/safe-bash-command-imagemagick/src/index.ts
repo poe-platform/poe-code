@@ -10253,7 +10253,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let optionError = "";
     const readState = createDefaultState();
     let identifyDepths: readonly number[] = [];
-    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean | undefined; readState: MagickState; identifyDepths: readonly number[]; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
+    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; summaryBlobScene?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean | undefined; readState: MagickState; identifyDepths: readonly number[]; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
     for (let i = 0; i < argv.length; i++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -10511,16 +10511,20 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                         validateCoder(metadata);
                         // WebP numbers the selected list; other formats renumber only zero-scene frames.
                         // Decoding always keeps the original page.
-                        let offset = 0, zeroScene = 0;
+                        let offset = 0, zeroScene = 0, lastPage = 0;
                         for (const page of selectedInputPages(parsed.pageSpec, metadata.pages ?? 1, index => {
                             errParts.push(`identify: invalid image index ${index} '${inPath}'\n`);
                             analysis.readError = true;
                             exitCode = 1;
                         }, metadata.format)) {
                             yield;
+                            lastPage = Math.max(lastPage, page);
                             targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: metadata.format === "webp" ? offset - 1 : page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });
                         }
-                        for (let index = 1; index <= offset; index++) targets[targetIndex + index]!.sceneCount = offset;
+                        for (let index = 1; index <= offset; index++) {
+                            targets[targetIndex + index]!.sceneCount = offset;
+                            if (metadata.format === "fits") targets[targetIndex + index]!.summaryBlobScene = lastPage;
+                        }
                     }
                     yield* flush();
                     continue;
@@ -10730,7 +10734,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const source = (meta as MagickImage)[magickInput];
                 const originalWidth = source?.originalWidth ?? meta.width, originalHeight = source?.originalHeight ?? meta.height;
                 const originalGeometry = originalWidth !== meta.width || originalHeight !== meta.height ? `${originalWidth}x${originalHeight}=>` : "";
-                outParts.push(`${inPath} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
+                // FITS retains the blob on the last plane read, before selection reorders it.
+                const blobSize = meta.format !== "fits" || (pageIdx ?? 0) === (target.summaryBlobScene ?? (meta.pages ?? 1) - 1) ? ` ${size}B` : "";
+                outParts.push(`${inPath} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors}${blobSize} 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;

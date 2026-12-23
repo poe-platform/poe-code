@@ -1,0 +1,126 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "body": [
+    {
+      "name": "previous",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "name": "previous-adjust-plus1",
+      "values": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "name": "previous-i",
+      "values": [
+        "",
+        "i",
+        "ii"
+      ]
+    },
+    {
+      "name": "previous-cache7",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "name": "previous-one",
+      "values": [
+        "0"
+      ]
+    },
+    {
+      "name": "current-default",
+      "values": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "name": "current-explicit",
+      "values": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "name": "page-i",
+      "values": [
+        "i",
+        "ii",
+        "iii"
+      ]
+    },
+    {
+      "name": "page-I",
+      "values": [
+        "I",
+        "II",
+        "III"
+      ]
+    },
+    {
+      "name": "page-a",
+      "values": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "page-A",
+      "values": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "name": "literal99",
+      "values": [
+        "99",
+        "99",
+        "99"
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "name": "story-previous",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "name": "story-page",
+      "values": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "name": "story-plain",
+      "values": [
+        "99",
+        "99",
+        "99"
+      ]
+    }
+  ]
+}

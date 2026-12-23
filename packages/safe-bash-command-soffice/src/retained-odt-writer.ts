@@ -927,7 +927,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       ruby = undefined;
     };
     for (const part of parts) {
-      if (textProperties && (!("text" in part) || part.section || part.sectionPages || part.paragraphEnd || part.bookmarks || ruby?.id !== part.ruby?.id || part.ruby?.annotation || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
+      if (textProperties && (!("text" in part) || part.section || part.noteref || part.sectionPages || part.paragraphEnd || part.bookmarks || ruby?.id !== part.ruby?.id || part.ruby?.annotation || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
         await append(masters, "</text:span>" + (characterStyle ? "</text:span>" : "") + (storyHref ? "</text:a>" : "")); textProperties = ""; characterStyle = undefined; storyHref = undefined;
       }
       if (ruby && (!("text" in part) || part.paragraphEnd || part.ruby?.id !== ruby.id)) await finishRuby();
@@ -969,6 +969,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       } else if ("text" in part) {
         // The paragraph container already represents this retained terminator.
         if (part.paragraphEnd) continue;
+        if (part.noteref) {
+          await append(masters, part.noteref.end ? "<field:fieldmark-end/>" : odtUnhandledFieldStart(part.noteref.instruction, 72));
+          continue;
+        }
         if (part.sectionPages) {
           await append(masters, part.sectionPages.end ? "<field:fieldmark-end/>" : odtUnhandledFieldStart(part.sectionPages.instruction, 66));
           continue;

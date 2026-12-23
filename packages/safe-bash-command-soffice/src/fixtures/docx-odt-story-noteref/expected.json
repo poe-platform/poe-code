@@ -1,0 +1,38 @@
+[
+  {
+    "name": "footnote-header-simple-matched",
+    "kind": "footnote",
+    "story": "header",
+    "inputSHA256": "4854ce281a4ad3a4392e8d287cb6d217858aae756045ee65b067d86630e425b5",
+    "outputSHA256": "72f3c4438ce810ed04b2210c0e4070a8ccdf3fbc4dfee3955a88ba2e6ddd89be",
+    "instruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  },
+  {
+    "name": "footnote-footer-complex-matched",
+    "kind": "footnote",
+    "story": "footer",
+    "inputSHA256": "af41adcd7c82379261a15187211bff83a2b28e247cd552eaf0acdc14bfa0cae5",
+    "outputSHA256": "012d1a19e9bfbcc6a46e422fa664653ca2af47d070e86ae042ad44a04367407c",
+    "instruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  },
+  {
+    "name": "endnote-header-simple-matched",
+    "kind": "endnote",
+    "story": "header",
+    "inputSHA256": "1f371050993658cfb479c2f5832b206cd9f3ed4f6df04e479284c5387798faec",
+    "outputSHA256": "a263d11dfa65e02ef37e59c345cd7f52f6ca22ee6b55fabe7b4d97e3355c6a71",
+    "instruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  },
+  {
+    "name": "endnote-footer-complex-matched",
+    "kind": "endnote",
+    "story": "footer",
+    "inputSHA256": "1f042be0cbea895fd3bce23ac4e944c4b33435564bc84e701566fcc7bd16d205",
+    "outputSHA256": "f0aa659633139dbe72bb7a4197bfe24878f12f470e7b495ccfdc7a8d745c521b",
+    "instruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  }
+]

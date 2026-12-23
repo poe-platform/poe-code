@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+import references from "./fixtures/docx-odt-story-noteref/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -16,22 +19,26 @@ function field(complex: boolean, cache = run("77"), instruction = "NOTEREF NoteO
   return complex ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>' + escape(instruction.slice(0, 4)) + '</w:instrText></w:r><w:r><w:instrText>' + escape(instruction.slice(4)) + '</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + cache + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     : `<w:fldSimple w:instr="${escape(instruction)}">${cache}</w:fldSimple>`;
 }
-function source(kind: Note, content: string) {
-  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+function source(kind: Note, content: string, story = "body") {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Original note")}<w:bookmarkStart w:id="42" w:name="NoteOne"/><w:r><w:${kind}Reference w:id="1"/></w:r><w:bookmarkEnd w:id="42"/>${run(" follows.")}</w:p><w:p>${content}</w:p><w:p>${run("Final body paragraph.")}</w:p></w:body></w:document>`),
-    "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="note" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Original note")}<w:bookmarkStart w:id="42" w:name="NoteOne"/><w:r><w:${kind}Reference w:id="1"/></w:r><w:bookmarkEnd w:id="42"/>${run(" follows.")}</w:p><w:p>${story === "body" ? content : ""}</w:p><w:p>${run("Final body paragraph.")}</w:p>${story === "body" ? "" : `<w:sectPr><w:${story}Reference w:type="default" r:id="story"/></w:sectPr>`}</w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="note" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>${story === "body" ? "" : `<Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${story}" Target="story.xml"/>`}</Relationships>`),
+    ...(story === "body" ? {} : {"word/story.xml": encode(`<w:${story === "header" ? "hdr" : "ftr"} ${ns}><w:p>${content}</w:p></w:${story === "header" ? "hdr" : "ftr"}>`)}),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s ${ns}><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/></w:r>${run(`${kind.toUpperCase()} MARKER`)}</w:p></w:${kind}></w:${kind}s>`)
   });
 }
-function inspect(output: Uint8Array) {
-  const root = parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true});
+function inspect(output: Uint8Array, story = "body") {
+  const root = parseXml(decode(readZipArchiveEntries(output).get(story === "body" ? "content.xml" : "styles.xml")), {retainContent: true});
   const fields: {instruction: string | undefined; result: string}[] = [], spans: {text: string; style: string | undefined}[] = [], nodes: XmlElement[] = [];
-  let body = "", start: number | undefined;
+  let body = "", start: number | undefined, location = "";
   const boundaries: string[] = [];
   function walk(node: XmlElement) {
     nodes.push(node);
+    const parentLocation = location;
+    if (node.name === "style:header" || node.name === "style:footer") location = node.name.slice(6);
     if (node.name === "field:fieldmark-start") {
+      if (story !== "body") assert.equal(location, story);
       assert.equal(start, undefined);
       assert.equal(attr(node, "field:type"), "vnd.oasis.opendocument.field.UNHANDLED");
       const parameters = Object.fromEntries(node.children.map(child => [attr(child, "field:name"), attr(child, "field:value")]));
@@ -53,6 +60,7 @@ function inspect(output: Uint8Array) {
       }
       if (node.name === "text:span") spans.push({text: body.slice(before), style: attr(node, "text:style-name")});
     }
+    location = parentLocation;
   }
   walk(root);
   assert.equal(start, undefined);
@@ -88,9 +96,9 @@ it(`preserves body NOTEREF and the real ${kind} (${complex}, ${target})`, async 
   assert.deepEqual(result.nodes.filter(node => node.name.startsWith("text:bookmark")).map(node => attr(node, "text:name")), ["NoteOne", "NoteOne"]);
 });
 
-for (const complex of [false, true]) it(`preserves NOTEREF boundaries, switches and styled caches (${complex})`, async () => {
+for (const story of ["body", "header", "footer"]) for (const complex of [false, true]) it(`preserves NOTEREF boundaries, switches and styled caches (${story}, ${complex})`, async () => {
   const instruction = 'NOTEREF "NoteOne" \\h \\p \\f \\* MERGEFORMAT';
-  const result = inspect(await convert(source("footnote", field(complex, "") + run("Before ") + field(complex, run("7", "<w:b/>") + run("7", "<w:i/>"), instruction) + field(complex, run("Other")) + run(" After") + field(complex, ""))));
+  const result = inspect(await convert(source("footnote", field(complex, "") + run("Before ") + field(complex, run("7", "<w:b/>") + run("7", "<w:i/>"), instruction) + field(complex, run("Other")) + run(" After") + field(complex, ""), story)), story);
   assert.deepEqual(result.fields.map(value => value.result), ["", "77", "Other", ""]);
   assert.equal(result.fields[1]!.instruction, instruction);
   assert.ok(result.body.includes("Before 77Other After"));
@@ -123,6 +131,60 @@ it("retains NOTEREF through the public command route without modifying source by
   } finally {await fs.destroy();}
 });
 
+// Recorded with the same reference build above, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Its ODT-to-DOCX reread restores
+// NOTEREF in the same header/footer, independently of the real body note.
+for (const reference of references) it(`preserves recorded NOTEREF story semantics (${reference.name})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-noteref/${reference.name}.docx`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const fs = createMemoryFuseFileSystem();
+  let diagnostic = "";
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "odt", "--outdir", "/output", "/source.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    const output = await readFuseFile(fs, "/output/source.odt"), story = inspect(output, reference.story), body = inspect(output);
+    assert.deepEqual(story.fields, [{instruction: reference.instruction, result: "77"}]);
+    assert.equal(story.body, reference.text);
+    assert.deepEqual(body.fields, []);
+    assert.ok(body.body.includes("Original note") && body.body.includes(" follows.") && body.body.endsWith("Final body paragraph."), body.body);
+    assert.ok(body.body.includes(`${reference.kind.toUpperCase()} MARKER`));
+    assert.deepEqual(body.nodes.filter(node => node.name === "text:note").map(node => attr(node, "text:note-class")), [reference.kind]);
+    assert.deepEqual(body.nodes.filter(node => node.name === "text:note-citation").map(node => node.text), [reference.kind === "footnote" ? "1" : "i"]);
+    assert.deepEqual(body.nodes.filter(node => node.name.startsWith("text:bookmark")).map(node => attr(node, "text:name")), ["NoteOne", "NoteOne"]);
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+  } finally {await fs.destroy();}
+});
+
+for (const story of ["header", "footer"]) for (const complex of [false, true])
+it(`keeps missing NOTEREF targets cached and neighboring pagination live (${story}, ${complex})`, async () => {
+  const instruction = "NOTEREF Missing \\h";
+  const result = inspect(await convert(source("endnote", run("Before ") + field(complex, run("77"), instruction) + field(false, run("99"), "PAGE") + field(true, run("99"), "NUMPAGES") + run(" After"), story)), story);
+  assert.deepEqual(result.fields, [{instruction, result: "77"}]);
+  assert.equal(result.body, "Before 7711 After");
+  assert.deepEqual(result.nodes.filter(node => node.name === "text:page-number" || node.name === "text:page-count").map(node => node.name), ["text:page-number", "text:page-count"]);
+});
+
+it("rejects unsupported, oversized and malformed story fields without publishing output", async () => {
+  for (const content of [
+    field(false, run("77"), "NOTEREFOTHER NoteOne"),
+    field(true, run("77"), "NOTEREF NoteOne".padEnd(257)),
+    field(false, field(true)),
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>NOTEREF NoteOne</w:instrText></w:r>',
+    field(true, run("x".repeat(20000)))
+  ]) {
+    const input = source("footnote", content, "header"), saved = encode("previous ODT");
+    const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+    const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("header/footer"), result.stderr);
+    assert.deepEqual(files.get("/source.docx"), input);
+    assert.deepEqual(files.get("/source.odt"), saved);
+  }
+});
+
 it("streams large Unicode NOTEREF caches without evaluating them", async t => {
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -136,10 +198,10 @@ it("streams large Unicode NOTEREF caches without evaluating them", async t => {
   }
 });
 
-for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps NOTEREF export bounded and atomic (${mode})`, async t => {
+for (const story of ["body", "footer"]) for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
+it(`keeps NOTEREF export bounded and atomic (${story}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = source("footnote", field(true, run("x".repeat(16383) + "🚀 & <answer>"))), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = source("footnote", field(true, run(story === "body" ? "x".repeat(16383) + "🚀 & <answer>" : "77")), story), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

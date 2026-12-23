@@ -1,0 +1,64 @@
+{
+  "oracle": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "plain",
+      "inputSHA256": "0f99387af751a9f841de545fd066a9c61f6330ee5a2fe3c9779c518ef0eefefa",
+      "outputSHA256": "c11b32ecee47653c6c317187ae96a50bdee41635563f7c4b360fc8c123654231",
+      "fontAlignments": [
+        null,
+        null
+      ]
+    },
+    {
+      "variant": "top",
+      "inputSHA256": "61543abb53bb3f71cc1cf707317d12fd9d29a1f99e21d4e577258f5abc09306b",
+      "outputSHA256": "a7089bcd8aa386caa88feb989b5ff6bd1756bd8c3012857df036681995975877",
+      "fontAlignments": [
+        "fahang",
+        null
+      ]
+    },
+    {
+      "variant": "middle",
+      "inputSHA256": "fff4af3bb652999ee702e1752b5e7e130027b17b7602840301b7dbfa082adb05",
+      "outputSHA256": "7cf6c7cc1f01e8d85f038b0252008239eedc7e0d83e9f3cb4bad0f710bc4b5b8",
+      "fontAlignments": [
+        "facenter",
+        null
+      ]
+    },
+    {
+      "variant": "baseline",
+      "inputSHA256": "0432b26ca86c0edf598e7f2f14e34f95944a165e45057c10174795e65067cd60",
+      "outputSHA256": "5065b77c7f7d26f529f586661a04a71866ee5859b0ab6a8d9dc49d68d12b9b55",
+      "fontAlignments": [
+        "faroman",
+        null
+      ]
+    },
+    {
+      "variant": "bottom",
+      "inputSHA256": "70ed3b95a0e3a71c517eeb302dfab60a343611e4284bd9d5ddfce03f1af4f4b3",
+      "outputSHA256": "be023ef7611a51afd4a9879c5b1644fe0d78a9fb64e7d943a9cebb54ceaaf5fe",
+      "fontAlignments": [
+        "favar",
+        null
+      ]
+    },
+    {
+      "variant": "uniform-top",
+      "inputSHA256": "005e831fb53f8f79e27818db07cb50abdec3b746ca2f5995576b748250f5393e",
+      "outputSHA256": "af735250a1f2055d01da0af73875ece77e25392331e94a0204e4a6f69c8fa8c3",
+      "fontAlignments": [
+        "fahang",
+        null
+      ]
+    }
+  ]
+}

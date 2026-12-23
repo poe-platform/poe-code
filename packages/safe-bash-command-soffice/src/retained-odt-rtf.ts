@@ -469,6 +469,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const list = await document.odtList(snapshot, block);
     const font = list?.bullet || list?.numbering ? undefined : await document.paragraphFont(snapshot, block);
     await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font?.sourceFontFamily ?? "Times New Roman")))}\\fs${Math.round((font?.size ?? 12) * 2)}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"} `);
+    const textAlignment = await document.textAlignment(snapshot, block);
+    if (textAlignment) await append(`\\${{auto: "faauto", top: "fahang", center: "facenter", baseline: "faroman", bottom: "favar"}[textAlignment]} `);
     const citationStyle = await citationParagraphs.get(BigInt(block));
     if (citationStyle !== undefined) await append(`\\s${citationStyle} `);
     if (font?.rtfBold) await append("\\b1 ");

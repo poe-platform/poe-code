@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "dispose") {
+                return { exitCode: 0, stdout: "Undefined\nBackground\nNone\nPrevious\n0\n1\n2\n3\n", stderr: "" };
+            }
             if (listType === "compose") {
                 return {
                     exitCode: 0,

@@ -349,7 +349,11 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
         const lazy = chars[index] === "?";
         if (lazy) index++;
         node = { kind: "repeat", node, ...repetition, lazy };
-        if (chars[index] === "+") return unsupported();
+        if (!lazy && chars[index] === "+") {
+          index++;
+          // Python possessive repetition commits like an atomic greedy repeat.
+          node = { kind: "atomic", node };
+        }
         skip();
       }
       nodes.push(node);

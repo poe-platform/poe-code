@@ -92,7 +92,7 @@ test("csvgrep Python search handles grouping, alternatives, boundaries and flags
 });
 
 test("csvgrep unsupported regex constructs and work exhaustion remain blockers", async () => {
-  for (const regex of ["(?<=x*)y", "(a)\\2", "(?P=name)", "a++"]) {
+  for (const regex of ["(?<=x*)y", "(a)\\2", "(?P=name)", "a++?"]) {
     const result = await invoke("a\nxy\naaa\n", ["-c", "1", "-r", regex]);
     assert.equal(result.status, 78);
     assert.equal(result.stdout, "");
@@ -255,4 +255,23 @@ test("csvgrep CLI and API select rows with escaped range endpoints", async () =>
   const expected = { stdout: "x\na\nm\nz\n", stderr: "", status: 0 };
   assert.deepEqual(await invoke(input, ["-c1", "-r", regex]), expected);
   assert.deepEqual(await invoke(input, [], { columns: "1", regex }), expected);
+});
+
+// Recorded Python 3.12 membership, also consistent with the primary 3.14 profile.
+test("csvgrep argv and SDK commit possessive repetitions without giving characters back", async () => {
+  const input = "x\na\naa\naaa\naaaa\nb\n";
+  for (const [regex, stdout] of [
+    ["^a*+a$", "x\n"],
+    ["^a++a$", "x\n"],
+    ["^a?+a$", "x\naa\n"],
+    ["^a{1,2}+a$", "x\naaa\n"],
+    ["^a{2}+a$", "x\naaa\n"],
+    ["^(?>a{1,2})a$", "x\naaa\n"],
+    ["^a{1,2}a$", "x\naa\naaa\n"],
+    ["^a{1,2}?a$", "x\naa\naaa\n"]
+  ]) {
+    const expected = { stdout, stderr: "", status: 0 };
+    assert.deepEqual(await invoke(input, ["-c", "1", "-r", regex!]), expected);
+    assert.deepEqual(await invoke(input, [], { columns: "1", regex }), expected);
+  }
 });

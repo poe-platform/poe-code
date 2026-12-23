@@ -1420,7 +1420,7 @@
       "texts": [
         "aaa"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           false

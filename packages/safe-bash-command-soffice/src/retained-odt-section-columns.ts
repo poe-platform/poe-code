@@ -10,7 +10,7 @@ const textNamespace = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const styleNamespace = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 const officeNamespace = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 const foNamespace = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
-type Columns = Pick<DocxStories, "columnCount" | "columnGap" | "balanceColumns">;
+type Columns = Pick<DocxStories, "columnCount" | "columnGap" | "balanceColumns" | "columns">;
 
 /** Retain section membership by source position; body text and styles stay in caller storage. */
 export async function retainOdtSectionColumns(source: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, blocks: RetainedOfficeBlocks): Promise<IntegerTable | undefined> {
@@ -65,6 +65,28 @@ export async function retainOdtSectionColumns(source: RetainedXml, styles: Retai
           value.columnGap = odtLength(await attribute(xml, columns, "column-gap", foNamespace) ?? "0pt");
           if (!Number.isSafeInteger(value.columnCount) || value.columnCount < 1 || value.columnCount > 32767 || value.columnGap < 0)
             throw new Error("Invalid ODT section columns");
+          const explicit: {weight: number; left: number; right: number}[] = [];
+          for await (const column of xml.children(columns)) {
+            if (column.kind !== "element" || await small(xml.raw(column.localName)) !== "column" || await small(xml.namespace(column)) !== styleNamespace) continue;
+            const relative = await attribute(xml, column, "rel-width", styleNamespace);
+            const weight = relative?.endsWith("*") ? Number(relative.slice(0, -1)) : 0;
+            const left = odtLength(await attribute(xml, column, "start-indent", foNamespace) ?? "0pt");
+            const right = odtLength(await attribute(xml, column, "end-indent", foNamespace) ?? "0pt");
+            if (!Number.isSafeInteger(weight) || weight <= 0 || left < 0 || right < 0 || explicit.length >= value.columnCount)
+              throw new Error("Invalid ODT explicit section columns");
+            explicit.push({weight, left, right});
+          }
+          if (explicit.length) {
+            if (explicit.length !== value.columnCount) throw new Error("Invalid ODT explicit column count");
+            const margins = blocks.pageSize.margins ?? blocks.stories?.margins;
+            const available = blocks.pageSize.width - (margins?.left ?? 54) - (margins?.right ?? 54);
+            const total = explicit.reduce((sum, column) => sum + column.weight, 0);
+            value.columns = explicit.map((column, index) => ({
+              width: column.weight * available / total - column.left - column.right,
+              gap: column.right + (explicit[index + 1]?.left ?? 0)
+            }));
+            if (value.columns.some(column => column.width <= 0)) throw new Error("Invalid ODT explicit column width");
+          }
         }
       }
       await named.set(await key(name), await key(JSON.stringify(value)));
@@ -93,8 +115,11 @@ export async function retainOdtSectionColumns(source: RetainedXml, styles: Retai
             const span = await named.get(await key(style));
             if (!span) break;
             const value = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as Columns & {parent?: string};
-            if (value.columnCount !== undefined) resolved.columnCount ??= value.columnCount;
-            if (value.columnGap !== undefined) resolved.columnGap ??= value.columnGap;
+            if (value.columnCount !== undefined && resolved.columnCount === undefined) {
+              resolved.columnCount = value.columnCount;
+              if (value.columnGap !== undefined) resolved.columnGap = value.columnGap;
+              if (value.columns) resolved.columns = value.columns;
+            }
             if (value.balanceColumns !== undefined) resolved.balanceColumns ??= value.balanceColumns;
             style = value.parent;
           }

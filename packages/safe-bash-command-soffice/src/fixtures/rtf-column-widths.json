@@ -1,0 +1,125 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (WASM), wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-unequal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\colno1\\colw2880\\colsr720\\colno2\\colw5760\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row02 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row03 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row04 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row05 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row06 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row07 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row08 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row09 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row10 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row11 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row12 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row13 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row14 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row15 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row16 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row17 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row18 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row19 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row20 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row21 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row22 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row23 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row24 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row25 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row26 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row27 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row28 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row29 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row30 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row31 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row32 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row33 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row34 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row35 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row36 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row37 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row38 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row39 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row40 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row41 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row42 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row43 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row44 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row45 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row46 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row47 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row48 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row49 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row50 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row51 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row52 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row53 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row54 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row55 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row56 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row57 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row58 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row59 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row60 Alpha beta gamma.\\par}",
+      "inputSHA256": "57d429068fdb8366462a5e29229300f62caabf64308ff7a05012206104e2471d",
+      "widths": [
+        144,
+        288
+      ],
+      "pages": [
+        {
+          "text": "Row01 Alpha beta gamma.\nRow02 Alpha beta gamma.\nRow03 Alpha beta gamma.\nRow04 Alpha beta gamma.\nRow05 Alpha beta gamma.\nRow06 Alpha beta gamma.\nRow07 Alpha beta gamma.\nRow08 Alpha beta gamma.\nRow09 Alpha beta gamma.\nRow10 Alpha beta gamma.\nRow11 Alpha beta gamma.\nRow12 Alpha beta gamma.\nRow13 Alpha beta gamma.\nRow14 Alpha beta gamma.\nRow15 Alpha beta gamma.\nRow16 Alpha beta gamma.\nRow17 Alpha beta gamma.\nRow18 Alpha beta gamma.\nRow19 Alpha beta gamma.\nRow20 Alpha beta gamma.\nRow21 Alpha beta gamma.\nRow22 Alpha beta gamma.\nRow23 Alpha beta gamma.\nRow24 Alpha beta gamma.\nRow25 Alpha beta gamma.\nRow26 Alpha beta gamma.\nRow27 Alpha beta gamma.\nRow28 Alpha beta gamma.\nRow29 Alpha beta gamma.\nRow30 Alpha beta gamma.\nRow31 Alpha beta gamma.\nRow32 Alpha beta gamma.\nRow33 Alpha beta gamma.\nRow34 Alpha beta gamma.\nRow35 Alpha beta gamma.\nRow36 Alpha beta gamma.\nRow37 Alpha beta gamma.\nRow38 Alpha beta gamma.\nRow39 Alpha beta gamma.\nRow40 Alpha beta gamma.\nRow41 Alpha beta gamma.\nRow42 Alpha beta gamma.\nRow43 Alpha beta gamma.\nRow44 Alpha beta gamma.\nRow45 Alpha beta gamma.\nRow46 Alpha beta gamma.\nRow47 Alpha beta gamma.\nRow48 Alpha beta gamma.\nRow49 Alpha beta gamma.\nRow50 Alpha beta gamma.\nRow51 Alpha beta gamma.\nRow52 Alpha beta gamma.\nRow53 Alpha beta gamma.\nRow54 Alpha beta gamma.\nRow55 Alpha beta gamma.\nRow56 Alpha beta gamma.\nRow57 Alpha beta gamma.\nRow58 Alpha beta gamma.\nRow59 Alpha beta gamma.\nRow60 Alpha beta gamma.\n",
+          "starts": [
+            {
+              "text": "Row01 Alpha beta gamma.",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Row49 Alpha beta gamma.",
+              "origin": [
+                252.0500030517578,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-unequal-reverse",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\colno1\\colw5760\\colsr720\\colno2\\colw2880\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row02 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row03 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row04 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row05 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row06 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row07 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row08 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row09 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row10 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row11 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row12 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row13 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row14 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row15 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row16 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row17 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row18 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row19 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row20 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row21 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row22 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row23 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row24 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row25 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row26 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row27 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row28 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row29 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row30 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row31 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row32 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row33 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row34 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row35 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row36 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row37 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row38 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row39 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row40 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row41 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row42 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row43 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row44 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row45 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row46 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row47 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row48 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row49 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row50 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row51 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row52 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row53 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row54 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row55 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row56 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row57 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row58 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row59 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row60 Alpha beta gamma.\\par}",
+      "inputSHA256": "3666f2180b30c01b840b843725fc2c3722c875ed84d3b85d999b6326e692df3e",
+      "widths": [
+        288,
+        144
+      ],
+      "pages": [
+        {
+          "text": "Row01 Alpha beta gamma.\nRow02 Alpha beta gamma.\nRow03 Alpha beta gamma.\nRow04 Alpha beta gamma.\nRow05 Alpha beta gamma.\nRow06 Alpha beta gamma.\nRow07 Alpha beta gamma.\nRow08 Alpha beta gamma.\nRow09 Alpha beta gamma.\nRow10 Alpha beta gamma.\nRow11 Alpha beta gamma.\nRow12 Alpha beta gamma.\nRow13 Alpha beta gamma.\nRow14 Alpha beta gamma.\nRow15 Alpha beta gamma.\nRow16 Alpha beta gamma.\nRow17 Alpha beta gamma.\nRow18 Alpha beta gamma.\nRow19 Alpha beta gamma.\nRow20 Alpha beta gamma.\nRow21 Alpha beta gamma.\nRow22 Alpha beta gamma.\nRow23 Alpha beta gamma.\nRow24 Alpha beta gamma.\nRow25 Alpha beta gamma.\nRow26 Alpha beta gamma.\nRow27 Alpha beta gamma.\nRow28 Alpha beta gamma.\nRow29 Alpha beta gamma.\nRow30 Alpha beta gamma.\nRow31 Alpha beta gamma.\nRow32 Alpha beta gamma.\nRow33 Alpha beta gamma.\nRow34 Alpha beta gamma.\nRow35 Alpha beta gamma.\nRow36 Alpha beta gamma.\nRow37 Alpha beta gamma.\nRow38 Alpha beta gamma.\nRow39 Alpha beta gamma.\nRow40 Alpha beta gamma.\nRow41 Alpha beta gamma.\nRow42 Alpha beta gamma.\nRow43 Alpha beta gamma.\nRow44 Alpha beta gamma.\nRow45 Alpha beta gamma.\nRow46 Alpha beta gamma.\nRow47 Alpha beta gamma.\nRow48 Alpha beta gamma.\nRow49 Alpha beta gamma.\nRow50 Alpha beta gamma.\nRow51 Alpha beta gamma.\nRow52 Alpha beta gamma.\nRow53 Alpha beta gamma.\nRow54 Alpha beta gamma.\nRow55 Alpha beta gamma.\nRow56 Alpha beta gamma.\nRow57 Alpha beta gamma.\nRow58 Alpha beta gamma.\nRow59 Alpha beta gamma.\nRow60 Alpha beta gamma.\n",
+          "starts": [
+            {
+              "text": "Row01 Alpha beta gamma.",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Row49 Alpha beta gamma.",
+              "origin": [
+                396.04998779296875,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-explicit-equal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\colno1\\colw4320\\colsr720\\colno2\\colw4320\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row02 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row03 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row04 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row05 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row06 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row07 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row08 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row09 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row10 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row11 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row12 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row13 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row14 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row15 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row16 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row17 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row18 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row19 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row20 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row21 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row22 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row23 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row24 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row25 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row26 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row27 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row28 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row29 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row30 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row31 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row32 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row33 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row34 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row35 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row36 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row37 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row38 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row39 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row40 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row41 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row42 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row43 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row44 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row45 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row46 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row47 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row48 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row49 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row50 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row51 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row52 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row53 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row54 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row55 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row56 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row57 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row58 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row59 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Row60 Alpha beta gamma.\\par}",
+      "inputSHA256": "ebbc6dd140f7aab9e04fe98b7ba6ed5c60ffbccef2c9b5afcc641b8baddc7e86",
+      "widths": [
+        216,
+        216
+      ],
+      "pages": [
+        {
+          "text": "Row01 Alpha beta gamma.\nRow02 Alpha beta gamma.\nRow03 Alpha beta gamma.\nRow04 Alpha beta gamma.\nRow05 Alpha beta gamma.\nRow06 Alpha beta gamma.\nRow07 Alpha beta gamma.\nRow08 Alpha beta gamma.\nRow09 Alpha beta gamma.\nRow10 Alpha beta gamma.\nRow11 Alpha beta gamma.\nRow12 Alpha beta gamma.\nRow13 Alpha beta gamma.\nRow14 Alpha beta gamma.\nRow15 Alpha beta gamma.\nRow16 Alpha beta gamma.\nRow17 Alpha beta gamma.\nRow18 Alpha beta gamma.\nRow19 Alpha beta gamma.\nRow20 Alpha beta gamma.\nRow21 Alpha beta gamma.\nRow22 Alpha beta gamma.\nRow23 Alpha beta gamma.\nRow24 Alpha beta gamma.\nRow25 Alpha beta gamma.\nRow26 Alpha beta gamma.\nRow27 Alpha beta gamma.\nRow28 Alpha beta gamma.\nRow29 Alpha beta gamma.\nRow30 Alpha beta gamma.\nRow31 Alpha beta gamma.\nRow32 Alpha beta gamma.\nRow33 Alpha beta gamma.\nRow34 Alpha beta gamma.\nRow35 Alpha beta gamma.\nRow36 Alpha beta gamma.\nRow37 Alpha beta gamma.\nRow38 Alpha beta gamma.\nRow39 Alpha beta gamma.\nRow40 Alpha beta gamma.\nRow41 Alpha beta gamma.\nRow42 Alpha beta gamma.\nRow43 Alpha beta gamma.\nRow44 Alpha beta gamma.\nRow45 Alpha beta gamma.\nRow46 Alpha beta gamma.\nRow47 Alpha beta gamma.\nRow48 Alpha beta gamma.\nRow49 Alpha beta gamma.\nRow50 Alpha beta gamma.\nRow51 Alpha beta gamma.\nRow52 Alpha beta gamma.\nRow53 Alpha beta gamma.\nRow54 Alpha beta gamma.\nRow55 Alpha beta gamma.\nRow56 Alpha beta gamma.\nRow57 Alpha beta gamma.\nRow58 Alpha beta gamma.\nRow59 Alpha beta gamma.\nRow60 Alpha beta gamma.\n",
+          "starts": [
+            {
+              "text": "Row01 Alpha beta gamma.",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Row49 Alpha beta gamma.",
+              "origin": [
+                324.04998779296875,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-unequal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\cols2\\colno1\\colw2880\\colsr720\\colno2\\colw5760\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row02 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row03 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row04 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row05 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row06 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row07 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row08 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row09 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row10 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row11 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row12 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row13 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row14 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row15 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row16 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row17 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row18 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row19 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row20 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row21 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row22 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row23 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row24 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row25 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row26 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row27 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row28 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row29 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row30 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row31 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row32 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row33 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row34 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row35 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row36 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row37 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row38 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row39 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row40 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row41 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row42 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row43 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row44 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row45 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row46 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row47 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row48 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row49 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row50 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row51 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row52 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row53 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row54 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row55 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row56 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row57 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row58 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row59 Alpha beta gamma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Row60 Alpha beta gamma.\\par}",
+      "inputSHA256": "e0522b7a45533451259e488d54a73d154d7d2ced6aec82cd8e4967cabdc14f11",
+      "widths": [
+        144,
+        288
+      ],
+      "pages": [
+        {
+          "text": "Row01 Alpha beta gamma.\nRow02 Alpha beta gamma.\nRow03 Alpha beta gamma.\nRow04 Alpha beta gamma.\nRow05 Alpha beta gamma.\nRow06 Alpha beta gamma.\nRow07 Alpha beta gamma.\nRow08 Alpha beta gamma.\nRow09 Alpha beta gamma.\nRow10 Alpha beta gamma.\nRow11 Alpha beta gamma.\nRow12 Alpha beta gamma.\nRow13 Alpha beta gamma.\nRow14 Alpha beta gamma.\nRow15 Alpha beta gamma.\nRow16 Alpha beta gamma.\nRow17 Alpha beta gamma.\nRow18 Alpha beta gamma.\nRow19 Alpha beta gamma.\nRow20 Alpha beta gamma.\nRow21 Alpha beta gamma.\nRow22 Alpha beta gamma.\nRow23 Alpha beta gamma.\nRow24 Alpha beta gamma.\nRow25 Alpha beta gamma.\nRow26 Alpha beta gamma.\nRow27 Alpha beta gamma.\nRow28 Alpha beta gamma.\nRow29 Alpha beta gamma.\nRow30 Alpha beta gamma.\nRow31 Alpha beta gamma.\nRow32 Alpha beta gamma.\nRow33 Alpha beta gamma.\nRow34 Alpha beta gamma.\nRow35 Alpha beta gamma.\nRow36 Alpha beta gamma.\nRow37 Alpha beta gamma.\nRow38 Alpha beta gamma.\nRow39 Alpha beta gamma.\nRow40 Alpha beta gamma.\nRow41 Alpha beta gamma.\nRow42 Alpha beta gamma.\nRow43 Alpha beta gamma.\nRow44 Alpha beta gamma.\nRow45 Alpha beta gamma.\nRow46 Alpha beta gamma.\nRow47 Alpha beta gamma.\nRow48 Alpha beta gamma.\nRow49 Alpha beta gamma.\nRow50 Alpha beta gamma.\nRow51 Alpha beta gamma.\nRow52 Alpha beta gamma.\nRow53 Alpha beta gamma.\nRow54 Alpha beta gamma.\nRow55 Alpha beta gamma.\nRow56 Alpha beta gamma.\nRow57 Alpha beta gamma.\nRow58 Alpha beta gamma.\nRow59 Alpha beta gamma.\nRow60 Alpha beta gamma.\n",
+          "starts": [
+            {
+              "text": "Row01 Alpha beta gamma.",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            },
+            {
+              "text": "Row50 Alpha beta gamma.",
+              "origin": [
+                247.35000610351562,
+                67.9000244140625
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

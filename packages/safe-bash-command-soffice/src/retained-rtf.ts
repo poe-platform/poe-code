@@ -80,6 +80,7 @@ export class RetainedRtfText {
   private readonly storySections: IntegerTable;
   private readonly pageSizes: IntegerTable;
   private readonly columnGaps: IntegerTable;
+  private readonly columnWidths: IntegerTable;
   private readonly cells: IntegerTable;
   private readonly cellWidths: IntegerTable;
   private cellCount = 0;
@@ -125,6 +126,7 @@ export class RetainedRtfText {
     this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.columnGaps = new IntegerTable(storage);
+    this.columnWidths = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
     this.sectionGeometry = new IntegerTable(storage);
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
@@ -176,9 +178,9 @@ export class RetainedRtfText {
     let firstBookmarkName = 0, firstBookmarkPoint = 0;
     const firstPage = this.page, firstBlock = this.count;
     let sectionBlock = firstBlock, pageOrientation = 0n, sectionParity = 0n, sectionColumns = 1, sectionGap = 36;
-    let sectionGaps: readonly number[] = [];
+    let sectionGaps: readonly number[] = [], sectionWidths: readonly number[] = [];
     const saveSection = async () => {
-      const at = BigInt(sectionBlock * 8);
+      const at = BigInt(sectionBlock * 9);
       await this.pageSizes.set(at, BigInt(Math.round(pageWidth * 20)));
       await this.pageSizes.set(at + 1n, BigInt(Math.round(pageHeight * 20)));
       await this.pageSizes.set(at + 2n, pageOrientation);
@@ -187,6 +189,11 @@ export class RetainedRtfText {
       await this.pageSizes.set(at + 5n, BigInt(sectionColumns));
       await this.pageSizes.set(at + 6n, BigInt(Math.round(sectionGap * 20)));
       await this.pageSizes.set(at + 7n, BigInt(sectionGaps.length));
+      await this.pageSizes.set(at + 8n, BigInt(sectionWidths.length));
+      for (const [index, width] of sectionWidths.entries()) {
+        signal.throwIfAborted();
+        await this.columnWidths.set((BigInt(sectionBlock) << 32n) + BigInt(index), BigInt(Math.round(width * 20)));
+      }
       for (const [index, gap] of sectionGaps.entries()) {
         signal.throwIfAborted();
         await this.columnGaps.set((BigInt(sectionBlock) << 32n) + BigInt(index), BigInt(Math.round(gap * 20)));
@@ -652,7 +659,7 @@ export class RetainedRtfText {
         pageWidth = step.value.width; pageHeight = step.value.height;
         pageOrientation = step.value.orientation === "landscape" ? 1n : 0n;
         sectionColumns = step.value.columnCount;
-        sectionGap = step.value.columnGap; sectionGaps = step.value.columnGaps;
+        sectionGap = step.value.columnGap; sectionGaps = step.value.columnGaps; sectionWidths = step.value.columnWidths;
         next = steps.next();
       }
       else if (step.kind === "color-read") {
@@ -908,7 +915,7 @@ export class RetainedRtfText {
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
     const page = await this.sectionPageSize(index);
-    index = Number(await this.pageSizes.get(BigInt(index * 8 + 4)) ?? BigInt(index));
+    index = Number(await this.pageSizes.get(BigInt(index * 9 + 4)) ?? BigInt(index));
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
     const position = Number(await this.storySections.get(BigInt(index * 2)));
     const stories = size ? JSON.parse(new TextDecoder().decode(await this.storage.read(position, size))) : this.stories;
@@ -964,17 +971,22 @@ export class RetainedRtfText {
   }
   private async sectionPageSize(section: number, endnote = false) {
     const at = BigInt(section * 7);
-    const size = BigInt(section * 8);
+    const size = BigInt(section * 9);
     const parity = await this.pageSizes.get(size + 3n);
-    const columnGaps: number[] = [], count = Number(await this.pageSizes.get(size + 7n) ?? 0n);
+    const columnGaps: number[] = [], columnWidths: number[] = [], count = Number(await this.pageSizes.get(size + 7n) ?? 0n);
     for (let index = 0; index < count; index++) {
       this.signal.throwIfAborted();
       columnGaps.push(Number(await this.columnGaps.get((BigInt(section) << 32n) + BigInt(index)) ?? 0n) / 20);
     }
+    const widthCount = Number(await this.pageSizes.get(size + 8n) ?? 0n);
+    for (let index = 0; index < widthCount; index++) {
+      this.signal.throwIfAborted();
+      columnWidths.push(Number(await this.columnWidths.get((BigInt(section) << 32n) + BigInt(index)) ?? 0n) / 20);
+    }
     const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
     return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
       sectionIndex: section, columnCount: Number(await this.pageSizes.get(size + 5n) ?? 1n), ...(parity ? {sectionType: parity === 1n ? "oddPage" as const : "evenPage" as const} : {}),
-      columnGap: Number(await this.pageSizes.get(size + 6n) ?? 720n) / 20, columnGaps,
+      columnGap: Number(await this.pageSizes.get(size + 6n) ?? 720n) / 20, columnGaps, columnWidths,
       orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: endnote ? {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0} : {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,

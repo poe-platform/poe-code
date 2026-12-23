@@ -47,6 +47,7 @@ export interface DocxPageSize {
   columnCount?: number;
   columnGap?: number;
   columnGaps?: readonly number[];
+  columnWidths?: readonly number[];
   margins?: DocxStories["margins"] | undefined;
   pageNumberStart?: number | undefined;
   pageNumberFormat?: string;

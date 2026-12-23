@@ -8,6 +8,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import recorded from "./fixtures/rtf-section-columns.json" with {type: "json"};
 import spacing from "./fixtures/rtf-column-spacing.json" with {type: "json"};
+import widths from "./fixtures/rtf-column-widths.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
@@ -66,6 +67,48 @@ function gaps(bytes: Uint8Array, format: string): number[][] {
   });
 }
 
+for (const route of ["command", "async"] as const) for (const sample of widths.cases)
+for (const format of ["docx", "odt"])
+it(`retains explicit editable widths: ${sample.name} (${route}, ${format})`, async () => {
+  const output = await convert(encode(sample.rtf), route, format);
+  assert.deepEqual(columns(output, format), [2]);
+  assert.deepEqual(gaps(output, format), [[36]]);
+  const parts = readZipArchiveEntries(output);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get(format === "docx" ? "word/document.xml" : "content.xml"))))];
+  if (format === "docx") {
+    const cols = nodes.find(node => node.name === "w:cols")!;
+    assert.equal(attr(cols, "w:equalWidth"), "0");
+    assert.equal(cols.children.length, 2);
+    if (sample.name.startsWith("docx")) assert.deepEqual(cols.children.map(node => Number(attr(node, "w:w")) / 20), sample.widths);
+    else assert.deepEqual(cols.children.map(node => Number(attr(node, "w:w"))), [3092, 6160]);
+  } else {
+    const cols = nodes.find(node => node.name === "style:columns")!;
+    // Recorded ODT unequal weights include half of the fixed 36pt gap.
+    const expected = sample.name.includes("reverse") ? [42849, 22686]
+      : sample.name === "docx-explicit-equal" ? [32767, 32768] : [22685, 42850];
+    assert.deepEqual(cols.children.map(node => Number.parseInt(attr(node, "style:rel-width")!)), expected);
+  }
+});
+
+for (const route of ["command", "async"] as const)
+it(`associates widths with column numbers and retains section defaults (${route})`, async () => {
+  const source = String.raw`{\rtf1\margl1440\margr1440\sectd\cols2\colno2\colw5760\colno1\colw2880\colsr720\plain\pard First\par\sect Second\par\sect\sectd\cols2 Third\par}`;
+  const output = await convert(encode(source), route, "docx");
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml"))))];
+  assert.deepEqual(nodes.filter(node => node.name === "w:cols").map(node => node.children.map(col => Number(attr(col, "w:w")))), [[2880, 5760], [2880, 5760], []]);
+  assert.deepEqual(gaps(output, "docx"), [[36], [36], [36]]);
+  const ignored = String.raw`{\rtf1\cols2{\*\unknown\colno1\colw20}\colno0\colw20\colno3\colw20 Body\par}`;
+  const document = new TextDecoder().decode(readZipArchiveEntries(await convert(encode(ignored), route, "docx")).get("word/document.xml"));
+  assert.equal([...elements(parseXml(document))].filter(node => node.name === "w:col").length, 0);
+});
+
+for (const route of ["command", "sync"] as const) for (const format of ["pdf", "docx", "odt"])
+it(`rejects unusable explicit widths atomically (${route}, ${format})`, async () => {
+  for (const controls of [String.raw`\cols2\colno1\colw0\colno2\colw100`, String.raw`\cols2\colno1\colw100`,
+    String.raw`\cols2\colno1\colw100\colsr2147483647\colno2\colw100`, String.raw`\cols2147483647\colno2147483647\colw100`])
+    await convert(encode(`{\\rtf1${controls} Body\\par}`), route, format, "rtf", false);
+});
+
 for (const route of ["command", "async"] as const) for (const sample of spacing.cases)
 it(`preserves recorded editable column spacing: ${sample.name} (${route})`, async () => {
   const format = sample.name.startsWith("odt") ? "odt" : "docx";
@@ -82,9 +125,10 @@ it(`keeps section-local gaps, zero, and resets (${route}, ${format})`, async () 
   assert.deepEqual(gaps(await convert(encode(explicit), route, format), format), [[0], [36]]);
   assert.deepEqual(gaps(await convert(encode(String.raw`{\rtf1\cols2{\*\unknown\colsx0\colno1\colsr0} Body\par}`), route, format), format), [[36]]);
 });
-for (const format of ["docx", "odt"]) for (const name of ["docx-gap", "docx-zero-gap", "docx-explicit-gap"])
+// Explicit margins isolate reopened columns from the ODT default-page fallback.
+for (const format of ["docx", "odt"]) for (const name of ["docx-gap", "docx-zero-gap", "docx-explicit-gap", "docx-unequal", "docx-unequal-reverse", "docx-explicit-equal"])
 it(`reopens ${name} spacing from ${format}`, async () => {
-  const sample = spacing.cases.find(sample => sample.name === name)!;
+  const sample = [...spacing.cases, ...widths.cases].find(sample => sample.name === name)!;
   const editable = await convert(encode(sample.rtf), "command", format);
   const pdf = PdfDocument.load(await convert(editable, "command", "pdf", format));
   assert.equal(pdf.pageCount, sample.pages.length);
@@ -95,9 +139,10 @@ it(`reopens ${name} spacing from ${format}`, async () => {
     assert.ok(Math.abs(glyph.matrix[4] - start.origin[0]!) < 0.12, `${start.text}: ${glyph.matrix[4]} vs ${start.origin[0]}`);
   }
 });
-for (const format of ["docx", "odt"])
-it(`keeps distinct explicit gaps and page margins in ${format}`, async () => {
-  const source = String.raw`{\rtf1\margl1440\margr1440\margt1440\margb1440\sectd\cols3\colno1\colsr1440\colno2\colsr360\colno3 Body\par}`;
+for (const format of ["docx", "odt"]) for (const explicit of [false, true])
+it(`keeps distinct explicit gaps and page margins in ${format} (widths=${explicit})`, async () => {
+  const source = String.raw`{\rtf1\margl1440\margr1440\margt1440\margb1440\sectd\cols3\colno1\colsr1440\colno2\colsr360\colno3` +
+    (explicit ? String.raw`\colno1\colw1800\colno2\colw2520\colno3\colw3240` : "") + String.raw` Body\par}`;
   const output = await convert(encode(source), "command", format), actual = gaps(output, format);
   assert.equal(actual.length, 1); assert.equal(actual[0]!.length, 2);
   for (const [index, expected] of [72, 18].entries()) assert.ok(Math.abs(actual[0]![index]! - expected) < 0.05);
@@ -114,7 +159,7 @@ it(`rejects unusable gaps and bounds explicit metadata (${route})`, async () => 
 });
 
 // Recorded WASM pages exercise both implementations without running an oracle in CI.
-for (const route of ["command", "sync"] as const) for (const sample of [...recorded.cases, ...spacing.cases])
+for (const route of ["command", "sync"] as const) for (const sample of [...recorded.cases, ...spacing.cases.filter(sample => !widths.cases.some(width => width.name === sample.name)), ...widths.cases])
 it(`flows recorded RTF section columns: ${sample.name} (${route})`, async () => {
   const input = encode(sample.rtf);
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
@@ -131,6 +176,11 @@ it(`flows recorded RTF section columns: ${sample.name} (${route})`, async () => 
       assert.ok(Math.abs(glyph.matrix[4] - start.origin[0]!) < 0.12, `${start.text}: x=${glyph.matrix[4]}, expected ${start.origin[0]}`);
       assert.ok(Math.abs(page.height - glyph.baselineY - start.origin[1]!) < 0.12);
     }
+    // Relative origins isolate explicit-column integer rounding from the body origin.
+    const first = expected.starts[0]!;
+    for (const start of expected.starts.slice(1))
+      assert.ok(Math.abs(glyphs[text.indexOf(start.text)]!.matrix[4] - glyphs[text.indexOf(first.text)]!.matrix[4]
+        - (start.origin[0]! - first.origin[0]!)) < 0.01);
   }
 });
 for (const route of ["command", "async"] as const) for (const sample of recorded.cases)
@@ -148,7 +198,7 @@ it(`retains columns across text resets and restores defaults at sectd (${route},
 });
 for (const route of ["file", "async"] as const)
 it(`exposes column flow through the ${route} wrapper`, async () => {
-  const sample = spacing.cases.find(c => c.name === "docx-gap")!;
+  const sample = widths.cases.find(c => c.name === "docx-unequal")!;
   const pdf = PdfDocument.load(await convert(encode(sample.rtf), route, "pdf"));
   assert.equal(pdf.pageCount, 1);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
@@ -177,7 +227,7 @@ it(`rejects unusable column counts before allocating frames (${route})`, async (
 for (const format of ["docx", "odt", "pdf"]) for (const mode of ["output limit", "cancel", "publish"] as const)
 it(`cleans up column conversion and preserves the destination on ${mode} (${format})`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), handles = new Set<unknown>();
-  const input = encode(spacing.cases.find(c => c.name === "docx-explicit-gap")!.rtf), saved = encode("previous output");
+  const input = encode(widths.cases.find(c => c.name === "docx-unequal")!.rtf), saved = encode("previous output");
   const fs = {...backing,
     async open(...args: Parameters<typeof backing.open>) {
       if (args[1]?.access === "write" && mode === "publish") throw failure;

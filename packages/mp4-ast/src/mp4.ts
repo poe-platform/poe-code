@@ -2726,6 +2726,8 @@ export function buildProbeResultFromDoc(
     // Y4M and AVI video expose one tick per frame; retain the rounded internal
     // playback clock for seconds and muxing, including gaps from empty AVI chunks.
     const aviVideo = doc.containerFormat === "avi" && track.type === "video" ? track.aviTiming : undefined;
+    // FLV1 tags have timestamps but no duration; sample durations are playback estimates.
+    const flv1Video = doc.containerFormat === "flv" && track.type === "video" && desc?.codecName === "flv1";
     const probeTickDuration = aviVideo
       ? Math.max(1, Math.round(track.timescale / Math.max(1, aviVideo.rate / Math.max(1, aviVideo.scale))))
       : doc.containerFormat === "yuv4mpegpipe" ? firstSample?.duration ?? 1 : 1;
@@ -2912,7 +2914,7 @@ export function buildProbeResultFromDoc(
               discard_padding: s.discardPaddingNs > 0 ? padding : 0, skip_reason: 0, discard_reason: 0 }];
           }
           // The initial fragment packet is buffered before AAC decoder initialization.
-          const unknownDuration = desc?.codecName === "" || (firstPacket && doc.isFragmented &&
+          const unknownDuration = flv1Video || desc?.codecName === "" || (firstPacket && doc.isFragmented &&
             track.declaredSampleCount === 0 && desc?.codecName === "aac");
           packets.push({
             codec_type: track.type,
@@ -2979,7 +2981,7 @@ export function buildProbeResultFromDoc(
             pkt_dts_time: dtsTime,
             best_effort_timestamp: frame.pts / probeTickDuration,
             best_effort_timestamp_time: ptsTime,
-            ...(aviVideo || ["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe", "amr"].includes(doc.containerFormat)
+            ...(flv1Video ? {} : aviVideo || ["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe", "amr"].includes(doc.containerFormat)
               ? { duration: frame.duration / probeTickDuration, duration_time: durTime }
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),

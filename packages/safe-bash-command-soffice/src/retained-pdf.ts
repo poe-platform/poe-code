@@ -1837,9 +1837,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const right = odtBodyPaint && !frame && next?.alignment === "right" && text instanceof RetainedOfficeBlocks
         && text.tabOverSpacing === false && text.tabOverMargin === false
         ? lineIndent(false) + lineWidth(false) : tabOverMargin ? Infinity : contentWidth;
-      return nextDocxTab(tabStops, position, right,
-        Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
+      const width = Number(await words.get(BigInt(word * 9 + 3))) / unitScale;
+      const start = nextDocxTab(tabStops, position, right, width,
         decimal, text.defaultTabStop, !!text.writerPageGeometry && bodyFit, text.alignTabStopPosition);
+      // Writer gives a centered field only the space remaining to the right
+      // of its anchor, moving the rest to the left without passing prior text.
+      if (odtBodyPaint && !frame && next?.alignment === "center" && text instanceof RetainedOfficeBlocks
+        && text.tabOverSpacing === false && text.tabOverMargin === false)
+        return Math.max(position, Math.min(start, lineIndent(false) + lineWidth(false) - width));
+      return start;
     };
     let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, gapBorder = 0n;
     const finishWord = async (hyphenWidth = 0) => {

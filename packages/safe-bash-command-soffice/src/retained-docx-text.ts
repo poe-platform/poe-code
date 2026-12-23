@@ -4127,6 +4127,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && (await paragraphProperties?.hyphenation.get(BigInt(block.first)) ?? BigInt(autoHyphenation)) === 1n)
           await documentBlocks.setHyphenation(firstBlock!, documentBlocks.snapshot().count);
+        const hangingPunctuation = await paragraphProperties?.hangingPunctuation.get(BigInt(block.first));
+        if (documentBlocks && hangingPunctuation !== undefined)
+          await documentBlocks.setHangingPunctuation(firstBlock!, documentBlocks.snapshot().count, hangingPunctuation === 1n);
         if (documentBlocks && await paragraphProperties?.unsnapped.get(BigInt(block.first)))
           await documentBlocks.setUnsnapped(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && await paragraphProperties?.suppressedLineNumbers.get(BigInt(block.first)))

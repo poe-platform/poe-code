@@ -158,6 +158,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly directions: IntegerTable;
   private readonly textAlignments: IntegerTable;
   private readonly centeredLastLines: IntegerTable;
+  private readonly hangingPunctuationValues: IntegerTable;
   private readonly hyphenation: IntegerTable;
   private readonly widows: IntegerTable;
   private readonly unsnapped: IntegerTable;
@@ -211,6 +212,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.directions = new IntegerTable(storage);
     this.textAlignments = new IntegerTable(storage);
     this.centeredLastLines = new IntegerTable(storage);
+    this.hangingPunctuationValues = new IntegerTable(storage);
     this.hyphenation = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
     this.unsnapped = new IntegerTable(storage);
@@ -526,6 +528,17 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async keepLines(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptLines.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async setHangingPunctuation(first: number, end: number, enabled: boolean): Promise<void> {
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.hangingPunctuationValues.set(BigInt(index), BigInt(enabled));
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async hangingPunctuation(snapshot: RetainedTextSnapshot, index: number): Promise<boolean | undefined> {
+    const value = await this.hangingPunctuationValues.get(BigInt(snapshot.firstBlock + index));
+    return value === undefined ? undefined : value === 1n;
   }
   async setUnsnapped(first: number, end: number): Promise<void> {
     for (let index = first; index < end; index++) {

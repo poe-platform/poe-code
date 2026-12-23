@@ -36,6 +36,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       }
     }
   }
+  const hangingPunctuation = new IntegerTable(storage);
   const hyphenation = new IntegerTable(storage);
   const contexts = new IntegerTable(storage), backgrounds = new IntegerTable(storage), bottomBorders = new IntegerTable(storage), topBorders = new IntegerTable(storage), leftBorders = new IntegerTable(storage), rightBorders = new IntegerTable(storage);
   const textAlignments = new IntegerTable(storage);
@@ -160,6 +161,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   let defaultKeepNext: boolean | undefined, defaultKeepLines: boolean | undefined;
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
   let defaultTextAlignment: string | undefined;
+  let defaultOverflowPunct: boolean | undefined;
   let defaultSuppressAutoHyphens: boolean | undefined;
   let defaultSnapToGrid: boolean | undefined;
   let defaultAlignment: string | undefined, defaultSuppressLineNumbers: boolean | undefined;
@@ -178,6 +180,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       defaultRtl = await property(styles, fallback, "bidi");
       defaultWidows = await property(styles, fallback, "widowControl");
       defaultContextualSpacing = await property(styles, fallback, "contextualSpacing");
+      defaultOverflowPunct = await property(styles, fallback, "overflowPunct");
       defaultSnapToGrid = await property(styles, fallback, "snapToGrid");
       defaultSuppressAutoHyphens = await property(styles, fallback, "suppressAutoHyphens");
       defaultSuppressLineNumbers = await property(styles, fallback, "suppressLineNumbers");
@@ -217,6 +220,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     let rtl = await property(xml, paragraph, "bidi");
     let widowControl = await property(xml, paragraph, "widowControl");
     let contextualSpacing = await property(xml, paragraph, "contextualSpacing");
+    let overflowPunct = await property(xml, paragraph, "overflowPunct");
     let snapToGrid = await property(xml, paragraph, "snapToGrid");
     let suppressAutoHyphens = await property(xml, paragraph, "suppressAutoHyphens");
     let suppressLineNumbers = await property(xml, paragraph, "suppressLineNumbers");
@@ -247,6 +251,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       rtl ??= await property(styles, style, "bidi");
       widowControl ??= await property(styles, style, "widowControl");
       contextualSpacing ??= await property(styles, style, "contextualSpacing");
+      overflowPunct ??= await property(styles, style, "overflowPunct");
       snapToGrid ??= await property(styles, style, "snapToGrid");
       suppressAutoHyphens ??= await property(styles, style, "suppressAutoHyphens");
       suppressLineNumbers ??= await property(styles, style, "suppressLineNumbers");
@@ -315,6 +320,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     fill ??= defaultBackground;
     if (fill !== undefined) await backgrounds.set(BigInt(paragraph.first), fill);
     await contexts.set(BigInt(paragraph.first), BigInt(styleIdentity) * 2n + BigInt(contextualSpacing ?? defaultContextualSpacing ?? false));
+    // Word overflowPunct disables hanging punctuation in the Writer import.
+    await hangingPunctuation.set(BigInt(paragraph.first), BigInt(!(overflowPunct ?? defaultOverflowPunct ?? false)));
     suppressAutoHyphens ??= defaultSuppressAutoHyphens;
     if (suppressAutoHyphens !== undefined) await hyphenation.set(BigInt(paragraph.first), BigInt(!suppressAutoHyphens));
     if ((snapToGrid ?? defaultSnapToGrid) === false) await unsnapped.set(BigInt(paragraph.first), 1n);
@@ -404,7 +411,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {textAlignments, rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, widowControls, tabStops, suppressedLineNumbers, unsnapped, contexts, hyphenation};
+  return {textAlignments, rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, widowControls, tabStops, suppressedLineNumbers, unsnapped, contexts, hyphenation, hangingPunctuation};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

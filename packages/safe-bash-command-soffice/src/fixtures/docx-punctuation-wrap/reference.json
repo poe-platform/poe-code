@@ -1,0 +1,79 @@
+{
+  "oracle": "Matbee LibreOffice WASM 2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "route": "DOCX to ODT; confirmed by direct ODT resave. ODT to DOCX rereads invert polarity and are excluded.",
+  "cases": [
+    {
+      "name": "absent",
+      "inputSHA256": "e6e50589ddaa937869c617cef582e54395aad2a30c0b9fde2f76a7a436b7ec59",
+      "referenceSHA256": "a9da9c0be34b87e79a3257001b7d6637c32968349a61b35377d8cedf09287560",
+      "expected": [
+        "hanging",
+        "hanging"
+      ]
+    },
+    {
+      "name": "zero",
+      "inputSHA256": "cea77ad377bdd1080e2617f77c30f058312e45c0dc709609048b2594bb8b0c48",
+      "referenceSHA256": "0650a7c66b5c5b253ad815ebcec8eb5a0bf5ac19599d033cea681632826fadd6",
+      "expected": [
+        "hanging",
+        "hanging"
+      ]
+    },
+    {
+      "name": "one",
+      "inputSHA256": "2b210fe1a5ebcaaa5cc5ec82ac2c866d7a169cbfc3a3aae04adcd11feb060d80",
+      "referenceSHA256": "44ad319f8c76450377034932c5e66b79c9c100c5711fcba3ba273074e92bc096",
+      "expected": [
+        "simple",
+        "simple"
+      ]
+    },
+    {
+      "name": "mixed",
+      "inputSHA256": "f133e045bab4ff7acf56601d8a92a1cc433907be8958cedaad0e53c9affe6898",
+      "referenceSHA256": "391544a01ac73834c7d65aef37b695db44a3f17f49c72296d68b78494cc33db4",
+      "expected": [
+        "hanging",
+        "simple"
+      ]
+    },
+    {
+      "name": "style-zero",
+      "inputSHA256": "614f4d77b0ffad4bb03dded9daf3ac0bcf7f587039b93e121e85599fd7aa0858",
+      "referenceSHA256": "0f7c8e11461542f8e716a22db830ebd3a048c57d77fb5dff1128b17451d50759",
+      "expected": [
+        "hanging",
+        "hanging"
+      ]
+    },
+    {
+      "name": "style-one",
+      "inputSHA256": "fe095dc7fc1213b9452304bb265b703d41f42de528776851dbac86d74243c0fe",
+      "referenceSHA256": "40fc8dd04d85fcc51c4b4984420c9fc71d7c2365bca7835e5441979c15af9e0e",
+      "expected": [
+        "simple",
+        "simple"
+      ]
+    },
+    {
+      "name": "override-zero",
+      "inputSHA256": "784f87c5dda018e69d853b92055370377e813f9cc2662ff358c3c1397873c34d",
+      "referenceSHA256": "e70f4a4d08f4df85d054ea60d57ffb66c3900ca34113c79d19f5920f6dba67b6",
+      "expected": [
+        "hanging",
+        "hanging"
+      ]
+    },
+    {
+      "name": "override-one",
+      "inputSHA256": "eb8204fb6b415266495d73d82b8a6d7f573ce09aa8860cdc52fdb91d653a0c30",
+      "referenceSHA256": "f09636a6bc8b33a033e60f25987507ec446ed305eebe7a18fa96e5fcac9eb252",
+      "expected": [
+        "simple",
+        "simple"
+      ]
+    }
+  ]
+}

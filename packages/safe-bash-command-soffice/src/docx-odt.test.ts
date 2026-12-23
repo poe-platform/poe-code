@@ -45,6 +45,17 @@ function inspect(bytes: Uint8Array) {
   }
   return {parts, content, styles};
 }
+function assertTableFonts(content: XmlElement[]) {
+  // The trailing body paragraph can inherit a different document default.
+  // Check the styles actually used by cell paragraphs and their text runs.
+  const names = new Set(content.filter(node => node.localName === "table-cell").flatMap(cell => [...elements(cell)].map(node => attr(node, "style-name"))));
+  for (const style of content.filter(node => node.localName === "style" && names.has(attr(node, "name")))) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    if (!properties) continue;
+    assert.equal(attr(properties, "font-family"), "Times New Roman");
+    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
+  }
+}
 const modes = ["async", "file", "command"] as const;
 
 // Recorded LibreOffice WASM 2.7.2 output retains two paragraphs in each
@@ -65,12 +76,7 @@ for (const mode of modes) it(`preserves authored table-cell paragraphs in ODT ($
   }
   assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "119.95pt"]);
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "240pt" && attr(node, "align") === "left"));
-  for (const style of content.filter(node => node.localName === "style")) {
-    const properties = style.children.find(node => node.localName === "text-properties");
-    if (!properties) continue;
-    assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
-  }
+  assertTableFonts(content);
 });
 
 it("keeps empty cell paragraphs and styled manual breaks distinct from paragraph boundaries", async () => {
@@ -337,12 +343,7 @@ for (const [mode, name, alignment] of [
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const style of content.filter(node => node.localName === "style")) {
-    const properties = style.children.find(node => node.localName === "text-properties");
-    if (!properties) continue;
-    assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
-  }
+  assertTableFonts(content);
 });
 
 // Recorded LibreOffice WASM 2.7.2 exports fo:text-align="center"/"end"
@@ -370,12 +371,7 @@ for (const [mode, name, alignment] of [
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const style of content.filter(node => node.localName === "style")) {
-    const properties = style.children.find(node => node.localName === "text-properties");
-    if (!properties) continue;
-    assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
-  }
+  assertTableFonts(content);
 });
 
 it("keeps independent cell paragraph alignment, including empty paragraphs and the left baseline", async () => {
@@ -417,12 +413,7 @@ for (const [mode, name] of [["async", "merged"], ["async", "plain"], ["file", "m
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const style of content.filter(node => node.localName === "style")) {
-    const properties = style.children.find(node => node.localName === "text-properties");
-    if (!properties) continue;
-    assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
-  }
+  assertTableFonts(content);
 });
 
 it("keeps horizontal coverage and following cells positioned across a three-row vertical merge", async () => {

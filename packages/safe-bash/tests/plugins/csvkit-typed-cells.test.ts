@@ -26,3 +26,14 @@ test("bundled csvkit preserves numeric/null cells through cleaning and JSON outp
   assert.equal(table.stderr, "");
   assert.deepEqual(await readFuseFile(fs, "/input"), input);
 });
+
+test("bundled csvstat strips integer-format terminal zeroes", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(csvkitCommands());
+  t.after(() => shell.dispose());
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("n\n10\n"));
+  const result = await shell.exec("csvstat -y0 --max --decimal-format %i /input");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "1\n");
+  assert.equal(result.stderr, "");
+});

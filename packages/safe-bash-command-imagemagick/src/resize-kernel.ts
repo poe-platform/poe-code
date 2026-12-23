@@ -593,7 +593,7 @@ export function* morphPixelSteps(a: ResizeImage, b: ResizeImage, width: number, 
 }
 
 /** Point filtering selects the source pixel containing the destination pixel center. */
-export function* pointResizePixelSteps(image: { width: number; height: number; hasAlpha: boolean }, width: number, height: number, sample = false, pixelBytes = 4, sampleOffset?: { x: number; y: number }, writeMask = false): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* pointResizePixelSteps(image: { width: number; height: number; hasAlpha: boolean; isPalette?: boolean }, width: number, height: number, sample = false, pixelBytes = 4, sampleOffset?: { x: number; y: number }, writeMask = false): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     // SampleImage uses 0.5 - MagickEpsilon to select the preceding pixel at ties.
     const offsetX = sample ? (sampleOffset?.x ?? 0.5) - 1e-12 : 0.5;
     const offsetY = sample ? (sampleOffset?.y ?? 0.5) - 1e-12 : 0.5;
@@ -626,8 +626,8 @@ export function* pointResizePixelSteps(image: { width: number; height: number; h
                     pixels = bytes;
                 }
                 data.set(pixels.subarray(position - start, position - start + pixelBytes), x * pixelBytes);
-                // Resize filters premultiply alpha; SampleImage copies hidden color unchanged.
-                if (pixelBytes !== 1 && !sample && image.hasAlpha && samples[x * 4 + 3] === 0) data.fill(0, x * pixelBytes, x * pixelBytes + pixelBytes * 3 / 4);
+                // Direct-color resize premultiplies alpha; palette Point and SampleImage copy the full sample.
+                if (pixelBytes !== 1 && !sample && !image.isPalette && image.hasAlpha && samples[x * 4 + 3] === 0) data.fill(0, x * pixelBytes, x * pixelBytes + pixelBytes * 3 / 4);
             }
             yield { kind: "write", position: (y * width + left) * pixelBytes, data };
         }

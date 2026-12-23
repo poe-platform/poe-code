@@ -2823,7 +2823,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (name === "hyperlink") {
                   const id = await noteXml.attribute(element, "id");
                   noteHref = id ? await noteLinks.get(await retain(noteXml.xml.value(id, true))) : undefined;
-                  const anchor = !id && documentBlocks.preserveTextCase ? await noteXml.attribute(element, "anchor") : undefined;
+                  const anchor = !id && (pdf || documentBlocks.preserveTextCase) ? await noteXml.attribute(element, "anchor") : undefined;
                   if (anchor?.length) noteHref = await retain((async function* () {
                     yield encoder.encode("#");
                     yield* noteXml.xml.value(anchor, true);

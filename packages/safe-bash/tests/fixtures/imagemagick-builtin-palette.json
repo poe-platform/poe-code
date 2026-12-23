@@ -1,0 +1,26 @@
+[
+  {
+    "name": "GRANITE",
+    "metadata": "GIF|PseudoClass sRGB |srgb  4.0|12|128x128",
+    "origin": "b2a9b2ffbbbbbbffbbb2bbffbbbbc3ffbbbbbbffbbbbbbffbbbbbbffbbbbbbffb2a9b2ff",
+    "center": "a9a9b2ffa9a9b2ffa9a9b2ffa9b2b2ffa9a9b2ffa9b2b2ffbbb2bbffb2bbb2ffa9a9b2ff"
+  },
+  {
+    "name": "LOGO",
+    "metadata": "GIF|PseudoClass sRGB |srgb  4.0|256|640x480",
+    "origin": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "center": "223e92ff223e92ff223e92ff223e92ff223e92ff223e92ff223e92ff223e92ff223e92ff"
+  },
+  {
+    "name": "NETSCAPE",
+    "metadata": "GIF|PseudoClass sRGB |srgb  4.0|216|216x144",
+    "origin": "ccff00ffccff00ffccff00ffccff00ffccff00ffccff00ffccff00ffccff00ffccff00ff",
+    "center": "9966ffff9966ffff9999ffff9966ffff9966ffff9999ffff6666ffff6666ffff6699ffff"
+  },
+  {
+    "name": "WIZARD",
+    "metadata": "GIF|PseudoClass sRGB |srgb  4.0|256|480x640",
+    "origin": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "center": "ebecf2ffebecf2ffebecf2ffebecf2ffe7e9f2ffebecf2ffebecf2ffe7e9f2ffebecf2ff"
+  }
+]

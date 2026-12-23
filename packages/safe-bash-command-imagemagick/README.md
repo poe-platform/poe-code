@@ -20,6 +20,7 @@ flowchart LR
 | Preserve PDF transparency | `magick -background none /input.pdf /transparent.png`                  |
 | Apply an affine matrix    | `magick /input.png -affine 2,0,0,2,0,0 -transform /scaled.png`           |
 | Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
+| Read numbered inputs      | `convert '/frame-%02d.png[0-2]' -depth 8 RGB:/frames.raw`               |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 | Write a monochrome Sun raster | `magick /input.png -type Bilevel /output.sun` (packed 1-bit pixels) |
 | Write an indexed color Sun raster | `magick /input.png -type Palette /output.sun` (8-bit indices and RGB palette) |
@@ -37,6 +38,13 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`convert` and `identify` expand bounded decimal input patterns such as
+`'/frame-%02d.png[0-2]'` in the virtual filesystem, preserving input order and
+scene numbers. Quote the pattern to keep the shell from interpreting brackets.
+Each pattern admits at most 65,536 filenames and 16 MiB of filename work before
+reading images; `-limit list-length` can lower the count. Padding is limited to
+4,096 characters. Patterns without a scene selector remain literal input names.
 
 Grayscale PAM output preserves the full alpha sample at depths 9–15. For example,
 `magick /gray-alpha.pam -depth 12 pam:/out.pam` retains alpha `0x0157`, where

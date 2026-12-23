@@ -9335,6 +9335,52 @@ function parseInputToken(token:string):{baseToken:string;pageSpec?:string;inline
  return {baseToken,...(pageSpec===undefined?{}:{pageSpec}),...(inlineGeom===undefined?{}:{inlineGeom})};
 }
 
+// Numeric input ranges name files; they do not select pages inside one file.
+function* numberedImageInputs(token: string, resources: MagickResourceLimits, existingCount: number): Generator<{ path: string; scene?: number; count?: number }> {
+    if (!token.includes("%")) { yield { path: token }; return; }
+    const { baseToken, pageSpec } = parseInputToken(token);
+    if (pageSpec === undefined) { yield { path: token }; return; }
+    const fields: { start: number; end: number; width: number; zero: boolean }[] = [];
+    let pathLength = baseToken.length;
+    for (let cursor = 0; cursor < baseToken.length; cursor++) {
+        if (baseToken[cursor] !== "%") continue;
+        if (baseToken[cursor + 1] === "%") { cursor++; continue; }
+        let end = cursor + 1;
+        while (baseToken[end] !== undefined && baseToken[end]! >= "0" && baseToken[end]! <= "9") end++;
+        if (baseToken[end] !== "d") continue;
+        const width = Number(baseToken.slice(cursor + 1, end));
+        if (!Number.isSafeInteger(width) || width > 4096) throw new Error("numbered input filename resource limit exceeded");
+        fields.push({ start: cursor, end: end + 1, width, zero: baseToken[cursor + 1] === "0" });
+        pathLength += Math.max(width, 17);
+        cursor = end;
+    }
+    if (!fields.length) { yield { path: token }; return; }
+    const ranges = parseMagickIndices(pageSpec);
+    let count = 0;
+    for (const [first, last = first!] of ranges) count += Math.abs(last - first!) + 1;
+    // Bound both expansion count and total filename work before allocating or reading.
+    if (!Number.isSafeInteger(count) || count > 65536 || count * pathLength > 16 * 1024 * 1024)
+        throw new Error("numbered input resource limit exceeded");
+    resources.checkCount(existingCount + count);
+    resources.checkTime();
+    for (const [first, last = first!] of ranges) {
+        const step = first! <= last ? 1 : -1;
+        for (let scene = first!;; scene += step) {
+            resources.checkTime();
+            let path = "", cursor = 0;
+            for (const field of fields) {
+                const digits = String(scene);
+                path += baseToken.slice(cursor, field.start).replaceAll("%%", "%");
+                path += scene < 0 && field.zero ? `-${digits.slice(1).padStart(field.width - 1, "0")}` : digits.padStart(field.width, field.zero ? "0" : " ");
+                cursor = field.end;
+            }
+            path += baseToken.slice(cursor).replaceAll("%%", "%");
+            yield { path, scene, count };
+            if (scene === last) break;
+        }
+    }
+}
+
 function haldInputMetadata(token: string, inputDepth: number = 16): Omit<MagickImage, "data"> {
     const parsed = Number.parseInt(token.slice(5), 10);
     const level = Number.isNaN(parsed) || parsed < 2 ? 8 : parsed;
@@ -10325,24 +10371,30 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     if (bytes) names = yield* montageInputNames(bytes);
                 }
             }
-            for (const name of names) {
-                yield;
-                let baseToken: string;
-                try { ({ baseToken } = parseInputToken(name)); }
-                catch {
-                    // Keep malformed operands for the per-target diagnostic below.
-                    targets.push({ path: name, originalInput: name, listIndex: 0, ping, identifyDepths, readState: { ...readState }, customFormat, channelSelection, density });
-                    continue;
+            try {
+                for (const inputPattern of names) for (const numbered of numberedImageInputs(inputPattern, readState.resources, targets.length)) {
+                    const name = numbered.path;
+                    yield;
+                    let baseToken: string;
+                    try { ({ baseToken } = parseInputToken(name)); }
+                    catch {
+                        // Keep malformed operands for the per-target diagnostic below.
+                        targets.push({ path: name, originalInput: name, listIndex: 0, ping, identifyDepths, readState: { ...readState }, customFormat, channelSelection, density });
+                        continue;
+                    }
+                    let paths: string[];
+                    if (output) {
+                        paths = [baseToken];
+                        yield { async run() { paths = await mogrifyFileTargets(baseToken, output.filesystem, output.cwd, signal!); } };
+                    } else paths = yield* mogrifyTargets(baseToken, files.keys());
+                    for (const filename of paths) {
+                        const path = filename + name.slice(baseToken.length);
+                        targets.push({ path, originalInput: path, ...(numbered.scene === undefined ? {} : { outputScene: numbered.scene }), ...(numbered.count === undefined ? {} : { sceneCount: numbered.count }), listIndex: numbered.scene === undefined ? 0 : targets.length, ping, identifyDepths, readState: { ...readState }, customFormat, channelSelection, density });
+                    }
                 }
-                let paths: string[];
-                if (output) {
-                    paths = [baseToken];
-                    yield { async run() { paths = await mogrifyFileTargets(baseToken, output.filesystem, output.cwd, signal!); } };
-                } else paths = yield* mogrifyTargets(baseToken, files.keys());
-                for (const filename of paths) {
-                    const path = filename + name.slice(baseToken.length);
-                    targets.push({ path, originalInput: path, listIndex: 0, ping, identifyDepths, readState: { ...readState }, customFormat, channelSelection, density });
-                }
+            } catch (error) {
+                optionError = `identify: ${(error as Error).message}\n`;
+                break;
             }
         }
         else {
@@ -15607,7 +15659,9 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         if (operandsOnly) {
             operandsOnly = false;
             const bytes = t.startsWith("@") ? files.get(t.slice(1)) : undefined;
-            for (const inputName of bytes ? yield* montageInputNames(bytes) : [t]) {
+            for (const inputPattern of bytes ? yield* montageInputNames(bytes) : [t]) for (const numbered of numberedImageInputs(inputPattern, state.resources, stack.length)) {
+                const inputName = numbered.path;
+                yield;
                 const { baseToken } = parseInputToken(inputName);
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
@@ -15617,6 +15671,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
                         if (state.monitor && image.format === "pam") analysis.progress += `Load/Image[${image[magickInput]?.filePath ?? name}]: 100% complete\n`;
+                        if (numbered.scene !== undefined) image = { ...image, [magickInput]: { ...(image as MagickImage)[magickInput], outputScene: numbered.scene } };
                         if (state.verbose) analysis.progress += conversionInputSummary(image);
                         if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
                             ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
@@ -18432,7 +18487,9 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const operand = t === "-read" ? tokens[++i] : t;
             if (operand === undefined) throw new Error("missing argument '-read'");
             const bytes = operand.startsWith("@") ? files.get(operand.slice(1)) : undefined;
-            for (const inputName of bytes ? yield* montageInputNames(bytes) : [operand]) {
+            for (const inputPattern of bytes ? yield* montageInputNames(bytes) : [operand]) for (const numbered of numberedImageInputs(inputPattern, state.resources, stack.length)) {
+                const inputName = numbered.path;
+                yield;
                 const { baseToken } = parseInputToken(inputName);
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
@@ -18442,6 +18499,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
                         if (state.monitor && image.format === "pam") analysis.progress += `Load/Image[${image[magickInput]?.filePath ?? name}]: 100% complete\n`;
+                        if (numbered.scene !== undefined) image = { ...image, [magickInput]: { ...(image as MagickImage)[magickInput], outputScene: numbered.scene } };
                         if (state.verbose) analysis.progress += conversionInputSummary(image);
                         if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
                             ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
@@ -22898,11 +22956,14 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 let names: string[];
                 try { names = await readImageInputNames(operand, backend.read, signal); }
                 catch (error) { throw new CompareInputFailure(error); }
-                for (const inputName of names) {
+                for (const inputPattern of names) for (const numbered of numberedImageInputs(inputPattern, captured.resources, stack.length)) {
+                    const inputName = numbered.path;
+                    await yieldTurn(signal);
                     const { baseToken } = parseInputToken(inputName);
                     for (const filename of await mogrifyFileTargets(baseToken, input.filesystem, input.cwd, signal)) {
                         const name = filename + inputName.slice(baseToken.length);
                         const loaded = await parseStoredCompareInput(name, captured, backend, signal, { analysis, registers, ...(captured.extract === undefined ? {} : { extract: captured.extract }), visit: async image => {
+                            if (numbered.scene !== undefined) image = { ...image, [magickInput]: { ...image[magickInput], outputScene: numbered.scene } };
                             if (captured.verbose) {
                                 const summary = conversionInputSummary(image);
                                 if (input.stderr) {

@@ -36,7 +36,8 @@ for (const segmentIndex of ["global", "fragment"] as const) {
           assert.ok(length <= 16384);
           return bytes.subarray(offset, offset + Math.min(length, 7));
         } }, { useTfdt, budget })) packets.push([packet.stream_index, packet.pts, packet.dts]);
-        assert.deepEqual(packets, expected);
+        // Clock assertions compare each track; packet scans now interleave tracks.
+        assert.deepEqual(packets.sort((a, b) => a[0]! - b[0]!), expected);
         assert.equal(budget.getStats().currentMemoryBytes, 0);
       }
     });

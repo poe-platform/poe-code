@@ -1,0 +1,365 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; original DOCX and strict/normal ODT inputs; recorded PDF line partitions only",
+  "samples": [
+    {
+      "file": "comma.docx",
+      "inputSha256": "33ae36c119461a5e2b3c418db6cd0b67bd713ee3cff68e9d5a6bfa4f3040f8b7",
+      "pdfSha256": "61baf6d822b0772305482174c37bb8afa9d3c8f87133b72639612516ccefd42a",
+      "lines": [
+        "中文中文",
+        "中、中文"
+      ],
+      "authoredText": "中文中文中、中文"
+    },
+    {
+      "file": "period.docx",
+      "inputSha256": "46468a2a04c6c2586ac18d0c8612da058676939bf2316b4ea58d432a6054029e",
+      "pdfSha256": "73c7c3c3c3c1715d8dad3d3d69c19d5110b210314243f78cc0604d96847cd9d9",
+      "lines": [
+        "中文中文",
+        "中。中文"
+      ],
+      "authoredText": "中文中文中。中文"
+    },
+    {
+      "file": "full-comma.docx",
+      "inputSha256": "0a4ff387a50c02389c921336465541dabf7f7f00b5fcc5c245e14770439adf87",
+      "pdfSha256": "1aa29cfb4991def8fcef03c857f7f2725f927e50ac86e9dacb9d2c4291718473",
+      "lines": [
+        "中文中文",
+        "中，中文"
+      ],
+      "authoredText": "中文中文中，中文"
+    },
+    {
+      "file": "exclamation.docx",
+      "inputSha256": "7f38df31cf36dd760eb4b426d8a5b313cac12eed14836890e9188ebce0eeb743",
+      "pdfSha256": "5f3504497f56a44c5211473ee0974e6b895325101adbf17860a76bce73716f1d",
+      "lines": [
+        "中文中文",
+        "中！中文"
+      ],
+      "authoredText": "中文中文中！中文"
+    },
+    {
+      "file": "question.docx",
+      "inputSha256": "dc3268cff0bce828c5efa8bbd0283405ec6ac1921b691bfbbc787f16bb9031bd",
+      "pdfSha256": "a9ddc761a6494ef080a05dea35436055a73c04fc2b8a31d73ee7adf5e07c6a8d",
+      "lines": [
+        "中文中文",
+        "中？中文"
+      ],
+      "authoredText": "中文中文中？中文"
+    },
+    {
+      "file": "colon.docx",
+      "inputSha256": "97190097a6631726d66cbdd5a3e43ca3b09ebe4194217c41505fde79822547a8",
+      "pdfSha256": "408f8f959533730da2e32eec0de9fb4f3d560040bca2ac0e5959e8bcc2778fc5",
+      "lines": [
+        "中文中文",
+        "中：中文"
+      ],
+      "authoredText": "中文中文中：中文"
+    },
+    {
+      "file": "semicolon.docx",
+      "inputSha256": "33a9c1567a5f515b3b280beb9d235d76689e37bebcd4858fc5ba77de8a3b401c",
+      "pdfSha256": "b0e7f800afee3a8cde205f46306dbd0bc09bfc5398f66aa83ebd0e4f6f6c3f98",
+      "lines": [
+        "中文中文",
+        "中；中文"
+      ],
+      "authoredText": "中文中文中；中文"
+    },
+    {
+      "file": "close-paren.docx",
+      "inputSha256": "e27d1888899c82b68e394bdd114244bb305880ca09bca3269234ee2fe73eb647",
+      "pdfSha256": "2c772bd137263c8ec3e6b89ba3a25bee4cafdb10e8d37ab0fc2601edf553f93c",
+      "lines": [
+        "中文中文",
+        "中）中文"
+      ],
+      "authoredText": "中文中文中）中文"
+    },
+    {
+      "file": "close-quote.docx",
+      "inputSha256": "ae6626bf5cc3ac19bbae91cceb6757c2d8e2ccab0bff7e0270e52cbf38d66094",
+      "pdfSha256": "c875e7c7990a48f16beb96622854de425e4610672416a7cb9f41d7568ecaa186",
+      "lines": [
+        "中文中文",
+        "中」中文"
+      ],
+      "authoredText": "中文中文中」中文"
+    },
+    {
+      "file": "close-book.docx",
+      "inputSha256": "9ecf9552e4c95c0f6ab2ef41a1f550c6fa89025f3210f4107f9fc309f828ee8e",
+      "pdfSha256": "db305e8fb3416b9c4178a3fe622bc95568b302d509fb55d2d27632446fae65e0",
+      "lines": [
+        "中文中文",
+        "中》中文"
+      ],
+      "authoredText": "中文中文中》中文"
+    },
+    {
+      "file": "han-control.docx",
+      "inputSha256": "48e40384ec6e7c9572aa67f432caa384e07bafe228a552c600380993d64b9471",
+      "pdfSha256": "0478bc41ecb5a0d27934a95b272422cc098ad901437e7f3d6c350c9286af3c1b",
+      "lines": [
+        "中文中文中",
+        "文中文"
+      ],
+      "authoredText": "中文中文中文中文"
+    },
+    {
+      "file": "latin-control.docx",
+      "inputSha256": "7a174edeac918be227520d2f71fe25c01d80ce821aae9a7d0dfe011546370e73",
+      "pdfSha256": "ab44fa16b77e91089b3c875a19dd32e4253dec8465e3ea59185e2fc3ad970c1c",
+      "lines": [
+        "中文中文中",
+        "A 中文"
+      ],
+      "authoredText": "中文中文中A中文"
+    },
+    {
+      "file": "comma-strict.odt",
+      "inputSha256": "109993a7c1a2483fa15986bedfe7f10fc184027d492ae7943907fb49efc9accb",
+      "pdfSha256": "7a597f4e4b2d2e80dc956ec68f12155c2489f8dc5c7d0d9d1d5259ab62bb03b6",
+      "lines": [
+        "中文中文",
+        "中、中文"
+      ],
+      "authoredText": "中文中文中、中文"
+    },
+    {
+      "file": "comma-normal.odt",
+      "inputSha256": "bb30f96ad321acad322e9170a8ca612f5cfe6709abc09bb9e199dd7191903505",
+      "pdfSha256": "323925aefdbdc792e903cf9221e820670810e6ea0ffebe77eeacf7dffa469e62",
+      "lines": [
+        "中文中文",
+        "中、中文"
+      ],
+      "authoredText": "中文中文中、中文"
+    },
+    {
+      "file": "period-strict.odt",
+      "inputSha256": "0b46ead19382e75f36718fc8357d24bd460dad55d0785ef567b08f9635520479",
+      "pdfSha256": "15f400d389268d6ba27a0c5c1d34c2e427c0fa9fc3358c9efaea5031a2858e44",
+      "lines": [
+        "中文中文",
+        "中。中文"
+      ],
+      "authoredText": "中文中文中。中文"
+    },
+    {
+      "file": "period-normal.odt",
+      "inputSha256": "babce6f5d6a4a8f2b5e1551a9083479b328f8ff7628349838520a298d4506982",
+      "pdfSha256": "9fd854fdfa9f155b15291544204e2450cd44638a6d7d95328bbb18a727e88de2",
+      "lines": [
+        "中文中文",
+        "中。中文"
+      ],
+      "authoredText": "中文中文中。中文"
+    },
+    {
+      "file": "full-comma-strict.odt",
+      "inputSha256": "e48a938e9cd27ade441ef5218c47a77810274fc75385a7fa2f059ed7873ab839",
+      "pdfSha256": "19f9a8b2e80bbc13245851dab9b33272b4d78f3ce7782c1dc53c553bc5cee673",
+      "lines": [
+        "中文中文",
+        "中，中文"
+      ],
+      "authoredText": "中文中文中，中文"
+    },
+    {
+      "file": "full-comma-normal.odt",
+      "inputSha256": "40fa4de2dfd1120f24a5e86d1fec30c00ab45b36e07ccc037c136a191bdddf0b",
+      "pdfSha256": "ab534ab13cb08e8432a0cb9a1343fc872dda16eb99b2fd45ddff7cc987206899",
+      "lines": [
+        "中文中文",
+        "中，中文"
+      ],
+      "authoredText": "中文中文中，中文"
+    },
+    {
+      "file": "exclamation-strict.odt",
+      "inputSha256": "40be37c79febc677365995239717f7d04f66044955a0d05cb3507db0ea5b771f",
+      "pdfSha256": "e08b487fda80e9fdf88a2712eb02ce838f102cf877396dfe123620e57d8bb96a",
+      "lines": [
+        "中文中文",
+        "中！中文"
+      ],
+      "authoredText": "中文中文中！中文"
+    },
+    {
+      "file": "exclamation-normal.odt",
+      "inputSha256": "adabf8226797997e1f4515022b3f8549d68dda0fad8e8add1ce30f888f670d94",
+      "pdfSha256": "cbd02fd8a1be0aafa08f6bff6ce4f6fb291714e6c9f04c9f4c2884d4de35d536",
+      "lines": [
+        "中文中文",
+        "中！中文"
+      ],
+      "authoredText": "中文中文中！中文"
+    },
+    {
+      "file": "question-strict.odt",
+      "inputSha256": "8b626c0db197965463147908d97efda202454de03ff3b08fc735c4904ef27aaa",
+      "pdfSha256": "2b010d8e321d5e6970a608677f242d80e67eb6d46befeac6826e531d274843a9",
+      "lines": [
+        "中文中文",
+        "中？中文"
+      ],
+      "authoredText": "中文中文中？中文"
+    },
+    {
+      "file": "question-normal.odt",
+      "inputSha256": "39c02f0317e599760c98d4a89adee0067b3c371c95943a53036bef80a1f68250",
+      "pdfSha256": "433e6f9bc0b4a64225ce441d201b9afbfd33b79ac2600b75ffd83d5c628da0f7",
+      "lines": [
+        "中文中文",
+        "中？中文"
+      ],
+      "authoredText": "中文中文中？中文"
+    },
+    {
+      "file": "colon-strict.odt",
+      "inputSha256": "d87077f9d1ec4898ff8fc62a64f012ad22bccac7a10b93ba32db883d0bc83681",
+      "pdfSha256": "00ae3af039026b284ca4cb64c33eed65bc512d01f4488896561c8df7e01d8d9c",
+      "lines": [
+        "中文中文",
+        "中：中文"
+      ],
+      "authoredText": "中文中文中：中文"
+    },
+    {
+      "file": "colon-normal.odt",
+      "inputSha256": "8b3016302463edd4de7634eacc85ed73944aa3b12f3e28c9ee6567b1f415063a",
+      "pdfSha256": "14c7c15d9cdf6f3f6229f75d189fea42dde1815e6f83bbe01c7d4fbcb015f724",
+      "lines": [
+        "中文中文",
+        "中：中文"
+      ],
+      "authoredText": "中文中文中：中文"
+    },
+    {
+      "file": "semicolon-strict.odt",
+      "inputSha256": "d7f1174fd91073d2ad407c9e337ccd87ba7a0e48eef245061bf5c9d14650e169",
+      "pdfSha256": "c8033693e92df7b521de2850eb8dff00068673d0e5ba215723117602315f9351",
+      "lines": [
+        "中文中文",
+        "中；中文"
+      ],
+      "authoredText": "中文中文中；中文"
+    },
+    {
+      "file": "semicolon-normal.odt",
+      "inputSha256": "7d941a255a0c19fd80a64e77617e61649e41c368ab25a9049c42b82a3860910b",
+      "pdfSha256": "521f5c14ef05503929e7e81b4258b9d274952332fb442d1478713d4e75708a66",
+      "lines": [
+        "中文中文",
+        "中；中文"
+      ],
+      "authoredText": "中文中文中；中文"
+    },
+    {
+      "file": "close-paren-strict.odt",
+      "inputSha256": "9dd85ec7d1eec46f1a2d6e9fa5f3713263d7fceac39d205d5f55904db8254c1c",
+      "pdfSha256": "7c7c9e3df982263db8ae9ea1916278b1c3a5316342fcb477cb6ee8390fee7bb8",
+      "lines": [
+        "中文中文",
+        "中）中文"
+      ],
+      "authoredText": "中文中文中）中文"
+    },
+    {
+      "file": "close-paren-normal.odt",
+      "inputSha256": "5c60208d71892f6b3c07d3298e1b74955d1a590f7321e5d43b77d4d58f556e12",
+      "pdfSha256": "56e3d41933dacda382369dc5833251e057a32f9c5138f34bba3afd8f9aa8e408",
+      "lines": [
+        "中文中文",
+        "中）中文"
+      ],
+      "authoredText": "中文中文中）中文"
+    },
+    {
+      "file": "close-quote-strict.odt",
+      "inputSha256": "644683d03b9e55fc3dc2b709058378a1ff69578c0aab23102a987eed56450464",
+      "pdfSha256": "ea54e45b82c4aa8f3c33329eda069a8c4b7ee0a417b6d646f8593eb58c95b5bc",
+      "lines": [
+        "中文中文",
+        "中」中文"
+      ],
+      "authoredText": "中文中文中」中文"
+    },
+    {
+      "file": "close-quote-normal.odt",
+      "inputSha256": "4d496ab8d61dc4dc656b75f8588237970abd2940cf79f681b1fd9459ae2a360b",
+      "pdfSha256": "f479ec0a910e93c2ae822125cfd025bfd57c53b5743c56d968b4417f847a3bee",
+      "lines": [
+        "中文中文",
+        "中」中文"
+      ],
+      "authoredText": "中文中文中」中文"
+    },
+    {
+      "file": "close-book-strict.odt",
+      "inputSha256": "5efdf75cd3a0dd0db0a2777f0e91cd1afa21fb043422610b5e40daa275c62ab4",
+      "pdfSha256": "0de01afb1422a6edc0222b6713d32d0ee9d3fd5826999b886ffc2dba950a9683",
+      "lines": [
+        "中文中文",
+        "中》中文"
+      ],
+      "authoredText": "中文中文中》中文"
+    },
+    {
+      "file": "close-book-normal.odt",
+      "inputSha256": "a3c4411a5b46b696d373a0faf43c757067f1361cc9ca332318355c138be524b0",
+      "pdfSha256": "3edd294382b5653675a236c5e0f999d68b86ee65bd290bb6c931b1fe9b83757a",
+      "lines": [
+        "中文中文",
+        "中》中文"
+      ],
+      "authoredText": "中文中文中》中文"
+    },
+    {
+      "file": "han-control-strict.odt",
+      "inputSha256": "a49af6caa5b4b3730206b06c2a9c470e4f9d0d97becedb00c55226f611d3fde4",
+      "pdfSha256": "81453e32b31ef9488eec010d5ac737e8047dbdd4837e230f9887fadaa19e9487",
+      "lines": [
+        "中文中文中",
+        "文中文"
+      ],
+      "authoredText": "中文中文中文中文"
+    },
+    {
+      "file": "han-control-normal.odt",
+      "inputSha256": "18dae52507af02b45b6cfec765b59e299745f1b9d7f7461bb9eff7ce8fb6bd0b",
+      "pdfSha256": "e22d6521e412226faaf74503f3e9be49541f73a617bf15a312c1387e78e2c766",
+      "lines": [
+        "中文中文中",
+        "文中文"
+      ],
+      "authoredText": "中文中文中文中文"
+    },
+    {
+      "file": "latin-control-strict.odt",
+      "inputSha256": "09c0f6d8086efe33c37e6506f1bbcf0c4de54ccd12bde0dccdbd434e6d93edf1",
+      "pdfSha256": "bbe6f01777ae07e146281dd129e5e38f37256d4f60f83d04380afc2f03dd2f98",
+      "lines": [
+        "中文中文中",
+        "A 中文"
+      ],
+      "authoredText": "中文中文中A中文"
+    },
+    {
+      "file": "latin-control-normal.odt",
+      "inputSha256": "00063431582007c5374b9adb4417bc227b60ef7ff220f1e2062939ad304a7842",
+      "pdfSha256": "f8700e32725724c27700d99bf955f4ce59d7486dcfc2a35e32c573a0e8012c53",
+      "lines": [
+        "中文中文中",
+        "A 中文"
+      ],
+      "authoredText": "中文中文中A中文"
+    }
+  ]
+}

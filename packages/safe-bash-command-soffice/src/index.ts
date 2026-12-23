@@ -2716,6 +2716,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let shrinkAllowance: number | undefined, shrinkLine = -1;
         let forcedSpaceUnits: number | undefined;
         let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
+        let pendingIdeograph = false;
         let previousStyle: typeof styles[number] | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
         let discretionary: {length: number; units: number; paintAdjustment: number; width: number} | undefined;
@@ -2779,6 +2780,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           line += (keepGap ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
         for (const char of text.slice(start)) {
+          const point = char.codePointAt(0)!;
+          const ideograph = point >= 0x3400 && point <= 0x9fff || point >= 0xf900 && point <= 0xfaff || point >= 0x20000 && point <= 0x2fa1f;
+          const closingPunctuation = bodyPaint && "、。，！？：；）」》".includes(char);
+          // Fit an ideograph and its closing punctuation as one token, even
+          // across run boundaries, while preserving nonbreaking characters.
+          if (pendingIdeograph && !closingPunctuation && !"\u00a0\u202f\u2011\u2060\ufeff".includes(char)) {
+            yield* finishWord();
+            gap = ""; space = 0; gapPaintAdjustment = 0;
+          }
+          pendingIdeograph = false;
           // Em dashes allow breaks on either side; en dashes only after the group.
           if (bodyPaint && !bidi && word
             && char !== "–" && char !== "\u2060" && char !== "\ufeff"
@@ -2918,7 +2929,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const wholeCourierPortion = bodyFit && !bidi && active?.fontFamily === "Courier"
               && active.start <= offset - word.length && offset + char.length === active.end;
             const wordFit = wordUnits + next + (transition + clearance) * unitScale;
-            if ((columns || sized) && word && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > lineMaximum(lineIndex === 0 && !line)) {
+            if (!closingPunctuation && (columns || sized) && word && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > lineMaximum(lineIndex === 0 && !line)) {
               yield* finishWord();
               // Retain the source cut independently of the painted line. Writer's
               // AdjustCutPos consumes a cut blank in a zero-width hole portion.
@@ -2935,6 +2946,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
+            pendingIdeograph = bodyPaint && !rotation && !active?.combine && !active?.ruby && (closingPunctuation || ideograph);
             // Ordinary hyphens offer a break only after the complete group.
             if (!bidi && (zeroWidthBreak || endnotePaint && char === "-" && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || bodyPaint && ((char === "-" || char === "\u2010") && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || docxTypographicSpaces.has(char) && char !== "\u202f" && char !== "\u2007")) && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
               yield* finishWord();

@@ -1,0 +1,233 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, embedded LibreOfficeDev 24.8.8.0.0 Emscripten; recorded PDF text, no native reference runtime.",
+  "cases": [
+    {
+      "file": "section-count-qualified-decimal-1.docx",
+      "sha256": "73de477606fbb6f2a0127011efb6fa0cce67fea4d771044e4487772cdc52c7cd",
+      "pages": [
+        [
+          "Header simple: page 1 / total 3",
+          "Header complex: page 1 / total 3",
+          "Footer simple: page 1 / total 3",
+          "Footer complex: page 1 / total 3"
+        ],
+        [
+          "Header simple: page 2 / total 3",
+          "Header complex: page 2 / total 3",
+          "Footer simple: page 2 / total 3",
+          "Footer complex: page 2 / total 3"
+        ],
+        [
+          "Header simple: page 3 / total 3",
+          "Header complex: page 3 / total 3",
+          "Footer simple: page 3 / total 3",
+          "Footer complex: page 3 / total 3"
+        ]
+      ]
+    },
+    {
+      "file": "section-count-qualified-decimal-7.docx",
+      "sha256": "9f518984921157d9607c39e5d2dd072a43d011e47defc3bb2c38cdafa7f07058",
+      "pages": [
+        [
+          "Header simple: page 7 / total 3",
+          "Header complex: page 7 / total 3",
+          "Footer simple: page 7 / total 3",
+          "Footer complex: page 7 / total 3"
+        ],
+        [
+          "Header simple: page 8 / total 3",
+          "Header complex: page 8 / total 3",
+          "Footer simple: page 8 / total 3",
+          "Footer complex: page 8 / total 3"
+        ],
+        [
+          "Header simple: page 9 / total 3",
+          "Header complex: page 9 / total 3",
+          "Footer simple: page 9 / total 3",
+          "Footer complex: page 9 / total 3"
+        ]
+      ]
+    },
+    {
+      "file": "section-count-qualified-lowerRoman-1.docx",
+      "sha256": "ba3195dcc8779b50ad1d93686ffc07a6562a1913d8acd320119a2872612b55f1",
+      "pages": [
+        [
+          "Header simple: page i / total iii",
+          "Header complex: page i / total iii",
+          "Footer simple: page i / total iii",
+          "Footer complex: page i / total iii"
+        ],
+        [
+          "Header simple: page ii / total iii",
+          "Header complex: page ii / total iii",
+          "Footer simple: page ii / total iii",
+          "Footer complex: page ii / total iii"
+        ],
+        [
+          "Header simple: page iii / total iii",
+          "Header complex: page iii / total iii",
+          "Footer simple: page iii / total iii",
+          "Footer complex: page iii / total iii"
+        ]
+      ]
+    },
+    {
+      "file": "section-count-qualified-upperRoman-1.docx",
+      "sha256": "9b24a22bd7df4e7f9d8940d2e326183d5d30dc886c3c11007b7114e00f35c4d9",
+      "pages": [
+        [
+          "Header simple: page I / total III",
+          "Header complex: page I / total III",
+          "Footer simple: page I / total III",
+          "Footer complex: page I / total III"
+        ],
+        [
+          "Header simple: page II / total III",
+          "Header complex: page II / total III",
+          "Footer simple: page II / total III",
+          "Footer complex: page II / total III"
+        ],
+        [
+          "Header simple: page III / total III",
+          "Header complex: page III / total III",
+          "Footer simple: page III / total III",
+          "Footer complex: page III / total III"
+        ]
+      ]
+    },
+    {
+      "file": "section-count-qualified-lowerLetter-1.docx",
+      "sha256": "3c5a4ce27d1308c7900cc167f23cc811ff4c6d5ad041f017abef7220b218318c",
+      "pages": [
+        [
+          "Header simple: page a / total c",
+          "Header complex: page a / total c",
+          "Footer simple: page a / total c",
+          "Footer complex: page a / total c"
+        ],
+        [
+          "Header simple: page b / total c",
+          "Header complex: page b / total c",
+          "Footer simple: page b / total c",
+          "Footer complex: page b / total c"
+        ],
+        [
+          "Header simple: page c / total c",
+          "Header complex: page c / total c",
+          "Footer simple: page c / total c",
+          "Footer complex: page c / total c"
+        ]
+      ]
+    },
+    {
+      "file": "section-count-qualified-upperLetter-1.docx",
+      "sha256": "de50e0a1dc4ed4e164e790818f2f163123c4466fd3d9abbb57861f928a2a7792",
+      "pages": [
+        [
+          "Header simple: page A / total C",
+          "Header complex: page A / total C",
+          "Footer simple: page A / total C",
+          "Footer complex: page A / total C"
+        ],
+        [
+          "Header simple: page B / total C",
+          "Header complex: page B / total C",
+          "Footer simple: page B / total C",
+          "Footer complex: page B / total C"
+        ],
+        [
+          "Header simple: page C / total C",
+          "Header complex: page C / total C",
+          "Footer simple: page C / total C",
+          "Footer complex: page C / total C"
+        ]
+      ]
+    },
+    {
+      "file": "section-count-qualified-lowerRoman-7.docx",
+      "sha256": "b8602efd0a918c9137a56a71cb6430539df44c31646ef416523d39d72f250121",
+      "pages": [
+        [
+          "Header simple: page vii / total iii",
+          "Header complex: page vii / total iii",
+          "Footer simple: page vii / total iii",
+          "Footer complex: page vii / total iii"
+        ],
+        [
+          "Header simple: page viii / total iii",
+          "Header complex: page viii / total iii",
+          "Footer simple: page viii / total iii",
+          "Footer complex: page viii / total iii"
+        ],
+        [
+          "Header simple: page ix / total iii",
+          "Header complex: page ix / total iii",
+          "Footer simple: page ix / total iii",
+          "Footer complex: page ix / total iii"
+        ]
+      ]
+    },
+    {
+      "file": "mixed-lowerRoman-decimal.docx",
+      "sha256": "bf9e139253e4a5e78ea4fb52514c4215537de368c00b728a77d89d094c30375e",
+      "pages": [
+        [
+          "Header simple: page i / total iv",
+          "Header complex: page i / total iv",
+          "Footer simple: page i / total iv",
+          "Footer complex: page i / total iv"
+        ],
+        [
+          "Header simple: page ii / total iv",
+          "Header complex: page ii / total iv",
+          "Footer simple: page ii / total iv",
+          "Footer complex: page ii / total iv"
+        ],
+        [
+          "Header simple: page 1 / total 4",
+          "Header complex: page 1 / total 4",
+          "Footer simple: page 1 / total 4",
+          "Footer complex: page 1 / total 4"
+        ],
+        [
+          "Header simple: page 2 / total 4",
+          "Header complex: page 2 / total 4",
+          "Footer simple: page 2 / total 4",
+          "Footer complex: page 2 / total 4"
+        ]
+      ]
+    },
+    {
+      "file": "mixed-decimal-upperRoman.docx",
+      "sha256": "99824ebf293271c1aa812af8320e78a760533079fc04423021facdb6f9d922eb",
+      "pages": [
+        [
+          "Header simple: page 1 / total 4",
+          "Header complex: page 1 / total 4",
+          "Footer simple: page 1 / total 4",
+          "Footer complex: page 1 / total 4"
+        ],
+        [
+          "Header simple: page 2 / total 4",
+          "Header complex: page 2 / total 4",
+          "Footer simple: page 2 / total 4",
+          "Footer complex: page 2 / total 4"
+        ],
+        [
+          "Header simple: page I / total IV",
+          "Header complex: page I / total IV",
+          "Footer simple: page I / total IV",
+          "Footer complex: page I / total IV"
+        ],
+        [
+          "Header simple: page II / total IV",
+          "Header complex: page II / total IV",
+          "Footer simple: page II / total IV",
+          "Footer complex: page II / total IV"
+        ]
+      ]
+    }
+  ]
+}

@@ -52,21 +52,21 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(pdf.pageCount, 1);
     assert.ok(pdf.extractText().trim().split("\n").includes("i"), pdf.extractText());
   });
-  for (const [format, start, expected] of [
-    ["lowerRoman", undefined, ["i", "ii"]], ["upperRoman", 4, ["IV", "V"]],
-    ["lowerLetter", 26, ["z", "aa"]], ["upperLetter", 26, ["Z", "AA"]],
-    [undefined, undefined, ["1", "2"]], ["decimal", 5, ["5", "6"]]
+  for (const [format, start, expected, total] of [
+    ["lowerRoman", undefined, ["i", "ii"], "ii"], ["upperRoman", 4, ["IV", "V"], "II"],
+    ["lowerLetter", 26, ["z", "aa"], "b"], ["upperLetter", 26, ["Z", "AA"], "B"],
+    [undefined, undefined, ["1", "2"], "2"], ["decimal", 5, ["5", "6"], "2"]
   ] as const) it(`formats PAGE in stories, body and tables: ${format}, ${start} (${mode})`, async () => {
     const pdf = await convert(document([{...(format && {format}), ...(start !== undefined && {start})}]));
     assert.equal(pdf.pageCount, 2);
-    for (const [index, number] of expected.entries()) assert.ok(pdf.getPage(index).extractText().includes(`Page ${number} of 2`), pdf.getPage(index).extractText());
+    for (const [index, number] of expected.entries()) assert.ok(pdf.getPage(index).extractText().includes(`Page ${number} of ${total}`), pdf.getPage(index).extractText());
     assert.ok(pdf.getPage(0).extractText().includes(`Section 1 body ${expected[0]}`), pdf.extractText());
     assert.ok(pdf.getPage(1).extractText().includes(`Table ${expected[1]}`), pdf.extractText());
   });
-  it(`changes section format without changing physical PageRange or NUMPAGES (${mode})`, async () => {
+  it(`changes section numerals while retaining physical PageRange and the global total (${mode})`, async () => {
     const pdf = await convert(document([{format: "lowerRoman"}, {format: "upperLetter", start: 26}, {}]), "2-5");
     assert.equal(pdf.pageCount, 4);
-    for (const [index, number] of ["ii", "Z", "AA", "28"].entries()) assert.ok(pdf.getPage(index).extractText().includes(`Page ${number} of 6`), pdf.getPage(index).extractText());
+    for (const [index, [number, total]] of [["ii", "vi"], ["Z", "F"], ["AA", "F"], ["28", "6"]].entries()) assert.ok(pdf.getPage(index).extractText().includes(`Page ${number} of ${total}`), pdf.getPage(index).extractText());
     assert.ok(pdf.getPage(0).extractText().includes("Section 1 second"));
     assert.ok(pdf.getPage(3).extractText().includes("Section 3 body 28"));
   });
@@ -74,6 +74,6 @@ for (const mode of ["sync", "async", "command"] as const) {
     const pdf = await convert(document([{format: "lowerRoman"}], true));
     assert.ok(pdf.pageCount > 2 && pdf.pageCount <= 10);
     const expected = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
-    for (let index = 0; index < pdf.pageCount; index++) assert.ok(pdf.getPage(index).extractText().includes(`Page ${expected[index]} of ${pdf.pageCount}`), pdf.getPage(index).extractText());
+    for (let index = 0; index < pdf.pageCount; index++) assert.ok(pdf.getPage(index).extractText().includes(`Page ${expected[index]} of ${expected[pdf.pageCount - 1]}`), pdf.getPage(index).extractText());
   });
 }

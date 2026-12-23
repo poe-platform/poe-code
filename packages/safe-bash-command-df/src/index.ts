@@ -196,13 +196,15 @@ function resolveVfsPath(cwd: string, target: string, checkBudget?: CommandContex
 function parseBlockSize(spec: string): {
   size: bigint; label: string; mode: "blocks" | "human-1024" | "human-1000"; grouping: boolean;
 } | undefined {
-  let cleaned = spec.trim();
+  let cleaned = spec;
   const grouping = cleaned.startsWith("'");
   if (grouping) cleaned = cleaned.slice(1);
   if (cleaned === "human-readable" || cleaned === "si") {
     return { size: 1n, label: "Size", mode: cleaned === "si" ? "human-1000" : "human-1024", grouping };
   }
-  let start = cleaned.startsWith("+") ? 1 : 0;
+  let start = 0;
+  while (start < cleaned.length && " \t\n\v\f\r".includes(cleaned[start]!)) start++;
+  if (cleaned[start] === "+") start++;
   let radix = 10;
   if (cleaned[start] === "0") {
     radix = 8;

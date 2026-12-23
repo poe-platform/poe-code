@@ -1,3 +1,4 @@
+import {resolveDocxLinkSync} from "./retained-docx-link.js";
 import {odtTextAlignment} from "./odt-text-alignment.js";
 import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import {odtSoftEdgeRadius, softEdgePicture} from "./odt-picture-soft-edge.js";
@@ -20,7 +21,7 @@ import type { DocBlock } from "./html.js";
 import { odtPictureOpacity, odtImageGamma, gammaPicturePixels, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, bluePicturePixels, odtImageBlue, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
 import { readImageMetadata, decodePngImage, decodeJpegImage, encodePngImage } from "@poe-code/image-ast";
 
-export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
+export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>, inputPath?: string): DocBlock[] {
   const source = new TextDecoder().decode(content);
   // Preserve the older generated fragments that omit root namespace declarations.
   const root = parseXml(`<root xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink">${source.startsWith("<?xml") ? source.slice(source.indexOf("?>") + 2) : source}</root>`), blocks: DocBlock[] = [];
@@ -391,6 +392,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "p" || element.localName === "h") {
       const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), {defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
       let ruby: DocxRuby | undefined;
+      let uri: string | undefined;
       let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       let portionBoundaries: number[] = [];
@@ -446,7 +448,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         const capitalized = format.textTransform === "capitalize" ? odtCapitalize(source, wordStart, turkishCase) : undefined;
         const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(source, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(source, turkishCase) : source);
         if (source.length) wordStart = capitalized?.wordStart ?? (source.endsWith(" ") || source.endsWith("\t"));
-        if (ruby || preserveSpace || format.color !== undefined || format.fontFamily !== undefined || bold !== undefined || italic !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({ruby, ...(preserveSpace ? {preserveSpace} : {}), start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: italic ?? false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
+        if (uri || ruby || preserveSpace || format.color !== undefined || format.fontFamily !== undefined || bold !== undefined || italic !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({ruby, uri, ...(preserveSpace ? {preserveSpace} : {}), start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: italic ?? false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
@@ -522,10 +524,16 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const start = text.length;
               const resolved = part.localName === "span" ? font(part, "text", format) : format;
               const spanStyle = part.localName === "span" ? stylesByName.get(`text:${attribute(part, "style-name")}`) : undefined;
-              const parentHint = namedHint;
+              const parentHint = namedHint, parentUri = uri;
+              if (word && inputPath && part.localName === "a" && (part.namespace === "text" || part.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")) {
+                const target = attribute(part, "href");
+                // ODT external references use the package's content.xml base.
+                uri = target && !target.startsWith("#") ? resolveDocxLinkSync(target, `${inputPath}/content.xml`) : undefined;
+              }
               if (word && body && spanStyle && namedStyles.has(spanStyle)) namedHint = {style: spanStyle, parent: parentHint};
               inline(part, resolved);
               namedHint = parentHint;
+              uri = parentUri;
               // Empty styled spans retain their existing hint boundary too.
               if (word && body && spanStyle && text.length === start
                 && portionBoundaries.at(-1) !== text.length) portionBoundaries.push(text.length);

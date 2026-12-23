@@ -5962,11 +5962,11 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   return new TextEncoder().encode(html);
 }
 
-function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false, encoded = false): Generator<() => Promise<void>, DocBlock[]> {
+function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false, encoded = false, inputPath?: string): Generator<() => Promise<void>, DocBlock[]> {
   const entries = readZipArchiveEntries(zipBytes);
   const contentXml = entries.get("content.xml");
   if (!contentXml) return [{ kind: "paragraph", text: "" }];
-  if (pdf) return odtPdfBlocks(contentXml, entries);
+  if (pdf) return odtPdfBlocks(contentXml, entries, inputPath);
   const xml = new TextDecoder().decode(contentXml);
   if (html) {
     const blocks = odtHtmlBlocks(xml);
@@ -6967,7 +6967,7 @@ function* runSofficeSteps(
           }
           docx = targetExt === "pdf" ? layout : parseRtfBlocks(inputBytes, false, targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt", referencePages);
         }
-        const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html", filterNameRaw === "Text (encoded)"));
+        const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html", filterNameRaw === "Text (encoded)", targetExt === "pdf" && lowerIn.endsWith(".odt") ? resolvePath(cwd, inputPath) : undefined));
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;
           try {

@@ -165,6 +165,19 @@ function cssLocale(value: CssNode | undefined): string | undefined {
   return locale && new Intl.Locale(locale).language.length <= 3 ? locale : undefined;
 }
 
+function cssDecoration(values: CssNode[]): Pick<InlineStyle, "underline" | "strike"> | undefined {
+  const lines = values.map(value => value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : "");
+  if (!lines.length || lines.some(line => !["none", "underline", "overline", "line-through", "blink"].includes(line)) ||
+    new Set(lines).size !== lines.length || lines.includes("none") && lines.length !== 1) return;
+  // Writer imports each decoration independently; none explicitly clears them.
+  const result: Pick<InlineStyle, "underline" | "strike"> = {};
+  if (lines.includes("underline")) result.underline = 1;
+  else if (lines.includes("none")) result.underline = 0;
+  if (lines.includes("line-through")) result.strike = true;
+  else if (lines.includes("none")) result.strike = false;
+  return result;
+}
+
 function inlineStyle(style: string, inherited: InlineStyle, tag: string): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
   const result = { ...inherited }, important = new Set<string>();
@@ -198,14 +211,9 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       return;
     }
     if (property === "text-decoration") {
-      const lines = values.map(value => value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : "");
-      if (!lines.length || lines.some(line => !["none", "underline", "overline", "line-through", "blink"].includes(line)) ||
-        new Set(lines).size !== lines.length || lines.includes("none") && lines.length !== 1) return;
-      // Writer imports each decoration independently; none explicitly clears them.
-      if (lines.includes("underline")) result.underline = 1;
-      else if (lines.includes("none")) result.underline = 0;
-      if (lines.includes("line-through")) result.strike = true;
-      else if (lines.includes("none")) result.strike = false;
+      const decoration = cssDecoration(values);
+      if (!decoration) return;
+      Object.assign(result, decoration);
       if (declaration.important) important.add(property);
       return;
     }
@@ -369,10 +377,17 @@ function htmlStyles(document: Node) {
         const styles = id ? ids : body || tag !== undefined ? elements : classes, className = ident.decode(name!.name);
         const key = body ? "body" : tag === undefined ? className : `${tag}.${className}`;
         rule.block.children.forEach(declaration => {
-          if (declaration.type !== "Declaration" || declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
-          const property = ident.decode(declaration.property).toLowerCase(), value = declaration.value.children.first!;
+          if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
+          const property = ident.decode(declaration.property).toLowerCase();
           // Writer applies the last valid stylesheet declaration, including after !important.
           const style = styles.get(key) ?? {};
+          if (property === "text-decoration" && !id && !body) {
+            const decoration = cssDecoration(declaration.value.children.toArray());
+            if (decoration) styles.set(key, {...style, ...decoration});
+            return;
+          }
+          if (declaration.value.children.size !== 1) return;
+          const value = declaration.value.children.first!;
           if (property === "color" && !id && !body) {
             const color = cssColor(value);
             if (color !== undefined) styles.set(key, {...style, color});

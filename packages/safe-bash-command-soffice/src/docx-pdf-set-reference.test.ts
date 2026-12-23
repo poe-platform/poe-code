@@ -113,9 +113,9 @@ for (const complex of [false, true]) it(`evaluates ordered, empty and styled bod
   assert.equal(result.exitCode, 0, result.stderr);
   const {glyphs} = PdfDocument.load(files.get("/source.pdf")!).getPage(0).evaluateDisplayList();
   const text = glyphs.map(g => g.unicode).join("");
-  assert.equal(text, "Before assignment|Before case assignment|Before Ada Lovelace After|Grace Hopper|Other|Bookmark value|Bookmark cache|Unicode cache|Unknown cache|Unsupported|");
+  assert.equal(text, "Error: Reference source not found".repeat(2) + "Before Ada Lovelace After|Grace Hopper|Other|Bookmark value|Bookmark value|" + "Error: Reference source not found".repeat(2) + "Unsupported|");
   for (const [value, font, color] of [["Before ", "Bold", {r: 1, g: 0, b: 0}], ["Ada Lovelace", "Italic", {r: 0, g: 0, b: 1}]] as const) {
-    const start = text.indexOf(value, "Before assignment|Before case assignment|".length);
+    const start = text.indexOf(value, "Error: Reference source not found".repeat(2).length);
     for (const glyph of glyphs.slice(start, start + value.length)) {assert.ok(glyph.fontName.includes(font)); assert.deepEqual(glyph.color, color);}
   }
   const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
@@ -137,7 +137,7 @@ for (const complex of [false, true]) it(`keeps body field order through repeated
 });
 
 it("keeps unsupported and oversized SET/REF instructions cached in PDF", async () => {
-  const instructions = ['REF', 'REF "Customer', 'REF Customer extra', 'REF Customer'.padEnd(257), 'REF Missing'];
+  const instructions = ['REF', 'REF "Customer', 'REF Customer extra', 'REF Customer'.padEnd(257)];
   const body = field('SET Customer "Ada"', "", false)
     + field('SET Missing', "", true)
     + field('SET Customer "Wrong"'.padEnd(257), run("Opaque|"), false)

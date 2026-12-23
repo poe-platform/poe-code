@@ -262,6 +262,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return variable.toLowerCase();
   };
   const pdfStringReferences = pdf ? new SpanMap(storage, signal) : undefined;
+  const pdfBookmarkReferences = pdf ? new SpanMap(storage, signal) : undefined;
   let pdfStyleReferences: IntegerTable | undefined;
   let hasStyleReferences = false;
   let hasStatistics = false, pdfWordCount: number | undefined, pdfCharacterCount: number | undefined;
@@ -829,7 +830,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const variable = stringVariables || pdfStringReferences ? docxReferenceInstruction(instruction) : undefined;
           const assigned = variable !== undefined && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(run.first))) : await stringVariables!.get(await literal(stringVariableKey(variable))));
-          if (variable !== undefined && (assigned || stringVariables)) {
+          if (variable !== undefined) {
             const previous = simpleDocument;
             simpleDocument = assigned ? {name: "variable-get", id: run.first, fixed: false, variable}
               : {name: "bookmark-ref", id: run.first, fixed: false, target: variable};
@@ -1120,7 +1121,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference) {
           if (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable)))) fields.document = reference;
-          else if (stringVariables) fields.document = {name: "bookmark-ref", id: reference.id, fixed: false, target: reference.variable};
+          else fields.document = {name: "bookmark-ref", id: reference.id, fixed: false, target: reference.variable};
         }
         const arithmetic = type === "separate" && (!table || above) && (documentBlocks || plainText && above) ? fields.arithmeticFormula(listSeparator, decimalSymbol, above) : undefined;
         if (arithmetic) fields.document = arithmetic;
@@ -1150,7 +1151,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || previous.name === "bookmark-ref" && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
-        if (type === "end" && pdf && (previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
+        if (type === "end" && pdf && (previous?.name === "bookmark-ref" || previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "noteref" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         if (type === "end" && previous?.name === "word-count" && !fields.document && documentBlocks && !pdf) fieldEnd = previous;
         pageFieldFormat = fields.numberFormat;
@@ -1194,6 +1195,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
+      let bookmarkTarget: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
       // Direct TXT uses the initial statistic without a layout-driven update.
       if (textStatistic) span = await literal("0");
@@ -1218,6 +1220,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (evaluatedReference === documentField.id) continue;
         evaluatedReference = documentField.id;
         span = await pdfStringReferences.get(await literal(String(documentField.id)));
+      }
+      else if (pdfBookmarkReferences && documentField?.name === "bookmark-ref") {
+        if (evaluatedReference === documentField.id) continue;
+        evaluatedReference = documentField.id;
+        const found = await pdfBookmarkReferences.get(await literal(documentField.target));
+        span = found ?? await literal("Error: Reference source not found");
+        const target = found ? documentField.target : `\0ref:${documentField.id}`;
+        bookmarkTarget = await literal(`#${target}`);
+        if (!found) {
+          // Writer's missing-reference link returns to the end of its error text.
+          const name = await literal(target), bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+          [length + span.size, name.position, name.size, 0].forEach((value, index) => view.setFloat64(index * 8, value));
+          await marks.add({position: await storage.append(bytes), size: bytes.length});
+        }
       }
       else if ((pdf || plainText) && documentField?.name === "table-formula" && documentField.result !== undefined) {
         if (evaluatedFormula === documentField.id) continue;
@@ -1503,7 +1519,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // in authored XML bookmark names, so these destinations cannot alias.
           const noteKind = name === "endnoteReference" ? "endnote" : "footnote";
           const noteAnchor = pdf && reference && !customMark ? await literal(`\0${noteKind}:${span.position}:body`) : undefined;
-          const target = noteAnchor ? await literal(`#\0${noteKind}:${span.position}:note`) : uri;
+          const target = noteAnchor ? await literal(`#\0${noteKind}:${span.position}:note`) : bookmarkTarget ?? uri;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), target?.position ?? 0, target?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing ?? 0);
@@ -1590,7 +1606,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      if (!fieldEnd || pdf && documentField?.name === "style-ref" || documentField?.name === "word-count" && span.size || pdf && (documentField?.name === "character-count" || documentField?.name === "variable-get" || documentField?.name === "word-count")) { await runs.add(span); length += span.size; }
+      if (!fieldEnd || pdf && documentField?.name === "style-ref" || documentField?.name === "word-count" && span.size || pdf && (documentField?.name === "bookmark-ref" || documentField?.name === "character-count" || documentField?.name === "variable-get" || documentField?.name === "word-count")) { await runs.add(span); length += span.size; }
     }
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
@@ -1821,6 +1837,25 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
   let failed = true;
   try {
+    if (pdfBookmarkReferences) {
+      // Resolve whole ranges before layout, including targets after their REF.
+      // Names and source positions stay in bounded caller storage.
+      const starts = new SpanMap(storage, signal), names = new SpanMap(storage, signal);
+      for await (const mark of xml.elements(0, xml.count, ["bookmarkStart", "bookmarkEnd"], true)) {
+        const id = await xml.attribute(mark, "id");
+        if (!id) continue;
+        const key = await retain(xml.xml.value(id, true));
+        if (await xml.name(mark.name) === "bookmarkStart") {
+          const name = await xml.attribute(mark, "name");
+          if (!name) continue;
+          await names.set(key, await retain(xml.xml.value(name, true)));
+          await starts.set(key, {position: mark.end + 1, size: 0});
+        } else {
+          const first = await starts.get(key), name = await names.get(key);
+          if (first && name) await pdfBookmarkReferences.set(name, await setCache(first.position, mark.first));
+        }
+      }
+    }
     if (pdfStringReferences) {
       // Tables and layout probes reread body text. Bind each REF once in source
       // order, retaining values in caller storage rather than the final assignment.

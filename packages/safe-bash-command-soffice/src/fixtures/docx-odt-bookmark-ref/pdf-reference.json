@@ -1,0 +1,142 @@
+[
+  {
+    "name": "body-ref-simple-target-later",
+    "inputSHA256": "77378603828e82589c69b4c4b5c4eb3eeb420f498142f78f9a2039251294bf1b",
+    "pdfSHA256": "a993c20fce649109906e9a3cb1816aecbcd17f1249550cfc0ce84da2e76d1b43",
+    "pages": [
+      {
+        "text": "Reference: Target phrase End.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Before target Target phrase after target.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": []
+      }
+    ]
+  },
+  {
+    "name": "body-ref-complex-target-later",
+    "inputSHA256": "36f5cb2ab3e8fc51bcdb45d17d8017139f8a243084969b7490e2c1d20726d63d",
+    "pdfSHA256": "8587d199b7909ce8e1bbb5d2e385ea31164f65481c20be6e1c9542d53a1fb213",
+    "pages": [
+      {
+        "text": "Reference: Target phrase End.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Before target Target phrase after target.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": []
+      }
+    ]
+  },
+  {
+    "name": "body-ref-complex-target-first",
+    "inputSHA256": "4e1eb70ef0b9cf4c9b0242d434b5a420c53f139240f6a985c5ffe67900c7e00d",
+    "pdfSHA256": "94abf8e80d0c1b5779c1d70be5170023b517cebce76374c8082bece7c6bf6c5f",
+    "pages": [
+      {
+        "text": "Before target Target phrase after target.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": []
+      },
+      {
+        "text": "Reference: Target phrase End.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": [
+          {
+            "page": 0,
+            "to": [
+              162.7,
+              72
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "body-ref-simple-missing",
+    "inputSHA256": "a55610d83f8bfd835e4494317f8cdb61e7bf347e4a96153685ffd4f9b343d539",
+    "pdfSHA256": "b65a269c10a2b74b536c1067f6518c9d2fc4f1d686f36a6dcd99885eb8063f52",
+    "pages": [
+      {
+        "text": "Reference: Error: Reference source not found End.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": [
+          {
+            "page": 0,
+            "to": [
+              333.5,
+              72
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Before target Target phrase after target.",
+        "origin": [
+          90.0999984741211,
+          83.25
+        ],
+        "font": "LiberationSans",
+        "fontSize": 12,
+        "links": []
+      }
+    ]
+  }
+]

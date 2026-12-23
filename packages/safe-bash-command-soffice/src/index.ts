@@ -5747,7 +5747,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   return new TextEncoder().encode(html);
 }
 
-function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false): Generator<() => Promise<void>, DocBlock[]> {
+function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false, encoded = false): Generator<() => Promise<void>, DocBlock[]> {
   const entries = readZipArchiveEntries(zipBytes);
   const contentXml = entries.get("content.xml");
   if (!contentXml) return [{ kind: "paragraph", text: "" }];
@@ -5760,7 +5760,7 @@ function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false,
   const blocks: DocBlock[] = [];
   if (plainText) {
     const root = parseXml(xml);
-    const pageFields = new Map([...pptxElements(root, "page-number")]
+    const pageFields = new Map((encoded ? [...pptxElements(root, "page-number", "page-count")] : [])
       .filter(element => element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")
       .map(element => [element, element.text]));
     if (pageFields.size) yield async () => (await import("./odt-text-page-fields.js")).odtTextPageFields(zipBytes, contentXml, root, pageFields, signal);
@@ -6751,7 +6751,7 @@ function* runSofficeSteps(
           }
           docx = targetExt === "pdf" ? layout : parseRtfBlocks(inputBytes, false, targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt", referencePages);
         }
-        const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html"));
+        const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html", filterNameRaw === "Text (encoded)"));
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;
           try {

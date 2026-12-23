@@ -1,0 +1,20 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; verified assets/fonts; convert(bytes, {inputFormat: \"odt\", outputFormat: \"txt\", filterOptions: \"UTF8\"}, filename)",
+  "cases": [
+    {
+      "input": "odt-body-pagecount.odt",
+      "inputSHA256": "78dab3864866a40d06a5cd96d7679619ad98e1b7c14d373d053db823091ebb22",
+      "expected": "﻿Total: 1\n"
+    },
+    {
+      "input": "odt-rtf-two-pagecount.odt",
+      "inputSHA256": "2ec0e26015dd99a636d4ef1c6306df85a1c6e6c0021fe942e485476765233019",
+      "expected": "﻿Total: 2\nTotal: 2\n"
+    },
+    {
+      "input": "odt-count-cache7.odt",
+      "inputSHA256": "7b5e729712890d4f88864a580b44518194e58904fa2f1808d9bad1715a1b62b6",
+      "expected": "﻿Total: 1\n"
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { readPhotoMechanic } from "./photo-mechanic.js";
 import { exiftoolRegistry } from "./registry.js";
 import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
 import { editScalar } from "./shifts.js";
-import { readFotoStation, readJpegApp } from "./jpeg-app.js";
+import { readCanonVrd, readFotoStation, readJpegApp } from "./jpeg-app.js";
 import { readAfcp } from "./jpeg-afcp.js";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";

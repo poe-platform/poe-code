@@ -1,9 +1,9 @@
 import { openFuseFile, type FuseFileSystem, type ResolvedFusePath } from "@poe-code/safe-fs/core";
 import type { Resources } from "./resources.js";
-import { fotoStationSize } from "./jpeg-app.js";
+import { canonVrdSize, fotoStationSize } from "./jpeg-app.js";
 
-/** Read JPEG headers, terminal EOI and FotoStation records without image pixels. */
-export async function readJpegMetadata(fs: FuseFileSystem, path: string, resolved: ResolvedFusePath, resources: Resources): Promise<Uint8Array> {
+/** Read JPEG headers, terminal EOI and supported trailers without image pixels. */
+export async function readJpegMetadata(fs: FuseFileSystem, path: string, resolved: ResolvedFusePath, resources: Resources, canonVrd = false): Promise<Uint8Array> {
   const size = Number(resolved.attr.size);
   const file = await openFuseFile(fs, path, { flag: "r", resolved, signal: resources.signal });
   try {
@@ -38,6 +38,13 @@ export async function readJpegMetadata(fs: FuseFileSystem, path: string, resolve
         imageEnd -= length;
       }
       if (imageEnd !== size) eoi = await read(imageEnd - 2, 2);
+    }
+    if (canonVrd && eoi?.[0] === 255 && eoi[1] === 217 && imageEnd >= 94) {
+      const length = canonVrdSize(await read(imageEnd - 64, 64), imageEnd - 2);
+      if (length) {
+        imageEnd -= length;
+        eoi = await read(imageEnd - 2, 2);
+      }
     }
     // Preserve the full parser for other trailers or malformed termination.
     if (!eoi || eoi[0] !== 255 || eoi[1] !== 217) {

@@ -51,6 +51,8 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
   if (struct) tags = structureXmpTags(tags, names, resources);
   resources.admit("work", tags.length + names.length * (valueConvTags.length + 1));
   resources.admit("retained", tags.length * 32);
+  // The complete Canon recipe is an explicitly requested binary block.
+  if (!names.some(name => name.toLowerCase().split(":").at(-1) === "canonvrd")) tags = tags.filter(tag => tag.name !== "CanonVRD");
   const requested = names.length ? names : [...new Set(tags.map(tag => tag.name))];
   const requestedExtent = requested.reduce((sum, name) => sum + name.length + 1, 0);
   const tagExtent = tags.reduce((sum, tag) => sum + tag.name.length + 1, 0);
@@ -507,6 +509,7 @@ Limits:
           if (!invocation.quiet) await output("Nothing to do.\n", true);
           return await finish(1);
         }
+        const canonVrd = invocation.tags.some(name => name.toLowerCase().split(":").at(-1) === "canonvrd");
         const acquire = async (file: string, allowDirectory = false, metadataOnly = false) => {
           const path = file === "-" ? "-" : virtualPath(context.cwd, file, resources);
           const resolved = file === "-" ? undefined : await publication.track(async () => {
@@ -526,7 +529,7 @@ Limits:
             resources.admit("input", originalSize!);
             // A single ordinary read is cheaper when the file fits one I/O chunk.
             if (metadataOnly && originalSize! > 65536) {
-              const bytes = await publication.track(() => readJpegMetadata(context.fs, path, resolved!, resources));
+              const bytes = await publication.track(() => readJpegMetadata(context.fs, path, resolved!, resources, canonVrd));
               return { path, original, bytes };
             }
             resources.admit("retained", originalSize! * 32 + 256);

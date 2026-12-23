@@ -96,6 +96,7 @@ export const iccTags: Readonly<Record<string, string>> = {
 export const stimTags: Readonly<Record<number, string>> = { 2: "ImageArrangement" };
 export const kodakMetaTags: Readonly<Record<number, string>> = { 0xc359: "FrameNumber" };
 export const jpegMetadataTags = [
+  "CanonVRD",
   "Condition",
   ...Object.values(kodakMetaTags),
   ...Object.values(stimTags),

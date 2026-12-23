@@ -229,6 +229,38 @@ export function fotoStationSize(footer: Uint8Array, available: number): number {
   return size >= 10 && size <= available ? size : 0;
 }
 
+// CanonVRD has a 28-byte header and 64-byte footer. The footer's big-endian
+// length excludes both; its final FF D9 is not the image's end marker.
+export function canonVrdSize(footer: Uint8Array, available: number): number {
+  if (footer.length !== 64) return 0;
+  const signature = "CANON OPTIONAL DATA\0";
+  for (let i = 0; i < signature.length; i++) if (footer[i] !== signature.charCodeAt(i)) return 0;
+  const size = new DataView(footer.buffer, footer.byteOffset, footer.length).getUint32(20) + 92;
+  return size < 0x80000000 && size <= available ? size : 0;
+}
+
+export function readCanonVrd(bytes: Uint8Array, minimum: number, resources: Resources, add: AddJpegTag): void {
+  resources.admit("work", 64);
+  const size = canonVrdSize(bytes.subarray(-64), bytes.length - minimum);
+  if (!size) return;
+  const start = bytes.length - size;
+  const signature = "CANON OPTIONAL DATA\0";
+  for (let i = 0; i < signature.length; i++) if (bytes[start + i] !== signature.charCodeAt(i)) return;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  // DR4 uses the same wrapper, but is a different binary tag in ExifTool.
+  const end = bytes.length - 64;
+  for (let offset = start + 28; offset + 8 <= end;) {
+    resources.admit("work", 8);
+    if (view.getUint32(offset) === 0xffff00f7) return;
+    const length = view.getUint32(offset + 4);
+    offset += 8;
+    if (length > end - offset) break;
+    offset += length;
+  }
+  add("CanonVRD", `(Binary data ${size} bytes, use -b option to extract)`, "File", start,
+    { raw: bytes.subarray(start), binary: true });
+}
+
 export function readFotoStation(bytes: Uint8Array, minimum: number, resources: Resources, add: AddJpegTag): void {
   let end = bytes.length, instance = 2;
   while (end - minimum >= 10) {

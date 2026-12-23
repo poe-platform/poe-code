@@ -269,7 +269,9 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (arg === "-t" || option === "-tab") { result.tab = true; continue; }
     if (option === "-a" || option === "-duplicates") { result.duplicates = true; continue; }
     if (option === "-b" || option === "-binary") { result.binary = true; continue; }
-    if (option === "-f" || option === "-forceprint") { result.missing = true; continue; }
+    // MakerNote base repair has no effect on the currently extracted tags.
+    if (arg === "-F" || arg === "-F0" || option === "-fixbase") continue;
+    if (arg === "-f" || option === "-forceprint") { result.missing = true; continue; }
     if (option === "-m" || option === "-ignoreminorerrors") { result.ignoreMinorErrors = true; continue; }
     if (["-s", "-ss", "-sss", "-s1", "-s2", "-s3", "-short", "-veryshort"].includes(option)) {
       shortLevel = arg === "-S" || option === "-s2" || option === "-veryshort" ? 2 : option === "-s1" ? 1 : option === "-s3" ? 3 : Math.min(3, shortLevel + (option === "-short" ? 1 : arg.length - 1));

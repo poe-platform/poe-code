@@ -98,6 +98,8 @@ export interface ExiftoolInvocationOptions {
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;
   readonly missing?: boolean;
+  /** Accept -F or -F0; MakerNote offset repair is not implemented. */
+  readonly fixBase?: true | 0;
   /** Use empty values for missing tags in literal print templates. */
   readonly ignoreMinorErrors?: boolean;
   /** Print text values below their descriptions; add descriptions to format listings and JSON values. */
@@ -142,7 +144,7 @@ export function createExiftoolArguments(input: ExiftoolInvocationOptions | reado
   };
   for (const [index, options] of invocations.entries()) {
   if (index) append("-execute");
-  const supported = ["deleteOriginal", "extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "ignoreMinorErrors", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["deleteOriginal", "extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "fixBase", "ignoreMinorErrors", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -248,6 +250,10 @@ export function createExiftoolArguments(input: ExiftoolInvocationOptions | reado
   if (options.template !== undefined) { append("-p"); append(options.template); }
   if (options.duplicates) append("-a");
   if (options.missing) append("-f");
+  if (options.fixBase !== undefined) {
+    if (options.fixBase !== true && options.fixBase !== 0) throw new TypeError("Unsupported ExifTool base repair value");
+    append(options.fixBase === true ? "-F" : "-F0");
+  }
   if (options.ignoreMinorErrors) append("-m");
   if (options.tagIds !== undefined) {
     if (options.tagIds !== "decimal" && options.tagIds !== "hex") throw new TypeError("Unsupported ExifTool tag ID format");

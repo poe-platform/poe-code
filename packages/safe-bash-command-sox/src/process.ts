@@ -623,14 +623,21 @@ export function processAudio(
         };
       } else if (effect === "vol") {
         const values = effectArgs();
-        const gain = numeric(values[0], "vol gain");
-        if (values.length !== 1) throw new Error("vol accepts one amplitude gain; other forms are unsupported");
+        const attachedDb = values[0]?.toLowerCase().endsWith("db");
+        const separateDb = values.length === 2 && values[1]!.toLowerCase() === "db";
+        const amount = numeric(attachedDb ? values[0]!.slice(0, -2) : values[0], "vol gain");
+        if (values.length !== 1 && !(separateDb && !attachedDb))
+          throw new Error("vol accepts an amplitude gain or a gain in dB; other forms are unsupported");
+        const gain = attachedDb || separateDb ? 10 ** (amount / 20) : amount;
+        if (!Number.isFinite(gain)) throw new Error("vol gain is out of range");
         // The effect traversal is charged above before allocating these channels.
         pcm = {
           ...pcm,
           channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
             if (frame % 4096 === 0) charge(0);
-            return sample * gain;
+            const value = sample * gain;
+            // SoX vol.c truncates in-range samples to int32 before the next effect.
+            return Math.abs(value) < 1 ? Math.trunc(value * 2 ** 31) / 2 ** 31 : value;
           })))
         };
       } else if (effect === "norm" || effect === "gain") {

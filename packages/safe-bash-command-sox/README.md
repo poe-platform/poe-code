@@ -131,7 +131,7 @@ Effect syntax follows SoX 14.4.2. `bend` with no arguments preserves samples, sa
 
 `dcshift SHIFT` adds a finite DC offset to every sample, preserving the sample rate, channels, and frame count. Samples outside the PCM range clip with a warning. The exact four-sample 8000 Hz case with shift `.125` is verified against SoX 14.4.2; optional limiter gain is unsupported.
 
-`vol GAIN` multiplies every sample by a finite amplitude gain; negative gains invert phase. It preserves the sample rate, channels, and frame count, and clips samples outside the PCM range with a warning. The exact four-sample 8000 Hz case with gain `-.5` is verified against SoX 14.4.2. Gain type and limiter arguments are unsupported; this does not establish full effect parity.
+`vol GAIN` multiplies every sample by a finite amplitude gain; negative gains invert phase. Decibel gains accept attached or separate units, such as `vol -3dB`, `vol -3 dB`, `vol 1dB`, and `vol -6db`. It preserves the sample rate, channels, and frame count, truncates scaled samples to signed 32-bit precision, and clips samples outside the PCM range with a warning. Recorded stereo PCM32 cases at 8000 and 44100 Hz match SoX 14.4.2 exactly. Other gain types and limiter arguments are unsupported.
 
 `echo GAIN-IN GAIN-OUT DELAY DECAY [DELAY DECAY ...]` adds up to seven parallel echoes, with delays in milliseconds and a tail through the longest delay. Input gain and decays range from 0 to 1; output gain is nonnegative. Echo output uses SoX’s 24-bit truncation. The exact one-sample 1000 Hz case `echo 1 1 1 .5` produces `[.25, .125]` from `[.25]`; this does not establish full effect parity. Output samples, tap work, and WAV bytes are bounded before expansion.
 

@@ -79,7 +79,11 @@ it("clips amplified samples and reports clipping", async () => {
   });
 });
 
-it.each([[], ["NaN"], ["Infinity"], ["-Infinity"], ["-.5", ".05"]])(
+it.each([
+  [], ["NaN"], ["Infinity"], ["-Infinity"], ["-.5", ".05"],
+  ["dB"], ["NaNdB"], ["InfinitydB"], ["1e308dB"], ["1e308", "dB"],
+  ["-3dB", "dB"], ["-3", "dB", ".05"], ["-3dbjunk"], ["-3", "unknown"]
+])(
   "rejects missing, nonfinite, or unsupported arguments: %j",
   async (...args) => {
     const result = await run(["trim", "0", "4s", "vol", ...args]);
@@ -91,10 +95,12 @@ it.each([[], ["NaN"], ["Infinity"], ["-Infinity"], ["-.5", ".05"]])(
 
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
-  { limits: { maxWorkSamples: 23 }, error: "work limit" }
-])("rejects $error before allocating scaled channels", async ({ limits, error }) => {
+  { limits: { maxWorkSamples: 23 }, error: "work limit" },
+  { limits: { maxSamples: 3 }, error: "sample limit", gain: "-3dB" },
+  { limits: { maxWorkSamples: 23 }, error: "work limit", gain: "-3dB" }
+])("rejects $error before allocating scaled channels", async ({ limits, error, gain = "-.5" }) => {
   const map = vi.spyOn(Float64Array.prototype, "map");
-  const result = await run(["trim", "0", "4s", "vol", "-.5"], limits);
+  const result = await run(["trim", "0", "4s", "vol", gain], limits);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(error);
   expect(map).not.toHaveBeenCalled();

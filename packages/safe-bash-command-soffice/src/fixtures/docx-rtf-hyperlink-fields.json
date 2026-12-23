@@ -1,0 +1,65 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "file": "external-body-simple.docx",
+      "inputSHA256": "2915fb9150b38b9bec25ce715529405e10ce50dedecffdb00a3bf0faa496023c",
+      "outputSHA256": "2a945551ccd45f0c2135cff208d1f1781656f57d330c32324c949cab533e72db",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "links": [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "external-body-complex.docx",
+      "inputSHA256": "6e09843aafdb2de54ac93a8fe71577ec1644313a733812880967ef91c41bbf96",
+      "outputSHA256": "bc75d822ecc65f49c32633e89674b5643c320883636a6fa70025d949ab5dc8d4",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "links": [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "external-body-element.docx",
+      "inputSHA256": "f9ef0c5a0a07ad582e0e59424446a6dadf367e54de7f9a5120dcf1e9f3b1cdd0",
+      "outputSHA256": "2a945551ccd45f0c2135cff208d1f1781656f57d330c32324c949cab533e72db",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "links": [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "plain-body-plain.docx",
+      "inputSHA256": "16338654c51de4c585dc2b75b87054cb008546ad434b231c073ac897652634b1",
+      "outputSHA256": "1ef2f432986d68a80fd588e90ff44929948423f13c43f69843af816bd1bf289d",
+      "field": "",
+      "links": [],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    }
+  ]
+}

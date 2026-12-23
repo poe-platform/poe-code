@@ -774,7 +774,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
-          const href = pdf || documentBlocks?.preserveTextCase ? docxHyperlinkInstruction(instruction) : undefined;
+          const href = pdf || documentBlocks ? docxHyperlinkInstruction(instruction) : undefined;
           if (href) {
             const previous = simpleLink;
             simpleLink = await literal(href);
@@ -1036,7 +1036,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         if (!fields.hyperlink) fieldLink = undefined;
-        else if ((pdf || documentBlocks?.preserveTextCase) && !fieldLink) fieldLink = await literal(fields.hyperlink);
+        else if ((pdf || documentBlocks) && !fieldLink) fieldLink = await literal(fields.hyperlink);
         if (plainText && type === "separate" && (fields.document?.name === "word-count" || fields.document?.name === "character-count") && !fields.suppress) {
           textStatistic = true;
           fields.suppress = true;

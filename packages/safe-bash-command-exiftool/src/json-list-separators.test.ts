@@ -10,7 +10,7 @@ import { fixture } from "../tests/fixtures.js";
 import { pngChunk } from "./png.js";
 import fixtures from "./fixtures/json-list-separators.json" with { type: "json" };
 
-async function invoke(fixture: typeof fixtures[number], args: string[], limits: Partial<ResourceLimits> = {}, signal = new AbortController().signal) {
+async function invoke(fixture: typeof fixtures[number], args: readonly string[], limits: Partial<ResourceLimits> = {}, signal = new AbortController().signal) {
   const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from(fixture.docx, "base64");
   await writeFuseFile(fs, "/chart.docx", bytes);

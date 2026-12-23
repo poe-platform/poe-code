@@ -1,4 +1,4 @@
-import { cosDict, cosName, cosNumber, cosRef, dictDelete, dictGet, dictSet, parseContentOperators, parseContentRangeOperators, PdfFileSource, PdfRetainedDocument, renderRetainedPagePixels, retainedCosObjects, serializeCosNodeBytes, serializeRetainedCosDocumentChunks, type PdfContentOperator, type PdfCosNode, type PdfDocument, type PdfRetainedOutputObject } from "@poe-code/pdf-ast";
+import { cosDict, cosStream, cosName, cosNumber, cosRef, dictDelete, dictGet, dictSet, parseContentOperators, parseContentRangeOperators, PdfFileSource, PdfRetainedDocument, renderRetainedPagePixels, retainedCosObjects, serializeCosNodeBytes, serializeRetainedCosDocumentChunks, type PdfContentOperator, type PdfCosDict, type PdfCosNode, type PdfDocument, type PdfRetainedOutputObject } from "@poe-code/pdf-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import type { RetainedSofficeContext } from "./retained-input.js";
@@ -36,6 +36,36 @@ export function pdfaDictionary(value: PdfCosNode, flattened = false): void {
 /** Only documents containing transparency or CMYK need raster flattening. */
 export function flattenPdfa(pdf: PdfDocument): void {
   if (![...pdf.cos.objects.values()].some(object => needsPdfaFlattening(object.value))) return;
+  // Writer also paints text inside Form XObjects. Retain invisible copies with
+  // their own font resources; removing Do operators loses searchable text.
+  function textContent(bytes: Uint8Array, resources: PdfCosDict, depth = 0): Uint8Array {
+    if (depth > 32) throw new RangeError("PDF/A form nesting limit exceeded");
+    const pieces: Uint8Array[] = [], xobjects = pdf.cos.resolveDict(dictGet(resources, "XObject"));
+    const retainedForms = cosDict({});
+    for (const command of parseContentOperators(bytes)) {
+      if (command.operator !== "Do") {pieces.push(...invisibleText(command)); continue;}
+      const name = command.operands[0];
+      if (name?.kind !== "name" || !xobjects) continue;
+      const form = pdf.cos.resolve(dictGet(xobjects, name.decoded));
+      if (form?.kind !== "stream") continue;
+      const subtype = dictGet(form.dict, "Subtype");
+      if (subtype?.kind !== "name" || subtype.decoded !== "Form") continue;
+      if (!dictGet(retainedForms, name.decoded)) {
+        const dictionary = cosDict([...form.dict.entries]);
+        const formResources = cosDict([...(pdf.cos.resolveDict(dictGet(form.dict, "Resources")) ?? resources).entries]);
+        const content = textContent(pdf.cos.decodeStream(form), formResources, depth + 1);
+        dictSet(dictionary, "Resources", formResources);
+        dictDelete(dictionary, "Filter"); dictDelete(dictionary, "DecodeParms");
+        dictSet(retainedForms, name.decoded, pdf.cos.allocateObject(cosStream(dictionary, content)));
+      }
+      pieces.push(serializeCosNodeBytes(name), encode(" Do\n"));
+    }
+    dictSet(resources, "XObject", retainedForms);
+    const output = new Uint8Array(pieces.reduce((size, piece) => size + piece.length, 0));
+    let offset = 0;
+    for (const piece of pieces) {output.set(piece, offset); offset += piece.length;}
+    return output;
+  }
   for (const page of pdf.getPages()) {
     const resources = pdf.cos.resolveDict(dictGet(page.pageDict, "Resources"))!;
     const effects = ["XObject", "ExtGState"].flatMap(key => pdf.cos.resolveDict(dictGet(resources, key))?.entries ?? []);
@@ -45,11 +75,14 @@ export function flattenPdfa(pdf: PdfDocument): void {
     })) continue;
     const raster = pdf.embedPng(page.renderToPng({scale: 2, hideAnnotations: true}));
     const pieces: Uint8Array[] = [encode(`q\n${page.width} 0 0 ${page.height} 0 0 cm\n/PdfaRaster Do\nQ\n`)];
-    for (const command of parseContentOperators(page.getRawContentStream())) pieces.push(...invisibleText(command));
+    const textResources = cosDict([...resources.entries]);
+    pieces.push(textContent(page.getRawContentStream(), textResources));
+    const xobjects = pdf.cos.resolveDict(dictGet(textResources, "XObject"))!;
+    dictSet(xobjects, "PdfaRaster", raster.xobjectRef);
     const content = new Uint8Array(pieces.reduce((size, part) => size + part.length, 0));
     let offset = 0;
     for (const part of pieces) {content.set(part, offset); offset += part.length;}
-    dictSet(page.pageDict, "Resources", cosDict({Font: dictGet(resources, "Font"), XObject: cosDict({PdfaRaster: raster.xobjectRef})}));
+    dictSet(page.pageDict, "Resources", textResources);
     page.setRawContentStream(content);
   }
   for (const object of pdf.cos.objects.values()) pdfaDictionary(object.value, true);

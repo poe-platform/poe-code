@@ -399,9 +399,14 @@ function htmlStyles(document: Node) {
           }
           if (declaration.value.children.size !== 1) return;
           const value = declaration.value.children.first!;
-          if (property === "color" && !id && !body) {
+          if ((property === "color" || property === "background-color") && !id && !body) {
+            const field = property === "color" ? "color" : "highlight";
+            if (field === "highlight" && value.type === "Identifier" && ident.decode(value.name).toLowerCase() === "transparent") {
+              styles.set(key, {...style, highlight: false});
+              return;
+            }
             const color = cssColor(value);
-            if (color !== undefined) styles.set(key, {...style, color});
+            if (color !== undefined) styles.set(key, {...style, [field]: color});
           } else if ((property === "font-weight" || property === "font-style") && !id && !body && value.type === "Identifier") {
             const name = ident.decode(value.name).toLowerCase(), enabled = property === "font-weight" ? "bold" : "italic";
             if (name === enabled || name === "normal" || enabled === "italic" && name === "oblique") styles.set(key, {...style, [enabled]: name !== "normal"});

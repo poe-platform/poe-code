@@ -1,0 +1,138 @@
+[
+  {
+    "name": "yellow",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:yellow;}</style></head><body><p>Before <span class=\"mark\">Target</span> After.</p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:yellow\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": 16776960
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "custom",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:#c02030;}</style></head><body><p>Before <span class=\"mark\">Target</span> After.</p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:#c02030\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": 12591152
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:yellow;}</style></head><body><p><span class=\"mark\">Before <span style=\"background-color:transparent\">Target</span> After.</span></p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p><span style=\"background-color:yellow\">Before <span style=\"background-color:transparent\">Target</span> After.</span></p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": 16776960
+      },
+      {
+        "text": "Target",
+        "fill": null
+      },
+      {
+        "text": " After.",
+        "fill": 16776960
+      }
+    ]
+  },
+  {
+    "name": "inline-override",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:yellow;}</style></head><body><p>Before <span class=\"mark\" style=\"background-color:cyan\">Target</span> After.</p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:cyan\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": 65535
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "unmatched",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:yellow;}</style></head><body><p>Before <span class=\"other\">Target</span> After.</p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span>Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "class-clear",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.clear {background-color:transparent;}</style></head><body><p><span style=\"background-color:yellow\">Before <span class=\"clear\">Target</span> After.</span></p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p><span style=\"background-color:yellow\">Before <span style=\"background-color:transparent\">Target</span> After.</span></p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": 16776960
+      },
+      {
+        "text": "Target",
+        "fill": null
+      },
+      {
+        "text": " After.",
+        "fill": 16776960
+      }
+    ]
+  },
+  {
+    "name": "last-declaration",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:#c02030;background-color:yellow;}</style></head><body><p>Before <span class=\"mark\">Target</span> After.</p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:yellow\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": 16776960
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "transparent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {background-color:transparent;}</style></head><body><p>Before <span class=\"mark\">Target</span> After.</p></body></html>",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:transparent\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "fill": null
+      }
+    ]
+  }
+]

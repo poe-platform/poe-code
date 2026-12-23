@@ -110,7 +110,9 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.28",
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.19",
     "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.20",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
+    "jpeg-js": "https://registry.npmjs.org/jpeg-js/-/jpeg-js-0.4.4.tgz",
+    "saxes": "https://registry.npmjs.org/saxes/-/saxes-6.0.0.tgz"
   },
   "sideEffects": false
 }

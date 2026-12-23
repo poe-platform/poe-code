@@ -12314,6 +12314,8 @@ function selectInputTracks(tracks: readonly MediaTrack[], input: InputSpec): Med
 }
 
 interface InputSpec {
+  readonly hwaccel?: string | undefined;
+  readonly hwaccelDevice?: string | undefined;
   readonly readrate?: number;
   readonly readrateInitialBurst?: number;
   readonly movieLoop?: number;
@@ -12506,6 +12508,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingFps: number | undefined;
       let pendingVideoSize: string | undefined;
       let pendingPixelFormat: string | undefined;
+      let pendingHwaccel: string | undefined;
+      let pendingHwaccelDevice: string | undefined;
       let pendingHwaccelOutputFormats: [string, string][] = [];
       let pendingColorRanges: [string, number][] = [];
       let pendingStartNumber: number | undefined;
@@ -13071,11 +13075,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 234 };
             }
           } else if (arg === "-hwaccel") {
-            const method = args[++i];
+            const method = pendingHwaccel = args[++i];
             if (method !== undefined) {
               const supported = formatIntrospectionOutput("-hwaccels", astPlugins, "ffmpeg")
                 .split("\n").slice(1).filter(Boolean);
-              if (method !== "none" && method !== "auto" && !supported.includes(method)) {
+              if (method !== "none" && method !== "auto" && method !== "vulkan" && !supported.includes(method)) {
                 await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unrecognized hwaccel: ${method}.\nffmpeg: Supported hwaccels:${supported.length ? " " + supported.join(" ") : ""}\n`), context.signal);
                 return { exitCode: 234 };
               }
@@ -13093,7 +13097,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             if (arg === "-filter_threads") filterThreads = threads;
             else filterComplexThreads = threads;
-          } else if (arg === "-hwaccel_device" || arg === "-threads") {
+          } else if (arg === "-hwaccel_device") {
+            pendingHwaccelDevice = args[++i];
+          } else if (arg === "-threads") {
             i++;
           } else if (arg === "-max_muxing_queue_size" || arg.startsWith("-max_muxing_queue_size:")) {
             const value = args[++i];
@@ -14226,6 +14232,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               videoDecoder: pendingVideoDecoder ?? pendingDecoder,
               subtitleDecoder: pendingSubtitleDecoder,
               pixelFormat: pendingPixelFormat,
+              hwaccel: pendingHwaccel,
+              hwaccelDevice: pendingHwaccelDevice,
               hwaccelOutputFormats: pendingHwaccelOutputFormats,
               colorRanges: pendingColorRanges,
               startNumber: pendingStartNumber,
@@ -14280,6 +14288,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingVideoDecoder = undefined;
             pendingSubtitleDecoder = undefined;
             pendingPixelFormat = undefined;
+            pendingHwaccel = undefined;
+            pendingHwaccelDevice = undefined;
             pendingHwaccelOutputFormats = [];
             pendingColorRanges = [];
             pendingStartNumber = undefined;
@@ -15911,6 +15921,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               context.signal.throwIfAborted();
               concatInputSeek = false;
               let doc = await loadSingleDocument(inp.path, inp.format, inp.fps, inp);
+              // The software Vulkan backend has one virtual device; no host GPU is queried.
+              if (inp.hwaccel === "vulkan" && inp.hwaccelDevice !== undefined &&
+                  Number(inp.hwaccelDevice) !== 0 && !inp.stripVideo && videoCodec !== "copy" &&
+                  doc.tracks.some(track => track.type === "video")) {
+                await writeBytes(context.stderr,
+                  encodeUtf8(`ffmpeg: Unable to find device with index ${inp.hwaccelDevice}!\n`), context.signal);
+                return { exitCode: 237 };
+              }
               if (inp.movieSeekPoint) {
                 if (doc.containerFormat !== "yuv4mpegpipe") throw new Error("movie: seeking is supported for YUV4MPEG input only");
                 doc = { ...doc, tracks: doc.tracks.map(track => {

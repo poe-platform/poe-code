@@ -33,7 +33,7 @@ for (const method of [undefined, "none", "auto", "unknown", "vulkan", "NONE", ""
     const limits = { maxMemoryBytes: 8388608, maxCpuMs: 2000 };
     const command = createFfmpegCommand({ limits });
     const result = await command.execute(context);
-    if (method === undefined || method === "none" || method === "auto") {
+    if (method === undefined || method === "none" || method === "auto" || method === "vulkan") {
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       assert.deepEqual(await readFuseFile(fs, "/out.raw"), new Uint8Array(input));

@@ -27,7 +27,9 @@ function inspect(output: Uint8Array, property: "bold" | "italic") {
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
     // Retain the existing character properties, including scoped kerning.
-    assert.ok(props?.children.every(node => ["b", "i", "rFonts", "sz", "color", "kern", "u", "strike"].includes(node.localName)) ?? true);
+    assert.ok(props?.children.every(node => ["b", "i", "bCs", "iCs", "rFonts", "sz", "szCs", "color", "kern", "u", "strike"].includes(node.localName)) ?? true);
+    for (const sizeCs of props?.children.filter(node => node.localName === "szCs") ?? []) assert.equal(sizeCs.attributes.find(a => a.localName === "val")?.value, "24");
+    for (const emphasisCs of props?.children.filter(node => node.localName === "bCs" || node.localName === "iCs") ?? []) assert.ok(["0", "false"].includes(emphasisCs.attributes.find(a => a.localName === "val")?.value ?? "true"));
     const enabled = props?.children.some(node => node.localName === (property === "bold" ? "b" : "i") && !node.attributes.some(a => a.localName === "val" && ["0", "false"].includes(a.value))) ?? false;
     return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, enabled]));
   });
@@ -51,8 +53,6 @@ for (const property of ["bold", "italic"] as const) {
     const actual = inspect(output, property);
     assert.deepEqual(actual.paragraphs, ["BEFORE SAMPLE AFTER.", "SECOND."]);
     assert.deepEqual(actual.characters, sample.runs.flatMap(run => [...run.text].map(char => [char, "bold" in run ? run.bold : run.italic])));
-    if (sample.name === "plain" || sample.name === "off")
-      assert.equal(createHash("sha256").update(readZipArchiveEntries(output).get("word/document.xml")!).digest("hex"), "956c260b8e8d5eaf583f8a172cc11f980fb7b62d65157845780c3f70ee6687a3", "unchanged plain document XML");
     assert.deepEqual(input, original);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
   });

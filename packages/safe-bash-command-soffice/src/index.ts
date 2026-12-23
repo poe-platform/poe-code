@@ -5966,7 +5966,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       let horizontalScale: number | undefined;
       let familyCs: string | undefined;
         let sizeCs: number | undefined;
-        let position: number | undefined, outline: boolean | undefined, verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, caps: boolean | undefined, smallCaps: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
+        let position: number | undefined, outline: boolean | undefined, verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, caps: boolean | undefined, smallCaps: boolean | undefined, bold: boolean | undefined, boldCs: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
           if (style.legacyDropdown || style.noteId) {
             if (ruby) {runs += "</w:t></w:r>" + docxRubyMarkup(ruby, undefined); ruby = undefined; bold = undefined;}
@@ -5993,7 +5993,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
           const textColor = style.color;
           const runUnderline = style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 ? style.underline : 0;
           const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === style.highlight)?.[0];
-          if (sizeCs !== style.sizeCs || familyCs !== fontCs || horizontalScale !== style.horizontalScale || characterSpacing !== style.characterSpacing || imprint !== style.imprint || shadow !== style.shadow || position !== style.position || outline !== style.outline || ruby?.id !== style.ruby?.id || ruby?.annotation !== style.ruby?.annotation || uri !== style.uri || style.pageField || pageField || verticalAlign !== style.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== runUnderline || autoKerning !== style.autoKerning || caps !== style.caps || smallCaps !== style.smallCaps || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
+          if (sizeCs !== style.sizeCs || familyCs !== fontCs || horizontalScale !== style.horizontalScale || characterSpacing !== style.characterSpacing || imprint !== style.imprint || shadow !== style.shadow || position !== style.position || outline !== style.outline || ruby?.id !== style.ruby?.id || ruby?.annotation !== style.ruby?.annotation || uri !== style.uri || style.pageField || pageField || verticalAlign !== style.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== runUnderline || autoKerning !== style.autoKerning || caps !== style.caps || smallCaps !== style.smallCaps || boldCs !== style.boldCs || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
             if (bold !== undefined) runs += "</w:t></w:r>";
             if (pageField) runs += "</w:fldSimple>";
             runs += docxRubyMarkup(ruby, ruby?.id === style.ruby?.id ? style.ruby : undefined);
@@ -6023,7 +6023,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             strike = style.strike === "double" ? "double" : style.strike === true;
             underline = runUnderline;
             horizontalScale = style.horizontalScale; characterSpacing = style.characterSpacing; autoKerning = style.autoKerning; caps = style.caps; shadow = style.shadow; imprint = style.imprint; smallCaps = style.smallCaps;
-            bold = style.bold;
+            boldCs = style.boldCs; bold = style.bold;
             italic = style.italic;
             sizeCs = style.sizeCs; familyCs = fontCs; family = font;
             size = fontSize;

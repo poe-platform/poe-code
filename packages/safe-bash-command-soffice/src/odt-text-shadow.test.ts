@@ -31,8 +31,8 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
     return PdfDocument.load(route === "async" || route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   } finally { await fs.destroy(); }
 }
-function paint(glyphs: readonly PdfPlacedGlyph[], shadowed: string, route: "command" | "sync" = "command") {
-  const color = route === "sync" ? {r: 0, g: 0, b: 0} : {r: 52 / 255, g: 102 / 255, b: 163 / 255};
+function paint(glyphs: readonly PdfPlacedGlyph[], shadowed: string) {
+  const color = {r: 52 / 255, g: 102 / 255, b: 163 / 255};
   const foreground = glyphs.filter(g => g.actualText !== ""), shadows = glyphs.filter(g => g.actualText === "");
   assert.equal(shadows.map(g => g.unicode).join(""), shadowed, "only enabled text has a shadow artifact");
   for (const glyph of foreground) {
@@ -41,8 +41,7 @@ function paint(glyphs: readonly PdfPlacedGlyph[], shadowed: string, route: "comm
       assert.ok(Math.abs(glyph.color[channel] - expected) < 0.00001);
   }
   for (const glyph of shadows) {
-    const gray = route === "sync" ? 192 / 255 : 0;
-    assert.deepEqual(glyph.color, {r: gray, g: gray, b: gray});
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     const source = foreground.find(g => g.unicode === glyph.unicode)!;
     assert.equal(glyph.fontName, source.fontName);
     assert.equal(glyph.fontSize, source.fontSize);
@@ -60,12 +59,12 @@ it(`retains ODT ${family} ${variant} text shadow (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-text-shadow/${family}-${variant}.odt`, import.meta.url)));
   const pdf = await convert(input, route), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(pdf.pageCount, 1);
-  const foreground = paint(glyphs, ["paragraph", "inherited", "span"].includes(variant) ? "Test" : "", route);
+  const foreground = paint(glyphs, ["paragraph", "inherited", "span"].includes(variant) ? "Test" : "");
   assert.equal(foreground.map(g => g.unicode).join(""), "Test");
   assert.equal(pdf.getPage(0).extractText().trim(), "Test");
   for (const glyph of foreground) {
     assert.equal(glyph.fontSize, 18);
-    assert.equal(glyph.fontName, family === "arial" ? "Helvetica" : family === "times" ? "Times-Roman" : "LiberationMono");
+    assert.equal(glyph.fontName, family === "arial" ? route === "sync" ? "LiberationSans" : "Helvetica" : family === "times" ? "LiberationSerif" : "LiberationMono");
   }
 });
 for (const route of ["file", "async"] as const) it(`retains shadow through the public ${route} API`, async () => {
@@ -85,7 +84,7 @@ it(`resolves defaults, paragraph/text parents and nested explicit resets without
   const body = '<text:p text:style-name="Child">A<text:span text:style-name="OffChild">B<text:span text:style-name="OnChild">C<text:span>D</text:span></text:span>E</text:span>F<text:span text:style-name="Off"/>G</text:p><text:p>H</text:p><text:p text:style-name="OffChild">I<text:span text:style-name="On">J</text:span>K</text:p>';
   const actual = (await convert(document(body, styles(true)), route)).getPage(0).evaluateDisplayList().glyphs;
   const plain = (await convert(document(body, styles(false)), route)).getPage(0).evaluateDisplayList().glyphs;
-  const foreground = paint(actual, "ACDFGHJ", route);
+  const foreground = paint(actual, "ACDFGHJ");
   assert.equal(foreground.map(g => g.unicode).join(""), "ABCDEFGHIJK");
   const geometry = (g: PdfPlacedGlyph) => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix, advance: g.advanceWidth});
   assert.deepEqual(foreground.map(geometry), plain.map(geometry));

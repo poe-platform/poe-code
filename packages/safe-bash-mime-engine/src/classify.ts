@@ -196,7 +196,30 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
         : result("JPEG 2000", "application/octet-stream");
     }
     if (matches(bytes, [0xff, 0x4f, 0xff, 0x51])) yield result("JPEG 2000 codestream", "image/x-jp2-codestream");
-    if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
+    if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) {
+      let description = "JPEG image data";
+      // Walk length-delimited header segments within the supplied sample only.
+      // Stop before scan data; optional metadata never requires raster decoding.
+      for (let offset = 2; offset <= bytes.length - 4;) {
+        if (bytes[offset] !== 255) break;
+        const marker = bytes[offset + 1]!;
+        if (marker < 0xc0 || marker >= 0xd0 && marker <= 0xda || marker === 0xff) break;
+        const length = view.getUint16(offset + 2);
+        if (length < 2 || length > bytes.length - offset - 2) break;
+        if (marker === 0xc0) {
+          if (length >= 11) {
+            const components = bytes[offset + 9]!;
+            const height = view.getUint16(offset + 5), width = view.getUint16(offset + 7);
+            if (components > 0 && length === 8 + 3 * components && width > 0 && height > 0) {
+              description += `, baseline, precision ${bytes[offset + 4]}, ${width}x${height}, components ${components}`;
+            }
+          }
+          break;
+        }
+        offset += 2 + length;
+      }
+      yield result(description, "image/jpeg");
+    }
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) {
       let description = "RIFF (little-endian) data, Web/P image";
       if (matches(bytes, [0x9d, 0x01, 0x2a], 23)) {

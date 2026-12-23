@@ -612,8 +612,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                 text += "\t"; lines?.addParagraphText("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline, underlineTab: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
-              if (node.localName !== "t" && node.localName !== "softHyphen") continue;
-              const nodeText = node.localName === "softHyphen" ? "\u00ad" : node.text;
+              if (node.localName !== "t" && node.localName !== "softHyphen" && node.localName !== "noBreakHyphen") continue;
+              const nodeText = node.localName === "noBreakHyphen" ? "\u2011" : node.localName === "softHyphen" ? "\u00ad" : node.text;
               const space = [node, run, paragraph, note, part].map(element => element.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
               let start = 0, end = nodeText.length;
               if (space !== "preserve") {
@@ -2616,7 +2616,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           // Measure the painted hyphen without changing the logical no-break character.
-          if (bodyPaint && char === "\u2011") display = "-";
+          if ((bodyPaint || endnotePaint) && char === "\u2011") display = "-";
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
           const trackingAdvance = bidi || invisible || endnotePaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u200b" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff") || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
@@ -3972,9 +3972,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (!sameProperties) { portionLeft = x + boundaryKerning; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const hardBlankPortions = bodyPaint || endnoteLayout && !active?.underline;
-              const hardPortionAt = hardBlankPortions ? Math.min(...[text.indexOf("\u00a0", offset), bodyPaint ? text.indexOf("\u2011", offset) : limit].filter(position => position >= 0), limit) : limit;
+              const hardPortionAt = Math.min(...[hardBlankPortions ? text.indexOf("\u00a0", offset) : limit, bodyPaint || endnotePaint ? text.indexOf("\u2011", offset) : limit].filter(position => position >= 0), limit);
               const hardBlankPortion = hardBlankPortions && text[offset] === "\u00a0";
-              const hardPortion = hardBlankPortion || bodyPaint && text[offset] === "\u2011";
+              const hardPortion = hardBlankPortion || (bodyPaint || endnotePaint) && text[offset] === "\u2011";
               if (hardPortion) {
                 if (hardBlankPortion && hardBlankUnderline) finishJoinedUnderline();
                 // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
@@ -4046,7 +4046,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Selection retains the logical cursor independently of the glyph device offset.
               if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset), right: x};
               let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? (rtf ? pageNumberFormat : "decimal")) : formatCounter(doc.pageCount + pageNumberOffset, active.pageFieldFormat ?? pageNumberFormat)) : text.slice(offset, end);
-              if (bodyPaint) part = part.replaceAll("\u2011", "-");
+              if (bodyPaint || endnotePaint) part = part.replaceAll("\u2011", "-");
               if (active?.checkbox !== undefined) {
                 x += paintCheckbox(x, active.checkbox, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
               }

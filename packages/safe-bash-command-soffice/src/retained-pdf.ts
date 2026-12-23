@@ -1977,7 +1977,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const measureScript = !frame && active?.verticalAlign ? docxFitWidth : measureFit;
         const fitSize = (!frame && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         // Measure the painted hyphen without changing the logical no-break character.
-        if (discretionaryHyphens && character === "\u2011") display = "-";
+        if ((discretionaryHyphens || endnotePaint) && character === "\u2011") display = "-";
         const kern = !invisible && continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
@@ -4251,7 +4251,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 feffUnderline = false;
                 const boundary = (bodyPaint || endnoteLayout && !active?.underline) && value.includes("\u00a0") ? "\u00a0"
-                  : discretionaryHyphens && value.includes("\u2011") ? "\u2011" : undefined;
+                  : (discretionaryHyphens || endnotePaint) && value.includes("\u2011") ? "\u2011" : undefined;
                 if (boundary && value !== boundary) {
                   const parts = value.split(boundary);
                   for (const [index, part] of parts.entries()) {
@@ -4271,7 +4271,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 hardBlank ||= value.includes("\u00a0");
                 if (active?.highlight && active.italic) drawnOffset += new TextEncoder().encode(value).length;
-                if (discretionaryHyphens) value = value.replaceAll("\u2011", "-");
+                if (discretionaryHyphens || endnotePaint) value = value.replaceAll("\u2011", "-");
                 const parts = active?.smallCaps ? [...docxSmallCaps(value, paintSize, active.turkishCase)] : [{text: value, size: paintSize}];
                 for (const part of parts) {
                   signal.throwIfAborted();

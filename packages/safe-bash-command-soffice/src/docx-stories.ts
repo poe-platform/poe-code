@@ -548,6 +548,7 @@ export class DocxStoryLines<Image = never> {
   }
   private measureText(text: string, style: DocxStoryStyle): number {
     if (text === "\u00ad" || text === "\u200b" || text === "\u2060" || text === "\ufeff") return 0;
+    if (this.roundFootnotePortions) text = text.replaceAll("\u2011", "-");
     const size = style.size ?? 11, tracking = docxCharacterSpacing(style.characterSpacing, size);
     return this.measure(text, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * (style.horizontalScale ?? 100) / 100
       + docxTextTracking(text, tracking);
@@ -631,7 +632,9 @@ export class DocxStoryLines<Image = never> {
       const clearance = style.border ? style.border.width + style.border.space : 0;
       const expansion = char === " " ? style.spaceExpansion ?? 0 : 0;
       const tracking = docxCharacterSpacing(style.characterSpacing, size);
-      const width = expansion + this.measure(char, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
+      // Measure Writer's painted hyphen while retaining the no-break character.
+      const display = this.roundFootnotePortions && char === "\u2011" ? "-" : char;
+      const width = expansion + this.measure(display, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
       if (clearance && width - Math.max(0, tracking) + 2 * clearance > this.maximum - this.left - this.right)
         throw new Error("DOCX header/footer has no usable text width");
       const kern = (continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!previousStyle.bold, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.layoutSize ?? previousStyle.size ?? 11) * (previousStyle.horizontalScale ?? 100) / 100 : 0)
@@ -769,7 +772,7 @@ export class DocxStoryLines<Image = never> {
     this.flushText();
     this.runs = this.runs.filter(run => !("text" in run) || run.text !== "\u00ad" && run.text !== "\u200b" && run.text !== "\u2060" && run.text !== "\ufeff");
     for (const boundary of ["\u2011", "\u00a0"]) {
-      if (boundary === "\u2011" ? !this.twipAlignment : !this.roundFootnotePortions) continue;
+      if (boundary === "\u2011" ? !this.twipAlignment && !this.roundFootnotePortions : !this.roundFootnotePortions) continue;
       this.runs = this.runs.flatMap(run => {
         if (!("text" in run) || !run.text.includes(boundary)) return [run];
         if (boundary === "\u00a0" && (run.underline || run.characterSpacing || run.autoKerning || run.layoutSize

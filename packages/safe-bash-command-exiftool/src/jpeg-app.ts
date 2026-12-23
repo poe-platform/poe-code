@@ -43,6 +43,27 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
         cursor += size;
       }
     }
+    if (part.marker === 232 && signature.startsWith("SPIFF\0")) {
+      // Version and profile precede the extra two bytes in ExifTool's 1.2 sample.
+      // These offsets do not impose that sample's dimension layout on other APP8 data.
+      if (bytes.length >= 8) {
+        resources.admit("work", 32);
+        resources.admit("decoded", 28);
+        resources.admit("retained", 28);
+        add("SPIFFVersion", `${bytes[6]} ${bytes[7]}`, "SPIFF", part.start + 10, {
+          printValue: `${bytes[6]}.${bytes[7]}`,
+        });
+      }
+      if (bytes.length >= 9) {
+        resources.admit("work", 32);
+        resources.admit("decoded", 64);
+        resources.admit("retained", 64);
+        const profile = bytes[8]!;
+        add("ProfileID", String(profile), "SPIFF", part.start + 12, {
+          printValue: ["Not Specified", "Continuous-tone Base", "Continuous-tone Progressive", "Bi-level Facsimile", "Continuous-tone Facsimile"][profile] ?? `Unknown (${profile})`,
+        });
+      }
+    }
     if (part.marker === 225 && signature === "http://ns.adobe.com/xap/1.0/\0") {
       packets.push(bytes.subarray(29));
       resources.admit("retained", 64);

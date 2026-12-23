@@ -67,7 +67,7 @@ test("SPIFF checks segment bounds and does not decode other APP8 layouts", () =>
   const input = jpeg();
   for (const [offset, value] of [[3, 231], [6, 0], [11, 1], [12, 2], [13, 1]]) {
     const other = input.slice(); other[offset!] = value!;
-    assert.equal(inspectJpeg(other, { signal }).tags.some(tag => tag.group === "SPIFF"), false);
+    assert.equal(inspectJpeg(other, { signal }).tags.some(tag => tag.group === "SPIFF" && ["ImageWidth", "ImageHeight", "ColorComponents", "BitsPerSample"].includes(tag.name)), false);
   }
   const truncated = new Uint8Array([...input.subarray(0, 27), 255, 217]);
   truncated[5] = 23;

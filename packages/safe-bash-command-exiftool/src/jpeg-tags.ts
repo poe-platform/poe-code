@@ -93,6 +93,7 @@ export const iccTags: Readonly<Record<string, string>> = {
 
 };
 export const jpegMetadataTags = [
+  "SPIFFVersion", "ProfileID",
   "DisplayedUnitsX", "DisplayedUnitsY",
   "XMPToolkit",
   "CreatorContactInfo", "CreatorCity", "CreatorCountry",

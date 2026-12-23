@@ -39,6 +39,8 @@ flowchart LR
 | Geotag a JPEG from GPX | `exiftool -geotag track.gpx '-geotime=2024:01:31 23:30:00Z' image.jpg` |
 | Compress PNG text | `exiftool -z -Title=Example /image.png` |
 
+JPEG SPIFF headers expose `SPIFFVersion` and `ProfileID`. Use `-n -ProfileID` for the numeric profile code.
+
 ## Use it in Safe Bash
 
 With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.

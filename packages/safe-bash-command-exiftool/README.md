@@ -40,6 +40,8 @@ flowchart LR
 | Geotag a JPEG from GPX | `exiftool -geotag track.gpx '-geotime=2024:01:31 23:30:00Z' image.jpg` |
 | Compress PNG text | `exiftool -z -Title=Example /image.png` |
 
+Photo Mechanic JPEG trailers expose `Rotation` as 0, 90, 180 or 270 degrees; `-n` and `-Rotation#` return the stored code (0–3). Use `-G1` for the `PhotoMechanic` group. EXIF `Orientation` remains independent.
+
 JPEG SPIFF headers expose `SPIFFVersion` and `ProfileID`. Use `-n -ProfileID` for the numeric profile code. SPIFF 1.2 `XResolution`, `YResolution`, and `ResolutionUnit` take precedence over JFIF and EXIF; use `-a -G1` to see all copies and `-n` for numeric units.
 
 Read JPEG Print Image Matching versions with `-PrintIMVersion`. JSON keeps the four-character string, including leading zeroes, with or without `-n`; `-G1` identifies its `PrintIM` group. Use `-b -PrintIM` to extract the original block.

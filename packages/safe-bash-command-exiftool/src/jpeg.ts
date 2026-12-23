@@ -1,4 +1,5 @@
 import { mpfImages } from "./jpeg-mpf.js";
+import { readPhotoMechanic } from "./photo-mechanic.js";
 import { exiftoolRegistry } from "./registry.js";
 import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
 import { editScalar } from "./shifts.js";
@@ -246,6 +247,8 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   }
   traceTags = false;
   readJpegApp(parts, resources, add);
+  const trailerStart = parts[parts.length - 1]!.end;
+  readPhotoMechanic(input.subarray(trailerStart), trailerStart, resources, add);
   readAfcp(input, resources, add);
   readFotoStation(input, parts.at(-1)!.end, resources, add);
   if (extractEmbedded) for (const part of parts) {

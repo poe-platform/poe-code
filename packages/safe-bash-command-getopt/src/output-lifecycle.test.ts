@@ -17,8 +17,12 @@ for (const mode of ["preclosed stderr", "stderr closes during write", "preclosed
     let diagnosticRetained = 0;
     const retain = Budget.prototype.retain;
     t.mock.method(Budget.prototype, "retain", function (this: Budget, amount: number, diagnostic = false) {
-      retain.call(this, amount, diagnostic);
+      const release = retain.call(this, amount, diagnostic);
       if (diagnostic) diagnosticRetained += amount;
+      return () => {
+        if (diagnostic) diagnosticRetained -= amount;
+        release();
+      };
     });
     let startWrite!: () => void;
     let finishWrite!: () => void;

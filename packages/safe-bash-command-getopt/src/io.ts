@@ -13,12 +13,13 @@ export class Writer {
   close(): Promise<void> {
     return this.closing ??= Promise.resolve().then(async () => {
       while (this.pending.size) await Promise.allSettled([...this.pending]);
+      this.budget.close();
     });
   }
   private async publish(length: number, diagnostic: boolean, fill: (buffer: Uint8Array) => Promise<void>): Promise<void> {
     this.assertOpen();
     this.budget.emitted(length, diagnostic);
-    this.budget.retain(length, diagnostic);
+    const release = this.budget.retain(length, diagnostic);
     const pending = Promise.resolve().then(async () => {
       this.assertOpen();
       const buffer = new Uint8Array(length);
@@ -34,7 +35,7 @@ export class Writer {
     });
     this.pending.add(pending);
     try { await pending; this.assertOpen(); }
-    finally { this.pending.delete(pending); this.budget.retain(-length, diagnostic); }
+    finally { this.pending.delete(pending); release(); }
   }
   async send(parts: readonly string[], diagnostic = false): Promise<void> {
     let length = 0;

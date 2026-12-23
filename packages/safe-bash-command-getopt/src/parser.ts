@@ -41,6 +41,7 @@ export class Parser {
   private offset = 0;
   private ended = false;
   readonly operands: string[] = [];
+  private readonly operandReservations: (() => void)[] = [];
   private readonly start: number;
   private readonly order: "require" | "return" | "permute";
   private readonly silent: boolean;
@@ -59,7 +60,7 @@ export class Parser {
     let end = 0;
     while (end < value.length && value[end] !== "=") { await this.budget.step(); end++; }
     const lease = this.options.length * 64 + 128;
-    this.budget.retain(lease);
+    const release = this.budget.retain(lease);
     try {
       const matches: LongOption[] = [];
       let exact: LongOption | undefined;
@@ -100,7 +101,7 @@ export class Parser {
         argument = this.args[this.index++];
       }
       return { kind: "long", option, argument };
-    } finally { this.budget.retain(-lease); }
+    } finally { release(); }
   }
   async next(): Promise<ParsedOption | undefined> {
     await this.budget.step();
@@ -114,7 +115,7 @@ export class Parser {
         if (this.order === "require") { this.ended = true; return undefined; }
         this.index++;
         if (this.order === "return") return { kind: "operand", argument };
-        this.budget.retain(8);
+        this.operandReservations.push(this.budget.retain(8));
         this.operands.push(argument);
       }
       if (this.index === this.args.length) { this.ended = true; return undefined; }
@@ -148,8 +149,9 @@ export class Parser {
     if (option === "?") return { kind: "error" };
     if (option === "\x01") return { kind: "operand", argument };
     if (option === "\xff") {
-      this.budget.retain(-this.operands.length * 8);
       this.operands.length = 0;
+      for (const release of this.operandReservations) release();
+      this.operandReservations.length = 0;
       this.ended = true;
       return undefined;
     }

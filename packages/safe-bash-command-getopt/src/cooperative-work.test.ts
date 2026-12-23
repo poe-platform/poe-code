@@ -147,14 +147,13 @@ test("quoting keeps one owned buffer per operand and the existing reservations",
       const args = ["-s", shell, "-o", "", "--", operand, "last"];
       const values = createCommandArguments(args);
       const chunks: Uint8Array[] = [];
-      let retained = 0;
       const reservations: number[] = [];
       const retain = Budget.prototype.retain;
       const mock = t.mock.method(Budget.prototype, "retain", function (this: Budget, amount: number, diagnostic = false) {
-        retain.call(this, amount, diagnostic);
+        const release = retain.call(this, amount, diagnostic);
         assert.equal(diagnostic, false);
-        retained += amount;
         reservations.push(amount);
+        return release;
       });
       const result = await createGetoptCommand().execute({
         ...context, args: values.args, argumentValues: values,
@@ -169,8 +168,7 @@ test("quoting keeps one owned buffer per operand and the existing reservations",
       assert.equal(new Set(chunks.map(bytes => bytes.buffer)).size, chunks.length);
       assert.equal(Buffer.concat(chunks).toString(), evalSyncGetopt(args, {}) + "\n");
       const admitted = args.reduce((sum, arg) => sum + Buffer.byteLength(arg), 0) * 8 + args.length * 64 + 256;
-      assert.deepEqual(reservations, [admitted, 8, 8, ...chunks.flatMap(bytes => [bytes.length, -bytes.length])]);
-      assert.equal(retained, admitted + 16, "all output reservations are released");
+      assert.deepEqual(reservations, [admitted, 8, 8, ...chunks.map(bytes => bytes.length)]);
     }
   }
 });

@@ -45,6 +45,7 @@ export class Budget {
   private schemaBytes = 0;
   private output = 0;
   private diagnostics = 0;
+  private readonly reservations = new Set<() => void>();
   constructor(readonly context: CommandContext, readonly limits: GetoptLimits, readonly signal: AbortSignal) {}
   check(value: number, maximum: number, label: string): void {
     if (!Number.isSafeInteger(value) || value < 0 || value > maximum) throw new GetoptError(`${label} limit exceeded`);
@@ -59,14 +60,30 @@ export class Budget {
       return yieldTurn(this.signal);
     }
   }
-  retain(amount: number, diagnostic = false): void {
-    if (diagnostic) {
-      this.check(this.diagnosticRetained + amount, this.limits.maxDiagnosticBytes, "diagnostic buffered bytes");
-      this.diagnosticRetained += amount;
-    } else {
-      this.check(this.retained + amount, this.limits.maxBufferedBytes, "buffered bytes");
-      this.retained += amount;
+  retain(amount: number, diagnostic = false): () => void {
+    this.signal.throwIfAborted();
+    this.check((diagnostic ? this.diagnosticRetained : this.retained) + amount,
+      diagnostic ? this.limits.maxDiagnosticBytes : this.limits.maxBufferedBytes,
+      diagnostic ? "diagnostic buffered bytes" : "buffered bytes");
+    const release = this.context.memoryBudget?.reserve(amount);
+    if (diagnostic) this.diagnosticRetained += amount;
+    else this.retained += amount;
+    const retire = (): void => {
+      if (!this.reservations.delete(retire)) return;
+      if (diagnostic) this.diagnosticRetained -= amount;
+      else this.retained -= amount;
+      release?.();
+    };
+    this.reservations.add(retire);
+    return retire;
+  }
+  close(): void {
+    const failures: unknown[] = [];
+    for (const release of this.reservations) {
+      try { release(); } catch (error) { failures.push(error); }
     }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "getopt memory cleanup failed");
   }
   schema(amount: number): void {
     this.check(this.schemaBytes + amount, this.limits.maxSchemaBytes, "schema bytes");

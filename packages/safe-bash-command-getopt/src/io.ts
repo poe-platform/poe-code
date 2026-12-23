@@ -7,6 +7,7 @@ export class Writer {
   constructor(readonly budget: Budget, output: OutputOperation) { output.registerCleanup(() => this.close()); }
   assertOpen(): void {
     this.budget.signal.throwIfAborted();
+    this.budget.context.checkBudget?.();
     if (this.closing) throw new GetoptError("command is closed");
   }
   close(): Promise<void> {

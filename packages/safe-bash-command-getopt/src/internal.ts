@@ -51,6 +51,7 @@ export class Budget {
   }
   step(amount = 1, diagnostic = false): void | Promise<void> {
     this.signal.throwIfAborted();
+    this.context.checkBudget?.();
     if (!diagnostic) { this.check(this.work + amount, this.limits.maxWork, "work"); this.work += amount; }
     this.quantum += amount;
     if (this.quantum >= 1024) {
@@ -81,8 +82,9 @@ export class Budget {
     else this.output += amount;
   }
   async arguments(): Promise<string[]> {
-    const args = this.context.args;
     this.signal.throwIfAborted();
+    this.context.checkBudget?.();
+    const args = this.context.args;
     this.check(args.length, this.limits.maxArguments, "argument count");
     let total = 0;
     for (const argument of args) {

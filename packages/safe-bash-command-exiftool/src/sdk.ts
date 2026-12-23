@@ -28,6 +28,8 @@ export interface ExiftoolInvocationOptions {
   readonly listFormats?: boolean;
   /** 1 suppresses informational messages; 2 also suppresses warnings. */
   readonly quiet?: 0 | 1 | 2;
+  /** Add one-based file numbers and the operand count to text headings (-progress). */
+  readonly progress?: boolean;
   /** French ISO/Artist descriptions, or the default English descriptions (-lang). */
   readonly language?: "en" | "fr";
   /** JPEG HTML byte dump; true uses the TIFF header origin, a number selects the file offset. */
@@ -79,7 +81,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -174,6 +176,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   }
   if (options.listFormats) append("-listf");
   if (options.latin) append("-L");
+  if (options.progress) append("-progress");
   if (options.long) append("-l");
   if (options.composite === false) append("-e");
   if (options.numeric) append("-n");

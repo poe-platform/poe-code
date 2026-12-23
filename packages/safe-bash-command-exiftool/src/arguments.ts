@@ -26,6 +26,7 @@ export interface Invocation {
   fast?: 2;
   verbose?: 0 | 1;
   quiet: number;
+  progress?: boolean;
   listFormats?: boolean;
   listItem?: number;
   composite: boolean;
@@ -75,6 +76,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       continue;
     }
     if (option === "-diff") { result.diff = value(); continue; }
+    if (option === "-progress") { result.progress = true; continue; }
     if (option === "-fast2") { result.fast = 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }

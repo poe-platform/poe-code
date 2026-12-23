@@ -419,7 +419,7 @@ Limits:
         const writing = invalidNumeric || invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
         const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
         let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0, textRead = 0;
-        for (const operand of invocation.files) {
+        for (const [fileIndex, operand] of invocation.files.entries()) {
           let file = operand;
           await yieldTurn(context.signal);
           context.signal.throwIfAborted();
@@ -639,7 +639,7 @@ Limits:
             resources.admit("retained", record.length * 2);
             json.push(record);
           } else {
-            if (!invocation.binary && !invocation.quiet && invocation.files.length > 1) await output("======== " + file + "\n");
+            if (!invocation.binary && !invocation.quiet && (invocation.files.length > 1 || invocation.progress)) await output("======== " + file + (invocation.progress ? " [" + (fileIndex + 1) + "/" + invocation.files.length + "]" : "") + "\n");
             for (const tag of chosen) {
               if (invocation.binary) {
                 // -b suppresses PrintConv, not ValueConv. tEXt's stored Latin-1
@@ -770,7 +770,7 @@ export function evalSyncExiftool(
     let updated = 0, created = 0, unchanged = 0, textRead = 0;
     const pendingWrites: Array<{ path: string; bytes: Uint8Array }> = [];
 
-    for (const operand of invocation.files) {
+    for (const [fileIndex, operand] of invocation.files.entries()) {
       const file = invocation.sourceFile === undefined ? operand : outputPath(invocation.sourceFile, operand, 0, resources).path;
       if (invocation.sourceFile !== undefined && file === "-") return undefined;
       const bytes = file === "-" ? inBytes : readFileSync?.(file);
@@ -880,7 +880,7 @@ export function evalSyncExiftool(
         }
         json.push("{\n" + entries.join(",\n") + "\n}");
       } else {
-        if (!invocation.quiet && invocation.files.length > 1) emit("======== " + file + "\n");
+        if (!invocation.quiet && (invocation.files.length > 1 || invocation.progress)) emit("======== " + file + (invocation.progress ? " [" + (fileIndex + 1) + "/" + invocation.files.length + "]" : "") + "\n");
         for (const tag of chosen) {
           const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
           const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(invocation.style === "long" ? 0 : 16) + (invocation.style === "long" ? " " : "") : "";

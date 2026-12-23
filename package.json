@@ -549,7 +549,7 @@
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
     "ts-morph": "^27.0.2",
-    "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.49",
+    "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.50",
     "gray-matter": "^4.0.3"
   },
   "version": "0.0.0-dev",

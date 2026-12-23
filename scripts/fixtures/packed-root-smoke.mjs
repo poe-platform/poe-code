@@ -20,17 +20,31 @@ await writeFuseFile(fs, "/input", new TextEncoder().encode("hello"));
 try {
   let searchOutput = "";
   let searchError = "";
-  const result = await createRgCommand().execute({
+  const search = createRgCommand();
+  const context = {
     command: "rg", args: ["-n", "--", "hello", "input"], cwd: "/", fs, env: {},
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { searchOutput += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { searchError += new TextDecoder().decode(bytes); } },
     registerCleanup: callback => cleanup.push(callback)
-  });
+  };
+  const result = await search.execute(context);
   assert.equal(result.exitCode, 0, searchError);
   assert.equal(searchOutput, "1:hello\n");
   assert.equal(searchError, "");
+  const wasm = globalThis.WebAssembly;
+  try {
+    await writeFuseFile(fs, "/binary", Uint8Array.of(255, 104, 101, 108, 108, 111, 10));
+    Reflect.set(globalThis, "WebAssembly", undefined);
+    searchOutput = "";
+    const binary = await search.execute({ ...context, args: ["--json", "--text", "--", "hello", "binary"] });
+    assert.equal(binary.exitCode, 0, searchError);
+    const match = searchOutput.trim().split("\n").map(line => JSON.parse(line)).find(event => event.type === "match");
+    assert.deepEqual(match.data.lines, { bytes: btoa("\xffhello\n") });
+  } finally {
+    Reflect.set(globalThis, "WebAssembly", wasm);
+  }
   const { server } = await startMemoryMcpServer(openMemory({ root: "/notes", fs }), { allowWrites: false });
   const session = server.createMessageSession();
   cleanup.push(() => session.close());

@@ -14,7 +14,7 @@ async function run(args: string[], env: Record<string, string>, options: DateCom
     stdin: { [Symbol.asyncIterator]() { assert.fail("unexpected stdin read"); } },
     signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { assert.ok(bytes.length <= 16_384); stderr += new TextDecoder().decode(bytes); } },
   });
   return { ...result, stdout, stderr };
 }
@@ -22,16 +22,19 @@ async function run(args: string[], env: Record<string, string>, options: DateCom
 for (const value of ["1", ""]) {
   test(`POSIXLY_CORRECT=${JSON.stringify(value)} ends date options at the first operand`, async () => {
     const env = { POSIXLY_CORRECT: value };
-    for (const args of [
-      ["+%s", "-d", "@0"], ["+%s", "--date=@0"], ["+%s", "--help"],
-      ["+%s", "-f", "-"], ["+%s", "--reference=/stamp"],
-      ["-f", "-", "+%s", "-u"], ["--reference=/stamp", "+%s", "-u"],
-      ["+%s", "--"],
-    ]) {
-      const result = await run(args, env);
-      assert.equal(result.exitCode, 1, args.join(" "));
-      assert.equal(result.stdout, "");
-      assert.ok(result.stderr.startsWith("date: expected +FORMAT;"), result.stderr);
+    for (const [args, operand] of [
+      [["+%s", "-d", "@0"], "-d"], [["+%s", "--date=@0"], "--date=@0"],
+      [["+%s", "--help"], "--help"], [["+%s", "-f", "-"], "-f"],
+      [["+%s", "--reference=/stamp"], "--reference=/stamp"],
+      [["-f", "-", "+%s", "-u"], "-u"], [["--reference=/stamp", "+%s", "-u"], "-u"],
+      [["+%s", "--"], "--"], [["+%s.%N %z", "--utc", "-d", "@0"], "--utc"],
+      [["+%s", "--file=-", "later"], "--file=-"], [["+", "extra", "later"], "extra"],
+      [["+%s", "+%F"], "+%F"],
+    ] as [string[], string][]) {
+      assert.deepEqual(await run(args, env), {
+        exitCode: 1, stdout: "",
+        stderr: `date: extra operand '${operand}'\nTry 'date --help' for more information.\n`,
+      }, args.join(" "));
     }
     assert.deepEqual(env, { POSIXLY_CORRECT: value });
   });
@@ -41,6 +44,8 @@ test("date permits option permutation only when POSIXLY_CORRECT is not owned", a
   const inherited = Object.create({ get POSIXLY_CORRECT(): never { return assert.fail("inherited environment read"); } }) as Record<string, string>;
   for (const env of [{}, inherited]) {
     assert.deepEqual(await run(["+%s", "-d", "@0"], env), { exitCode: 0, stdout: "0\n", stderr: "" });
+    assert.deepEqual(await run(["+%s.%N %z", "--utc", "-d", "@0"], env),
+      { exitCode: 0, stdout: "0.000000000 +0000\n", stderr: "" });
     assert.equal(Object.hasOwn(env, "POSIXLY_CORRECT"), false);
   }
 });
@@ -73,4 +78,26 @@ test("POSIX option parsing preserves argument and output limits", async () => {
   }
   assert.deepEqual(await run(args, env, { limits: { maxArguments: 3, maxArgumentBytes: 7, maxOutputBytes: 2 } }),
     { exitCode: 0, stdout: "0\n", stderr: "" });
+});
+
+test("date keeps clock operands distinct from extra operands after a format", async () => {
+  for (const env of [{}, { POSIXLY_CORRECT: "1" }, { POSIXLY_CORRECT: "" }]) {
+    assert.deepEqual(await run(["202402291020", "+%F"], env), {
+      exitCode: 1, stdout: "", stderr: "date: expected +FORMAT; clock-setting operands are unsupported\n",
+    });
+    const args = ["-uj", "-f", "%F", "2024-02-29", "+%F"];
+    const options = { clock: () => 0 };
+    assert.deepEqual(await run(args, env, options), { exitCode: 0, stdout: "2024-02-29\n", stderr: "" });
+    assert.deepEqual(await run([...args, "extra"], env, options), {
+      exitCode: 1, stdout: "", stderr: "date: extra operand 'extra'\nTry 'date --help' for more information.\n",
+    });
+  }
+});
+
+test("date quotes extra operands and keeps large diagnostics in bounded writes", async () => {
+  for (const [operand, quoted] of [["it's", `"it's"`], ["x".repeat(20_000), "'" + "x".repeat(20_000) + "'"]] as const) {
+    assert.deepEqual(await run(["+%s", operand], { POSIXLY_CORRECT: "1" }), {
+      exitCode: 1, stdout: "", stderr: `date: extra operand ${quoted}\nTry 'date --help' for more information.\n`,
+    });
+  }
 });

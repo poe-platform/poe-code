@@ -263,7 +263,7 @@ for (const [args, diagnostic] of [
   [["--uct=value", "-d", "@0", "+%z"], "option does not allow an argument: --uct"],
   [["--uct=", "-d", "@0", "+%z"], "option does not allow an argument: --uct"],
   [["--uct", "-d", "@0", "-R", "+%z"], "multiple output formats specified"],
-  [["--uct", "-d", "@0", "+%z", "+%s"], "extra format operand"],
+  [["--uct", "-d", "@0", "+%z", "+%s"], "extra operand '+%s'\nTry 'date --help' for more information."],
   [["--uct", "-d", "@0", "--reference=/stamp"], "--date and --reference are mutually exclusive"],
 ] as [string[], string][]) {
   test(`date rejects ${args.join(" ")}`, async () => {

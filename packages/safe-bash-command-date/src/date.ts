@@ -3,7 +3,7 @@ import { adjustDate, isEpochSeconds, type DateAdjustment, parseAdjustment } from
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { FsError, statFusePath } from "safe-bash-contracts";
 import { input as fileInput, lines, pathOf } from "safe-bash-io-engine/internal";
-import { writeDiagnostic } from "safe-bash-contracts/escaping";
+import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { TimeZone, boundedInstant, millisecondsInstant, parseDate } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { checkSize, command, CommandFailure, emit, ownEnvironment, timeEnvExecutorSettings, type Settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
@@ -126,8 +126,8 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean, checkB
   }
   for (const operand of operands) {
     checkBudget?.();
+    if (format !== undefined) throw new CommandFailure(`extra operand ${quoteShellOperand(operand)}\nTry 'date --help' for more information.`);
     if (!operand.startsWith("+")) throw new CommandFailure("expected +FORMAT; clock-setting operands are unsupported");
-    if (format !== undefined) throw new CommandFailure("extra format operand");
     format = operand.slice(1);
   }
   if (input !== undefined && reference !== undefined) throw new CommandFailure("--date and --reference are mutually exclusive");

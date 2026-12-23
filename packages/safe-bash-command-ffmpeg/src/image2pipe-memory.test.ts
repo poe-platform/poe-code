@@ -35,12 +35,7 @@ async function run(fixture: typeof fixtures[number], count: number, maxMemoryByt
 for (const fixture of fixtures) {
   for (const count of [1, 2, 3]) {
     it(`accounts for every retained ${fixture.codec} plane across ${count} frames`, async t => {
-      let getStats: MediaBudgetTracker["getStats"] | undefined;
       const allocate = MediaBudgetTracker.prototype.allocateMemory;
-      t.mock.method(MediaBudgetTracker.prototype, "allocateMemory", function (this: MediaBudgetTracker, bytes: number) {
-        getStats ??= this.getStats.bind(this);
-        return allocate.call(this, bytes);
-      });
       const retained = (fixture.bytes.length + fixture.frameBytes) * count;
       // Reading the input temporarily holds both its chunks and their joined buffer.
       const required = Math.max(fixture.bytes.length * count * 2, retained);
@@ -50,7 +45,11 @@ for (const fixture of fixtures) {
         return () => { live -= bytes; };
       } };
       for (const limit of [1, required - 1, required]) {
-        getStats = undefined;
+        let getStats: MediaBudgetTracker["getStats"] | undefined;
+        t.mock.method(MediaBudgetTracker.prototype, "allocateMemory", function (this: MediaBudgetTracker, bytes: number) {
+          getStats ??= this.getStats.bind(this);
+          return allocate.call(this, bytes);
+        });
         const result = await run(fixture, count, limit, memoryBudget);
         if (limit < required) {
           assert.equal(result.exitCode, 1);

@@ -5826,7 +5826,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
-      else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable && !inRow && step.value === " ")) {
+      else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += emptyParagraph ? "" : step.value;

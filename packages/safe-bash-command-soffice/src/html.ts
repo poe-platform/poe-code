@@ -457,7 +457,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
       if (active && active.start <= index) {
-        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.language === active.language && previous.languageAsian === active.languageAsian && previous.languageCs === active.languageCs && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
+        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.language === active.language && previous.languageAsian === active.languageAsian && previous.languageCs === active.languageCs && previous.uri === active.uri && previous.color === active.color && previous.highlight === active.highlight && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
         else styles.push({...active, start: text.length, end: text.length + 1});
       }
       text += space ? " " : character;
@@ -541,7 +541,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         if (value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
             language: style.language, languageAsian: style.languageAsian, languageCs: style.languageCs, noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
-            underline: style.underline ?? 0,
+            underline: style.underline ?? 0, highlight: style.highlight,
             ...(style.strike !== undefined ? {strike: style.strike} : {})});
         table.cell += value;
       }

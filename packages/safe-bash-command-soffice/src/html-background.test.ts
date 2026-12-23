@@ -1,15 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
 const paragraph = (body: string) => `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p style="font-family:Arial;font-size:12pt;margin:0">${body}</p></body></html>`;
+const table = (body: string) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style></style></head><body><table border="0"><tr><td>${body}</td></tr></table></body></html>`;
+
+// Recorded per-character fills from @matbee/libreoffice-converter 2.7.2 WASM,
+// pinned fonts, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
+// Compare text and fill scope only, not fallback fonts or full-page geometry.
+const cellCases = [
+  {name: "yellow", body: 'Before <span style="background-color:yellow">Target</span> After.', fills: [null, "ffff00", null]},
+  {name: "custom", body: 'Before <span style="background-color:#c02030">Target</span> After.', fills: [null, "c02030", null]},
+  {name: "outer", body: '<span style="background-color:yellow">Before Target After.</span>', fills: ["ffff00", "ffff00", "ffff00"]},
+  {name: "nested transparent", body: '<span style="background-color:yellow">Before <span style="background-color:transparent">Target</span> After.</span>', fills: ["ffff00", null, "ffff00"]},
+  {name: "transparent", body: 'Before <span style="background-color:transparent">Target</span> After.', fills: [null, null, null]},
+] as const;
 
 async function convert(html: string, route: "command" | "file" | "async" | "sync") {
   const input = new TextEncoder().encode(html), fs = createMemoryFuseFileSystem(), files = new Map([["/input.html", input]]);
+  const original = input.slice();
   await writeFuseFile(fs, "/input.html", input);
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
   let diagnostic = "";
@@ -19,10 +32,45 @@ async function convert(html: string, route: "command" | "file" | "async" | "sync
       await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
-  assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
-  assert.deepEqual(files.get("/input.html"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.html"), original);
+  assert.deepEqual(files.get("/input.html"), original);
   return PdfDocument.load(route === "command" || route === "file" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
 }
+
+for (const route of ["file", "sync", "command", "async"] as const) {
+  // File and sync use distinct PDF renderers; command and async wrap them.
+  for (const sample of route === "file" || route === "sync" ? cellCases : [cellCases[3]]) {
+    test(`HTML cell background matches recorded WASM ${sample.name} (${route})`, async () => {
+      const display = (await convert(table(sample.body), route)).getPage(0).evaluateDisplayList();
+      const expected = ["Before ", "Target", " After."].flatMap((text, index) => [...text].map(text => ({text, fill: sample.fills[index]})));
+      assert.deepEqual(display.glyphs.map(glyph => glyph.unicode), expected.map(glyph => glyph.text));
+      for (const [index, glyph] of display.glyphs.entries()) {
+        const x = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const fills = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "rect" && x > segment.x && x < segment.x + segment.width && glyph.baselineY > segment.y && glyph.baselineY < segment.y + segment.height));
+        const fill = expected[index]!.fill;
+        assert.equal(fills.length, fill ? 1 : 0, `background at ${index}: ${glyph.unicode}`);
+        if (fill) {
+          const color = fills[0]!.fillColor!;
+          assert.deepEqual([color.r, color.g, color.b].map(channel => Math.round(channel * 255)), fill === "ffff00" ? [255, 255, 0] : [192, 32, 48]);
+        }
+      }
+    });
+  }
+}
+
+test("HTML cell whitespace normalization preserves highlight boundaries and other styles", () => {
+  const body = '<span style="background-color:yellow;color:red;font-weight:bold">  Before  <span style="background-color:transparent">Target</span>  After.  </span>';
+  const [block] = parseHtmlBlocks(table(body));
+  const cell = block!.cellParagraphs![0]![0]![0]!;
+  assert.equal(cell.text, "Before Target After.");
+  const expected = [["Before ", "ffff00"], ["Target", false], [" After.", "ffff00"]];
+  for (const styles of [cell.styles!, block!.cellStyles![0]![0]!]) {
+    assert.deepEqual(styles.map(style => [cell.text!.slice(style.start, style.end), style.highlight]), expected);
+    assert.ok(styles.every(style => style.bold && style.color === "ff0000"));
+  }
+  const [control] = parseHtmlBlocks(`<p>${body}</p>`);
+  assert.deepEqual(control!.styles!.map(style => [control!.text!.slice(style.start, style.end), style.highlight]), expected);
+});
 
 for (const route of ["file", "sync"] as const) {
   test(`HTML backgrounds cover only styled glyphs across wrapping (${route})`, async () => {
@@ -76,9 +124,9 @@ for (const route of ["command", "async", "sync"] as const) test(`HTML background
   assert.ok(Math.abs(page.height - rect.y - 42.15) < 0.5);
 });
 
-for (const failure of ["input limit", "output limit", "cancel"] as const) test(`highlighted HTML preserves source and previous output on ${failure}`, async () => {
+for (const wrap of [paragraph, table]) for (const failure of ["input limit", "output limit", "cancel"] as const) test(`highlighted HTML ${wrap.name} preserves source and previous output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = new TextEncoder().encode(paragraph('Before <span style="background-color:yellow">Target</span> after')), previous = new TextEncoder().encode("previous PDF");
+  const input = new TextEncoder().encode(wrap('Before <span style="background-color:yellow">Target</span> after')), previous = new TextEncoder().encode("previous PDF");
   await writeFuseFile(fs, "/input.html", input); await writeFuseFile(fs, "/input.pdf", previous);
   const reason = new Error("cancel highlighted HTML PDF");
   const command = createSofficeCommand({ limits: failure === "input limit" ? { maxInputBytes: 1 } : failure === "output limit" ? { maxOutputBytes: 1 } : {} });
@@ -88,4 +136,5 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) test(`
   error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
   assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.html", "input.pdf"]);
 });

@@ -15648,6 +15648,12 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (image && frameListOperand.includes("%")) frameListOperand = yield* formatMagickPropertyStringSteps(frameListOperand, image, () => image, { ...(image as MagickImage)[magickInput], ...(stack.length ? { fxStack: stack, sceneCount: stack.length } : {}), optionProperties: state.optionProperties });
             if ((t === "-clone" || t === "-delete") && (frameListOperand.includes("\t") || frameListOperand.includes("\n"))) throw new Error(`invalid argument ${frameListOperand}`);
         }
+        if (t === "-moments") {
+            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
+            analysis.warnings += `magick: option has been replaced '-moments', use "-verbose -define identify:moments=" at CLI arg ${argumentOffset + i + 1}\n`;
+            i++;
+            continue;
+        }
         if (t === "-fft" || t === "+fft") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             const result: RgbaImage[] = [];
@@ -19294,6 +19300,15 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const text = result.stdout;
                 if (input.stdout) await writeIdentifyText(input.stdout, text, signal);
                 else analysis.text += text;
+                return stack;
+            });
+            continue;
+        }
+        if (!operandsOnly && token === "-moments") {
+            const argumentPosition = i + 1;
+            stackStep(async stack => {
+                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                analysis.warnings += `magick: option has been replaced '-moments', use "-verbose -define identify:moments=" at CLI arg ${argumentPosition}\n`;
                 return stack;
             });
             continue;

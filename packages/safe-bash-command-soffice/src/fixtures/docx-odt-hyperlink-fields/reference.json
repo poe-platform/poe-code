@@ -1,0 +1,162 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "odt": [
+    {
+      "file": "external-body-simple.docx",
+      "inputSHA256": "2915fb9150b38b9bec25ce715529405e10ce50dedecffdb00a3bf0faa496023c",
+      "outputSHA256": "ce62997d2c3ee1595aa216dff048d24c4c7af858c025a55c793e1cd4b3d5a45a",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "external-body-complex.docx",
+      "inputSHA256": "6e09843aafdb2de54ac93a8fe71577ec1644313a733812880967ef91c41bbf96",
+      "outputSHA256": "90412d0747052a3c3279f1ef0e7f95fdfb739d75c614cbbef27ef36566569153",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "external-body-element.docx",
+      "inputSHA256": "f9ef0c5a0a07ad582e0e59424446a6dadf367e54de7f9a5120dcf1e9f3b1cdd0",
+      "outputSHA256": "ac4ab6aef1a43dfe8574a6d1bdbf5213e34cce5312016eded5bafdad24590acb",
+      "links": [
+        {
+          "href": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "internal-body-simple.docx",
+      "inputSHA256": "38aac5b9f4c53b6d7b4fff270affeaaebe6846a02afec56b06fcbc7f7a331311",
+      "outputSHA256": "5cc5008cef8223011f70d7427dea66abad96579bc34ba2c8d8dbb8e9f62b5d18",
+      "links": [
+        {
+          "href": "#Topic",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "internal-body-complex.docx",
+      "inputSHA256": "3f1513ff9da6efe67af651fd92a75b411a491efbc47c2b861c34f35ae54a0a83",
+      "outputSHA256": "ce0c964fe7de7338426a8606e78e4e15f4ad93374686f521904dbf63edeaf8bd",
+      "links": [
+        {
+          "href": "#Topic",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "internal-body-element.docx",
+      "inputSHA256": "1a2f9ead2501dae62120afaf851eb88ed895b9d84d5924272d15caed65fe77c2",
+      "outputSHA256": "4e2be9b5fbd5ab9f1c6c35ac84805f052fe873b35d698f18588cc61e3685fbd7",
+      "links": [
+        {
+          "href": "#Topic",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "plain-body-plain.docx",
+      "inputSHA256": "16338654c51de4c585dc2b75b87054cb008546ad434b231c073ac897652634b1",
+      "outputSHA256": "8d1b9cb57074b92a7f3b9c7683e0c478912b59e781b6abdd88cbb59fc0f22390",
+      "links": [],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    }
+  ],
+  "txt": [
+    {
+      "file": "external-body-simple.docx",
+      "inputSHA256": "2915fb9150b38b9bec25ce715529405e10ce50dedecffdb00a3bf0faa496023c",
+      "outputSHA256": "101b191a3295657c22ea6321bbe7101626720033bc8cb004b6c83bbcaf5c11fe",
+      "text": "\ufeffBefore Open guide after.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "external-body-complex.docx",
+      "inputSHA256": "6e09843aafdb2de54ac93a8fe71577ec1644313a733812880967ef91c41bbf96",
+      "outputSHA256": "101b191a3295657c22ea6321bbe7101626720033bc8cb004b6c83bbcaf5c11fe",
+      "text": "\ufeffBefore Open guide after.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "external-header-simple.docx",
+      "inputSHA256": "a3d2049863b94b72eca67521862c87448e65216cb8d9cbdb8b59773619a0a8b6",
+      "outputSHA256": "06f9882b7b64ef8dcae7a96d49d168868aadfe7fdbea44a28e2288532adfd4af",
+      "text": "\ufeffBody page one.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "external-footer-complex.docx",
+      "inputSHA256": "e050893c2fc98a2b074d3948f32876ccc3628489664a079db01553aa37c18d3d",
+      "outputSHA256": "06f9882b7b64ef8dcae7a96d49d168868aadfe7fdbea44a28e2288532adfd4af",
+      "text": "\ufeffBody page one.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "internal-body-simple.docx",
+      "inputSHA256": "38aac5b9f4c53b6d7b4fff270affeaaebe6846a02afec56b06fcbc7f7a331311",
+      "outputSHA256": "101b191a3295657c22ea6321bbe7101626720033bc8cb004b6c83bbcaf5c11fe",
+      "text": "\ufeffBefore Open guide after.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "internal-body-complex.docx",
+      "inputSHA256": "3f1513ff9da6efe67af651fd92a75b411a491efbc47c2b861c34f35ae54a0a83",
+      "outputSHA256": "101b191a3295657c22ea6321bbe7101626720033bc8cb004b6c83bbcaf5c11fe",
+      "text": "\ufeffBefore Open guide after.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "internal-header-simple.docx",
+      "inputSHA256": "a5a1470a3d65d85ee6cfe0e59518d8e4bad3e0bc36fd9e3b8dc0ab08cab7c162",
+      "outputSHA256": "06f9882b7b64ef8dcae7a96d49d168868aadfe7fdbea44a28e2288532adfd4af",
+      "text": "\ufeffBody page one.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "internal-footer-complex.docx",
+      "inputSHA256": "890edf33b1483f54a400d4d1e5bc44b9261b355e3183dbf7ae2c6d1313dddfde",
+      "outputSHA256": "06f9882b7b64ef8dcae7a96d49d168868aadfe7fdbea44a28e2288532adfd4af",
+      "text": "\ufeffBody page one.\nBefore target Destination after target.\n"
+    },
+    {
+      "file": "plain-body-plain.docx",
+      "inputSHA256": "16338654c51de4c585dc2b75b87054cb008546ad434b231c073ac897652634b1",
+      "outputSHA256": "101b191a3295657c22ea6321bbe7101626720033bc8cb004b6c83bbcaf5c11fe",
+      "text": "\ufeffBefore Open guide after.\nBefore target Destination after target.\n"
+    }
+  ]
+}

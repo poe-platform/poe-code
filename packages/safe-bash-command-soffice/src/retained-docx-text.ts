@@ -28,7 +28,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { docxSectionPagesInstruction, DocxBodyFields, docxSectionInstruction, docxNoteRefInstruction, docxIndexInstruction, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxPageReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxStyleReferenceInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
+import { docxSectionPagesInstruction, DocxBodyFields, docxSectionInstruction, docxNoteRefInstruction, docxIndexInstruction, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxPageReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxStyleReferenceInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction, docxHyperlinkInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -609,6 +609,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const fields = new DocxBodyFields();
     let legacyCheckbox: {id: number; checked: boolean; field: Partial<Record<"name" | "Help" | "Hint", SofficeSnapshot>>} | undefined;
     let simpleDocument: typeof fields.document;
+    let simpleLink: SofficeSnapshot | undefined, fieldLink: SofficeSnapshot | undefined;
     let setCacheStart: number | undefined;
     let hiddenAssignment = false, variableReference = false, formText = false;
     let indexMark = false;
@@ -773,6 +774,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
+          const href = documentBlocks?.preserveTextCase ? docxHyperlinkInstruction(instruction) : undefined;
+          if (href) {
+            const previous = simpleLink;
+            simpleLink = await literal(href);
+            yield* content(run);
+            simpleLink = previous;
+            continue;
+          }
           const key = documentBlocks?.preserveTextCase ? docxIndexInstruction(instruction) : undefined;
           if (key !== undefined) {
             const previous = simpleDocument;
@@ -1026,6 +1035,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        if (!fields.hyperlink) fieldLink = undefined;
+        else if (documentBlocks?.preserveTextCase && !fieldLink) fieldLink = await literal(fields.hyperlink);
         if (plainText && type === "separate" && (fields.document?.name === "word-count" || fields.document?.name === "character-count") && !fields.suppress) {
           textStatistic = true;
           fields.suppress = true;
@@ -1542,7 +1553,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
         const automaticTextColor = documentBlocks?.preserveTextCase && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
-        if (textControl || odtControl || checkbox !== undefined || contentControl || textBox || heading || automaticTextColor || characterStyle || language || languageAsian || languageComplex || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        const linkTarget = simpleLink ?? fieldLink ?? uri;
+        if (textControl || odtControl || checkbox !== undefined || contentControl || textBox || heading || automaticTextColor || characterStyle || language || languageAsian || languageComplex || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || linkTarget?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           // Storage positions identify automatic markers independently of their
@@ -1550,7 +1562,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // in authored XML bookmark names, so these destinations cannot alias.
           const noteKind = name === "endnoteReference" ? "endnote" : "footnote";
           const noteAnchor = pdf && reference && !customMark ? await literal(`\0${noteKind}:${span.position}:body`) : undefined;
-          const target = noteAnchor ? await literal(`#\0${noteKind}:${span.position}:note`) : bookmarkTarget ?? uri;
+          const target = noteAnchor ? await literal(`#\0${noteKind}:${span.position}:note`) : bookmarkTarget ?? linkTarget;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), target?.position ?? 0, target?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing ?? 0);

@@ -277,6 +277,42 @@ export function docxConditionalInstruction(instruction: string): DocxConditional
   return {condition: tokens[1]!.value + instruction.slice(tokens[1]!.end, tokens[3]!.start) + tokens[3]!.value, whenTrue: tokens[4]!.value, whenFalse: tokens[5]!.value};
 }
 
+/** Normalize a bounded HYPERLINK destination without changing its query or fragment. */
+export function docxHyperlinkInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256 || instruction.includes("\0")) return;
+  const source = instruction.trim();
+  if (source.slice(0, 9).toUpperCase() !== "HYPERLINK" || !source[9] || source[9]!.trim()) return;
+  let offset = 9;
+  const operand = (): string | undefined => {
+    while (offset < source.length && !source[offset]!.trim()) offset++;
+    if (offset === source.length) return;
+    const quoted = source[offset] === '"';
+    if (quoted) offset++;
+    let value = "";
+    while (offset < source.length && (quoted ? source[offset] !== '"' : !!source[offset]!.trim())) {
+      if (quoted && source[offset] === "\\" && (source[offset + 1] === '"' || source[offset + 1] === "\\")) offset++;
+      else if (!quoted && source[offset] === '"') return;
+      value += source[offset++]!;
+    }
+    if (quoted && (source[offset++] !== '"' || offset < source.length && source[offset]!.trim())) return;
+    return value;
+  };
+  let uri: string | undefined, anchor: string | undefined;
+  while (offset < source.length) {
+    const word = operand();
+    if (word === undefined) return;
+    if (word === "\\l") {
+      anchor = operand();
+      if (!anchor || anchor.startsWith("\\")) return;
+    } else if (word === "\\*") {
+      if (operand()?.toUpperCase() !== "MERGEFORMAT") return;
+    } else if (uri === undefined && !word.startsWith("\\")) uri = word;
+    else return;
+  }
+  const target = (uri ?? "") + (anchor === undefined ? "" : `#${anchor}`);
+  return target || undefined;
+}
+
 export function docxFieldWords(instruction: string): string[] {
   const words: string[] = [];
   if (instruction.length > 256) return words;
@@ -474,6 +510,7 @@ export class DocxBodyFields {
   document: DocxDocumentField | undefined;
   private id = 0;
   private fixed = false;
+  hyperlink: string | undefined;
 
   get dropdown(): number | undefined {
     return this.depth === 1 && this.result && this.instruction.length <= 256
@@ -536,10 +573,11 @@ export class DocxBodyFields {
 
   marker(type: string | undefined, id = 0, fixed = false): false | "PAGE" | "NUMPAGES" {
     if (type === "begin") {
-      if (this.depth++ === 0) { this.instruction = ""; this.numberFormat = undefined; this.result = false; this.suppress = false; this.document = undefined; this.id = id; this.fixed = fixed; }
+      if (this.depth++ === 0) { this.instruction = ""; this.numberFormat = undefined; this.result = false; this.suppress = false; this.document = undefined; this.hyperlink = undefined; this.id = id; this.fixed = fixed; }
       else if (!this.result) this.instruction = " ".repeat(257);
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
+      this.hyperlink = docxHyperlinkInstruction(this.instruction);
       const sectionPages = docxSectionPagesInstruction(this.instruction);
       if (sectionPages !== undefined) { this.document = {name: "section-pages", id: this.id, fixed: false, instruction: sectionPages}; return false; }
       const assignment = this.stringAssignment;
@@ -566,6 +604,7 @@ export class DocxBodyFields {
       const page = !this.result && docxBodyField(this.instruction);
       this.numberFormat = docxPageInstruction(this.instruction)?.numberFormat;
       this.document = undefined;
+      this.hyperlink = undefined;
       this.suppress = false;
       return page === "PAGE" || page === "NUMPAGES" ? page : false;
     }

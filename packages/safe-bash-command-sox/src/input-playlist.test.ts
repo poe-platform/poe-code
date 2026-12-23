@@ -56,6 +56,35 @@ it("resolves nested lists from their directories, skips comments, preserves orde
 });
 
 it.each([
+  { text: "empty.m3u\na.wav\n", samples: [0.25] },
+  { text: "a.wav\nempty.m3u\nb.wav\nempty.m3u\n", samples: [0.25, 0.5] }
+])("continues a parent playlist after an empty nested list: $text", async ({ text, samples }) => {
+  const { fs, context, stderr } = await fixture(text);
+  const empty = "#EXTM3U\n# empty\n";
+  await writeFuseFile(fs, "/empty.m3u", new TextEncoder().encode(empty));
+  expect(await createSoxCommand().execute(context), Buffer.concat(stderr).toString()).toEqual({ exitCode: 0 });
+  expect(decodePcm(await readFuseFile(fs, "/out.wav")).channels).toEqual([Float64Array.from(samples)]);
+  expect(stderr).toEqual([]);
+});
+
+it.each([
+  ["list.m3u", "a.wav", "out.wav"],
+  ["a.wav", "list.m3u", "out.wav"]
+])("accepts empty playlists alongside other audio inputs: %j", async (...args) => {
+  const { fs, context, stderr } = await fixture("#EXTM3U\n# empty\n");
+  expect(await createSoxCommand().execute({ ...context, args }), Buffer.concat(stderr).toString()).toEqual({ exitCode: 0 });
+  expect(decodePcm(await readFuseFile(fs, "/out.wav")).channels).toEqual([Float64Array.of(0.25)]);
+});
+
+it("rejects a parent containing only an empty nested playlist without replacing output", async () => {
+  const { fs, context, sentinel, stderr } = await fixture("empty.m3u\n");
+  await writeFuseFile(fs, "/empty.m3u", new TextEncoder().encode("#EXTM3U\n# empty\n"));
+  expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 1 });
+  expect(Buffer.concat(stderr).toString()).toContain("Empty playlist");
+  expect(await readFuseFile(fs, "/out.wav")).toEqual(sentinel);
+});
+
+it.each([
   { text: "a.wav\nb.wav\n", limits: { maxFiles: 2 }, error: "file limit" },
   { text: "a.wav\nb.wav\n", limits: { maxInputBytes: 103 }, error: "EFBIG" },
   { text: "#".repeat(65537), limits: {}, error: "EFBIG" },

@@ -673,7 +673,6 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             context.inputBudget?.check(total);
             context.signal.throwIfAborted();
             activePlaylists.add(path);
-            const start = inputs.length;
             for (const name of playlistFiles(new TextDecoder().decode(data), path, playlist)) {
               if (++inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
               if (++effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
@@ -683,7 +682,6 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             activePlaylists.delete(path);
             releasePlaylist();
             memory.free([data]);
-            if (inputs.length === start) throw new Error("Empty playlist");
             return;
           }
           const data = await readAudio(context, input.name, limits.maxInputBytes - total, memory);
@@ -701,6 +699,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           await readInput(input);
         }
+        if (inputs.length === 0 && files[0]?.name !== "-n") throw new Error("Empty playlist");
         for (let position = 0; position < effectArgs.length; position++) {
           const effect = effectArgs[position];
           if (effect !== "noisered" && effect !== "fir") continue;

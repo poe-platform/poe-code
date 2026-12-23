@@ -199,8 +199,8 @@ function parseBlockSize(spec: string): {
   let cleaned = spec;
   const grouping = cleaned.startsWith("'");
   if (grouping) cleaned = cleaned.slice(1);
-  if (cleaned === "human-readable" || cleaned === "si") {
-    return { size: 1n, label: "Size", mode: cleaned === "si" ? "human-1000" : "human-1024", grouping };
+  if (cleaned && ("human-readable".startsWith(cleaned) || "si".startsWith(cleaned))) {
+    return { size: 1n, label: "Size", mode: "si".startsWith(cleaned) ? "human-1000" : "human-1024", grouping };
   }
   let start = 0;
   while (start < cleaned.length && " \t\n\v\f\r".includes(cleaned[start]!)) start++;

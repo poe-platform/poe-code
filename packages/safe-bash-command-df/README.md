@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Human sizes round upward, including fractional units (`1025` bytes becomes `1.1K`) and transitions to the next unit. `-Bhuman-readable` and `-Bsi` select the same formats as `-h` and `-H`. Numeric block sizes accept decimal, octal, and hexadecimal integers up to the unsigned 64-bit limit after scaling (`1E` is valid; `1Z` overflows).
+Human sizes round upward, including fractional units (`1025` bytes becomes `1.1K`) and transitions to the next unit. `-Bhuman-readable` and `-Bsi` select the same formats as `-h` and `-H`; their nonempty prefixes (`-Bhuman`, `-Bh`, `-Bs`) work too. The last size option wins, so `-Bh -k` selects 1K blocks and `-k -Bh` selects readable sizes. Numeric block sizes accept decimal, octal, and hexadecimal integers up to the unsigned 64-bit limit after scaling (`1E` is valid; `1Z` overflows).
 
 Numeric output follows `LC_ALL`, `LC_NUMERIC`, then `LANG`. Prefix a block size with an apostrophe to group digits, for example `df -B"'1"` or `DF_BLOCK_SIZE="'human-readable"`. C/POSIX and unavailable locales use ungrouped numbers and a decimal point.
 

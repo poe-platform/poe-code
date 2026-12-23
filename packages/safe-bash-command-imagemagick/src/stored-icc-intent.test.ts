@@ -20,7 +20,7 @@ for (const mode of ["map", "retained"] as const) {
       const filesystem = createMemoryFuseFileSystem();
       onTestFinished(() => filesystem.destroy());
       if (mode === "retained") for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
-      const cases = [
+      const cases: { before: string[]; between: string[]; after: string[]; expected: string }[] = [
         { before: [], between: [], after: [], expected: fixture.absolute },
         { before: [], between: ["-intent", "Perceptual"], after: [], expected: fixture.perceptual }
       ];

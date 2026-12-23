@@ -206,7 +206,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
   const chunks: Uint8Array[] = [];
   let tail = new Uint8Array();
   let used = 0;
-  // Check the usual 33-byte prefix first, then 49 bytes for CgBI PNG or WAVE metadata. Never treat
+  // Check the usual 33-byte prefix first, then 49 bytes for CgBI PNG, WAVE or BMP metadata. Never treat
   // partial text, ZIP/Office or DOS/PE results as definitive.
   let signature = new Uint8Array(49);
   let size = 0;
@@ -229,16 +229,16 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
           if (copied < length) break;
           await budget.step(length);
           const { mime, description } = classify(signature.subarray(0, length), false);
-          conclusive = description.startsWith("farbfeld image data,") || description === "SGI image data" || ["image/fits", "image/vnd.radiance", "image/png", "application/pdf", "image/gif", "image/jp2", "image/x-jp2-codestream", "image/webp", "image/bmp", "image/x-qoi",
+          conclusive = description.startsWith("farbfeld image data,") || description === "SGI image data" || ["image/fits", "image/vnd.radiance", "image/png", "application/pdf", "image/gif", "image/jp2", "image/x-jp2-codestream", "image/webp", "image/x-qoi",
             "image/x-miff", "image/x-tga", "image/x-portable-bitmap", "image/x-portable-greymap", "image/x-portable-pixmap", "image/x-exr", "image/vnd.adobe.photoshop", "video/x-mng"].includes(mime)
             || description === "Microsoft DirectDraw Surface (DDS)" || description === "Sun raster image data"
             || (mime === "image/jpeg" || mime === "image/tiff") && (format.mimeType || format.mimeEncoding || format.apple || format.extension)
             || mime === "image/vnd.microsoft.icon" && (format.mimeType || format.mimeEncoding)
-            || mime === "audio/x-wav" && (format.mimeType || format.mimeEncoding || length === 49);
+            || (mime === "audio/x-wav" || mime === "image/bmp") && (format.mimeType || format.mimeEncoding || length === 49);
           if (conclusive) { signature = signature.subarray(0, length); break; }
           if (length === 33) {
             await budget.step(8);
-            if (mime !== "audio/x-wav" && ![0, 0, 0, 4, 67, 103, 66, 73].every((byte, index) => signature[8 + index] === byte)) {
+            if (mime !== "audio/x-wav" && mime !== "image/bmp" && ![0, 0, 0, 4, 67, 103, 66, 73].every((byte, index) => signature[8 + index] === byte)) {
               signature = signature.subarray(0, 33);
               break;
             }

@@ -406,7 +406,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
       if ("field" in part) {
         const format = part.pageFieldFormat === undefined ? "" : ["ARABIC", "roman", "ROMAN", "alphabetic", "ALPHABETIC"][docxPageNumberFormats.indexOf(part.pageFieldFormat)];
-        await append(`{\\field\\b${Number(!!part.bold)}\\fs${Math.round((part.size ?? 11) * 2)}{\\*\\fldinst ${part.field}${format ? ` \\\\* ${format}` : ""}}{\\fldrslt\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} 1}}`);
+        await append(`{\\field\\b${Number(!!part.bold)}\\fs${Math.round((part.size ?? 11) * 2)}{\\*\\fldinst ${part.field}${format ? ` \\\\* ${format}` : ""}}{\\fldrslt\\ul${Number(Boolean(part.underline))}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} 1}}`);
       }
       if ("alignment" in part) {
         const font = part.paragraphFont;

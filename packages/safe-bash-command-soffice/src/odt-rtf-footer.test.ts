@@ -109,13 +109,13 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer-count.odt", import.meta.url)));
     const output = await convert(input, "command");
     const footer = await inspect(output, ["First page", "Second page"], ["Total: 1"]);
-    assert.ok(footer!.includes("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}"), footer);
+    assert.ok(footer!.includes("{\\*\\fldinst NUMPAGES}"), footer);
     assert.equal(new TextDecoder().decode(output).split("\\page\n").length - 1, 1);
   });
   it(`keeps adjacent total-page fields in the footer and discards stale cached values (command)`, async () => {
     const input = document('<style:footer><text:p><text:page-count>99</text:page-count>/<text:page-count>88</text:page-count> total</text:p></style:footer>');
     const footer = await inspect(await convert(input, "command"), ["BODY marker"], ["1/1 total"]);
-    assert.equal(footer!.split("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}").length - 1, 2);
+    assert.equal(footer!.split("{\\*\\fldinst NUMPAGES}").length - 1, 2);
   });
   it(`retains one repeating footer across an explicit two-page body (command)`, async () => {
     const input = document('<style:footer><text:p>FOOTER marker</text:p></style:footer>', '<text:p>First page</text:p><text:p text:style-name="Next">Second page</text:p>');

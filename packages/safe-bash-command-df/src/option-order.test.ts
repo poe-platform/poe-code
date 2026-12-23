@@ -54,7 +54,7 @@ for (const posix of [undefined, "", "1"]) {
           stdout = output!;
         }
         const [header, ...rows] = stdout.trim().split("\n").map(line => line.split(" ").filter(Boolean));
-        assert.equal(header![1], inodes ? "Inodes" : posix === undefined ? "1K-blocks" : "512-blocks");
+        assert.equal(header![1], inodes ? "Inodes" : posix === undefined ? "1K-blocks" : "512B-blocks");
         const counts = inodes ? ["10", "2", "8", "20%"] : posix === undefined ? ["8", "2", "6", "25%"] : ["16", "4", "12", "25%"];
         assert.deepEqual(rows, Array.from({ length: 1 + operands.length - missing.length }, () => ["disk", ...counts, "/"]));
       });

@@ -237,6 +237,33 @@ function parseBlockSize(spec: string): {
   return { size, label, mode: "blocks", grouping };
 }
 
+function formatBlockHeader(size: bigint, numeric: Intl.NumberFormat | undefined): string {
+  // GNU df prefers the base with more exact successive divisions.
+  let q1000 = size, q1024 = size;
+  let decimal: boolean, binary: boolean;
+  do {
+    decimal = q1000 % 1000n === 0n;
+    binary = q1024 % 1024n === 0n;
+    q1000 /= 1000n;
+    q1024 /= 1024n;
+  } while (decimal && binary);
+  const base = binary ? 1024n : 1000n;
+  const units = binary ? " KMGTPEZYRQ" : " kMGTPEZYRQ";
+  let unit = 1n, exponent = 0;
+  while ((size + unit - 1n) / unit >= base && exponent < units.length - 1) {
+    unit *= base;
+    exponent++;
+  }
+  const tenths = (size * 10n + unit - 1n) / unit;
+  const count = (size + unit - 1n) / unit;
+  let value = numeric ? numeric.format(count) : String(count);
+  if (exponent > 0 && tenths < 100n && tenths % 10n !== 0n) {
+    const point = numeric?.formatToParts(1.1).find(part => part.type === "decimal")?.value ?? ".";
+    value = `${tenths / 10n}${point}${tenths % 10n}`;
+  }
+  return `${value}${exponent ? units[exponent] : ""}${binary ? "" : "B"}-blocks`;
+}
+
 function numericFormat(env: Readonly<Record<string, string | undefined>>, grouping: boolean): Intl.NumberFormat | undefined {
   const selected = env.LC_ALL || env.LC_NUMERIC || env.LANG || "C";
   const language = selected.split(".")[0]!.split("@")[0]!.split("_").join("-");
@@ -529,7 +556,7 @@ export function evalSyncDf(
       ? (printType ? ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "target"] : ["source", "itotal", "iused", "iavail", "ipcent", "target"])
       : (printType ? ["source", "fstype", "size", "used", "avail", "pcent", "target"] : ["source", "size", "used", "avail", "pcent", "target"]);
   const headerRow = activeFields.map(f => {
-    if (f === "size") return (scaleMode === "human-1024" || scaleMode === "human-1000") ? "Size" : blockHeader;
+    if (f === "size") return (scaleMode === "human-1024" || scaleMode === "human-1000") ? "Size" : portability ? blockHeader : formatBlockHeader(blockSize, numeric);
     if (f === "avail" && scaleMode === "blocks" && !outputFields) return "Available";
     if (f === "pcent" && portability && scaleMode === "blocks" && !outputFields) return "Capacity";
     return FIELD_HEADERS[f] ?? f;
@@ -1039,7 +1066,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         const headerRow = activeFields.map(f => {
           if (f === "size") {
             if (scaleMode === "human-1024" || scaleMode === "human-1000") return "Size";
-            return blockHeader;
+            return portability ? blockHeader : formatBlockHeader(blockSize, numeric);
           }
           if (f === "avail" && scaleMode === "blocks" && !outputFields) return "Available";
           if (f === "pcent" && portability && scaleMode === "blocks" && !outputFields) return "Capacity";

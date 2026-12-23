@@ -13,7 +13,7 @@ for (const [size, expected] of [
   ["1Ki", undefined],
   ["1iB", undefined],
   ["1KiB", "1K-blocks\n     1000\n"],
-  ["1KB", "1KB-blocks\n      1024\n"],
+  ["1KB", "1kB-blocks\n      1024\n"],
   ["1K", "1K-blocks\n     1000\n"],
 ] as const) {
   for (const [option, name] of [[`-B${size}`, "-B"], [`--block-size=${size}`, "--block-size"]] as const) {

@@ -7,17 +7,17 @@ import { createDfCommand, evalSyncDf } from "./index.js";
 // GNU coreutils 9.7 human_options uses xstrtoumax with base 0.
 // These counts are source-derived for a 10240-byte mount; no host df is run.
 for (const [size, header, counts] of [
-  ["010", "8-blocks", ["1280", "256", "1024"]],
-  ["0x400", "1024-blocks", ["10", "2", "8"]],
-  ["10", "10-blocks", ["1024", "205", "820"]],
-  ["+1", "1-blocks", ["10240", "2048", "8192"]],
-  ["+0X400", "1024-blocks", ["10", "2", "8"]],
+  ["010", "8B-blocks", ["1280", "256", "1024"]],
+  ["0x400", "1K-blocks", ["10", "2", "8"]],
+  ["10", "10B-blocks", ["1024", "205", "820"]],
+  ["+1", "1B-blocks", ["10240", "2048", "8192"]],
+  ["+0X400", "1K-blocks", ["10", "2", "8"]],
   ["010K", "8K-blocks", ["2", "1", "1"]],
-  ["0x1B", "27-blocks", ["380", "76", "304"]],
+  ["0x1B", "27B-blocks", ["380", "76", "304"]],
   ["0x2KiB", "2K-blocks", ["5", "1", "4"]],
   ["1E", "1E-blocks", ["1", "1", "1"]],
   ["18EB", "18EB-blocks", ["1", "1", "1"]],
-  ["18446744073709551615", "18446744073709551615-blocks", ["1", "1", "1"]],
+  ["18446744073709551615", "19EB-blocks", ["1", "1", "1"]],
   ["18446744073709551616", undefined, undefined],
   ["16E", undefined, undefined],
   ["19EB", undefined, undefined],
@@ -30,9 +30,9 @@ for (const [size, header, counts] of [
   ["+", undefined, undefined],
   ["0", undefined, undefined],
   ["-1", undefined, undefined],
-  ["0x20000000000000", "9007199254740992-blocks", ["1", "1", "1"]],
-  ["0400000000000000000", "9007199254740992-blocks", ["1", "1", "1"]],
-  ["0x1fffffffffffffK", "9007199254740991K-blocks", ["1", "1", "1"]],
+  ["0x20000000000000", "8P-blocks", ["1", "1", "1"]],
+  ["0400000000000000000", "8P-blocks", ["1", "1", "1"]],
+  ["0x1fffffffffffffK", "8E-blocks", ["1", "1", "1"]],
 ] as const) {
   const routes: { name: string; args: string[]; env: Record<string, string>; option?: string }[] = [
     { name: "attached", args: [`-B${size}`], env: {}, option: "-B" },

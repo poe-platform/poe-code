@@ -1,4 +1,4 @@
-import {odtFontSize, odtFontSizeStyle} from "./odt-font-size.js";
+import {odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
 import {odtBaseStyles, odtDocumentNamespaces, odtStylesDocument} from "./odt-styles.js";
 import {encodeXML} from "entities";
 import type {Block, Inline} from "./ast-types.js";
@@ -11,7 +11,6 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
   const mediaTypes = new Map<string, string>();
   const images = new Map<string, {name: string; width: number; height: number}>();
   const styles = new Map(odtBaseStyles);
-  const fontSizes = new Map<number, string>();
   let serial = 0;
   let noteSerial = 0;
   const escaped = (value: string): string => {
@@ -32,12 +31,11 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
         case "Code": output.push(`<text:span text:style-name="Source_20_Text">${text(node.c[1])}</text:span>`); break;
         case "Span": {
           const style = node.c[0][2].find(([name]) => name === "style")?.[1];
-          const size = style === undefined ? undefined : await odtFontSize([style], ctx);
-          if (size === undefined) output.push(await inlines(node.c[1]));
+          const entry = style === undefined ? undefined : await odtSpanStyle([style], ctx);
+          if (entry === undefined) output.push(await inlines(node.c[1]));
           else {
-            let name = fontSizes.get(size);
-            if (!name) {const entry = odtFontSizeStyle(size, ctx); name = entry.name; fontSizes.set(size, name); styles.set(name, entry.xml);}
-            output.push(`<text:span text:style-name="${name}">${await inlines(node.c[1])}</text:span>`);
+            if (!styles.has(entry.name)) styles.set(entry.name, odtSpanStyleXml(entry, ctx));
+            output.push(`<text:span text:style-name="${entry.name}">${await inlines(node.c[1])}</text:span>`);
           }
           break;
         }

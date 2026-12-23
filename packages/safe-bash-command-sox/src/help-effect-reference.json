@@ -188,7 +188,7 @@
     {
       "name": "spectrogram",
       "nativeUsage": "spectrogram [options]",
-      "supportedUsage": "spectrogram -r [-x width] [-y height] [-o PNG] (mono only)"
+      "supportedUsage": "spectrogram -r [-l] [-x width] [-y height] [-o PNG] (mono only)"
     },
     {
       "name": "speed",

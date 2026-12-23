@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { crc32, inflateSync } from "node:zlib";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { decodePcm, encodeWav } from "@poe-code/audio-ast";
@@ -24,7 +25,7 @@ async function run(args = ["trim", "0", "8000s", ...effect], limits: Partial<Sox
   vi.mocked(encodeWav).mockClear();
   const stderr: Uint8Array[] = [];
   const result = await createSoxCommand({ limits }).execute({
-    args: ["in.wav", "-b", "32", "out.wav", ...args], cwd: "/", env: {}, fs,
+    args: ["-D", "in.wav", "-b", "16", "out.wav", ...args], cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { write: async () => {} },
     stderr: { write: async (bytes: Uint8Array) => { stderr.push(bytes); } }
@@ -40,11 +41,19 @@ async function run(args = ["trim", "0", "8000s", ...effect], limits: Partial<Sox
 }
 
 // SoX 14.4.2 spectrogram.c: raw mode has only data pixels; zero power
-// maps every bin to the same palette entry. Column rounding is not asserted.
-it.each([true, false])("preserves silent PCM and emits a valid raw indexed PNG (trim=%s)", async (trim) => {
-  const result = await run(trim ? undefined : effect);
+// maps every bin to black, or white with -l. Palette hashes were recorded from
+// Ubuntu SoX 14.4.2+git20190427-4build4; compression bytes need not match.
+it.each([
+  { trim: true, frames: 8000, height: 64, light: false },
+  { trim: false, frames: 8000, height: 64, light: false },
+  { trim: false, frames: 800, height: 65, light: false },
+  { trim: false, frames: 800, height: 65, light: true }
+])("preserves silent PCM and emits native colors: %j", async ({ trim, frames, height, light }) => {
+  const channels = [new Float64Array(frames)];
+  const args = ["spectrogram", "-r", "-x", "100", "-y", String(height), "-o", "spectrum.png", ...(light ? ["-l"] : [])];
+  const result = await run(trim ? ["trim", "0", `${frames}s`, ...args] : args, {}, channels);
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(decodePcm(result.audio)).toEqual({ sampleRate: 8000, channels: [new Float64Array(8000)] });
+  expect(decodePcm(result.audio)).toEqual({ sampleRate: 8000, channels });
   const png = Buffer.from(result.png);
   expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
   const chunks = new Map<string, Buffer>();
@@ -58,17 +67,20 @@ it.each([true, false])("preserves silent PCM and emits a valid raw indexed PNG (
   expect([...chunks.keys()]).toEqual(["IHDR", "PLTE", "IDAT", "IEND"]);
   const header = chunks.get("IHDR")!;
   const width = header.readUInt32BE(0);
-  expect(width).toBeGreaterThan(0);
-  expect(width).toBeLessThanOrEqual(100);
-  expect(header.readUInt32BE(4)).toBe(64);
+  expect(width).toBe(100);
+  expect(header.readUInt32BE(4)).toBe(height);
   expect([...header.subarray(8)]).toEqual([8, 3, 0, 0, 0]);
+  const palette = chunks.get("PLTE")!;
+  expect(createHash("sha256").update(palette).digest("hex")).toBe(light
+    ? "5908c9dfe034c0b16b18975f1ed8658d655ef570bff0b1beca7f80b9ed73107d"
+    : "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e");
   const pixels = inflateSync(chunks.get("IDAT")!);
-  expect(pixels.length).toBe((width + 1) * 64);
-  const index = pixels[1]!;
-  expect(index * 3 + 2).toBeLessThan(chunks.get("PLTE")!.length);
-  for (let row = 0; row < 64; row++) {
+  expect(pixels.length).toBe((width + 1) * height);
+  for (let row = 0; row < height; row++) {
     expect(pixels[row * (width + 1)]).toBe(0);
-    expect(pixels.subarray(row * (width + 1) + 1, (row + 1) * (width + 1))).toEqual(Buffer.alloc(width, index));
+    const rgb = Buffer.concat(Array.from(pixels.subarray(row * (width + 1) + 1, (row + 1) * (width + 1)),
+      index => palette.subarray(index * 3, index * 3 + 3)));
+    expect(rgb).toEqual(Buffer.alloc(width * 3, light ? 255 : 0));
   }
 });
 
@@ -83,7 +95,7 @@ it.each([
   { maxSamples: 7999 }, { maxSamples: 8001 }, { maxWorkSamples: 16001 },
   { maxOutputBytes: 100 }, { maxFiles: 1 }
 ])("rejects resource limits before output encoding or file changes: %j", async (limits) => {
-  const result = await run(undefined, limits, [Float64Array.from({ length: 8000 }, (_, i) => .25 * Math.sin(i))]);
+  const result = await run([...effect, "-l"], limits, [Float64Array.from({ length: 8000 }, (_, i) => .25 * Math.sin(i))]);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("limit exceeded");
   expect(encodeWav).not.toHaveBeenCalled();

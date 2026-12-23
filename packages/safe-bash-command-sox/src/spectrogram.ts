@@ -13,10 +13,11 @@ export function spectrogram(
   signal?: AbortSignal,
   memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
-  let width = 800, height = 513, raw = false, name = "spectrogram.png";
+  let width = 800, height = 513, raw = false, light = false, name = "spectrogram.png";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === "-r") raw = true;
+    else if (option === "-l") light = true;
     else if (option === "-o") {
       name = args[++index] ?? "";
       if (!name) throw new Error("Missing spectrogram filename");
@@ -137,13 +138,14 @@ export function spectrogram(
       output[start + 9] = 3;
     });
     chunk("PLTE", paletteBytes, (start) => {
-      output.set([0, 0, 0, 255, 255, 255, 191, 191, 191, 127, 127, 127], start);
+      output.set(light ? [221, 216, 208, 0, 0, 0, 63, 63, 63, 63, 63, 63]
+        : [0, 0, 0, 255, 255, 255, 191, 191, 191, 127, 127, 127], start);
       for (let i = 0; i <= 250; i++) {
         const x = i / 250;
         const red = x < .13 ? 0 : x < .73 ? Math.sin((x - .13) / .60 * Math.PI / 2) : 1;
         const green = x < .60 ? 0 : x < .91 ? Math.sin((x - .60) / .31 * Math.PI / 2) : 1;
         const blue = x < .60 ? .5 * Math.sin(x / .60 * Math.PI) : x < .78 ? 0 : (x - .78) / .22;
-        output.set([Math.round(255 * red), Math.round(255 * green), Math.round(255 * blue)], start + 12 + i * 3);
+        output.set([Math.round(255 * red), Math.round(255 * green), Math.round(255 * blue)], start + 12 + (light ? 250 - i : i) * 3);
       }
     });
     chunk("IDAT", deflateBytes, (start) => {

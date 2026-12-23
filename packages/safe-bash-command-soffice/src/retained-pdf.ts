@@ -2341,6 +2341,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let terminalLength: number | undefined;
       let units = 0, ascent = 0, descent = 0, natural = 0, blankHeight = 0, gaps = 0, hasTab = false, hasImage = false;
       let boundary: {end: number; units: number; ascent: number; descent: number; natural: number; blankHeight: number; gaps: number; hasTab: boolean; hasImage: boolean; paintAdjustment: number; hyphen: boolean} | undefined;
+      let tabBoundary: typeof boundary;
+      let portionFirst = first;
       let hyphen = false;
       while (end < count) {
         if ((hasDiscretionaryBreaks || hasJoinedGaps) && end > first) {
@@ -2357,6 +2359,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         const kind = await words.get(BigInt(end * 9 + 7));
         if (kind === 1n) {
+          // A tab whose field cannot start here must be selected again on the
+          // next line. Keep the preceding line's metrics before consuming it.
+          tabBoundary = odtBodyPaint && end > first
+            ? {end, units, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen: false} : undefined;
+          portionFirst = end + 1;
           hasTab = true; paintAdjustment = 0;
           units = (await tabPosition(end, lineIndent(firstLine, lineIndex) + units / unitScale) - lineIndent(firstLine, lineIndex)) * unitScale;
           // Reserve only this measured field's overflow, without changing the
@@ -2405,7 +2412,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         let wholeCourierPortionFits = false;
         if (bodyFit && !bidi && units + space + next > lineLimit
           && Math.round((units + space + next) / unitScale * 20) <= Math.round(lineWidth(firstLine, lineIndex) * 20)) {
-          const start = Number(await words.get(BigInt(first * 9)));
+          // An authored tab separates font portions, even with the same style.
+          const start = Number(await words.get(BigInt((odtBodyPaint ? portionFirst : first) * 9)));
           const last = Number(await words.get(BigInt(end * 9))) + Number(await words.get(BigInt(end * 9 + 1)));
           // Only a complete selected portion takes the GetTextSize shortcut.
           // A word boundary inside a longer portion keeps GetTextBreak precision.
@@ -2450,7 +2458,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
           }
           if (units + space + next > lineLimit + shrinkAllowance) {
+            if (tabBoundary) boundary = tabBoundary;
             if (boundary) ({end, units, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen} = boundary);
+            // A tab already at line start occupies this line once. Consuming
+            // it guarantees progress when its field still cannot fit.
+            if (odtBodyPaint && end === first + 1 && await words.get(BigInt(first * 9 + 7)) === 1n) {
+              units = lineMaximum(firstLine, lineIndex);
+              await words.set(BigInt(first * 9 + 8), BigInt(Math.round(units)));
+            }
             break;
           }
         }
@@ -2490,6 +2505,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           paintAdjustment += terminalLength !== undefined && field === 0 ? Math.round(terminalWord!.adjustment) : value % 2 ? -(value + 1) / 2 : value / 2;
         }
         // Paragraph starts and manual continuations own their gaps; automatic wraps drop theirs.
+        tabBoundary = undefined;
         units += (end > first || leadingGap ? space : 0) + next; end++;
       }
       const shapedTabs = bidi && hasTab ? new Map<number, number>() : undefined;

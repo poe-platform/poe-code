@@ -1,0 +1,779 @@
+[
+  {
+    "name": "odt-tab-wrap-restart-target190-first12",
+    "inputSHA256": "913fecbf363b9a65c0d7b2da102beae7956175ce010ad916def239f0d5a44f86",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 244.1,
+        "y": 69.0
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 101.4
+      },
+      {
+        "text": "56.78",
+        "x": 244.1,
+        "y": 101.4
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 133.8
+      },
+      {
+        "text": "90.12",
+        "x": 244.1,
+        "y": 133.8
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target190-first36",
+    "inputSHA256": "1cfa3544480494957b3465f5dea01daac16953d4945e274c8e54f4f27ac102b1",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 244.1,
+        "y": 69.0
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 101.4
+      },
+      {
+        "text": "56.78",
+        "x": 244.1,
+        "y": 101.4
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 133.8
+      },
+      {
+        "text": "90.12",
+        "x": 244.1,
+        "y": 133.8
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target198-first12",
+    "inputSHA256": "83b163c07efcb6b7c16de88c5d330d608b57dd7d36b3012f11a03330f3a957f8",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 252.1,
+        "y": 69.0
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 101.4
+      },
+      {
+        "text": "56.78",
+        "x": 252.1,
+        "y": 101.4
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 133.8
+      },
+      {
+        "text": "90.12",
+        "x": 252.1,
+        "y": 133.8
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target198-first36",
+    "inputSHA256": "d3dbd539e74cac46d6dcf55be8c1c2b476d5c2e61585eb43edafe33aa9cf4495",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 252.1,
+        "y": 69.0
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 101.4
+      },
+      {
+        "text": "56.78",
+        "x": 252.1,
+        "y": 101.4
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 133.8
+      },
+      {
+        "text": "90.12",
+        "x": 252.1,
+        "y": 133.8
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target198p05-first12",
+    "inputSHA256": "155322596d398768735307cb9a9b3c5486fdd071b02472ff286c5d055e6ea25a",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 66.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 252.15,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 66.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target198p05-first36",
+    "inputSHA256": "91aac0d354f7d81450e8dfe7b74f9c853eabbc94217fdf33f8858e1410b26e98",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 90.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 252.15,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 90.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target200-first12",
+    "inputSHA256": "0f66ab46773ccaa19c59d69fc6af4b0df0fa0a98698509d3d45dadf7ce3fe95a",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 66.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 254.1,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 66.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target200-first36",
+    "inputSHA256": "7cf249ef30d592010c7fe977d9106742c047b6ca9ed2f85b95493b1e9a3dc313",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 90.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 254.1,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 90.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target220-first12",
+    "inputSHA256": "7fede39cb43c1d838f8ed8248319cbef3d5bb206c0d2232888c015d7b16326ce",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 66.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 274.1,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 66.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target220-first36",
+    "inputSHA256": "a3f33a63fbff45c0645f080bb4aa7caf7702d83a3f1c97b83f32f0de04e29d63",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 90.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 274.1,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 90.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target240-first12",
+    "inputSHA256": "ee1a9af809943fc81b159c50cdede55abe1329a4210c0301a68b46cb7985b156",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 66.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 294.1,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 66.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-tab-wrap-restart-target240-first36",
+    "inputSHA256": "9b9549c705287ff11ee02efa3ae224bf30ad53ebce3fe9420f13bc76f77bc346",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 90.1,
+        "y": 89.4
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 121.8
+      },
+      {
+        "text": "56.78",
+        "x": 294.1,
+        "y": 121.8
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 154.2
+      },
+      {
+        "text": "90.12",
+        "x": 90.1,
+        "y": 174.6
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-190",
+    "inputSHA256": "266b51446aa9797b8387ac88bef0d0315fde8fed8641c4350aad7cad1ab2810a",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 244.1,
+        "y": 69.0
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 101.4
+      },
+      {
+        "text": "56.78",
+        "x": 244.1,
+        "y": 101.4
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 133.8
+      },
+      {
+        "text": "90.12",
+        "x": 244.1,
+        "y": 133.8
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-198",
+    "inputSHA256": "ec5ae15dfd4fb41e91f972d59f71d5f8475853bcceef511a190a5271cbac4c26",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 252.1,
+        "y": 69.0
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 101.4
+      },
+      {
+        "text": "56.78",
+        "x": 252.1,
+        "y": 101.4
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 133.8
+      },
+      {
+        "text": "90.12",
+        "x": 252.1,
+        "y": 133.8
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-198p05",
+    "inputSHA256": "06e6ce969ba25cfa12b66f2fdc229a804c28b599db9b25ea85182e0ad62bf415",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 252.15,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-200",
+    "inputSHA256": "edeb3c43f5cac3b6e678e6b7b8fafd4aaed8b420056996426d855eeba65d66d6",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 254.1,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-240",
+    "inputSHA256": "07684abf62d1d13ae84148ec2492a754582c5487647ccc8e268e590e5c322607",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 294.1,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-252",
+    "inputSHA256": "ec978ceb19befe66fca7b325cbb97d7247eee4c63f9576d7b442e8a894daafef",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 306.1,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-252p05",
+    "inputSHA256": "182324a42252dc4312b032d13a0321097555b75a040352197e8139ebc371b3d3",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 306.15,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-264",
+    "inputSHA256": "b761683fa498fca71e12e6e12b62c02e5cfe27fa7fa8f786d67b34f455e0ee2a",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 318.1,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  },
+  {
+    "name": "odt-first-left-tab-wrap-left-360",
+    "inputSHA256": "da223b545c4b7e347cde3c94a4287c484e4f86ca13e040faf01423193808778c",
+    "font": "LiberationMono",
+    "spans": [
+      {
+        "text": "First",
+        "x": 54.1,
+        "y": 69.0
+      },
+      {
+        "text": "12.34",
+        "x": 54.1,
+        "y": 109.8
+      },
+      {
+        "text": "Reset",
+        "x": 54.1,
+        "y": 142.2
+      },
+      {
+        "text": "56.78",
+        "x": 414.1,
+        "y": 142.2
+      },
+      {
+        "text": "Again",
+        "x": 54.1,
+        "y": 174.6
+      },
+      {
+        "text": "90.12",
+        "x": 54.1,
+        "y": 215.4
+      }
+    ]
+  }
+]

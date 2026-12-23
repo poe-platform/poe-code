@@ -5796,7 +5796,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
               autoKerning: step.autoKerning, underline: step.underline, strike: step.strike, color: step.autoColor ? undefined : step.color.toString(16).padStart(6, "0"),
               fontFamily: docxFontFamilies[fonts.get(step.font) ?? 0]!, sourceFontFamily: fontNames.get(step.font)}]});
         }
-        paragraph(editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
+        paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
       else if (step.kind === "text" && (step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;

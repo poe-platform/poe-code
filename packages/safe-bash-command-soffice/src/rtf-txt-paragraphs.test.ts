@@ -14,7 +14,7 @@ const cases = [...reference.cases, {
 // Buffered sync and retained command conversion have distinct text renderers.
 for (const route of ["sync", "command", "async", "file"] as const) {
   for (const sample of cases) {
-    if ((route === "async" || route === "file") && sample.name !== "three") continue;
+    if ((route === "async" || route === "file") && sample.name !== "two-blanks") continue;
     it(`exports RTF ${sample.name} with one newline per paragraph (${route})`, async () => {
       const input = new TextEncoder().encode(sample.source), original = input.slice();
       const args = ["--headless", "--convert-to", "txt", "/input.rtf"];

@@ -15,6 +15,31 @@
       "name": "three",
       "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par Gamma\\par}",
       "text": "Alpha\nBeta\nGamma\n"
+    },
+    {
+      "name": "blank",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par Beta\\par}",
+      "text": "Alpha\n\nBeta\n"
+    },
+    {
+      "name": "trailing-blank",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par}",
+      "text": "Alpha\n\n"
+    },
+    {
+      "name": "leading-blank",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 \\par Alpha\\par}",
+      "text": "\nAlpha\n"
+    },
+    {
+      "name": "two-blanks",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par\\par Beta\\par}",
+      "text": "Alpha\n\n\nBeta\n"
+    },
+    {
+      "name": "soft",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\line Beta\\par}",
+      "text": "Alpha\nBeta\n"
     }
   ]
 }

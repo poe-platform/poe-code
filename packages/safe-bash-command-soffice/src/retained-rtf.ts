@@ -455,6 +455,7 @@ export class RetainedRtfText {
         if (!inRow) tableBlock = undefined;
         const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
         if (step.value === "\n" && !inRow && !emptyParagraph && (!(pdf || html || docx) || step.paragraphEnd)) {
+          if (txt && step.paragraphEnd && start === undefined) start = end = length;
           await paragraph();
         }
         else {

@@ -50,6 +50,15 @@ function normalizeXmpDate(raw: string): string {
 
 function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
   const xmp: MetadataTag[] = [];
+  if (root.namespace === "adobe:ns:meta/" && root.localName === "xmpmeta") {
+    for (const attribute of root.attributes) {
+      resources.admit("work", 1);
+      if (attribute.namespace !== root.namespace || attribute.localName !== "xmptk") continue;
+      resources.admit("decoded", attribute.value.length * 2);
+      resources.admit("retained", attribute.value.length * 8 + 256);
+      xmp.push({ name: "XMPToolkit", rawName: "XMPToolkit", value: attribute.value, raw: new TextEncoder().encode(attribute.value), chunkType: "iTXt", index: xmp.length, instance: 0, offset: 0, group: "XMP-x" });
+    }
+  }
   const properties = new Map([
     ["http://ns.adobe.com/pdf/1.3/", new Map([["PDFVersion", "PDFVersion"], ["Keywords", "Keywords"], ["Producer", "Producer"], ["Author", "Author"]])],
     ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "CreatorTool"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"], ["MetadataDate", "MetadataDate"], ["Rating", "Rating"], ["Label", "Label"]])],

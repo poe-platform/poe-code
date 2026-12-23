@@ -1,0 +1,56 @@
+[
+  {
+    "name": "footnote-body-simple-matched",
+    "kind": "footnote",
+    "complex": false,
+    "target": "NoteOne",
+    "inputSHA256": "ccc34c2ab730d23233cdc492f8aba991ab40cce01f185f06c06c87f998b3dee7",
+    "outputSHA256": "5965aa1c7c48b41cc8d0a5101678f98098af2309ffd559d0d3c925b8c97f63c8",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}"
+  },
+  {
+    "name": "footnote-body-complex-matched",
+    "kind": "footnote",
+    "complex": true,
+    "target": "NoteOne",
+    "inputSHA256": "401b09b16297270df12f108862462c6794fa0df379ac4e25d1bb0e0de6038fa6",
+    "outputSHA256": "cf0132ea4a90eb68158292fd6f991f42de987f5bdc3b3b5f50a95ea7572d7517",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}"
+  },
+  {
+    "name": "footnote-body-simple-missing",
+    "kind": "footnote",
+    "complex": false,
+    "target": "Missing",
+    "inputSHA256": "7e7b6b37337f751279459dbf269acf584aa704664ec14c5eaa118560aca91c72",
+    "outputSHA256": "da6690d8c7f57ad2f76c6fd790de81331ffbc8df35bdca160d92e6aa24e9fe4f",
+    "field": "{\\field{\\*\\fldinst {NOTEREF Missing \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}"
+  },
+  {
+    "name": "endnote-body-simple-matched",
+    "kind": "endnote",
+    "complex": false,
+    "target": "NoteOne",
+    "inputSHA256": "a5e7bbd37ebf3912421a6b17e144136f3fc11fea6a23369e43b3e2658287295b",
+    "outputSHA256": "f6c3f1021e792a700134621107d74378eab5c58ccbaadd5e85302c1f398bef24",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}"
+  },
+  {
+    "name": "endnote-body-complex-matched",
+    "kind": "endnote",
+    "complex": true,
+    "target": "NoteOne",
+    "inputSHA256": "45d8f13413768893c442db2d6bd3ea377eafbc130974ee72fac6b52a5d06eede",
+    "outputSHA256": "f6c3f1021e792a700134621107d74378eab5c58ccbaadd5e85302c1f398bef24",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}"
+  },
+  {
+    "name": "endnote-body-simple-missing",
+    "kind": "endnote",
+    "complex": false,
+    "target": "Missing",
+    "inputSHA256": "c12d7a92eb2dabc60262e4ea7d870364acdf5f4066deb651c68f0e20824ccbcf",
+    "outputSHA256": "355fba777969055b091ec0bb7fcd16318bd7c0253e9d8adc0670a36c9d56ac6f",
+    "field": "{\\field{\\*\\fldinst {NOTEREF Missing \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}"
+  }
+]

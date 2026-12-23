@@ -416,10 +416,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           await append(`{\\field{\\*\\fldinst ${escape(`${next.value.documentField.name === "bookmark-page" ? "PAGEREF" : "REF"} ${next.value.documentField.target} \\h`)}}{\\fldrslt `);
         }
         // Empty results retain a field boundary without placeholder text.
-        if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "section" || next.value.documentField?.name === "section-pages" || next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
+        if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "noteref" || next.value.documentField?.name === "section" || next.value.documentField?.name === "section-pages" || next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
           field = next.value.documentField.id;
           if (next.value.documentField.name === "text-input") await inputField(next.value.documentField.description);
-          else await append(`{\\field{\\*\\fldinst ${next.value.documentField.name === "section" || next.value.documentField.name === "section-pages" ? escape(next.value.documentField.instruction) : "FORMTEXT"}}{\\fldrslt `);
+          else await append(`{\\field{\\*\\fldinst ${next.value.documentField.name === "noteref" || next.value.documentField.name === "section" || next.value.documentField.name === "section-pages" ? escape(next.value.documentField.instruction) : "FORMTEXT"}}{\\fldrslt `);
         }
         if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "style-ref" && field === undefined) {
           field = next.value.documentField.id;
@@ -467,14 +467,14 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append("),");
             ruby.started = true;
           }
-          if ((run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "style-ref" || run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
+          if ((run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "style-ref" || run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "noteref" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction = "NUMWORDS";
             if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
             else if (run.documentField.name === "bookmark-ref" || run.documentField.name === "bookmark-page") instruction = `${run.documentField.name === "bookmark-page" ? "PAGEREF" : "REF"} ${run.documentField.target} \\h`;
             else if (run.documentField.name === "style-ref") instruction = `STYLEREF "${run.documentField.style.replaceAll('"', '\\"')}"`;
-            else if (run.documentField.name === "section" || run.documentField.name === "section-pages") instruction = run.documentField.instruction;
+            else if (run.documentField.name === "noteref" || run.documentField.name === "section" || run.documentField.name === "section-pages") instruction = run.documentField.instruction;
             else if (run.documentField.name === "character-count") instruction = "NUMCHARS";
             else if (run.documentField.name === "bibliography-mark") instruction = run.documentField.identifier;
             else if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;

@@ -1,0 +1,237 @@
+{
+  "oracle": "Matbee LibreOffice WASM 2.7.2",
+  "archiveSHA256": "ff0144fc7d3fd60029138526aabcb08006da72b01f11e1f96733a022c90ee5fe",
+  "scopedProofSHA256": "8550d261532f34cdf67d90824b502337fec8e71458057a6450fa29f19dadfe2f",
+  "cases": [
+    {
+      "story": "footnote",
+      "mode": "left",
+      "inputSHA256": "4b7c60bed5622483b3d5181ed546898733b9f15f174c0c2738d71693d010a76d",
+      "referenceSHA256": "5a11f59008273f540393060c7db9f27f109d2e966cacab8ff069105fbb58e7cc",
+      "paragraphs": [
+        {
+          "text": "Note",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Reset",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        }
+      ]
+    },
+    {
+      "story": "footnote",
+      "mode": "both",
+      "inputSHA256": "73e3103be74b924ec4dee7d2452fc485f5615d2f31daf6a4b05c72d1bd0b5ffe",
+      "referenceSHA256": "adbdea01895a88af93ca20185ce24716aa290199df59656cf6f88f9e9b23305c",
+      "paragraphs": [
+        {
+          "text": "Note",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Reset",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "start",
+          "single": "false"
+        }
+      ]
+    },
+    {
+      "story": "footnote",
+      "mode": "inherited-distribute",
+      "inputSHA256": "edaa3696851e0687727b9b3b6be98060a74d3e61e23f7326fdcd904e5c1ea083",
+      "referenceSHA256": "efbbfc1dcaa5546daf0408e0c06ce1b372adb6585565ee08c8f00cce3bd0d066",
+      "paragraphs": [
+        {
+          "text": "Note",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "justify",
+          "single": "false"
+        },
+        {
+          "text": "Reset",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "justify",
+          "single": "false"
+        }
+      ]
+    },
+    {
+      "story": "endnote",
+      "mode": "left",
+      "inputSHA256": "2fd76a319d40cbd40599a1c4e3bf96d2b1080b78ee96a3c83996a56bb4f76772",
+      "referenceSHA256": "152ea99549c33385734ecf02e87be7d5e14444f08fdec5b1630cc3c4cf8a3d04",
+      "paragraphs": [
+        {
+          "text": "Note",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Reset",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        }
+      ]
+    },
+    {
+      "story": "endnote",
+      "mode": "both",
+      "inputSHA256": "deeca768f688e5b54622fc74304aaea082dc6ee54860c1f70b81b90485494ab0",
+      "referenceSHA256": "710974863e070dfd6490c699313ea0ea75c0ba1b0cdf355d70f532d8ee62e44d",
+      "paragraphs": [
+        {
+          "text": "Note",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Reset",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "start",
+          "single": "false"
+        }
+      ]
+    },
+    {
+      "story": "endnote",
+      "mode": "inherited-distribute",
+      "inputSHA256": "b3eb891c20310f79d23557e3cbc3e386dc90842192c886eb8eb4a526ad6ae919",
+      "referenceSHA256": "870060fef8c56222edee1df442f8876ece32785b9a0a3c60db7fe0710d8476aa",
+      "paragraphs": [
+        {
+          "text": "Note",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "justify",
+          "single": "false"
+        },
+        {
+          "text": "Reset",
+          "alignment": "left",
+          "last": "start",
+          "single": "false"
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "alignment": "justify",
+          "last": "justify",
+          "single": "false"
+        }
+      ]
+    }
+  ],
+  "rereadVerification": {
+    "wasmSHA256": "ea3d8f3b69bd1e586a8ea973e0dfa61c758612fcc529dc94ac2e30519f8b4f7b",
+    "dataSHA256": "8f4e98aa67e108e161cecc7906d7ac0dd3941ef9347f999c3b9dbc049f165020",
+    "results": [
+      {
+        "kind": "footnote",
+        "glyphs": 83,
+        "maxHorizontalDeltaPt": 0.0,
+        "verticalDeltaPt": [
+          0.0
+        ],
+        "pagePixelsEqual": {
+          "72": true,
+          "144": true,
+          "288": true
+        },
+        "outputOdtSHA256": "41d97ea3aad7ea39b4d5562fd015bd91cb517c460cd9ca6eebdd3a8f34af760f",
+        "rereadPdfSHA256": "54a950708f1c6a030d431bcc835d2081d474bb2d44304208fd782f79da1d0aed",
+        "referencePdfSHA256": "c5356915fc43227f50486e3feb0093ff3296f47b0ac4da34d736650e63d57c7f"
+      },
+      {
+        "kind": "endnote",
+        "glyphs": 83,
+        "maxHorizontalDeltaPt": 0.0,
+        "verticalDeltaPt": [
+          0.0
+        ],
+        "pagePixelsEqual": {
+          "72": true,
+          "144": true,
+          "288": true
+        },
+        "outputOdtSHA256": "a332418d530c5362135d418d5ef013378f94921d13f422c0b5d0066c73408585",
+        "rereadPdfSHA256": "b9b1527ba4345371d04d1e536889a700855dba896a9f348330a3335f029f42c8",
+        "referencePdfSHA256": "a50ace925889f91e00b7e74929769805c359efa0cc0f8f9ff978fc80bb6aeb2c"
+      }
+    ]
+  }
+}

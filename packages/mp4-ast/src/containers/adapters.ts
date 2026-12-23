@@ -2100,7 +2100,11 @@ export function flacAst(): MediaAstPlugin {
       if (options?.writeHeader === false) return concatBytes(packets.slice(1));
       const bytes = concatBytes(packets);
       const metadata = options?.metadata ?? doc.metadata;
-      const tags = Object.fromEntries(Object.entries({ ...metadata.custom, ...metadata })
+      const fields = { ...metadata.custom };
+      for (const [key, value] of Object.entries(metadata)) {
+        if (typeof value === "string") fields[key] = value;
+      }
+      const tags = Object.fromEntries(Object.entries(fields)
         .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "")
         .map(([key, value]) => [key === "trackNumber" ? "track" : key === "discNumber" ? "disc" : key === "album_artist" ? "albumArtist" : metadata.keySpellings?.[key] ?? key, value]));
       // FFmpeg converts comment to DESCRIPTION without replacing an explicit description.

@@ -9942,6 +9942,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "units") {
                 return { exitCode: 0, stdout: "PixelsPerInch\nPixelsPerCentimeter\n1\n2\n3\n", stderr: "" };
             }
+            if (listType === "tool") {
+                return { exitCode: 0, stdout: "compare\ncomposite\nconvert\nidentify\nmogrify\nmontage\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

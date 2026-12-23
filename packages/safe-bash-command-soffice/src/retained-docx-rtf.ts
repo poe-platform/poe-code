@@ -372,10 +372,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append("),");
             ruby.started = true;
           }
-          if ((run.documentField?.name === "section" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
+          if ((run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
-            let instruction: string;
+            let instruction = "NUMWORDS";
             if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
             else if (run.documentField.name === "section") instruction = run.documentField.instruction;
             else if (run.documentField.name === "bibliography-mark") instruction = run.documentField.identifier;
@@ -386,7 +386,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
               instruction = run.documentField.formulaFromCache && run.documentField.numberFormat === undefined
                 ? `SEQ ${run.documentField.sequence}` : sequenceInstruction(run.documentField.sequence, run.documentField.numberFormat);
             }
-            else {
+            else if (run.documentField.name === "conditional-text") {
               const {condition, whenTrue, whenFalse} = run.documentField.conditional;
               instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
             }
@@ -395,7 +395,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             // Keep the resolved run properties on the field itself, scoped away
             // from adjacent text, before the importer reaches its separator.
             if (run.documentField.name === "text-input") await inputField(run.documentField.description);
-            else await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${(run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            else await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${(run.documentField.name === "word-count" || run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
             uri = run.uri;

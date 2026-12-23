@@ -16427,7 +16427,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 i++;
                 continue;
             }
-            if (ashlarOutput(writePath) || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
+            if (ashlarOutput(writePath) || writePath.toLowerCase().startsWith("8bim:") || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
                 const result = yield* writeConvertOutputSteps([...stack], state, writeTemplate, files, signal, analysis);
                 analysis.text += result.stdout;
                 if (result.stdoutBytes) analysis.bytes.push(result.stdoutBytes);
@@ -18881,6 +18881,14 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         }
         const finalImg = stack[stack.length - 1]!;
         const outLower = outSpec.toLowerCase();
+        if (outLower.startsWith("8bim:")) {
+            const profile = stack[0]!.photoshop;
+            if (!profile) throw new Error(`no 8BIM data is available '${outSpec.slice(5)}'`);
+            const target = outSpec.slice(5);
+            if (!target || target === "-") analysis.bytes.push(profile);
+            else files.set(target, profile.slice());
+            return { exitCode: 0, stdout: "", stderr: "" };
+        }
         const descriptionOutput = imageDescriptionOutput(outSpec);
         if (descriptionOutput !== undefined) return yield* writeDescriptionOutputSteps(stack, descriptionOutput, files, state.inputDepth, state.precision);
         if (outLower === "null:" || outLower.startsWith("mpr:")) return { exitCode: 0, stdout: "", stderr: "" };
@@ -21623,7 +21631,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     analysis.debug.coder("Write", path);
                     return stack;
                 }
-                if (ashlarOutput(path) || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
+                if (ashlarOutput(path) || path.toLowerCase().startsWith("8bim:") || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
                     const images = new StoredImageStack(backend.storage, signal, stack);
                     for (let index = 0; index < stack.length; index++) await images.push((await stack.get(index))!);
                     const result = await writeStoredConvertOutput(images, writeState, writeTemplate, input, backend, signal, analysis, true);
@@ -23257,6 +23265,16 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         if (descriptionOutput !== undefined) return writeStoredDescriptionOutput(stack, descriptionOutput, input, backend, signal, state.inputDepth, false, state.precision);
         if (outSpec.toLowerCase() === "null:" || outSpec.toLowerCase().startsWith("mpr:")) { if (!intermediate) await backend.publishPending(); return { exitCode: 0, stdout: "", stderr: "" }; }
         const lower = outSpec.toLowerCase(), info = lower.startsWith("info:");
+        if (lower.startsWith("8bim:")) {
+            const first = (await stack.get(0))!, profile = first.photoshop;
+            if (!profile) throw new Error(`no 8BIM data is available '${outSpec.slice(5)}'`);
+            const target = outSpec.slice(5);
+            if (target && target !== "-") await backend.stageText(first, target, (async function* () { yield profile; })());
+            else if (input.stdout) await writeBytes(input.stdout, profile, signal);
+            else analysis.bytes.push(profile);
+            if (!intermediate) await backend.publishPending();
+            return { exitCode: 0, stdout: "", stderr: "" };
+        }
         const ubrl = ubrlOutput(outSpec);
         const ftxt = lower.startsWith("ftxt:") || (lower.endsWith(".ftxt") && !outSpec.includes(":"));
         const sparse = lower.startsWith("sparse-color:");

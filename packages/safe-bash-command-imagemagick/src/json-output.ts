@@ -4,7 +4,7 @@ import { imageFormatDescriptions, imageCompression, imageInterlace } from "./ide
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma" | "chromaticity" | "renderingIntent"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -35,6 +35,17 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
     const unit = image.resolution?.unit ?? image.magickUnits ?? (image.format === "tiff" ? "inch" : undefined);
     const scale = unit === "meter" ? 100 : 1;
     const x = (image.resolution?.x ?? 0) / scale, y = (image.resolution?.y ?? 0) / scale;
+    const gray = image.space === "b-w" || image.space === "grey16";
+    const linear = image.magickColorspace === "RGB" || image.magickColorspace === "scRGB";
+    const chromaticity = Object.fromEntries(([
+        ["redPrimary", "red-primary", 0.64, 0.33],
+        ["greenPrimary", "green-primary", 0.3, 0.6],
+        ["bluePrimary", "blue-primary", 0.15, 0.06],
+        ["whitePrimary", "white-point", 0.3127, 0.329]
+    ] as const).map(([name, key, defaultX, defaultY]) => {
+        const [x, y] = image.chromaticity?.[key] ?? (gray || linear ? [0, 0] : [defaultX, defaultY]);
+        return [name, { x, y }];
+    }));
     const description = {
         version: format === "json" ? "1.0" : 1.0,
         image: {
@@ -54,6 +65,8 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             orientation: ["Undefined", "TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"][image.orientation ?? 0] ?? "Undefined",
             depth: Number(properties["bit-depth"]),
             gamma: Number((image.gamma ?? 1 / 2.2).toPrecision(6)),
+            renderingIntent: ["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === image.renderingIntent?.toLowerCase()) ?? (image.format === "tiff" && gray ? "Undefined" : "Perceptual"),
+            ...(Object.values(chromaticity).some(({ x, y }) => x !== 0 || y !== 0) ? { chromaticity } : {}),
             pixels: image.width * image.height,
             compression: imageCompression(image, source?.compression),
             interlace: imageInterlace(image, source?.interlace),

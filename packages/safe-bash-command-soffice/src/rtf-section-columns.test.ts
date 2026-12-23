@@ -227,7 +227,7 @@ it(`rejects unusable column counts before allocating frames (${route})`, async (
 for (const format of ["docx", "odt", "pdf"]) for (const mode of ["output limit", "cancel", "publish"] as const)
 it(`cleans up column conversion and preserves the destination on ${mode} (${format})`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), handles = new Set<unknown>();
-  const input = encode(widths.cases.find(c => c.name === "docx-unequal")!.rtf), saved = encode("previous output");
+  const input = encode(widths.cases.find(c => c.name === "docx-unequal")!.rtf.replace("\\cols2", "\\cols2\\linebetcol")), saved = encode("previous output");
   const fs = {...backing,
     async open(...args: Parameters<typeof backing.open>) {
       if (args[1]?.access === "write" && mode === "publish") throw failure;

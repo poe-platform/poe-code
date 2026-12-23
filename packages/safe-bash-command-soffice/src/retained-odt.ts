@@ -2119,7 +2119,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         // sectPr describes the preceding text; the next section starts continuously.
         await markup(`<w:p><w:pPr><w:sectPr>${sectionReferences}${continuousSection ? '<w:type w:val="continuous"/>' : ""}${section}${sectionColumns}</w:sectPr></w:pPr></w:p>`);
         const gap = await bodySections!.gaps.get(BigInt(next.value.range.start));
-        sectionColumns = columns > 1n ? `<w:cols w:num="${columns}" w:space="${gap}" w:equalWidth="true" w:sep="false"/>` : "";
+        const separator = await bodySections!.separators.get(BigInt(next.value.range.start)) === 1n;
+        sectionColumns = columns > 1n ? `<w:cols w:num="${columns}" w:space="${gap}" w:equalWidth="true" w:sep="${separator}"/>` : "";
         continuousSection = true;
         terminalTable = false;
       }

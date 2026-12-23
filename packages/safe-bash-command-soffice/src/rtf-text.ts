@@ -60,7 +60,7 @@ export type RtfTextStep =
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "default-tab-stop"; readonly value: number }
-  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape"; columnCount: number; columnGap: number; columnGaps: readonly number[]; columnWidths: readonly number[] } }
+  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape"; columnCount: number; columnSeparator: boolean; columnGap: number; columnGaps: readonly number[]; columnWidths: readonly number[] } }
   | { readonly kind: "row-start" | "cell-end" | "row-end" }
   | { readonly kind: "cell-edge"; readonly value: number }
   | { readonly kind: "header" | "footer"; readonly active: boolean }
@@ -143,7 +143,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let inRow = false;
   let storyKind: "header" | "footer" = "header";
   let width = 612, height = 792, landscape = false, columnCount = 1, columnGap = 36, selectedColumn = 0;
-  let columnGaps: number[] = [], columnWidths: number[] = [];
+  let columnGaps: number[] = [], columnWidths: number[] = [], columnSeparator = false;
   // PAPERW/PAPERH update both lifetimes; PGWSXN/PGHSXN last until SECTD.
   let defaultWidth = width, defaultHeight = height, defaultLandscape = landscape;
   const defaultMargins = {left: 72, right: 72, top: 72, bottom: 72};
@@ -1241,16 +1241,17 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth) {
             // A section closes its body paragraph, but an existing PAR already did so.
             if (!paragraphStart) yield* text("\n", undefined, true);
-            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount, columnGap, columnGaps: columnGaps.slice(), columnWidths: columnWidths.slice()}};
+            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount, columnSeparator, columnGap, columnGaps: columnGaps.slice(), columnWidths: columnWidths.slice()}};
             yield {kind: "section-end"};
             pendingSection = true;
           }
           else if (word === "sectd") {
-            width = defaultWidth; height = defaultHeight; landscape = defaultLandscape; columnCount = 1; columnGap = 36; selectedColumn = 0; columnGaps = []; columnWidths = []; sectionType = "nextPage";
+            width = defaultWidth; height = defaultHeight; landscape = defaultLandscape; columnCount = 1; columnSeparator = false; columnGap = 36; selectedColumn = 0; columnGaps = []; columnWidths = []; sectionType = "nextPage";
             for (const side of ["left", "right", "top", "bottom"] as const)
               yield {kind: "margin", side, value: defaultMargins[side]};
           }
           else if (word === "cols" && hasParameter) columnCount = Math.max(1, parameter);
+          else if (word === "linebetcol") columnSeparator = true;
           else if (word === "colsx" && hasParameter) columnGap = Math.max(0, parameter) / 20;
           else if (word === "colno" && hasParameter) selectedColumn = parameter;
           else if ((word === "colsr" || word === "colw") && hasParameter && selectedColumn > 0 && selectedColumn <= columnCount) {
@@ -1301,7 +1302,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   if (pending) yield pending;
   if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};
   // The final section keeps its authored axes, including in landscape.
-  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount, columnGap, columnGaps, columnWidths}};
+  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount, columnSeparator, columnGap, columnGaps, columnWidths}};
 }
 
 /** Bookmark-text REF only; page, number and other switches remain opaque. */

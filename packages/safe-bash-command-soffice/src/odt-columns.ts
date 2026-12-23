@@ -1,8 +1,9 @@
 import type {DocxStories} from "./docx-stories.js";
 
-export function odtColumnProperties(stories: Pick<DocxStories, "columnCount" | "columnGap" | "columns" | "balanceColumns">): string {
+export function odtColumnProperties(stories: Pick<DocxStories, "columnCount" | "columnGap" | "columns" | "balanceColumns" | "columnSeparator">): string {
   const count = stories.columnCount!, columns = stories.columns;
   let properties = `<style:section-properties text:dont-balance-text-columns="${!stories.balanceColumns}"><style:columns fo:column-count="${count}"${columns ? "" : ` fo:column-gap="${stories.columnGap}pt"`}>`;
+  if (stories.columnSeparator) properties += '<style:column-sep style:width="0.0008in" style:color="#000000" style:height="100%" style:style="none"/>';
   if (columns) {
     // Writer rounds widths and gaps to hundredths of a millimeter before
     // normalizing the half-gap-inclusive widths to a 65535 integer total.

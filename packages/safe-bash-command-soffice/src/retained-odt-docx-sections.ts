@@ -9,6 +9,7 @@ export async function retainOdtDocxSections(xml: RetainedXml, stylesXml: Retaine
   await content.retain();
   if (definitions) await definitions.retain();
   const styles = new SpanMap(storage, signal), counts = new IntegerTable(storage), gaps = new IntegerTable(storage);
+  const separators = new IntegerTable(storage);
   const stack = new IntegerTable(storage);
   let styleCount = 0;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 64) => {
@@ -24,7 +25,7 @@ export async function retainOdtDocxSections(xml: RetainedXml, stylesXml: Retaine
     const bytes = new TextEncoder().encode(value);
     return {position: await storage.append(bytes), size: bytes.length};
   };
-  type Style = {count?: number; gap?: number; parent?: string};
+  type Style = {count?: number; gap?: number; separator?: boolean; parent?: string};
   for (const source of [definitions, content]) if (source) {
     for await (const style of source.elements(0, source.count, ["style"], true)) {
       if (await attribute(source, style, "family") !== "section") continue;
@@ -37,6 +38,10 @@ export async function retainOdtDocxSections(xml: RetainedXml, stylesXml: Retaine
         for await (const columns of source.elements(section.open + 1, section.end, ["columns"], true)) {
           properties.count = Number(await attribute(source, columns, "column-count") ?? 1);
           properties.gap = Math.round(odtLength(await attribute(source, columns, "column-gap") ?? "0pt") * 20);
+          properties.separator = false;
+          for await (const separator of source.elements(columns.open + 1, columns.end, ["column-sep"], true)) {
+            properties.separator = !!separator; break;
+          }
           if (!Number.isSafeInteger(properties.count) || properties.count < 1 || properties.count > 32767 || !Number.isSafeInteger(properties.gap) || properties.gap < 0)
             throw new Error("Invalid ODT section columns");
           break;
@@ -48,15 +53,17 @@ export async function retainOdtDocxSections(xml: RetainedXml, stylesXml: Retaine
   }
   for await (const body of content.elements(0, content.count, ["body"])) {
     for await (const text of content.elements(body.open + 1, body.end, ["text"])) {
-      let depth = 0, count = pageCount, gap = Math.round(pageGap * 20);
+      let depth = 0, count = pageCount, gap = Math.round(pageGap * 20), separator = false;
       for (let index = text.open + 1; index < text.end; index++) {
         const token = await content.token(index);
-        if (depth && index === Number(await stack.get(BigInt((depth - 1) * 3)))) {
+        if (depth && index === Number(await stack.get(BigInt((depth - 1) * 4)))) {
           depth--;
-          count = Number(await stack.get(BigInt(depth * 3 + 1)));
-          gap = Number(await stack.get(BigInt(depth * 3 + 2)));
+          count = Number(await stack.get(BigInt(depth * 4 + 1)));
+          gap = Number(await stack.get(BigInt(depth * 4 + 2)));
+          separator = await stack.get(BigInt(depth * 4 + 3)) === 1n;
           await counts.set(BigInt(token.range.start), BigInt(count));
           await gaps.set(BigInt(token.range.start), BigInt(gap));
+          await separators.set(BigInt(token.range.start), separator ? 1n : 0n);
         }
         if (token.kind !== "start-name") continue;
         const tag = await content.name(token.range);
@@ -73,21 +80,25 @@ export async function retainOdtDocxSections(xml: RetainedXml, stylesXml: Retaine
             const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as Style;
             if (style.count !== undefined) properties.count ??= style.count;
             if (style.gap !== undefined) properties.gap ??= style.gap;
+            if (style.separator !== undefined) properties.separator ??= style.separator;
             name = style.parent;
           }
-          await stack.set(BigInt(depth * 3), BigInt(element.end));
-          await stack.set(BigInt(depth * 3 + 1), BigInt(count));
-          await stack.set(BigInt(depth * 3 + 2), BigInt(gap));
+          await stack.set(BigInt(depth * 4), BigInt(element.end));
+          await stack.set(BigInt(depth * 4 + 1), BigInt(count));
+          await stack.set(BigInt(depth * 4 + 2), BigInt(gap));
+          await stack.set(BigInt(depth * 4 + 3), separator ? 1n : 0n);
           depth++;
           count = properties.count ?? count;
           gap = properties.gap ?? gap;
+          separator = properties.separator ?? separator;
           await counts.set(BigInt(token.range.start), BigInt(count));
           await gaps.set(BigInt(token.range.start), BigInt(gap));
+          await separators.set(BigInt(token.range.start), separator ? 1n : 0n);
           index = element.open;
           break;
         }
       }
     }
   }
-  return {counts, gaps};
+  return {counts, gaps, separators};
 }

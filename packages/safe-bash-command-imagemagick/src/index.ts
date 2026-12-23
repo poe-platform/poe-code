@@ -7830,10 +7830,11 @@ function* drawShapePixelSteps(image: Pick<RgbaImage, "width" | "height">, shape:
                     opacity = outA * quantum;
                 }
             }
-            data[offset] = evaluate ? Math.fround(red * 257) / 257 : Math.round(red);
-            data[offset + 1] = evaluate ? Math.fround(green * 257) / 257 : Math.round(green);
-            data[offset + 2] = evaluate ? Math.fround(blue * 257) / 257 : Math.round(blue);
-            data[offset + 3] = evaluate ? Math.fround(opacity * 257) / 257 : Math.round(opacity);
+            // Q16-HDRI stores the blended quantum as a float before integer export.
+            data[offset] = evaluate ? Math.fround(red * 257) / 257 : Math.round(highDepth ? Math.fround(red) : red);
+            data[offset + 1] = evaluate ? Math.fround(green * 257) / 257 : Math.round(highDepth ? Math.fround(green) : green);
+            data[offset + 2] = evaluate ? Math.fround(blue * 257) / 257 : Math.round(highDepth ? Math.fround(blue) : blue);
+            data[offset + 3] = evaluate ? Math.fround(opacity * 257) / 257 : Math.round(highDepth ? Math.fround(opacity) : opacity);
         }
         if (evaluate) {
             yield { kind: "write", position: start * 4, data: new Uint8Array(data.buffer), evaluate: true };

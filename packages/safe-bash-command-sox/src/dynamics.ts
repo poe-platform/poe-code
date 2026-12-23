@@ -162,7 +162,7 @@ export function silenceAudio(
   charge: (work: number) => void,
   signal?: AbortSignal,
   memory = new AudioMemory()
-): { pcm: PcmAudio; consumed: number } {
+): { pcm: PcmAudio; consumed: number; stopped: boolean } {
   let index = 0;
   const leave = args[index] === "-l";
   if (leave) index++;
@@ -284,5 +284,5 @@ export function silenceAudio(
   signal?.throwIfAborted();
   charge(0);
   if (!stopped && !trimming && held && !leave) copy(length - held, length);
-  return { pcm: { ...pcm, channels: output.map((ch) => ch.subarray(0, written)) }, consumed };
+  return { pcm: { ...pcm, channels: output.map((ch) => ch.subarray(0, written)) }, consumed, stopped };
 }

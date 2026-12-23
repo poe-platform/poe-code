@@ -472,6 +472,7 @@ export function processAudio(
         const result = silenceAudio(pcm, effectArgs(), check, charge, options.signal, memory);
         pcm = result.pcm;
         if (firstEffect) consumed = result.consumed;
+        stopped ||= result.stopped;
       } else if (effect === "trim") {
         // Restarts retain each trim's original position basis, but consume only remaining input.
         const positionLength = trimLengths[i] ??= frames();

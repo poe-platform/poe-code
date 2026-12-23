@@ -1,0 +1,39 @@
+{
+  "input": "******** START SCRIPT ********\n[00:00:01]\nHello world\n[00:00:03]\nSecond line\n[00:00:05]\n\n",
+  "expected": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "subviewer1",
+        "codec_type": "subtitle",
+        "time_base": "1/1",
+        "start_pts": 1,
+        "start_time": "1.000000",
+        "nb_read_packets": "2"
+      }
+    ],
+    "format": {
+      "format_name": "subviewer1"
+    },
+    "packets": [
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 1,
+        "pts_time": "1.000000",
+        "duration": 2,
+        "duration_time": "2.000000"
+      },
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 3,
+        "pts_time": "3.000000",
+        "duration": 2,
+        "duration_time": "2.000000"
+      }
+    ]
+  }
+}

@@ -556,7 +556,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         if (text.slice(first, offset) !== (cache || "\ufffc")) throw new Error("RTF ODT text field cache mismatch");
         if (field.name === "sequence") {
           sequences.add(field.sequence);
-          return `<text:sequence text:name="${escape(field.sequence)}" text:ref-name="ref${field.id}" text:formula="ooow:${escape(field.sequence)}+1" style:num-format="1">${cache ? content : ""}</text:sequence>`;
+          return `<text:sequence text:name="${escape(field.sequence)}" text:ref-name="ref${field.id}" text:formula="ooow:${escape(field.formula ?? `${field.sequence}+1`)}" style:num-format="1">${cache ? content : ""}</text:sequence>`;
         }
         if (field.name === "bookmark-ref") return `<text:bookmark-ref text:reference-format="text" text:ref-name="${escape(field.target)}">${cache ? content : ""}</text:bookmark-ref>`;
         formText = true;

@@ -5,7 +5,7 @@ import {formatNoteCounter} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
 import {rtfRubyInstruction} from "./rtf-ruby.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
-import { docxBodyField, docxFieldWords, docxSequenceInstruction, type DocxDocumentField } from "./docx-body-fields.js";
+import { docxBodyField, docxFieldWords, docxSequenceFormulaInstruction, docxSequenceInstruction, type DocxDocumentField } from "./docx-body-fields.js";
 import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
 
 export interface RtfNoteStyle {
@@ -17,7 +17,7 @@ export interface RtfNoteStyle {
 export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
 
 export type RtfTextStep =
-  | {readonly kind: "sequence"; readonly name: string}
+  | {readonly kind: "sequence"; readonly name: string; readonly restart?: number}
   | {readonly kind: "page-reference"; readonly target: string}
   | {readonly kind: "reference-scan"; readonly step: RtfTextStep}
   | {readonly kind: "reference-source"; readonly value: string}
@@ -193,10 +193,17 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if ((pdf || editable) && !storyDepth && !inRow) {
       const words = docxFieldWords(citationInstruction), next = words.indexOf("\\n", 2);
       if (next >= 0) words.splice(next, 1);
-      const name = docxSequenceInstruction(words.join(" "));
+      const normalized = words.join(" ");
+      const reset = next < 0 && words.includes("\\r") ? docxSequenceFormulaInstruction(normalized) : undefined;
+      const formula = reset?.numberFormat === undefined ? reset?.formula : undefined;
+      const name = formula === undefined ? docxSequenceInstruction(normalized) : reset!.sequence;
       if (name) {
-        sequenceField = {name: "sequence", id: field, fixed: false, sequence: name};
-        if (pdf) sequenceValue = String((yield {kind: "sequence", name}) ?? 1);
+        sequenceField = {name: "sequence", id: field, fixed: false, sequence: name, ...(formula === undefined ? {} : {formula})};
+        if (pdf) {
+          const value = (yield {kind: "sequence", name, ...(formula === undefined ? {} : {restart: Number(formula)})}) ?? 1;
+          if (!Number.isSafeInteger(value)) throw new Error("Unsupported RTF sequence value");
+          sequenceValue = String(value);
+        }
       }
     }
     if (docxBodyField(citationInstruction) === "CITATION")
@@ -392,7 +399,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       }
       yield previous;
     }
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", languageId: editable ? languageId : 0, languageAsianId: editable ? languageAsianId : 0, languageCsId: editable ? languageCsId : 0, list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, outlineLevel, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, sequenceField: resultDepth && resultField === "SEQ" && !pdf ? sequenceField : undefined, pageReference: resultDepth && resultField === "PAGEREF" ? pageReference : undefined, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment: alignment === "left" && direction === "ltr" ? undefined : alignment, direction, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, fontCs, autoKerning, characterSpacing, horizontalScale, hidden: paragraphEnd ? undefined : runHidden, smallCaps, caps, shadow, bold, boldCs, italicCs, italic, imprint, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), outline, underline, script, size: ruby?.size ?? fontSize / 2, sizeCs: fontSizeCs / 2, baselineRise: 0, position: textPosition || undefined, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", languageId: editable ? languageId : 0, languageAsianId: editable ? languageAsianId : 0, languageCsId: editable ? languageCsId : 0, list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, outlineLevel, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, sequenceField: resultDepth && resultField === "SEQ" ? sequenceField : undefined, pageReference: resultDepth && resultField === "PAGEREF" ? pageReference : undefined, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment: alignment === "left" && direction === "ltr" ? undefined : alignment, direction, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, fontCs, autoKerning, characterSpacing, horizontalScale, hidden: paragraphEnd ? undefined : runHidden, smallCaps, caps, shadow, bold, boldCs, italicCs, italic, imprint, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), outline, underline, script, size: ruby?.size ?? fontSize / 2, sizeCs: fontSizeCs / 2, baselineRise: 0, position: textPosition || undefined, value } as const;
     if (label) yield {...step, listLabel: true, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, strike: paragraphList?.levels[listLevel]?.strike ?? step.strike, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, sequenceField: undefined, formField: undefined};
     if (!storyDepth && paragraphEnd) paragraphStart = true;
     // Retain one lookahead character; importers materialize legacy spaces after resolving the font.

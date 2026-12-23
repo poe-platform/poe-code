@@ -1,0 +1,163 @@
+[
+  {
+    "name": "odt-explicit-restart",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\r 7 \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "d5c05e4fd37f824bd39fee34edb2a0cc41a76bcd9e6740b65f3fd8d5b56d8fb5",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:7",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      }
+    ],
+    "pdfText": "Figure 1: caption.\nFigure 7: caption.\nFigure 8: caption.\n",
+    "counterGlyphs": [
+      {
+        "text": "1",
+        "x": 91.15,
+        "y": 724.1
+      },
+      {
+        "text": "7",
+        "x": 91.15,
+        "y": 710.3
+      },
+      {
+        "text": "8",
+        "x": 91.15,
+        "y": 696.5
+      }
+    ]
+  },
+  {
+    "name": "docx-explicit-restart",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\r 7 \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "9a3ff07965cc9979e01192c6e9fc5677f00e3e9222b76fc0b768a8ca7a1836eb",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "fields": [],
+    "pdfText": "Figure 1: caption.\nFigure 7: caption.\nFigure 8: caption.\n",
+    "counterGlyphs": [
+      {
+        "text": "1",
+        "x": 102.3,
+        "y": 709.3
+      },
+      {
+        "text": "7",
+        "x": 102.3,
+        "y": 695.85
+      },
+      {
+        "text": "8",
+        "x": 102.3,
+        "y": 682.4
+      }
+    ]
+  },
+  {
+    "name": "odt-explicit-arabic",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "cd600073f988d8d9b85b6eb25f13ca21ab2de97fe155e9cdb80fe07b03ef7119",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      }
+    ],
+    "pdfText": "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n",
+    "counterGlyphs": []
+  },
+  {
+    "name": "odt-explicit-independent",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Table {\\field{\\*\\fldinst SEQ Table \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Table {\\field{\\*\\fldinst SEQ Table \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "3900946614f402429d3a2d6e36683e3ecf3e260613a2bc72c022e49e5324babc",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Table 99: caption.",
+      "Figure 99: caption.",
+      "Table 99: caption."
+    ],
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "numberFormat": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "numberFormat": "1",
+        "cache": "99"
+      }
+    ],
+    "pdfText": "Figure 1: caption.\nTable 1: caption.\nFigure 2: caption.\nTable 2: caption.\n",
+    "counterGlyphs": []
+  },
+  {
+    "name": "odt-plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure 1: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure 2: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure 3: caption.\\par}",
+    "inputSHA256": "91fd3c1ed548e0b501908a8b78802d45d7d112435871b7d4a30e97f6544afeb5",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "fields": [],
+    "pdfText": "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n",
+    "counterGlyphs": []
+  }
+]

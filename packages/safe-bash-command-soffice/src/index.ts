@@ -5829,7 +5829,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
       outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "sequence") {
-      const value = (sequenceCounters.get(step.name) ?? 0) + 1;
+      const value = step.restart ?? (sequenceCounters.get(step.name) ?? 0) + 1;
       sequenceCounters.set(step.name, value); next = steps.next(value);
     }
     else if (step.kind === "page-reference") {pageReferences = true; next = steps.next(referencePages ? referencePages.get(step.target) ?? 0 : undefined);}

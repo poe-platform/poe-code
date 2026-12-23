@@ -3625,11 +3625,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (active?.underline === 1) await finishJoinedUnderline();
             }
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
-              // RTF links complete a layout portion without changing glyph paint
-              // properties. The URI span also keeps annotation ownership scoped.
-              const rtfLinkBoundary = text instanceof RetainedRtfText && paintedStyle?.uri?.position !== active?.uri?.position;
-              if (rtfLinkBoundary) trackedGlyphs = undefined;
-              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && !rtfLinkBoundary && sameDocxRunProperties(paintedStyle, active);
+              // RTF links and sequence fields complete a layout portion without
+              // changing glyph paint properties.
+              const rtfPortionBoundary = text instanceof RetainedRtfText && (paintedStyle?.uri?.position !== active?.uri?.position
+                || (paintedStyle?.documentField?.name === "sequence" || active?.documentField?.name === "sequence")
+                && paintedStyle?.documentField?.id !== active?.documentField?.id);
+              if (rtfPortionBoundary) trackedGlyphs = undefined;
+              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && !rtfPortionBoundary && sameDocxRunProperties(paintedStyle, active);
               // Named style, authored font, size and text/underline colors end Writer portions;
               // decoration selections do not. Keep script, bidi and tracking guards.
               const kernedPortionBoundary = !odtBodyPaint && simpleUnderlineText && quantizedKerning && paintedStyle?.autoKerning
@@ -3677,7 +3679,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && (!wordSpacing || endnoteLayout) && paintedStyle
                 && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
-                && !paintedStyle.characterSpacing && (!paintedStyle.autoKerning || kernedPortionBoundary || rtfLinkBoundary) && !paintedStyle.smallCaps
+                && !paintedStyle.characterSpacing && (!paintedStyle.autoKerning || kernedPortionBoundary || rtfPortionBoundary) && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
                 if (kernedPortionBoundary && continuesRunKerning(paintedStyle, active)) {

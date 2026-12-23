@@ -1,6 +1,7 @@
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 
 export type ImageFormat =
+  | "group4"
   | "dcm"
   | "jbig"
   | "pix"

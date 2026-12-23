@@ -1,3 +1,4 @@
+import { encodeGroup4Image } from "./group4-output.js";
 import { isSfwBytes, readSfwHeader, decodeSfwImage } from "./sfw-input.js";
 import { isDjvuBytes, readDjvuHeader, decodeDjvuImage } from "./djvu-input.js";
 import { isRlaBytes, readRlaHeader, decodeRlaImage } from "./rla-input.js";
@@ -782,6 +783,7 @@ export function encodeImage(
       const data = encodePgm(img, options.netpbmDepth, options.netpbmAscii);
       return { data, format: "pgm", channels: 1 };
     }
+    case "group4": return { data: encodeGroup4Image(img), format: "group4", channels: 1 };
     case "pbm": {
       const data = encodePbm(img, options.netpbmAscii);
       return { data, format: "pbm", channels: 1 };

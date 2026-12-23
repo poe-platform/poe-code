@@ -39,7 +39,7 @@ it(`preserves note-local hyperlinks: ${name} (${route})`, async () => {
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds note hyperlink ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-note-hyperlinks/note-hyperlink-footnote-collision.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-note-internal-links/footnote.docx", import.meta.url)));
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -73,7 +73,7 @@ for (const mode of ["success", "input limit", "output limit", "storage", "publis
     assert.equal((await operation).exitCode, 0);
     assert.ok(chunks > 0);
     const parts = readZipArchiveEntries(await readFuseFile(fs, "/source.odt"));
-    assert.equal(["content.xml", "styles.xml"].flatMap(part => [...elements(parseXml(decode(parts.get(part))))]).filter(node => node.localName === "a").length, 2);
+    assert.equal(["content.xml", "styles.xml"].flatMap(part => [...elements(parseXml(decode(parts.get(part))))]).filter(node => node.localName === "a").length, 1);
   } else {
     await assert.rejects(operation, error => mode === "input limit" || mode === "output limit" ? error instanceof RangeError : error === failure);
     assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

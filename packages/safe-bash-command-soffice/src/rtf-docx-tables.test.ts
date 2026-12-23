@@ -69,7 +69,8 @@ for (const route of ["async", "file"] as const) it(`exposes editable tables thro
 });
 
 for (const route of ["sync", "command"] as const) it(`preserves empty cells, spaces, Unicode and escaped text (${route})`, async () => {
-  const input = encode(String.raw`{\rtf1 Before\par\trowd\trgaph0\trleft0\cellx2160\cellx4320\intbl A  & <B> \u233?\cell\cell\row\pard After}`);
+  // Declare the producer so legacy expanded-space compatibility is not selected.
+  const input = encode(String.raw`{\rtf1{\*\generator LibreOffice;}Before\par\trowd\trgaph0\trleft0\cellx2160\cellx4320\intbl A  & <B> \u233?\cell\cell\row\pard After}`);
   const actual = inspect(await convert(input, route));
   assert.deepEqual(actual.paragraphs, ["Before", "After"]);
   assert.deepEqual(actual.tables[0]?.rows, [["A  & <B> é", ""]]);

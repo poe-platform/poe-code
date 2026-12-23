@@ -13,6 +13,7 @@ import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-f
 import { StringValidation, stringValidationOption } from "./string-validation.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { parseMaxSize } from "./max-size.js";
+import { parseWebvttKind, webvttDisposition } from "./webvtt-kind.js";
 import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { probeConcat } from "./concat.js";
@@ -298,6 +299,7 @@ type AudioProbeInput = { bytes: Uint8Array; args: readonly string[] } | { audio:
 
 export type FfprobeFormatOptions = {
     printFormat: string;
+    webvttKind?: number | undefined;
     explicitFormat?: string | undefined;
     findStreamInfo?: boolean;
     bitexact?: boolean;
@@ -647,7 +649,9 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     return { ...row, tags };
   }
   function* prepareStream(row: unknown): Generator<FormatPart, Record<string, unknown> | undefined> {
-    const stream = row as MediaProbeSourceStream;
+    let stream = row as MediaProbeSourceStream;
+    if (probe.format?.format_name === "webvtt" && opts.webvttKind !== undefined)
+      stream = { ...stream, disposition: webvttDisposition(opts.webvttKind) };
     const selection = matchesStream(stream);
     if (typeof selection !== "boolean") yield selection;
     if (!(typeof selection === "boolean" ? selection : selection.matches)) return;
@@ -1062,7 +1066,7 @@ function parseProbeArguments(args: readonly string[]) {
   let showLog = 0;
   let showPrivateData = true;
   let bitexact = false;
-  let webvttKind: string | undefined;
+  let webvttKind: number | undefined;
   let useTfdt = true;
   let exportXmp = false;
   let ignoreLength = false, exportPathMetadata = false, segmentTimeMetadata = false, safe = true;
@@ -1142,8 +1146,7 @@ function parseProbeArguments(args: readonly string[]) {
       else segmentTimeMetadata = enabled === "1";
     }
     else if (arg === "-kind") {
-      webvttKind = value();
-      if (!["subtitles", "captions", "descriptions", "metadata"].includes(webvttKind)) throw new Error("-kind requires subtitles, captions, descriptions or metadata");
+      webvttKind = parseWebvttKind(value());
     }
     else if (arg === "-use_tfdt") {
       const clock = value().toLowerCase();
@@ -1697,7 +1700,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           return { exitCode: 0 };
         }
         const { findStreamInfo, ignoreLoop, printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
-          selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
+          selectStreams, showEntries, countFrames, countPackets, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat, budget);
         if (!inputTarget) {
           await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation, budget),
@@ -1855,7 +1858,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             if (!probeResult) {
               const resolveResource = await loadManifestResources(plugin, bytes, inputTarget, context.cwd, readInput, budget, allowedExtensions);
               const probeOptions = {
-                webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget) && !inlineInput,
+                useTfdt, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget) && !inlineInput,
                 resolveResource,
                 filename: inputTarget,
                 limits: options.limits,
@@ -2025,7 +2028,7 @@ export function evalSyncFfprobe(
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop || parsed.loop || parsed.maxAlloc !== undefined) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,
-      countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, patternType, tsFromFile, exportPathMetadata } = parsed;
+      countFrames, countPackets, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, patternType, tsFromFile, exportPathMetadata } = parsed;
     if (explicitFormat === "lavfi" || new StringValidation(printFormat).requested) return undefined;
     if (!inputTarget) return Array.from(formatFfprobeResultChunks({ streams: [], chapters: [] }, parsed)).join("");
     const imagePlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : registry.findByFilename(inputTarget);
@@ -2049,7 +2052,7 @@ export function evalSyncFfprobe(
           new DataView(box.payload.buffer, box.payload.byteOffset, box.payload.byteLength).getUint32(4) > 1)))) return undefined;
     const raw = explicitFormat === "rawvideo" ? probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget) : undefined;
     const probeOptions = {
-      webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget),
+      useTfdt, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget),
       filename: inputTarget,
       budget,
       showPackets: showPackets || countPackets,

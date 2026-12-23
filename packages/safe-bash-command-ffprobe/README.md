@@ -40,6 +40,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+For standalone WebVTT, `-kind` accepts `subtitles`, `captions`, `descriptions`, `metadata`, or a decimal disposition mask from `0` to `2147483647`. For example, `-kind 196608` sets both captions and descriptions. It leaves dispositions declared by containers such as WebM unchanged.
+
 `-f lavfi` inspects finite single `sine`, `color`, and `testsrc` sources without input files. For example, `ffprobe -f lavfi -i sine=frequency=440:sample_rate=8000:duration=0.128 -count_frames -show_streams -of json` reports one mono PCM frame. Named source options support `duration` (`d`), audio `frequency` (`f`), `sample_rate` (`r`), and `samples_per_frame`, or video `size` (`s`) and integer or rational `rate` (`r`). Duration is required and expressed in seconds. Packet/frame metadata is produced incrementally with resource limits and cancellation; filter chains, other source options, and packet payload inspection are rejected.
 
 `-max_alloc 16777216` caps each accounted media allocation at 16 MiB without increasing the configured total memory budget. Values must be nonnegative safe integers in bytes; the last occurrence wins. Accounting follows the portable engine's reservations, not native FFmpeg allocator internals.

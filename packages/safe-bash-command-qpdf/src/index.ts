@@ -2821,7 +2821,11 @@ function* executeQpdfCli(
               const fullKey = keyExpandMap[entry.key.decoded] ?? entry.key.decoded;
               let val = entry.value;
               if (fullKey === "ColorSpace" && val.kind === "name") {
-                val = cosName(csExpandMap[val.decoded] ?? val.decoded);
+                if (csExpandMap[val.decoded]) val = cosName(csExpandMap[val.decoded]!);
+                else if (!["DeviceGray", "DeviceRGB", "DeviceCMYK", "Pattern"].includes(val.decoded)) {
+                  const colorSpaces = workingDoc.cos.resolveDict(dictGet(pageRes, "ColorSpace"));
+                  if (colorSpaces) val = dictGet(colorSpaces, val.decoded) ?? val;
+                }
               } else if (fullKey === "Filter" && val.kind === "name") {
                 val = cosName(filterExpandMap[val.decoded] ?? val.decoded);
               }

@@ -1,0 +1,42 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "note": "Field identity and bookmark range match the recorded ODT. Preserve the authored cache; layout evaluation is outside DOCX to ODT preservation.",
+  "cases": [
+    {
+      "id": "simple-target-later",
+      "sourceSha256": "2f1c096334a9bab155d93dd6d5b2b86813a1b6e6143def0ed1cb4a123781437f",
+      "oracleSha256": "da32cefb4f4b620404a414c1212d8f641278293cb02c109a0dfa645d53b0f081",
+      "target": "Topic",
+      "format": "page",
+      "layoutResult": "8",
+      "sourceCache": "77"
+    },
+    {
+      "id": "complex-target-later",
+      "sourceSha256": "02d5bd65a34c90f440578eed5e4eb8d1d10e0b9aa5a4e6815eacd208e6cbdbb6",
+      "oracleSha256": "ca0bf7df7dadd847ec56cb791af94af756901a31fd04e345e0a67d6ee565d9b0",
+      "target": "Topic",
+      "format": "page",
+      "layoutResult": "8",
+      "sourceCache": "77"
+    },
+    {
+      "id": "complex-target-first",
+      "sourceSha256": "0c7267f07a59c7df2855967d971180d42c5b1564e1ea0b17124944438506b2c3",
+      "oracleSha256": "f3d9044dfb95a1199fa29344cd8ceb1c11704385ab24f98fa6067cde7f822e99",
+      "target": "Topic",
+      "format": "page",
+      "layoutResult": "7",
+      "sourceCache": "77"
+    },
+    {
+      "id": "simple-missing",
+      "sourceSha256": "587dd37573bc1666aae85568bd7a5e8fd7fbd8b2cc62827562a865ffcc26849f",
+      "oracleSha256": "e78168d0316787a6e87ef60e3aa845dd26f59881e456cf35dfd30d17e914bde1",
+      "target": "Missing",
+      "format": "page",
+      "layoutResult": "Error: Reference source not found",
+      "sourceCache": "77"
+    }
+  ]
+}

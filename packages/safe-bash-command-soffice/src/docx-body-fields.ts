@@ -110,6 +110,21 @@ export function docxReferenceInstruction(instruction: string): string | undefine
   if (name && !name.includes('"') && !name.includes("\\")) return name;
 }
 
+/** Keep page references live without resolving the bookmark's layout. */
+export function docxPageReferenceInstruction(instruction: string): string | undefined {
+  if (instruction.includes("\0")) return;
+  const words = docxFieldWords(instruction);
+  if (words[0]?.toUpperCase() !== "PAGEREF" || !words[1]) return;
+  const target = words[1].startsWith('"') && words[1].endsWith('"') ? words[1].slice(1, -1) : words[1];
+  if (!target || target.includes('"') || target.includes("\\")) return;
+  for (let index = 2; index < words.length; index++) {
+    if (words[index] === "\\h") continue;
+    if (words[index] === "\\*" && words[++index]?.toUpperCase() === "MERGEFORMAT") continue;
+    return;
+  }
+  return target;
+}
+
 /** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
 export function docxArithmeticInstruction(instruction: string, listSeparator = ",", decimalSymbol = ".", above?: string): string | undefined {
   if (instruction.length > 256) return;
@@ -471,6 +486,11 @@ export class DocxBodyFields {
   get stringReference(): Extract<DocxDocumentField, {name: "variable-get"}> | undefined {
     const variable = this.depth === 1 && this.result ? docxReferenceInstruction(this.instruction) : undefined;
     return variable === undefined ? undefined : {name: "variable-get", id: this.id, fixed: false, variable};
+  }
+
+  get pageReference(): Extract<DocxDocumentField, {name: "bookmark-page"}> | undefined {
+    const target = this.depth === 1 && this.result ? docxPageReferenceInstruction(this.instruction) : undefined;
+    return target === undefined ? undefined : {name: "bookmark-page", id: this.id, fixed: false, target};
   }
 
   get stringInput(): Extract<DocxDocumentField, {name: "variable-input"}> | undefined {

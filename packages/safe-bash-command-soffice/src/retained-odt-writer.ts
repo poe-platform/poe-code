@@ -489,10 +489,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(output, '">');
         inputAnswer = undefined;
       } else if (documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "style-ref" || documentField?.name === "table-formula" && documentField.result !== undefined) decoder.decode();
-      else await append(output, (documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") ? escape(decoder.decode()) : text(decoder.decode()));
-      if (documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") {
+      else await append(output, (documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get" || documentField?.name === "bookmark-page") ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get" || documentField?.name === "bookmark-page") {
         if (documentField.name === "sequence" && documentField.formulaFromCache) await append(output, '">');
-        await append(output, `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name}>`);
+        await append(output, `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
         documentField = undefined;
       }
       if (current?.pageField === "PAGE") await append(output, "</text:page-number>");
@@ -513,7 +513,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // Writer imports these field caches from direct character data only.
       // Keep the retained closure formatting outside the whole field, including
       // when its cache crosses text chunks.
-      if ((documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") && documentField.id === active?.documentField?.id) return;
+      if ((documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get" || documentField?.name === "bookmark-page") && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -613,7 +613,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
         }
         if (documentField?.id !== active?.documentField?.id) {
-          if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name}>`);
+          if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
           documentField = active?.documentField;
           if (documentField?.name === "section-pages") {
             await append(output, odtSectionStart(documentField.instruction, 66));
@@ -643,7 +643,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(output, '"/>');
             }
             await append(output, "</field:fieldmark-start><field:fieldmark-separator/>");
-          } else if (documentField && !documentField.fixed && documentField.name !== "word-count" && documentField.name !== "character-count" && documentField.name !== "bibliography-mark" && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "style-ref" && documentField.name !== "text-input" && documentField.name !== "sequence" && documentField.name !== "user-defined" && documentField.name !== "table-formula" && documentField.name !== "variable-set" && documentField.name !== "variable-input" && documentField.name !== "variable-get") await append(output, `<text:${documentField.name}>`);
+          } else if (documentField && !documentField.fixed && documentField.name !== "word-count" && documentField.name !== "character-count" && documentField.name !== "bibliography-mark" && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "style-ref" && documentField.name !== "text-input" && documentField.name !== "sequence" && documentField.name !== "user-defined" && documentField.name !== "table-formula" && documentField.name !== "variable-set" && documentField.name !== "variable-input" && documentField.name !== "variable-get" && documentField.name !== "bookmark-page") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -739,6 +739,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             }
           } else if (documentField?.name === "variable-get") {
             await append(output, `<text:variable-get text:name="${escape(documentField.variable)}">`);
+          } else if (documentField?.name === "bookmark-page") {
+            await append(output, `<text:bookmark-ref text:reference-format="page" text:ref-name="${escape(documentField.target)}">`);
           } else if (documentField?.name === "table-formula") {
             dataStyles.add("N0");
             await append(output, `<text:table-formula text:formula="ooow:${escape(documentField.formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" style:data-style-name="N0">`);
@@ -844,7 +846,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(output, `<text:alphabetical-index-mark text:string-value=" " text:key1="${key}"/>`);
         }
         // Empty citations and field caches still own a semantic anchor, including at paragraph end.
-        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "section-pages" || run.value.documentField?.name === "section" || run.value.documentField?.name === "word-count" || run.value.documentField?.name === "character-count" || run.value.documentField?.name === "bibliography-mark" || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get" || run.value.documentField?.name === "style-ref")) {
+        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "section-pages" || run.value.documentField?.name === "section" || run.value.documentField?.name === "word-count" || run.value.documentField?.name === "character-count" || run.value.documentField?.name === "bibliography-mark" || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get" || run.value.documentField?.name === "bookmark-page" || run.value.documentField?.name === "style-ref")) {
           // At a shared text offset, XML position orders empty anchors and pictures.
           if (run.value.endnote) await insertPictures(run.value.endnote.source);
           await activate(run.value);
@@ -893,7 +895,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             else if (citationTitle) await append(citationTitle, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
             else if (inputAnswer) await append(inputAnswer, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
             else if (documentField?.name === "sequence" && documentField.formulaFromCache) await append(output, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
-            else if (documentField?.name !== "style-ref" && documentField?.name !== "word-count" && documentField?.name !== "character-count" && (documentField?.name !== "table-formula" || documentField.result === undefined)) await append(output, (documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") ? escape(value) : text(value));
+            else if (documentField?.name !== "style-ref" && documentField?.name !== "word-count" && documentField?.name !== "character-count" && (documentField?.name !== "table-formula" || documentField.result === undefined)) await append(output, (documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get" || documentField?.name === "bookmark-page") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }
@@ -904,7 +906,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await insertPictures();
       await close();
       await finishRuby();
-      if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name}>`);
+      if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
       if (odtControl) await append(output, "</loext:content-control>");
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }

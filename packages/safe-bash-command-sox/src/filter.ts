@@ -61,7 +61,8 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
   } else {
     let index = 0;
     const constantSkirt = effect === "bandpass" && args[0] === "-c";
-    if (constantSkirt) index++;
+    const noise = effect === "band" && args[0] === "-n";
+    if (constantSkirt || noise) index++;
     const poles = ["highpass", "lowpass"].includes(effect) && args[0] === "-1" ? 1 : 2;
     if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
     const shelf = effect === "bass" || effect === "treble";
@@ -86,7 +87,9 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       // The authors are not responsible for the consequences of using this software.
       a2 = Math.exp(-2 * Math.PI * bandwidth / pcm.sampleRate);
       a1 = -4 * a2 / (1 + a2) * Math.cos(omega);
-      b0 = Math.sqrt(1 - a1 * a1 / (4 * a2)) * (1 - a2);
+      b0 = noise
+        ? Math.sqrt(((1 + a2) * (1 + a2) - a1 * a1) * (1 - a2) / (1 + a2))
+        : Math.sqrt(1 - a1 * a1 / (4 * a2)) * (1 - a2);
       b1 = 0;
       if (!Number.isFinite(b0)) throw new Error("Invalid filter width");
     } else if (poles === 1) {

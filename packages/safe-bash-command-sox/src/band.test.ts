@@ -69,7 +69,7 @@ it("keeps filter state independent for each channel", async () => {
 it.each([
   ["NaN", "1q"], ["Infinity", "1q"], ["4000", "1q"], ["0", "1q"],
   ["2000", "NaNq"], ["2000", "Infinityq"], ["2000", "0q"], ["2000", "-1q"],
-  ["2000", "1e300o"], ["2000", "1e300h"], ["2000", "1e300k"], ["-n", "2000"], ["-1", "2000"], ["2000", "1q", "extra"]
+  ["2000", "1e300o"], ["2000", "1e300h"], ["2000", "1e300k"], ["-1", "2000"], ["2000", "1q", "extra"]
 ])("rejects invalid band parameters %j %j without replacing output", async (...args) => {
   const result = await run(["band", ...args]);
   expect(result.exitCode).toBe(1);

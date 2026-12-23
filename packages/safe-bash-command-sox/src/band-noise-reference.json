@@ -1,0 +1,553 @@
+{
+  "source": "SoX 14.4.2, signed PCM output, dithering disabled",
+  "inputs": [
+    "524946463400000057415645666d74201000000001000100401f0000007d000004002000646174611000000000000020000000000000000000000000",
+    "524946462c01000057415645666d74201000000001000200803e000000f401000800200064617461080100000000002000000000363f540100000020f46e7e026d82eb02cfb25903ca21b203e9efca03e9efca03b326c4032e5e3103ec2d460312a3010218986002418b7300acc62f015439d0fef267d9ff33b664fd90ce87fe1aca73fc33b664fdc8b729fcde1a94fcde1a94fc24c62ffce8679ffd191f44fc8d831affd2a1cefc16c8bf00ff2ebefd01d14102c629f5fecfb25903e1204d007602d4032c8f9b0195479a033f1db7023f1db702b6bd7c03363f54017602d4031fdfb2ffca21b20370aa1ffecb4b1b0335b4e4fcd42522024dd93bfc737ce500191f44fcbf748cff8600fcfc8db541fe8db541feb1212efdf267d9ff1aca73fc70317801c8b729fc4fded102ca1259fc36eda603"
+  ],
+  "cases": [
+    {
+      "name": "1ch/default/pitched/16",
+      "input": 0,
+      "args": [
+        "band",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "6911000010f80000"
+    },
+    {
+      "name": "1ch/default/pitched/32",
+      "input": 0,
+      "args": [
+        "band",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "72f468110000000083e70ff800000000"
+    },
+    {
+      "name": "1ch/default/noise/16",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "7b1c000004f30000"
+    },
+    {
+      "name": "1ch/default/noise/32",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "58f97a1c0000000058c403f300000000"
+    },
+    {
+      "name": "1ch/h/pitched/16",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "2000h"
+      ],
+      "bits": 16,
+      "output": "59190000bbfa0000"
+    },
+    {
+      "name": "1ch/h/pitched/32",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "2000h"
+      ],
+      "bits": 32,
+      "output": "ee0c591900000000160fbbfa00000000"
+    },
+    {
+      "name": "1ch/h/noise/16",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000h"
+      ],
+      "bits": 16,
+      "output": "4d1f00007ef90000"
+    },
+    {
+      "name": "1ch/h/noise/32",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000h"
+      ],
+      "bits": 32,
+      "output": "830a4d1f000000009f407ef900000000"
+    },
+    {
+      "name": "1ch/bare/pitched/16",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "59190000bbfa0000"
+    },
+    {
+      "name": "1ch/bare/pitched/32",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "ee0c591900000000160fbbfa00000000"
+    },
+    {
+      "name": "1ch/bare/noise/16",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "4d1f00007ef90000"
+    },
+    {
+      "name": "1ch/bare/noise/32",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "830a4d1f000000009f407ef900000000"
+    },
+    {
+      "name": "1ch/k/pitched/16",
+      "input": 0,
+      "args": [
+        "band",
+        "2k",
+        "2k"
+      ],
+      "bits": 16,
+      "output": "59190000bbfa0000"
+    },
+    {
+      "name": "1ch/k/pitched/32",
+      "input": 0,
+      "args": [
+        "band",
+        "2k",
+        "2k"
+      ],
+      "bits": 32,
+      "output": "ee0c591900000000160fbbfa00000000"
+    },
+    {
+      "name": "1ch/k/noise/16",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2k",
+        "2k"
+      ],
+      "bits": 16,
+      "output": "4d1f00007ef90000"
+    },
+    {
+      "name": "1ch/k/noise/32",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2k",
+        "2k"
+      ],
+      "bits": 32,
+      "output": "830a4d1f000000009f407ef900000000"
+    },
+    {
+      "name": "1ch/q/pitched/16",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "1q"
+      ],
+      "bits": 16,
+      "output": "59190000bbfa0000"
+    },
+    {
+      "name": "1ch/q/pitched/32",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "1q"
+      ],
+      "bits": 32,
+      "output": "ee0c591900000000160fbbfa00000000"
+    },
+    {
+      "name": "1ch/q/noise/16",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1q"
+      ],
+      "bits": 16,
+      "output": "4d1f00007ef90000"
+    },
+    {
+      "name": "1ch/q/noise/32",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1q"
+      ],
+      "bits": 32,
+      "output": "830a4d1f000000009f407ef900000000"
+    },
+    {
+      "name": "1ch/o/pitched/16",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "1o"
+      ],
+      "bits": 16,
+      "output": "76150000eff80000"
+    },
+    {
+      "name": "1ch/o/pitched/32",
+      "input": 0,
+      "args": [
+        "band",
+        "2000",
+        "1o"
+      ],
+      "bits": 32,
+      "output": "b6327615000000006fa4eef800000000"
+    },
+    {
+      "name": "1ch/o/noise/16",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1o"
+      ],
+      "bits": 16,
+      "output": "371e00000df60000"
+    },
+    {
+      "name": "1ch/o/noise/32",
+      "input": 0,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1o"
+      ],
+      "bits": 32,
+      "output": "5708371e00000000f3af0cf600000000"
+    },
+    {
+      "name": "2ch/default/pitched/16",
+      "input": 1,
+      "args": [
+        "band",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "7c070000d8087c079d053809360151067afede0154fe9cfee3ff9ffd8f0156fe21026eff5701ddffbfff66ff32fe83fe51fde8fd44fd10fed2fdfffe9efe57005eff9701f8ff5f0276008602ed001e0261015901c3016a00f9017fffed01b4fe970123fe0301dffd4a00f5fd8bff67fee0fe27ff5efe130011fe010101fec1012cfe2d02"
+    },
+    {
+      "name": "2ch/default/pitched/32",
+      "input": 1,
+      "args": [
+        "band",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "a6487c0700000000f23ed808a6487c076ac19c056783370975b635019957510629117afe60c0dd018fdd53fe39c79bfefc44e3ffa4729ffdf7b28e0132c855fed5fe200200f26dff181457019631ddffc020bfff777d66ffce4a32fe8ab782fe548b50fd5815e8fdd9aa43fded1e10fed82dd2fd42dcfefea3be9dfe398b56007ea05dffe274970131acf7ff7db75e0217307600b4cd85029da2ec002e501e02c29260013ecc580177ffc201647d6a00e855f901008b7eff21e6ec01a625b4fe10bf9601720c23fe0ea5020179cbdefda4e649007ae4f4fdc4938aff852f67fecfd5dffe09c126ffd3e75dfe875813000b7b11fe04bf00011fc200fe1980c00143602cfedea52c02"
+    },
+    {
+      "name": "2ch/default/noise/16",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "4b1100006f144b11f80c4b15cc02990e7bfc500423fcc9fcbeff82fa990327fceb04affe1903b0ff6aff9dfed5fb8ffcccf92afbaef986fbf7faaefdcefcc80089fead03edff7a051101d4052302e5042f031d031204f6009004d5fe730401fdac03b2fb560214fbab0047fbf1fe4ffc66fd0afe3afc2d0089fb510263fb0c04c8fb0605"
+    },
+    {
+      "name": "2ch/default/noise/32",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "bd6d4b11000000006a5e6f14bd6d4b11d283f70c197a4b155b91cb022abf980ee2167bfc02cf4f04dbd322fcfdf9c8fcca9ebdff78fc81fa002a99036d4127fcb52beb043c8daefe2ba818032a95afff341e6affb5539dfe5442d5fb0a138ffc7cafcbf920ce29fb39efadf9044f86fb6d32f7fafbe5adfd1785cdfcf7f3c7006cd988fec965ad039dc2ecffeec57905691011018714d4054dba22023ff9e40408982e0319a11c031dff11046109f600238a8f043be6d4fe44ce7204674701fdb3c1ab03380ab2fb419455023d5814fb17beaa00516647fb1bb4f0fe1f774ffc8f3766fdd5110afe41063afc71b22c004e7389fb4c31510290d062fbe8390c041697c7fbc9170605"
+    },
+    {
+      "name": "2ch/h/pitched/16",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "2000h"
+      ],
+      "bits": 16,
+      "output": "240d0000300c240dd405d70cfb00e606c5ffd001e500c6ff3e02ccff8e021c00ba01b4ff4e009efee1fe74fdccfdcdfc28fdecfcebfcc1fd09fd0cff77fd7d002efecb011effbe022c002f0337010d031d025d02c00240010b03e8fff60293fe830281fdc001e5fcc600dafcb4ff64fdabfe68feccfdb8ff33fd1401f3fc3e0213fdff02"
+    },
+    {
+      "name": "2ch/h/pitched/32",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "2000h"
+      ],
+      "bits": 32,
+      "output": "6e65240d00000000a9ba2f0c6e65240d0186d3052efdd60c56f4fa00da0ae606f0fec4ff9f5ad001ad49e50098c7c5ff0c3a3e027fa9cbff98058e02d6a31b000f3eba010c96b3ff6bab4d000aaa9dfe0ba9e0fe67fe73fd1407ccfdeca0ccfc19c027fd38ccebfc3f2aebfc097ec1fd3fc208fdb6410cffd17a77fd2acf7c0077702efe66fcca01d1ba1dffa3e3bd028b862b0059e82e0300be3601068e0c0314df1c02684d5d025a09c002b6fe3f0193790b03e5c6e7ffc8fcf502776093fed29c82028b7581fdc1e4bf0131b1e4fcbff9c500b31fdafcd5b0b3ffebc163fd43dbaafeee3f68fe1229ccfd31aab7ffa12033fd9b561401c9b1f2fc22363e0272d812fd2194fe02"
+    },
+    {
+      "name": "2ch/h/noise/16",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000h"
+      ],
+      "bits": 16,
+      "output": "9b160000f6149b16050a1516b001dd0b9bff1f038a019cffdc03a6ff65043000f9027dff86009ffd12fe9ffb36fc7ffa1bfbb4fab3fa24fce6fa5dfea5fbd700dffc15037bfeb7044b007a0516023f05a2031104bb0426023d05d6ff18058dfd5104b6fb0203a8fa550196fa7dff83fbb5fd43fd36fc84ff2ffbdb01c0fadc03f8fa2605"
+    },
+    {
+      "name": "2ch/h/noise/32",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000h"
+      ],
+      "bits": 32,
+      "output": "56879a1600000000deb7f51456879a162e51050ac2641516d09faf017f78dd0b56849aff20a81e03f15b8a0174dd9bff58a1db0380fba5ff50df6404f3892f0059a0f802cb927cff1a96850025919efdafcb11fe2a989efbb00136fce7bc7efa08761bfbbd58b4fa2942b3faf5e223fc5b28e6fa43c75cfe0f97a4fbcaa9d6009244dffc8f6c1503b2d47afe6b33b70468dc4a00af9579057e7416020d803e05e942a20304141104e5e4ba04835e260294a43c058856d6ff99af170595df8cfdc93f510402c1b5fb8f5802032420a8fa19815401e1f295fadcc07cff4cab82fbbc41b5fda0b242fd263c36fca79683ff62072ffb6448db016435c0fa9e9adb038f81f7fa52762605"
+    },
+    {
+      "name": "2ch/bare/pitched/16",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "240d0000300c240dd405d70cfb00e606c5ffd001e500c6ff3e02ccff8e021c00ba01b4ff4e009efee1fe74fdccfdcdfc28fdecfcebfcc1fd09fd0cff77fd7d002efecb011effbe022c002f0337010d031d025d02c00240010b03e8fff60293fe830281fdc001e5fcc600dafcb4ff64fdabfe68feccfdb8ff33fd1401f3fc3e0213fdff02"
+    },
+    {
+      "name": "2ch/bare/pitched/32",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "6e65240d00000000a9ba2f0c6e65240d0186d3052efdd60c56f4fa00da0ae606f0fec4ff9f5ad001ad49e50098c7c5ff0c3a3e027fa9cbff98058e02d6a31b000f3eba010c96b3ff6bab4d000aaa9dfe0ba9e0fe67fe73fd1407ccfdeca0ccfc19c027fd38ccebfc3f2aebfc097ec1fd3fc208fdb6410cffd17a77fd2acf7c0077702efe66fcca01d1ba1dffa3e3bd028b862b0059e82e0300be3601068e0c0314df1c02684d5d025a09c002b6fe3f0193790b03e5c6e7ffc8fcf502776093fed29c82028b7581fdc1e4bf0131b1e4fcbff9c500b31fdafcd5b0b3ffebc163fd43dbaafeee3f68fe1229ccfd31aab7ffa12033fd9b561401c9b1f2fc22363e0272d812fd2194fe02"
+    },
+    {
+      "name": "2ch/bare/noise/16",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000"
+      ],
+      "bits": 16,
+      "output": "9b160000f6149b16050a1516b001dd0b9bff1f038a019cffdc03a6ff65043000f9027dff86009ffd12fe9ffb36fc7ffa1bfbb4fab3fa24fce6fa5dfea5fbd700dffc15037bfeb7044b007a0516023f05a2031104bb0426023d05d6ff18058dfd5104b6fb0203a8fa550196fa7dff83fbb5fd43fd36fc84ff2ffbdb01c0fadc03f8fa2605"
+    },
+    {
+      "name": "2ch/bare/noise/32",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "2000"
+      ],
+      "bits": 32,
+      "output": "56879a1600000000deb7f51456879a162e51050ac2641516d09faf017f78dd0b56849aff20a81e03f15b8a0174dd9bff58a1db0380fba5ff50df6404f3892f0059a0f802cb927cff1a96850025919efdafcb11fe2a989efbb00136fce7bc7efa08761bfbbd58b4fa2942b3faf5e223fc5b28e6fa43c75cfe0f97a4fbcaa9d6009244dffc8f6c1503b2d47afe6b33b70468dc4a00af9579057e7416020d803e05e942a20304141104e5e4ba04835e260294a43c058856d6ff99af170595df8cfdc93f510402c1b5fb8f5802032420a8fa19815401e1f295fadcc07cff4cab82fbbc41b5fda0b242fd263c36fca79683ff62072ffb6448db016435c0fa9e9adb038f81f7fa52762605"
+    },
+    {
+      "name": "2ch/k/pitched/16",
+      "input": 1,
+      "args": [
+        "band",
+        "2k",
+        "2k"
+      ],
+      "bits": 16,
+      "output": "240d0000300c240dd405d70cfb00e606c5ffd001e500c6ff3e02ccff8e021c00ba01b4ff4e009efee1fe74fdccfdcdfc28fdecfcebfcc1fd09fd0cff77fd7d002efecb011effbe022c002f0337010d031d025d02c00240010b03e8fff60293fe830281fdc001e5fcc600dafcb4ff64fdabfe68feccfdb8ff33fd1401f3fc3e0213fdff02"
+    },
+    {
+      "name": "2ch/k/pitched/32",
+      "input": 1,
+      "args": [
+        "band",
+        "2k",
+        "2k"
+      ],
+      "bits": 32,
+      "output": "6e65240d00000000a9ba2f0c6e65240d0186d3052efdd60c56f4fa00da0ae606f0fec4ff9f5ad001ad49e50098c7c5ff0c3a3e027fa9cbff98058e02d6a31b000f3eba010c96b3ff6bab4d000aaa9dfe0ba9e0fe67fe73fd1407ccfdeca0ccfc19c027fd38ccebfc3f2aebfc097ec1fd3fc208fdb6410cffd17a77fd2acf7c0077702efe66fcca01d1ba1dffa3e3bd028b862b0059e82e0300be3601068e0c0314df1c02684d5d025a09c002b6fe3f0193790b03e5c6e7ffc8fcf502776093fed29c82028b7581fdc1e4bf0131b1e4fcbff9c500b31fdafcd5b0b3ffebc163fd43dbaafeee3f68fe1229ccfd31aab7ffa12033fd9b561401c9b1f2fc22363e0272d812fd2194fe02"
+    },
+    {
+      "name": "2ch/k/noise/16",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2k",
+        "2k"
+      ],
+      "bits": 16,
+      "output": "9b160000f6149b16050a1516b001dd0b9bff1f038a019cffdc03a6ff65043000f9027dff86009ffd12fe9ffb36fc7ffa1bfbb4fab3fa24fce6fa5dfea5fbd700dffc15037bfeb7044b007a0516023f05a2031104bb0426023d05d6ff18058dfd5104b6fb0203a8fa550196fa7dff83fbb5fd43fd36fc84ff2ffbdb01c0fadc03f8fa2605"
+    },
+    {
+      "name": "2ch/k/noise/32",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2k",
+        "2k"
+      ],
+      "bits": 32,
+      "output": "56879a1600000000deb7f51456879a162e51050ac2641516d09faf017f78dd0b56849aff20a81e03f15b8a0174dd9bff58a1db0380fba5ff50df6404f3892f0059a0f802cb927cff1a96850025919efdafcb11fe2a989efbb00136fce7bc7efa08761bfbbd58b4fa2942b3faf5e223fc5b28e6fa43c75cfe0f97a4fbcaa9d6009244dffc8f6c1503b2d47afe6b33b70468dc4a00af9579057e7416020d803e05e942a20304141104e5e4ba04835e260294a43c058856d6ff99af170595df8cfdc93f510402c1b5fb8f5802032420a8fa19815401e1f295fadcc07cff4cab82fbbc41b5fda0b242fd263c36fca79683ff62072ffb6448db016435c0fa9e9adb038f81f7fa52762605"
+    },
+    {
+      "name": "2ch/q/pitched/16",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "1q"
+      ],
+      "bits": 16,
+      "output": "240d0000300c240dd405d70cfb00e606c5ffd001e500c6ff3e02ccff8e021c00ba01b4ff4e009efee1fe74fdccfdcdfc28fdecfcebfcc1fd09fd0cff77fd7d002efecb011effbe022c002f0337010d031d025d02c00240010b03e8fff60293fe830281fdc001e5fcc600dafcb4ff64fdabfe68feccfdb8ff33fd1401f3fc3e0213fdff02"
+    },
+    {
+      "name": "2ch/q/pitched/32",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "1q"
+      ],
+      "bits": 32,
+      "output": "6e65240d00000000a9ba2f0c6e65240d0186d3052efdd60c56f4fa00da0ae606f0fec4ff9f5ad001ad49e50098c7c5ff0c3a3e027fa9cbff98058e02d6a31b000f3eba010c96b3ff6bab4d000aaa9dfe0ba9e0fe67fe73fd1407ccfdeca0ccfc19c027fd38ccebfc3f2aebfc097ec1fd3fc208fdb6410cffd17a77fd2acf7c0077702efe66fcca01d1ba1dffa3e3bd028b862b0059e82e0300be3601068e0c0314df1c02684d5d025a09c002b6fe3f0193790b03e5c6e7ffc8fcf502776093fed29c82028b7581fdc1e4bf0131b1e4fcbff9c500b31fdafcd5b0b3ffebc163fd43dbaafeee3f68fe1229ccfd31aab7ffa12033fd9b561401c9b1f2fc22363e0272d812fd2194fe02"
+    },
+    {
+      "name": "2ch/q/noise/16",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1q"
+      ],
+      "bits": 16,
+      "output": "9b160000f6149b16050a1516b001dd0b9bff1f038a019cffdc03a6ff65043000f9027dff86009ffd12fe9ffb36fc7ffa1bfbb4fab3fa24fce6fa5dfea5fbd700dffc15037bfeb7044b007a0516023f05a2031104bb0426023d05d6ff18058dfd5104b6fb0203a8fa550196fa7dff83fbb5fd43fd36fc84ff2ffbdb01c0fadc03f8fa2605"
+    },
+    {
+      "name": "2ch/q/noise/32",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1q"
+      ],
+      "bits": 32,
+      "output": "56879a1600000000deb7f51456879a162e51050ac2641516d09faf017f78dd0b56849aff20a81e03f15b8a0174dd9bff58a1db0380fba5ff50df6404f3892f0059a0f802cb927cff1a96850025919efdafcb11fe2a989efbb00136fce7bc7efa08761bfbbd58b4fa2942b3faf5e223fc5b28e6fa43c75cfe0f97a4fbcaa9d6009244dffc8f6c1503b2d47afe6b33b70468dc4a00af9579057e7416020d803e05e942a20304141104e5e4ba04835e260294a43c058856d6ff99af170595df8cfdc93f510402c1b5fb8f5802032420a8fa19815401e1f295fadcc07cff4cab82fbbc41b5fda0b242fd263c36fca79683ff62072ffb6448db016435c0fa9e9adb038f81f7fa52762605"
+    },
+    {
+      "name": "2ch/o/pitched/16",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "1o"
+      ],
+      "bits": 16,
+      "output": "fd090000b80afd091906370b2f01fc06e8fef4015eff01ffff007afe220224ff00029fffca0049ff35ff60feebfd89fd3dfd53fd28fde9fd7dfd1aff0bfe8200b8febe017aff8d024a00d4021a019302d101e2015502e1008e02bbff7402a2fe0802c6fd5b0150fd830057fd9cffdcfdc2fec6fe11feebff9cfd140172fd0a0299fda002"
+    },
+    {
+      "name": "2ch/o/pitched/32",
+      "input": 1,
+      "args": [
+        "band",
+        "2000",
+        "1o"
+      ],
+      "bits": 32,
+      "output": "8450fd0900000000c296b70a8450fd09d439190695b9360b6e662f01a065fc067610e8feee12f401c92b5effe99600ff1468ff0032f679fea7412202616424ff709eff0124849eff211cca004f2e49ff506635ffd3e15ffeafc3eafdad2089fd02e83cfd47be52fd680628fd2857e9fdf79c7cfd5e351aff51120bfec7b48100963ab8feac03be015b227afffc4a8d02071e4a006bb9d30265bc19018d6393029204d101e1b4e10106965402179ae00032568e02041fbbff36d173026920a2fe593d0802716ec6fd57bc5a01526650fda3ae8200b25457fd5bb99bffa09ddbfd7245c2feb4bdc5feae8510fec08deaff8ad39bfd66a91301b25b72fd2ff20902b75799fd8af39f02"
+    },
+    {
+      "name": "2ch/o/noise/16",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1o"
+      ],
+      "bits": 16,
+      "output": "cc1300003d15cc13160c39165902d80dd5fddf03bffe06fefa01fbfc3b044dfef6033fff910196fe6ffec7fcdffb1efb87fab2fa5dfadcfb05fb39fe1ffc010176fd7403f7fe0f0593009a052e021b059a03bb039e04bd01110578ffdc044bfd070497fbaf02adfa0301bbfa39ffc1fb8afd91fd2afcd5ff43fb2202f1fa0a043efb3405"
+    },
+    {
+      "name": "2ch/o/noise/32",
+      "input": 1,
+      "args": [
+        "band",
+        "-n",
+        "2000",
+        "1o"
+      ],
+      "bits": 32,
+      "output": "99d2cb130000000048f63c1599d2cb1373e0150c3be83816433f59029e0fd80d9440d5fdbcfede03d44dbffe8fda05fe7023fa01f00ffbfccb833a04bfcd4cfea8dff5030cd13eff428590013ab595feec816efe6561c7fce049dffb57cd1dfb25c186fa5d07b2fac85f5dfa7c77dcfb8e0005fb6f9f38fec34f1ffccf090101f67476fd85dd7303f1b7f6feeda00e05c7e09200c9339a05b3502e0281b51a0546869903b298ba03b6409e04cb17bd0176b21005c58077ffbf24dc042ca84afd16f50604a14997fb0720af026e62adfaf5f80201b51ebbfa904839ffbb44c1fba05b8afde23b91fdf31c2afcfd7fd5ff74db42fb2a47220210aef0fac3560a0470ef3dfb9c9a3305"
+    }
+  ]
+}

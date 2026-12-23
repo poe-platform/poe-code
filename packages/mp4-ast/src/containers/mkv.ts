@@ -223,6 +223,46 @@ interface MkvAttachment {
   data: Uint8Array;
 }
 
+function blockFrames(bytes: Uint8Array, lacing: number, budget: MediaBudgetTracker): Uint8Array[] {
+  if (!lacing) return [bytes];
+  if (!bytes.length) throw new Error("Invalid Matroska lacing");
+  const count = bytes[0]! + 1;
+  const sizes: number[] = [];
+  let offset = 1, total = 0;
+  for (let i = 0; i < count - 1; i++) {
+    budget.checkCpu();
+    let size = 0;
+    if (lacing === 2) {
+      let value: number;
+      do {
+        budget.checkCpu();
+        if (offset >= bytes.length) throw new Error("Invalid Matroska lacing");
+        value = bytes[offset++]!;
+        size += value;
+      } while (value === 255);
+    } else if (lacing === 4) {
+      size = (bytes.length - 1) / count;
+    } else {
+      const vint = readVint(bytes, offset, true);
+      if (!vint) throw new Error("Invalid Matroska lacing");
+      offset += vint.length;
+      size = i === 0 ? vint.value : sizes[i - 1]! + vint.value - (2 ** (7 * vint.length - 1) - 1);
+    }
+    if (!Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset - total)
+      throw new Error("Invalid Matroska lacing");
+    sizes.push(size);
+    total += size;
+  }
+  const remaining = bytes.length - offset - total;
+  if (remaining < 0) throw new Error("Invalid Matroska lacing");
+  sizes.push(remaining);
+  return sizes.map(size => {
+    const frame = bytes.subarray(offset, offset + size);
+    offset += size;
+    return frame;
+  });
+}
+
 export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocument & { attachments: readonly MkvAttachment[] } {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   budget.checkInputBytes(bytes.byteLength);
@@ -538,27 +578,37 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
                 ).getInt16(0, false);
                 const flags = blockPay[trkVint.length + 2]!;
                 const isKeyframe = cid.value === 0xa3 ? (flags & 0x80) !== 0 : !hasReferenceBlock;
-                const frameData = blockPay.subarray(trkVint.length + 3);
-                const ptsMs = clusterTimecode + relTimecode;
+                const frames = blockFrames(blockPay.subarray(trkVint.length + 3), flags & 6, budget);
+                let ptsMs = clusterTimecode + relTimecode;
 
                 let list = samplesByTrack.get(trackNum);
                 if (!list) {
                   list = [];
                   samplesByTrack.set(trackNum, list);
                 }
-                list.push({
-                  data: frameData,
-                  offset: blockOffset,
-                  dts: ptsMs,
-                  pts: ptsMs,
-                  cts: 0,
-                  duration: blockDuration,
-                  ...(blockAdditions === undefined ? {} : { blockAdditions }),
-                  ...(discardPaddingNs === undefined ? {} : { discardPaddingNs }),
-                  size: frameData.byteLength,
-                  isKeyframe,
-                  sampleDescriptionIndex: 1
-                });
+                budget.checkSamples(list.length + frames.length);
+                for (const [index, frameData] of frames.entries()) {
+                  budget.checkCpu();
+                  const info = trackMap.get(trackNum);
+                  const duration = blockDuration / frames.length ||
+                    (frames.length > 1 ? (info?.defaultDurationNs ?? 0) / timecodeScale : 0);
+                  const padding = discardPaddingNs !== undefined &&
+                    (discardPaddingNs < 0 ? index === 0 : index === frames.length - 1) ? discardPaddingNs : undefined;
+                  list.push({
+                    data: frameData,
+                    offset: blockOffset,
+                    dts: ptsMs,
+                    pts: ptsMs,
+                    cts: 0,
+                    duration,
+                    ...(blockAdditions === undefined ? {} : { blockAdditions }),
+                    ...(padding === undefined ? {} : { discardPaddingNs: padding }),
+                    size: frameData.byteLength,
+                    isKeyframe,
+                    sampleDescriptionIndex: 1
+                  });
+                  ptsMs += duration;
+                }
               }
             }
             cPos = cEnd;
@@ -1513,13 +1563,23 @@ export function probeMkv(
   budget.checkStreams(doc.tracks.length + doc.attachments.length);
   const coverFrames: MediaProbeFrame[] = [];
   const coverPackets: MediaProbePacket[] = [];
-  const packetData = new Map<string, Uint8Array>();
+  const packetData = new Map<string | MediaProbePacket, Uint8Array>();
   const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.mkv", {
     ...options,
     budget,
     formatName: "matroska,webm",
     formatLongName: "Matroska / WebM"
   });
+  if (probe.packets) {
+    const samples = doc.tracks.map(track => track.samples.values());
+    for (const packet of probe.packets) {
+      budget.checkCpu();
+      budget.allocateMemory(64);
+      // Block positions are presentation metadata, not payload byte offsets.
+      // Laces can share both position and size, so retain each packet's identity.
+      packetData.set(packet, samples[packet.stream_index]!.next().value!.data);
+    }
+  }
   // Container FieldOrder describes presentation; frame flags describe coded pictures.
   // VP8 only codes progressive pictures. AVC uses SPS and per-picture SEI timing.
   const frameTracks = probe.frames && doc.tracks.map(track => {

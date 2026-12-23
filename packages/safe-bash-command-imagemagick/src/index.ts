@@ -9909,6 +9909,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "illuminant") {
                 return { exitCode: 0, stdout: "A\nB\nC\nD50\nD55\nD65\nD75\nE\nF2\nF7\nF11\n", stderr: "" };
             }
+            if (listType === "interpolate") {
+                return { exitCode: 0, stdout: "Average\nAverage4\nAverage9\nAverage16\nBackground\nBilinear\nBlend\nCatrom\nInteger\nMesh\nNearest\nSpline\n", stderr: "" };
+            }
             if (listType === "intensity") {
                 return {
                     exitCode: 0,

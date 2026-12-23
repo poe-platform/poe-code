@@ -9893,6 +9893,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "gradient") {
                 return { exitCode: 0, stdout: "Linear\nRadial\n", stderr: "" };
             }
+            if (listType === "linecap") {
+                return { exitCode: 0, stdout: "Butt\nRound\nSquare\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

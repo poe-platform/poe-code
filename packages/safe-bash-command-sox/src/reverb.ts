@@ -9,7 +9,8 @@ export function reverbAudio(
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
   signal?: AbortSignal,
-  memory = new AudioMemory()
+  memory = new AudioMemory(),
+  warn?: (message: string) => void
 ): PcmAudio {
   const wetOnly = args[0] === "-w" || args[0] === "--wet-only";
   const values = args.slice(wetOnly ? 1 : 0);
@@ -22,6 +23,8 @@ export function reverbAudio(
       return value;
     }
   ) as [number, number, number, number, number, number];
+  if (pcm.channels.length > 2 && stereo !== 0)
+    warn?.("stereo-depth not applicable with >2 channels");
   const depth = pcm.channels.length > 2 ? 0 : stereo / 100;
   const outputs = depth ? 2 : pcm.channels.length;
   const length = pcm.channels[0]!.length;

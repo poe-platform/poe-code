@@ -460,7 +460,11 @@ export function processAudio(
       } else if (effect === "reverb") {
         defaultChannels ??= pcm.channels.length;
         checkWavOutput(frames() * (output.channels ?? defaultChannels), output.channels ?? defaultChannels, 0);
-        pcm = reverbAudio(pcm, effectArgs(), check, charge, options.signal, memory);
+        pcm = reverbAudio(pcm, effectArgs(), check, charge, options.signal, memory, (message) => {
+          if (options.warnings === false) return;
+          memory.reserve(512);
+          stderr += `sox WARN reverb: ${message}\n`;
+        });
       } else if (effect === "compand" || effect === "mcompand") {
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
         pcm = (effect === "mcompand" ? mcompandAudio : compandAudio)(

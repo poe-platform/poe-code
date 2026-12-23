@@ -1,0 +1,20 @@
+{
+  "reference": "SoX 14.4.2, PCM16, 8000 Hz, 1024 frames",
+  "cases": [
+    {"name": "ch1-mono-room0","channels": 1,"outputChannels": 1,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","0","0","0","0"],"pcmSha256": "92ead2a6f8fc68c65aaf185197f45021f45ec7be0d8458aaf9f375935819da60","warning": false},
+    {"name": "ch1-half-depth","channels": 1,"outputChannels": 1,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","0"],"pcmSha256": "84e246d7d6ee2c69d9036329d49cce24c0cc21c3ee17db48f5c88e93392d7cc7","warning": false},
+    {"name": "ch1-gain-minus10","channels": 1,"outputChannels": 1,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","-10"],"pcmSha256": "42d738d8364eaa75ec792120f181d1ea1c26ca8ded533ae04bb7cf78370a3e05","warning": false},
+    {"name": "ch1-gain-plus10","channels": 1,"outputChannels": 1,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","10"],"pcmSha256": "4fa25a96782818d7533dc8f0934e366ed5b1e3fecc2dd974b583392c6f169a74","warning": false},
+    {"name": "ch2-mono-room0","channels": 2,"outputChannels": 2,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","0","0","0","0"],"pcmSha256": "70b270242b9aaffe71f419edccd21b6a6057fa51708926025e94843f80a1d55f","warning": false},
+    {"name": "ch2-half-depth","channels": 2,"outputChannels": 2,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","0"],"pcmSha256": "7d35202b3f60f980928b6fc4b2285643a6af7278dc520f0e0bb5435409c6672e","warning": false},
+    {"name": "ch2-gain-minus10","channels": 2,"outputChannels": 2,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","-10"],"pcmSha256": "055077d3d16d22f63a5c230317b8a6ad8f415e09c81521ecac72a652f50d3c0e","warning": false},
+    {"name": "ch2-gain-plus10","channels": 2,"outputChannels": 2,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","10"],"pcmSha256": "4082a5232c53ca42129a7fc998058405393587c0d5d88a164d0400c5ed5f2c60","warning": false},
+    {"name": "ch3-mono-room0","channels": 3,"outputChannels": 3,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","0","0","0","0"],"pcmSha256": "ba06ceba1401e688dac3abdc56317f2ba733ff2f37f1bbf5ab97909f80b1c221","warning": false},
+    {"name": "ch3-half-depth","channels": 3,"outputChannels": 3,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","0"],"pcmSha256": "51be3ac25b1f6ff3906c2a3a2a476604fcde95a1d592ea89ca56871a7963833c","warning": true},
+    {"name": "ch3-gain-minus10","channels": 3,"outputChannels": 3,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","-10"],"pcmSha256": "10c60e1f0993141abc66a2830c3ad88902997ba6c2e8742f9a7569f65e7062e1","warning": true},
+    {"name": "ch3-gain-plus10","channels": 3,"outputChannels": 3,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","50","0","10"],"pcmSha256": "0c8885ebeaf7e6b9bf5b40aaf93a2c418e1be49cd917903d9beadaddce20c144","warning": true},
+    {"name": "ch3-depth0-control","channels": 3,"outputChannels": 3,"args": ["-D","in.wav","-b","16","out.wav","reverb","-w","75","20","50","0","0","0"],"pcmSha256": "51be3ac25b1f6ff3906c2a3a2a476604fcde95a1d592ea89ca56871a7963833c","warning": false},
+    {"name": "ch1-output2-half-depth","channels": 1,"outputChannels": 2,"args": ["-D","in.wav","-b","16","-c","2","out.wav","reverb","-w","75","20","50","50","0","0"],"pcmSha256": "9b0e692d559b66b0c811ed2d75c24588ca01722f6b7ed12a1d5e7293c37bc0d1","warning": false},
+    {"name": "ch1-output2-depth0","channels": 1,"outputChannels": 2,"args": ["-D","in.wav","-b","16","-c","2","out.wav","reverb","-w","75","20","50","0","0","0"],"pcmSha256": "d511dc4d43ac185a227a18f85f42f9d30ad0ca4b37d2a07ecc28e9c8d60ce10c","warning": false}
+  ]
+}

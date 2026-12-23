@@ -8178,7 +8178,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "81d6c5d0cc1daecd33eb2dcddbf78a2217f08a48138f1aee8df578ecbd531205",
+      "sync": "923cc32cac717a21b6cebd4e73734b9007e48902da489e5ee60b04f30777778f"
+    }
   },
   {
     "id": "space8-implicit",
@@ -9111,7 +9115,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "eb0d89f53d1e0f1bbabcf51ed0dffd25417c0afe056f51b6f57dfe8e6ea22665",
+      "sync": "2fc7a7b0f4e1836c5f42c7c183278147ff23fc103be304609ea954783ee23c7c"
+    }
   },
   {
     "id": "space10-implicit",
@@ -10044,7 +10052,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "4fc808494a60b5da74071dfa50d27e3fad22e3cf74281ee822af58298ea75b50",
+      "sync": "a19160ac8db01c4617e984c8b4eab4ed06e7f9aa6fe0e19532f33fc89c83e438"
+    }
   },
   {
     "id": "space9-explicit-sans",
@@ -11037,7 +11049,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "eae07765278eca474ae2d55377357e75211de6d4e66a6b0a5afe3426ea2ce536",
+      "sync": "892cc83ef8c336aa14dff8806515f4806003b6a2f998f6badaff79a783d3f3d7"
+    }
   },
   {
     "id": "wider-page",
@@ -11970,7 +11986,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "c685fd69231dc83bb11f2b2edc68652d30d3ee3bd9609d2bec3c888a212a69bc",
+      "sync": "064f8998150dd0dbe7a46a23b21e8ff396b6a10a687fe8cd55e2f2d665f0f113"
+    }
   },
   {
     "id": "right-indent",
@@ -12903,7 +12923,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "81d6c5d0cc1daecd33eb2dcddbf78a2217f08a48138f1aee8df578ecbd531205",
+      "sync": "4c4c1e202d20457239c934b32b018d2fff6b4d50edce40b269496fadbfee3e48"
+    }
   },
   {
     "id": "right-margin",
@@ -13836,7 +13860,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedOrdinateOutputSHA256": {
+      "command": "b1ac3dbecf719d6f66f6158c40151aea05a18e3f9798cdf6c9d8dd6f6d826d89",
+      "sync": "abe14c13097efe7d9e9034074c4cae874986b87969544e9d06a996af4173c7f6"
+    }
   },
   {
     "id": "page4094-border",

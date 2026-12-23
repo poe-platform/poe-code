@@ -4481,7 +4481,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);
         if (border) {
-          const borderY = y - descent - border.space - border.width / 2;
+          // Align the inclusive outer bottom edge, then complete its center to twips.
+          // Preserve fractional-twip widths and already aligned paint coordinates.
+          const bottom = Math.round((height - y + descent + border.space + border.width) * 20);
+          const alignedBottom = 2 * Math.floor((bottom - 1) / 2) + 1;
+          const center = alignedBottom - border.width * 10;
+          const borderY = !Number.isInteger(border.width * 20) || bottom === alignedBottom && Number.isInteger(center)
+            ? y - descent - border.space - border.width / 2 : height - Math.round(center) / 20;
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + contentWidth(), y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }

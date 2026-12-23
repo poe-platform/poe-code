@@ -35,7 +35,8 @@ it(`fits the painted paragraph border at the page boundary: ${sample.id} (${rout
     assert.deepEqual(pages.map(p => p.glyphs.map(g => g.unicode).join("")),
       sample.reference.map(p => p.glyphs.map(g => g.unicode).join("")));
     if (sample.preserve) {
-      assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      assert.equal(createHash("sha256").update(output).digest("hex"),
+        "qualifiedOrdinateOutputSHA256" in sample ? sample.qualifiedOrdinateOutputSHA256![route] : before.outputSHA256);
       return;
     }
     const glyphs = pages.flatMap(p => p.glyphs), oldGlyphs = before.pages.flatMap(p => p.glyphs);
@@ -58,15 +59,15 @@ it(`fits the painted paragraph border at the page boundary: ${sample.id} (${rout
     const pathBefore = before.pages[1]!.paths[0]!, painted = pages[0]!.paths[0]!;
     assert.deepEqual([painted.strokeColor, painted.strokeWidth, painted.strokeAlpha],
       [pathBefore.strokeColor, pathBefore.strokeWidth, pathBefore.strokeAlpha]);
-    const oldTarget = before.pages[1]!.glyphs[0]!, target = pages[0]!.glyphs.find(g => g.unicode === "T")!;
-    const dy = target.matrix[5]! - oldTarget.matrix[5]!;
+    const referenceOrdinate = sample.reference[0]!.paths[0]!.segments.find(s => s.kind === "line")!.y!;
     for (const [i,segment] of painted.segments.entries()) {
       const previous = pathBefore.segments[i]!;
       assert.ok((segment.kind === "move" || segment.kind === "line") && (previous.kind === "move" || previous.kind === "line"));
       if (!(segment.kind === "move" || segment.kind === "line") || !(previous.kind === "move" || previous.kind === "line")) continue;
       assert.equal(segment.kind, previous.kind);
       assert.equal(segment.x, previous.x);
-      assert.equal(Math.round(segment.y * 20), Math.round((previous.y! + dy) * 20));
+      // Qualify the border center from the retained reference after page fitting.
+      assert.equal(Math.round(segment.y * 20), Math.round(referenceOrdinate * 20));
     }
   } finally {await fs.destroy();}
 });

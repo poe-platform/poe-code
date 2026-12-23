@@ -4627,7 +4627,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`q\n0 0 0 RG\n0.1 w\n${x} ${top} m\n${x} ${top - advance} l\nS\nQ\n`);
       }
       if (border) {
-        const borderY = y - descent - border.space - border.width / 2;
+        // Align the inclusive outer bottom edge, then complete its center to twips.
+        // Preserve fractional-twip widths and already aligned paint coordinates.
+        const bottom = Math.round((height - y + descent + border.space + border.width) * 20);
+        const alignedBottom = 2 * Math.floor((bottom - 1) / 2) + 1;
+        const center = alignedBottom - border.width * 10;
+        const borderY = !Number.isInteger(border.width * 20) || bottom === alignedBottom && Number.isInteger(center)
+          ? y - descent - border.space - border.width / 2 : height - Math.round(center) / 20;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
       previousLeading = spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;

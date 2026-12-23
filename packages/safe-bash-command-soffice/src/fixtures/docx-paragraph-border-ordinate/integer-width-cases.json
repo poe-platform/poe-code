@@ -1,0 +1,2816 @@
+[
+  {
+    "id": "width14",
+    "cohort": "integer-width3",
+    "input": "width14.docx",
+    "inputSHA256": "0d624975793e34889b5bfc49dd6261689f89b985d3749d5c19c0316337d256e7",
+    "format": "pdf",
+    "referenceSHA256": "bebb7da2a74eea1bf7febcd97648259b044dc8674df6915a83a8f90d2324fbb6",
+    "reference": [
+      {
+        "size": [
+          612,
+          792
+        ],
+        "glyphs": [
+          {
+            "unicode": "F",
+            "charCode": 1,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              126.1,
+              709.3
+            ],
+            "advanceWidth": 5.049000000000007
+          },
+          {
+            "unicode": "i",
+            "charCode": 2,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              131.149,
+              709.3
+            ],
+            "advanceWidth": 2.5190000000000055
+          },
+          {
+            "unicode": "r",
+            "charCode": 3,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              133.668,
+              709.3
+            ],
+            "advanceWidth": 3.828000000000003
+          },
+          {
+            "unicode": "s",
+            "charCode": 4,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              137.32000000000002,
+              709.3
+            ],
+            "advanceWidth": 4.300999999999988
+          },
+          {
+            "unicode": "t",
+            "charCode": 5,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              141.5,
+              709.3
+            ],
+            "advanceWidth": 3.6740000000000066
+          },
+          {
+            "unicode": "L",
+            "charCode": 6,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              108.1,
+              695.85
+            ],
+            "advanceWidth": 4.6200000000000045
+          },
+          {
+            "unicode": "a",
+            "charCode": 7,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              112.72,
+              695.85
+            ],
+            "advanceWidth": 5.2690000000000055
+          },
+          {
+            "unicode": "s",
+            "charCode": 4,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              117.989,
+              695.85
+            ],
+            "advanceWidth": 4.301000000000002
+          },
+          {
+            "unicode": "t",
+            "charCode": 5,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              122.16900000000001,
+              695.85
+            ],
+            "advanceWidth": 3.6740000000000066
+          },
+          {
+            "unicode": "A",
+            "charCode": 8,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              72.1,
+              671.65
+            ],
+            "advanceWidth": 6.358000000000004
+          },
+          {
+            "unicode": "ft",
+            "charCode": 9,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              78.458,
+              671.65
+            ],
+            "advanceWidth": 6.765000000000001
+          },
+          {
+            "unicode": "e",
+            "charCode": 10,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              85.091,
+              671.65
+            ],
+            "advanceWidth": 5.466999999999999
+          },
+          {
+            "unicode": "r",
+            "charCode": 3,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.56899999999999,
+              671.65
+            ],
+            "advanceWidth": 3.828000000000003
+          }
+        ],
+        "paths": [
+          {
+            "segments": [
+              {
+                "kind": "move",
+                "x": 539.95,
+                "y": 683.2
+              },
+              {
+                "kind": "line",
+                "x": 108,
+                "y": 683.2
+              }
+            ],
+            "strokeWidth": 1.75,
+            "strokeColor": {
+              "r": 0,
+              "g": 0.5019607843,
+              "b": 0
+            },
+            "strokeAlpha": 1
+          },
+          {
+            "segments": [
+              {
+                "kind": "move",
+                "x": 539.95,
+                "y": 683.2
+              },
+              {
+                "kind": "line",
+                "x": 108,
+                "y": 683.2
+              }
+            ],
+            "strokeWidth": 1.75,
+            "strokeColor": {
+              "r": 0,
+              "g": 0.5019607843,
+              "b": 0
+            },
+            "strokeAlpha": 1
+          }
+        ],
+        "annotations": []
+      }
+    ],
+    "preserve": false,
+    "before": [
+      {
+        "route": "command",
+        "base": "1527c3b36b35f53bda83e6e99aa81393bf6d9064",
+        "inputSHA256": "0d624975793e34889b5bfc49dd6261689f89b985d3749d5c19c0316337d256e7",
+        "outputSHA256": "793a7d030a25f87023dd5828ea5c1ce09f753c555f9f3abc871ef807c65864c1",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /width14.docx -> /output/width14.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "size": [
+              612,
+              792
+            ],
+            "glyphs": [
+              {
+                "unicode": "F",
+                "charCode": 13,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  126.1,
+                  709.3
+                ],
+                "advanceWidth": 5.049000000000007
+              },
+              {
+                "unicode": "i",
+                "charCode": 98,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  131.149,
+                  709.3
+                ],
+                "advanceWidth": 2.5190000000000055
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  133.668,
+                  709.3
+                ],
+                "advanceWidth": 3.828000000000003
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  137.32000000000002,
+                  709.3
+                ],
+                "advanceWidth": 4.300999999999988
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  141.5,
+                  709.3
+                ],
+                "advanceWidth": 3.6740000000000066
+              },
+              {
+                "unicode": "L",
+                "charCode": 21,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  108.1,
+                  695.8499999999999
+                ],
+                "advanceWidth": 4.6200000000000045
+              },
+              {
+                "unicode": "a",
+                "charCode": 45,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  112.72,
+                  695.8499999999999
+                ],
+                "advanceWidth": 5.2690000000000055
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  117.989,
+                  695.8499999999999
+                ],
+                "advanceWidth": 4.301000000000002
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  122.16900000000001,
+                  695.8499999999999
+                ],
+                "advanceWidth": 3.6740000000000066
+              },
+              {
+                "unicode": "A",
+                "charCode": 3,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  72.1,
+                  671.6499999999999
+                ],
+                "advanceWidth": 6.369
+              },
+              {
+                "unicode": "ft",
+                "charCode": 91,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  78.458,
+                  671.6499999999999
+                ],
+                "advanceWidth": 6.775999999999996
+              },
+              {
+                "unicode": "e",
+                "charCode": 59,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  85.091,
+                  671.6499999999999
+                ],
+                "advanceWidth": 5.477999999999994
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.56899999999999,
+                  671.6499999999999
+                ],
+                "advanceWidth": 3.8389999999999986
+              }
+            ],
+            "paths": [
+              {
+                "segments": [
+                  {
+                    "kind": "move",
+                    "x": 108,
+                    "y": 683.2249999999999
+                  },
+                  {
+                    "kind": "line",
+                    "x": 540,
+                    "y": 683.2249999999999
+                  }
+                ],
+                "strokeWidth": 1.75,
+                "strokeColor": {
+                  "r": 0,
+                  "g": 0.5019607843137255,
+                  "b": 0
+                },
+                "strokeAlpha": 1
+              }
+            ],
+            "annotations": []
+          }
+        ]
+      },
+      {
+        "route": "sync",
+        "base": "1527c3b36b35f53bda83e6e99aa81393bf6d9064",
+        "inputSHA256": "0d624975793e34889b5bfc49dd6261689f89b985d3749d5c19c0316337d256e7",
+        "outputSHA256": "20ffb02f7c5f60a0c0649c057f2bcc674b856744154049fb8e4e2194bea8a2cc",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /width14.docx -> /output/width14.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /width14.docx -> /output/width14.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "size": [
+              612,
+              792
+            ],
+            "glyphs": [
+              {
+                "unicode": "F",
+                "charCode": 13,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  126.1,
+                  709.3
+                ],
+                "advanceWidth": 5.049000000000007
+              },
+              {
+                "unicode": "i",
+                "charCode": 98,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  131.149,
+                  709.3
+                ],
+                "advanceWidth": 2.5190000000000055
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  133.668,
+                  709.3
+                ],
+                "advanceWidth": 3.8389999999999986
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  137.32,
+                  709.3
+                ],
+                "advanceWidth": 4.300999999999988
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  141.5,
+                  709.3
+                ],
+                "advanceWidth": 3.6850000000000023
+              },
+              {
+                "unicode": "L",
+                "charCode": 21,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  108.1,
+                  695.85
+                ],
+                "advanceWidth": 4.6200000000000045
+              },
+              {
+                "unicode": "a",
+                "charCode": 45,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  112.72,
+                  695.85
+                ],
+                "advanceWidth": 5.2690000000000055
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  117.989,
+                  695.85
+                ],
+                "advanceWidth": 4.301000000000002
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  122.169,
+                  695.85
+                ],
+                "advanceWidth": 3.6850000000000023
+              },
+              {
+                "unicode": "A",
+                "charCode": 3,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  72.1,
+                  671.65
+                ],
+                "advanceWidth": 6.369
+              },
+              {
+                "unicode": "ft",
+                "charCode": 91,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  78.458,
+                  671.65
+                ],
+                "advanceWidth": 6.775999999999996
+              },
+              {
+                "unicode": "e",
+                "charCode": 59,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  85.091,
+                  671.65
+                ],
+                "advanceWidth": 5.477999999999994
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.569,
+                  671.65
+                ],
+                "advanceWidth": 3.8389999999999986
+              }
+            ],
+            "paths": [
+              {
+                "segments": [
+                  {
+                    "kind": "move",
+                    "x": 108,
+                    "y": 683.225
+                  },
+                  {
+                    "kind": "line",
+                    "x": 540,
+                    "y": 683.225
+                  }
+                ],
+                "strokeWidth": 1.75,
+                "strokeColor": {
+                  "r": 0,
+                  "g": 0.501961,
+                  "b": 0
+                },
+                "strokeAlpha": 1
+              }
+            ],
+            "annotations": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "width14-top1441",
+    "cohort": "integer-width3",
+    "input": "width14-top1441.docx",
+    "inputSHA256": "c30caa56f0d2cde48d616d3f5398c7cec0bed0b7f647a8dc1d0975b2e59a21c7",
+    "format": "pdf",
+    "referenceSHA256": "6d025722ee37e8e267cbe5a86eb806daec4c72b1612ae0cb7146159fa16f1a8d",
+    "reference": [
+      {
+        "size": [
+          612,
+          792
+        ],
+        "glyphs": [
+          {
+            "unicode": "F",
+            "charCode": 1,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              126.1,
+              709.25
+            ],
+            "advanceWidth": 5.049000000000007
+          },
+          {
+            "unicode": "i",
+            "charCode": 2,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              131.149,
+              709.25
+            ],
+            "advanceWidth": 2.5190000000000055
+          },
+          {
+            "unicode": "r",
+            "charCode": 3,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              133.668,
+              709.25
+            ],
+            "advanceWidth": 3.828000000000003
+          },
+          {
+            "unicode": "s",
+            "charCode": 4,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              137.32000000000002,
+              709.25
+            ],
+            "advanceWidth": 4.300999999999988
+          },
+          {
+            "unicode": "t",
+            "charCode": 5,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              141.5,
+              709.25
+            ],
+            "advanceWidth": 3.6740000000000066
+          },
+          {
+            "unicode": "L",
+            "charCode": 6,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              108.1,
+              695.8
+            ],
+            "advanceWidth": 4.6200000000000045
+          },
+          {
+            "unicode": "a",
+            "charCode": 7,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              112.72,
+              695.8
+            ],
+            "advanceWidth": 5.2690000000000055
+          },
+          {
+            "unicode": "s",
+            "charCode": 4,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              117.989,
+              695.8
+            ],
+            "advanceWidth": 4.301000000000002
+          },
+          {
+            "unicode": "t",
+            "charCode": 5,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              122.16900000000001,
+              695.8
+            ],
+            "advanceWidth": 3.6740000000000066
+          },
+          {
+            "unicode": "A",
+            "charCode": 8,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              72.1,
+              671.6
+            ],
+            "advanceWidth": 6.358000000000004
+          },
+          {
+            "unicode": "ft",
+            "charCode": 9,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              78.458,
+              671.6
+            ],
+            "advanceWidth": 6.765000000000001
+          },
+          {
+            "unicode": "e",
+            "charCode": 10,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              85.091,
+              671.6
+            ],
+            "advanceWidth": 5.466999999999999
+          },
+          {
+            "unicode": "r",
+            "charCode": 3,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.56899999999999,
+              671.6
+            ],
+            "advanceWidth": 3.828000000000003
+          }
+        ],
+        "paths": [
+          {
+            "segments": [
+              {
+                "kind": "move",
+                "x": 539.95,
+                "y": 683.2
+              },
+              {
+                "kind": "line",
+                "x": 108,
+                "y": 683.2
+              }
+            ],
+            "strokeWidth": 1.75,
+            "strokeColor": {
+              "r": 0,
+              "g": 0.5019607843,
+              "b": 0
+            },
+            "strokeAlpha": 1
+          },
+          {
+            "segments": [
+              {
+                "kind": "move",
+                "x": 539.95,
+                "y": 683.2
+              },
+              {
+                "kind": "line",
+                "x": 108,
+                "y": 683.2
+              }
+            ],
+            "strokeWidth": 1.75,
+            "strokeColor": {
+              "r": 0,
+              "g": 0.5019607843,
+              "b": 0
+            },
+            "strokeAlpha": 1
+          }
+        ],
+        "annotations": []
+      }
+    ],
+    "preserve": false,
+    "before": [
+      {
+        "route": "command",
+        "base": "1527c3b36b35f53bda83e6e99aa81393bf6d9064",
+        "inputSHA256": "c30caa56f0d2cde48d616d3f5398c7cec0bed0b7f647a8dc1d0975b2e59a21c7",
+        "outputSHA256": "8939cf06a701b982fd156ae57d67e88dbc476eb9648c29d218c41644a17b447d",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /width14-top1441.docx -> /output/width14-top1441.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "size": [
+              612,
+              792
+            ],
+            "glyphs": [
+              {
+                "unicode": "F",
+                "charCode": 13,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  126.1,
+                  709.25
+                ],
+                "advanceWidth": 5.049000000000007
+              },
+              {
+                "unicode": "i",
+                "charCode": 98,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  131.149,
+                  709.25
+                ],
+                "advanceWidth": 2.5190000000000055
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  133.668,
+                  709.25
+                ],
+                "advanceWidth": 3.828000000000003
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  137.32000000000002,
+                  709.25
+                ],
+                "advanceWidth": 4.300999999999988
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  141.5,
+                  709.25
+                ],
+                "advanceWidth": 3.6740000000000066
+              },
+              {
+                "unicode": "L",
+                "charCode": 21,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  108.1,
+                  695.8
+                ],
+                "advanceWidth": 4.6200000000000045
+              },
+              {
+                "unicode": "a",
+                "charCode": 45,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  112.72,
+                  695.8
+                ],
+                "advanceWidth": 5.2690000000000055
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  117.989,
+                  695.8
+                ],
+                "advanceWidth": 4.301000000000002
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  122.16900000000001,
+                  695.8
+                ],
+                "advanceWidth": 3.6740000000000066
+              },
+              {
+                "unicode": "A",
+                "charCode": 3,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  72.1,
+                  671.5999999999999
+                ],
+                "advanceWidth": 6.369
+              },
+              {
+                "unicode": "ft",
+                "charCode": 91,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  78.458,
+                  671.5999999999999
+                ],
+                "advanceWidth": 6.775999999999996
+              },
+              {
+                "unicode": "e",
+                "charCode": 59,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  85.091,
+                  671.5999999999999
+                ],
+                "advanceWidth": 5.477999999999994
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.56899999999999,
+                  671.5999999999999
+                ],
+                "advanceWidth": 3.8389999999999986
+              }
+            ],
+            "paths": [
+              {
+                "segments": [
+                  {
+                    "kind": "move",
+                    "x": 108,
+                    "y": 683.175
+                  },
+                  {
+                    "kind": "line",
+                    "x": 540,
+                    "y": 683.175
+                  }
+                ],
+                "strokeWidth": 1.75,
+                "strokeColor": {
+                  "r": 0,
+                  "g": 0.5019607843137255,
+                  "b": 0
+                },
+                "strokeAlpha": 1
+              }
+            ],
+            "annotations": []
+          }
+        ]
+      },
+      {
+        "route": "sync",
+        "base": "1527c3b36b35f53bda83e6e99aa81393bf6d9064",
+        "inputSHA256": "c30caa56f0d2cde48d616d3f5398c7cec0bed0b7f647a8dc1d0975b2e59a21c7",
+        "outputSHA256": "629eb4ff906f5e258569bd8c76a44ecc11555e37ae5f944193832566cbb3c4c2",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /width14-top1441.docx -> /output/width14-top1441.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /width14-top1441.docx -> /output/width14-top1441.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "size": [
+              612,
+              792
+            ],
+            "glyphs": [
+              {
+                "unicode": "F",
+                "charCode": 13,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  126.1,
+                  709.25
+                ],
+                "advanceWidth": 5.049000000000007
+              },
+              {
+                "unicode": "i",
+                "charCode": 98,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  131.149,
+                  709.25
+                ],
+                "advanceWidth": 2.5190000000000055
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  133.668,
+                  709.25
+                ],
+                "advanceWidth": 3.8389999999999986
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  137.32,
+                  709.25
+                ],
+                "advanceWidth": 4.300999999999988
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  141.5,
+                  709.25
+                ],
+                "advanceWidth": 3.6850000000000023
+              },
+              {
+                "unicode": "L",
+                "charCode": 21,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  108.1,
+                  695.8
+                ],
+                "advanceWidth": 4.6200000000000045
+              },
+              {
+                "unicode": "a",
+                "charCode": 45,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  112.72,
+                  695.8
+                ],
+                "advanceWidth": 5.2690000000000055
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  117.989,
+                  695.8
+                ],
+                "advanceWidth": 4.301000000000002
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  122.169,
+                  695.8
+                ],
+                "advanceWidth": 3.6850000000000023
+              },
+              {
+                "unicode": "A",
+                "charCode": 3,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  72.1,
+                  671.6
+                ],
+                "advanceWidth": 6.369
+              },
+              {
+                "unicode": "ft",
+                "charCode": 91,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  78.458,
+                  671.6
+                ],
+                "advanceWidth": 6.775999999999996
+              },
+              {
+                "unicode": "e",
+                "charCode": 59,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  85.091,
+                  671.6
+                ],
+                "advanceWidth": 5.477999999999994
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.569,
+                  671.6
+                ],
+                "advanceWidth": 3.8389999999999986
+              }
+            ],
+            "paths": [
+              {
+                "segments": [
+                  {
+                    "kind": "move",
+                    "x": 108,
+                    "y": 683.175
+                  },
+                  {
+                    "kind": "line",
+                    "x": 540,
+                    "y": 683.175
+                  }
+                ],
+                "strokeWidth": 1.75,
+                "strokeColor": {
+                  "r": 0,
+                  "g": 0.501961,
+                  "b": 0
+                },
+                "strokeAlpha": 1
+              }
+            ],
+            "annotations": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "width16",
+    "cohort": "integer-width3",
+    "input": "width16.docx",
+    "inputSHA256": "1bf2b378a09ca3f3abc11f36213d7a261996b7a1550820a6096059e6598cefe1",
+    "format": "pdf",
+    "referenceSHA256": "62a8f349e63806498cef78e1185fa314e4fb40ff9aa703d2a5089176873273b7",
+    "reference": [
+      {
+        "size": [
+          612,
+          792
+        ],
+        "glyphs": [
+          {
+            "unicode": "F",
+            "charCode": 1,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              126.1,
+              709.3
+            ],
+            "advanceWidth": 5.049000000000007
+          },
+          {
+            "unicode": "i",
+            "charCode": 2,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              131.149,
+              709.3
+            ],
+            "advanceWidth": 2.5190000000000055
+          },
+          {
+            "unicode": "r",
+            "charCode": 3,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              133.668,
+              709.3
+            ],
+            "advanceWidth": 3.828000000000003
+          },
+          {
+            "unicode": "s",
+            "charCode": 4,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              137.32000000000002,
+              709.3
+            ],
+            "advanceWidth": 4.300999999999988
+          },
+          {
+            "unicode": "t",
+            "charCode": 5,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              141.5,
+              709.3
+            ],
+            "advanceWidth": 3.6740000000000066
+          },
+          {
+            "unicode": "L",
+            "charCode": 6,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              108.1,
+              695.85
+            ],
+            "advanceWidth": 4.6200000000000045
+          },
+          {
+            "unicode": "a",
+            "charCode": 7,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              112.72,
+              695.85
+            ],
+            "advanceWidth": 5.2690000000000055
+          },
+          {
+            "unicode": "s",
+            "charCode": 4,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              117.989,
+              695.85
+            ],
+            "advanceWidth": 4.301000000000002
+          },
+          {
+            "unicode": "t",
+            "charCode": 5,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              122.16900000000001,
+              695.85
+            ],
+            "advanceWidth": 3.6740000000000066
+          },
+          {
+            "unicode": "A",
+            "charCode": 8,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              72.1,
+              671.4
+            ],
+            "advanceWidth": 6.358000000000004
+          },
+          {
+            "unicode": "ft",
+            "charCode": 9,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              78.458,
+              671.4
+            ],
+            "advanceWidth": 6.765000000000001
+          },
+          {
+            "unicode": "e",
+            "charCode": 10,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              85.091,
+              671.4
+            ],
+            "advanceWidth": 5.466999999999999
+          },
+          {
+            "unicode": "r",
+            "charCode": 3,
+            "fontName": "BAAAAA+Carlito",
+            "fontSize": 11,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.56899999999999,
+              671.4
+            ],
+            "advanceWidth": 3.828000000000003
+          }
+        ],
+        "paths": [
+          {
+            "segments": [
+              {
+                "kind": "move",
+                "x": 539.95,
+                "y": 683.15
+              },
+              {
+                "kind": "line",
+                "x": 108,
+                "y": 683.15
+              }
+            ],
+            "strokeWidth": 2,
+            "strokeColor": {
+              "r": 0,
+              "g": 0.5019607843,
+              "b": 0
+            },
+            "strokeAlpha": 1
+          },
+          {
+            "segments": [
+              {
+                "kind": "move",
+                "x": 539.95,
+                "y": 683.15
+              },
+              {
+                "kind": "line",
+                "x": 108,
+                "y": 683.15
+              }
+            ],
+            "strokeWidth": 2,
+            "strokeColor": {
+              "r": 0,
+              "g": 0.5019607843,
+              "b": 0
+            },
+            "strokeAlpha": 1
+          }
+        ],
+        "annotations": []
+      }
+    ],
+    "preserve": false,
+    "before": [
+      {
+        "route": "command",
+        "base": "1527c3b36b35f53bda83e6e99aa81393bf6d9064",
+        "inputSHA256": "1bf2b378a09ca3f3abc11f36213d7a261996b7a1550820a6096059e6598cefe1",
+        "outputSHA256": "73e91018a1016b12ca9552d6672dce3452dfbbab482dff73b7921ac5fd5ec007",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /width16.docx -> /output/width16.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "size": [
+              612,
+              792
+            ],
+            "glyphs": [
+              {
+                "unicode": "F",
+                "charCode": 13,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  126.1,
+                  709.3
+                ],
+                "advanceWidth": 5.049000000000007
+              },
+              {
+                "unicode": "i",
+                "charCode": 98,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  131.149,
+                  709.3
+                ],
+                "advanceWidth": 2.5190000000000055
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  133.668,
+                  709.3
+                ],
+                "advanceWidth": 3.828000000000003
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  137.32000000000002,
+                  709.3
+                ],
+                "advanceWidth": 4.300999999999988
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  141.5,
+                  709.3
+                ],
+                "advanceWidth": 3.6740000000000066
+              },
+              {
+                "unicode": "L",
+                "charCode": 21,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  108.1,
+                  695.8499999999999
+                ],
+                "advanceWidth": 4.6200000000000045
+              },
+              {
+                "unicode": "a",
+                "charCode": 45,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  112.72,
+                  695.8499999999999
+                ],
+                "advanceWidth": 5.2690000000000055
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  117.989,
+                  695.8499999999999
+                ],
+                "advanceWidth": 4.301000000000002
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  122.16900000000001,
+                  695.8499999999999
+                ],
+                "advanceWidth": 3.6740000000000066
+              },
+              {
+                "unicode": "A",
+                "charCode": 3,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  72.1,
+                  671.3999999999999
+                ],
+                "advanceWidth": 6.369
+              },
+              {
+                "unicode": "ft",
+                "charCode": 91,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  78.458,
+                  671.3999999999999
+                ],
+                "advanceWidth": 6.775999999999996
+              },
+              {
+                "unicode": "e",
+                "charCode": 59,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  85.091,
+                  671.3999999999999
+                ],
+                "advanceWidth": 5.477999999999994
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.56899999999999,
+                  671.3999999999999
+                ],
+                "advanceWidth": 3.8389999999999986
+              }
+            ],
+            "paths": [
+              {
+                "segments": [
+                  {
+                    "kind": "move",
+                    "x": 108,
+                    "y": 683.0999999999999
+                  },
+                  {
+                    "kind": "line",
+                    "x": 540,
+                    "y": 683.0999999999999
+                  }
+                ],
+                "strokeWidth": 2,
+                "strokeColor": {
+                  "r": 0,
+                  "g": 0.5019607843137255,
+                  "b": 0
+                },
+                "strokeAlpha": 1
+              }
+            ],
+            "annotations": []
+          }
+        ]
+      },
+      {
+        "route": "sync",
+        "base": "1527c3b36b35f53bda83e6e99aa81393bf6d9064",
+        "inputSHA256": "1bf2b378a09ca3f3abc11f36213d7a261996b7a1550820a6096059e6598cefe1",
+        "outputSHA256": "a5052bb13aacf1827a5708ab26019dbda95534ce23d1e41b60babab3736a1024",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /width16.docx -> /output/width16.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /width16.docx -> /output/width16.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "pages": [
+          {
+            "size": [
+              612,
+              792
+            ],
+            "glyphs": [
+              {
+                "unicode": "F",
+                "charCode": 13,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  126.1,
+                  709.3
+                ],
+                "advanceWidth": 5.049000000000007
+              },
+              {
+                "unicode": "i",
+                "charCode": 98,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  131.149,
+                  709.3
+                ],
+                "advanceWidth": 2.5190000000000055
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  133.668,
+                  709.3
+                ],
+                "advanceWidth": 3.8389999999999986
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  137.32,
+                  709.3
+                ],
+                "advanceWidth": 4.300999999999988
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  141.5,
+                  709.3
+                ],
+                "advanceWidth": 3.6850000000000023
+              },
+              {
+                "unicode": "L",
+                "charCode": 21,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  108.1,
+                  695.85
+                ],
+                "advanceWidth": 4.6200000000000045
+              },
+              {
+                "unicode": "a",
+                "charCode": 45,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  112.72,
+                  695.85
+                ],
+                "advanceWidth": 5.2690000000000055
+              },
+              {
+                "unicode": "s",
+                "charCode": 118,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  117.989,
+                  695.85
+                ],
+                "advanceWidth": 4.301000000000002
+              },
+              {
+                "unicode": "t",
+                "charCode": 124,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  122.169,
+                  695.85
+                ],
+                "advanceWidth": 3.6850000000000023
+              },
+              {
+                "unicode": "A",
+                "charCode": 3,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  72.1,
+                  671.4
+                ],
+                "advanceWidth": 6.369
+              },
+              {
+                "unicode": "ft",
+                "charCode": 91,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  78.458,
+                  671.4
+                ],
+                "advanceWidth": 6.775999999999996
+              },
+              {
+                "unicode": "e",
+                "charCode": 59,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  85.091,
+                  671.4
+                ],
+                "advanceWidth": 5.477999999999994
+              },
+              {
+                "unicode": "r",
+                "charCode": 117,
+                "fontName": "Carlito-Regular",
+                "fontSize": 11,
+                "color": {
+                  "r": 0,
+                  "g": 0,
+                  "b": 0
+                },
+                "matrix": [
+                  1,
+                  0,
+                  0,
+                  1,
+                  90.569,
+                  671.4
+                ],
+                "advanceWidth": 3.8389999999999986
+              }
+            ],
+            "paths": [
+              {
+                "segments": [
+                  {
+                    "kind": "move",
+                    "x": 108,
+                    "y": 683.1
+                  },
+                  {
+                    "kind": "line",
+                    "x": 540,
+                    "y": 683.1
+                  }
+                ],
+                "strokeWidth": 2,
+                "strokeColor": {
+                  "r": 0,
+                  "g": 0.501961,
+                  "b": 0
+                },
+                "strokeAlpha": 1
+              }
+            ],
+            "annotations": []
+          }
+        ]
+      }
+    ]
+  }
+]

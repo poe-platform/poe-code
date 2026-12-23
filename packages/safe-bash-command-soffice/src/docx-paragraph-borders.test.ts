@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
+import ordinates from "./fixtures/docx-paragraph-border-ordinate/cases.json" with {type: "json"};
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -71,12 +72,12 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       assert.equal(display.paths.length, style === "single" ? 1 : 0);
       if (style !== "single") continue;
-      const path = display.paths[0]!, last = display.glyphs.find(g => g.unicode === "L")!;
+      const path = display.paths[0]!;
       assert.equal(path.strokeWidth, 1.5);
       assert.ok(Math.abs(path.strokeColor!.g - 128 / 255) < 0.00001);
-      // Liberation Sans at 11pt: 12.65pt line height minus 10.3pt ascent gives 2.35pt descent.
-      // Normalize expected arithmetic to the authored twip grid before exact PDF comparison.
-      const y = Math.round((last.baselineY - 2.35 - 9 - 0.75) * 20) / 20;
+      // The recorded valid OPC companion resolves to Carlito 11pt. Its actual
+      // Writer border is at 683.4pt; keep the historical width/absence checks.
+      const y = ordinates.find(sample => sample.id === "last-line-border")!.reference[0]!.paths[0]!.segments.find(segment => segment.kind === "line")!.y!;
       assert.deepEqual(path.segments.slice(-2), [
         {kind: "move", x: 108, y},
         {kind: "line", x: 540, y}

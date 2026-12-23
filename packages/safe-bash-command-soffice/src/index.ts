@@ -3141,7 +3141,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (gapEnd > end && shaped.width + gapWidth <= lineWidth(lineIndex === 0)) {
               const gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
               if (rtfLigatures) shaped.glyphs = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).glyphs;
-              else shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width})));
+              else {
+                // The separately shaped gap still follows the last visible
+                // character. Its preceding run owns the pair adjustment.
+                const previous = shaped.glyphs.at(-1), next = gap.glyphs[0];
+                const kern = previous && next && continuesRunKerning(previous.style, next.style)
+                  && !previous.style?.math && !previous.style?.image && !previous.style?.pageField
+                  && previous.style?.verticalAlign === next.style?.verticalAlign && previous.style?.smallCaps === next.style?.smallCaps
+                  ? runKerning(previous.unicode, next.unicode, !!previous.style?.bold, !!previous.style?.italic, previous.style?.fontFamily)
+                    * previous.size * (previous.style?.horizontalScale ?? 100) / 100 : 0;
+                if (previous) previous.advance += kern;
+                shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width + kern})));
+              }
               // Shape the complete hole for border joins and clearance, while
               // keeping the already-painted words and blank glyphs unchanged.
               if (shaped.borders.length || gap.borders.length) shaped.borders = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).borders;

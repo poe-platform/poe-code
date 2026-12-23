@@ -4463,6 +4463,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const physicalWidth = Math.max(0, (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset) : width) * (active?.horizontalScale ?? 100) / 100
             + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)) * (next - offset));
           if (emitSpaces && !active?.math && !active?.image) {
+            // Complete the preceding character's kerned portion before the
+            // wrapped gap; the following space's scale/tracking does not own it.
+            const kern = continuesRunKerning(paintedStyle, active) && !active?.pageField
+              && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
+              && active?.verticalAlign === paintedStyle?.verticalAlign && active?.smallCaps === paintedStyle?.smallCaps
+              ? runKerning(paintedCharacter, " ", paintedStyle?.bold ?? heading, !!paintedStyle?.italic, paintedStyle?.fontFamily)
+                * paintedSize * (paintedStyle?.horizontalScale ?? 100) / 100 : 0;
+            if (kern) spaceX = Math.round((spaceX + kern) * 20) / 20;
+            paintedCharacter = " ";
             const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
             const scale = (active?.horizontalScale ?? 100) / 100;
             const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);

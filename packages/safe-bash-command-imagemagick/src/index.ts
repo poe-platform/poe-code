@@ -9077,7 +9077,7 @@ function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFor
 const unavailableInputFormats = new Set(["cal", "cals", "jp2", "j2k", "j2c", "jpc", "jpm", "jxl", "jng"]);
 
 function isInputCoder(coder: string): boolean {
-    return unavailableInputFormats.has(coder.toLowerCase()) || extToImageFormat(coder) !== undefined;
+    return coder.toLowerCase() === "mask" || unavailableInputFormats.has(coder.toLowerCase()) || extToImageFormat(coder) !== undefined;
 }
 
 function extToImageFormat(ext: string): ImageFormat | undefined {
@@ -9280,8 +9280,12 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
   }
 }
 
-// TGA has no identifying magic: a selected Netpbm coder takes precedence.
-function validateTgaFilenameFormat(token: string, metadata: ImageMetadata | undefined): void {
+function validateInputFilenameFormat(token: string, metadata: ImageMetadata | undefined): void {
+    // MASK reads MIFF pixels; it does not auto-detect arbitrary image formats.
+    if (token.toLowerCase().startsWith("mask:") && metadata?.format !== "miff") {
+        throw new Error("improper image header for MIFF input");
+    }
+    // TGA has no identifying magic: a selected Netpbm coder takes precedence.
     if (metadata?.format !== "tga") return;
     const colon = token.indexOf(":"), dot = token.lastIndexOf(".");
     const format = colon > 0 ? extToImageFormat(token.slice(0, colon)) : dot > token.lastIndexOf("/") ? extToImageFormat(token.slice(dot + 1)) : undefined;
@@ -9895,7 +9899,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     catch {
         totalPages = 1;
     }
-    validateTgaFilenameFormat(baseToken, inputMeta);
+    validateInputFilenameFormat(baseToken, inputMeta);
     const pageIndices:number[]=[];for(const page of selectedInputPages(pageSpec,totalPages,onInvalidIndex,inputMeta?.format)){if(++work%16384===0)yield;pageIndices.push(page);}
     const results: RgbaImage[] = [];
     for (const pageIdx of pageIndices) {
@@ -10557,7 +10561,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             yield* flush();
             continue;
         }
-        const requestedCoder = colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
+        const requestedCoder = prefix === "mask" ? "miff" : colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
         const dxt5InputFormat = baseInPath.toLowerCase().startsWith("dxt5:") || (!requestedCoder && baseInPath.toLowerCase().endsWith(".dxt5")) ? "DXT5" : undefined;
         const sunInputFormat = baseInPath.toLowerCase().startsWith("ras:") || (!requestedCoder && baseInPath.toLowerCase().endsWith(".ras")) ? "RAS" : undefined;
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra", "rgb565", "yuv", "uyvy", "pal", "mono", "map", "r", "g", "b", "a", "o", "c", "m", "y", "k"] as const)
@@ -24581,10 +24585,10 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
     return undefined;
    }
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping,format);
+    await backend.load(path,function*(metadata){validateInputFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping,format);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source,state.ping,format);
+   image=await backend.load(path,metadata=>{validateInputFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source,state.ping,format);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}

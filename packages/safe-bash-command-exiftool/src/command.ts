@@ -626,8 +626,8 @@ Limits:
               tags = inspected.tags;
               await output(inspected.verbose);
             } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast);
-            if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             if (invocation.scanForXMP) tags = scanXmp(bytes, tags, resources);
+            if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
             for (const source of invocation.alternateFiles) {
               const alternateFile = outputPath(source.file, file, 0, resources).path;

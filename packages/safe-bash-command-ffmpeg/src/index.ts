@@ -15763,6 +15763,32 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               (audioOutputPlugin?.supportedAudioCodecs.includes(`pcm_${audioOutputPlugin.id}`)
                 ? `pcm_${audioOutputPlugin.id}` : ["wav", "w64", "null"].includes(outputFormat ?? audioOutputPlugin?.id ?? "") ? "pcm_s16le" : undefined));
 
+            const xfadeOptions: Record<string, string> = {};
+            const xfadeFilters: string[] = [];
+            if (filterComplex?.includes("xfade")) {
+              let expression = filterComplex.slice(filterComplex.indexOf("xfade"));
+              let quoted = false;
+              for (let i = 0; i < expression.length; i++) {
+                const char = expression[i];
+                if (char === "'") quoted = !quoted;
+                else if (!quoted && char === "\\") i++;
+                else if (!quoted && (char === "[" || char === ";")) { expression = expression.slice(0, i); break; }
+              }
+              xfadeFilters.push(...parseFilterChain(expression));
+              const xfadeSpec = xfadeFilters.shift()!.slice("xfade".length).trim();
+              const positional = (xfadeSpec.startsWith("=") ? xfadeSpec.slice(1) : "").split(":");
+              for (const [index, part] of positional.entries()) {
+                const eqIdx = part.indexOf("=");
+                if (!part && positional.length === 1) continue;
+                const key = eqIdx >= 0 ? part.slice(0, eqIdx).trim() : ["transition", "duration", "offset", "expr"][index];
+                if (key !== "transition" && key !== "duration" && key !== "offset" && key !== "expr") {
+                  throw new Error(`xfade: unsupported option ${key ?? part}`);
+                }
+                xfadeOptions[key] = (eqIdx >= 0 ? part.slice(eqIdx + 1) : part).trim();
+              }
+            }
+            const offsetSec = parseHlsDuration(xfadeOptions.offset ?? "0");
+
             // Load all inputs and apply per-input slicing / looping
             const loadedDocs: MediaDocument[] = [];
             const inputStarts: (number | undefined)[] = [];
@@ -15954,13 +15980,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
               if (inp.imageLoop) {
                 const fps = inp.fps ?? 25;
-                const endSeconds = Math.min(
-                  inp.durationSeconds !== undefined ? (inp.startSeconds ?? 0) + inp.durationSeconds : inp.endSeconds ?? Infinity,
+                const inputEnd = inp.durationSeconds !== undefined ? (inp.startSeconds ?? 0) + inp.durationSeconds : inp.endSeconds ?? Infinity;
+                let endSeconds = Math.min(
+                  inputEnd,
                   (inp.startSeconds ?? 0) + (outputDuration !== undefined ? (outputSs ?? 0) + outputDuration : outputTo ?? Infinity),
                   maxVideoFrames !== undefined ? (inp.startSeconds ?? 0) + (outputSs ?? 0) + maxVideoFrames / (outputFps ?? fps) : Infinity
                 );
                 if (!Number.isFinite(endSeconds)) {
                   throw new Error("-loop 1 requires a finite frame count or duration");
+                }
+                // Supply the transition boundary before treating a bounded loop as EOF.
+                // Output limits apply after composition; explicit input limits remain EOF.
+                if (endSeconds > 0 && filterComplex?.includes("xfade")) {
+                  endSeconds = Math.min(inputEnd, Math.max(endSeconds,
+                    (inp.startSeconds ?? 0) + (Math.max(0, Math.round(offsetSec * fps)) + 1) / fps));
                 }
                 budget.checkDuration(endSeconds);
                 const frameCount = Math.max(0, Math.ceil(endSeconds * fps));
@@ -16812,35 +16845,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     throw new Error(`xfade input timebase ${timebase0} does not match ${timebase1}`);
                   }
                 }
-                let expression = filterComplex.slice(filterComplex.indexOf("xfade"));
-                let quoted = false;
-                for (let i = 0; i < expression.length; i++) {
-                  const char = expression[i];
-                  if (char === "'") quoted = !quoted;
-                  else if (!quoted && char === "\\") i++;
-                  else if (!quoted && (char === "[" || char === ";")) { expression = expression.slice(0, i); break; }
-                }
-                const filters = parseFilterChain(expression);
-                const xfadeSpec = filters.shift()!.slice("xfade".length).trim();
-                vfFilters.push(...filters);
-                const positional = (xfadeSpec.startsWith("=") ? xfadeSpec.slice(1) : "").split(":");
-                const named: Record<string, string> = {};
-                for (const [index, part] of positional.entries()) {
-                  const eqIdx = part.indexOf("=");
-                  if (!part && positional.length === 1) continue;
-                  const key = eqIdx >= 0 ? part.slice(0, eqIdx).trim() : ["transition", "duration", "offset", "expr"][index];
-                  if (key !== "transition" && key !== "duration" && key !== "offset" && key !== "expr") {
-                    throw new Error(`xfade: unsupported option ${key ?? part}`);
-                  }
-                  named[key] = (eqIdx >= 0 ? part.slice(eqIdx + 1) : part).trim();
-                }
-                const renderTransition = createXfadeTransition(named.transition ?? "fade", named.expr);
-                const fadeDur = parseHlsDuration(named.duration ?? "1");
+                vfFilters.push(...xfadeFilters);
+                const renderTransition = createXfadeTransition(xfadeOptions.transition ?? "fade", xfadeOptions.expr);
+                const fadeDur = parseHlsDuration(xfadeOptions.duration ?? "1");
                 if (!Number.isFinite(fadeDur) || fadeDur < 0 || fadeDur > 60) {
                   throw new Error("xfade: duration must be in the range [0, 60]");
                 }
                 const fps = f0[0]?.durationSeconds ? Math.round(1 / f0[0].durationSeconds) : 25;
-                const offsetSec = parseHlsDuration(named.offset ?? "0");
                 const preCount = Math.max(0, Math.min(f0.length, Math.round(offsetSec * fps)));
                 const elapsedFrames = Math.max(0, -Math.round(offsetSec * fps));
                 const overlapFrames = fadeDur === 0 ? 0 : Math.min(f0.length - preCount, f1.length, Math.max(0, Math.max(1, Math.round(fadeDur * fps)) - elapsedFrames));

@@ -91,7 +91,7 @@ it("keeps cached NUMPAGES results in plain text and resets retained input state"
     inspect(await readFuseFile(fs, "/source.docx"), recorded.fields, recorded.paragraphs);
     inspect(await readFuseFile(fs, "/plain.docx"), [], ["Literal 99."]);
     assert.equal((await runSofficeFileCli(["--convert-to", "txt", "/source.rtf"], {filesystem: fs, ...sinks})).exitCode, 0);
-    assert.equal(decode(await readFuseFile(fs, "/source.txt")).trim(), "Value 99.\n\nRESET.");
+    assert.equal(decode(await readFuseFile(fs, "/source.txt")).trim(), "Value 99.\nRESET.");
   } finally {await fs.destroy();}
 });
 

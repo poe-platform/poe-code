@@ -1,3 +1,5 @@
+import {RetainedDocxComments} from "./retained-docx-comments.js";
+import {RetainedRtfComments} from "./retained-rtf-comment-import.js";
 import {RtfPdfEndnote} from "./rtf-pdf-endnote.js";
 import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
 import {footnoteHeight, type FootnoteLine} from "./docx-footnotes.js";
@@ -24,6 +26,7 @@ export class RetainedRtfText {
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly pdfNotes: IntegerTable;
   private readonly endnoteBlocks: IntegerTable;
+  private readonly commentRecords: RetainedDocxComments;
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly keptLines: IntegerTable;
@@ -61,6 +64,7 @@ export class RetainedRtfText {
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pdfNotes = new IntegerTable(storage);
     this.endnoteBlocks = new IntegerTable(storage);
+    this.commentRecords = new RetainedDocxComments(storage, signal);
     this.spacing = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
@@ -192,6 +196,7 @@ export class RetainedRtfText {
       await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
+    const comments = new RetainedRtfComments(storage, signal, this.commentRecords);
     const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined, txt, html);
     let next = steps.next();
     while (!next.done || endnoteCursor < endnoteCount) {
@@ -204,7 +209,10 @@ export class RetainedRtfText {
       }
       if (++work % 16384 === 0) await yieldTurn(signal);
       const step = next.value;
-      if (step.kind === "read") {
+      if (step.kind === "comment-destination" || step.kind === "comment-text" || step.kind === "comment-date" || step.kind === "comment-paragraph") {
+        start ??= length; end = length;
+        await comments.step(step, this.count, length - start); next = steps.next();
+      } else if (step.kind === "read") {
         if (step.position >= size) { next = steps.next(undefined); continue; }
         const selected = Math.floor(step.position / 4096);
         if (selected !== sourcePage) {
@@ -507,6 +515,7 @@ export class RetainedRtfText {
     await this.storySections.set(BigInt(firstBlock * 2), BigInt(storyPosition));
     await this.storySections.set(BigInt(firstBlock * 2 + 1), BigInt(storyBytes.length));
     if (pageNumberStart !== undefined) await this.margins.set(BigInt(firstBlock * 7 + 6), BigInt(pageNumberStart));
+    await comments.finish();
     return { firstPage, firstBlock, count: this.count - firstBlock };
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
@@ -527,6 +536,9 @@ export class RetainedRtfText {
       json += decoder.decode(await this.storage.read(position + offset, Math.min(4096, size - offset)), {stream: true});
     }
     return JSON.parse(json + decoder.decode());
+  }
+  commentMarks(snapshot: RetainedTextSnapshot, index: number) {
+    return this.commentRecords.marks(snapshot.firstBlock + index);
   }
   async notePart(snapshot: RetainedTextSnapshot, kind: "footnote" | "endnote") {
     const at = BigInt(snapshot.firstBlock * 4 + (kind === "endnote" ? 2 : 0));

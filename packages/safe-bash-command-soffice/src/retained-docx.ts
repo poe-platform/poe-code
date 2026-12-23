@@ -1,3 +1,5 @@
+import {docxCommentMark} from "./rtf-docx-comments.js";
+import {retainDocxCommentPart} from "./retained-docx-comment-part.js";
 import type {DocxRuby} from "./docx-ruby.js";
 import {docxRubyMarkup} from "./rtf-ruby.js";
 import type { DocxDocumentField } from "./docx-body-fields.js";
@@ -25,6 +27,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   const storyReferences = rtfDocxStories(stories, metadata);
   const notes = {footnote: await text.notePart?.(snapshot, "footnote"), endnote: await text.notePart?.(snapshot, "endnote")};
   for (const kind of ["footnote", "endnote"] as const) if (notes[kind]) docxNotesMetadata(metadata, kind);
+  const comments = await retainDocxCommentPart(storage, text, snapshot, signal);
+  if (comments) {
+    metadata["[Content_Types].xml"] = metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>');
+    metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>')
+      .replace("</Relationships>", '<Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>');
+  }
   const relationships = metadata["word/_rels/document.xml.rels"];
   delete metadata["word/_rels/document.xml.rels"];
   let linkCount = 0, imageCount = 0;
@@ -102,6 +110,20 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const line = await text.lineSpacing?.(snapshot, block);
 
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+      const marks = text.commentMarks?.(snapshot, block)[Symbol.asyncIterator]();
+      let comment = await marks?.next(), textOffset = 0, runOpening = '<w:r><w:t xml:space="preserve">';
+      const encodedText = (value: string) => encoder.encode(escape(value).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
+      async function* markedText(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
+        let start = 0;
+        while (comment && !comment.done && comment.value.offset <= textOffset + bytes.length) {
+          const end = Math.max(start, comment.value.offset - textOffset);
+          yield encodedText(decoder.decode(bytes.subarray(start, end), {stream: true}) + decoder.decode());
+          yield encoder.encode('</w:t></w:r>' + docxCommentMark(comment.value) + runOpening);
+          start = end; comment = await marks!.next();
+        }
+        yield encodedText(decoder.decode(bytes.subarray(start), {stream: true}));
+        textOffset += bytes.length;
+      }
       let hasStyle = false, mark = "";
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
         if (run.length === 0 && !run.documentField && !run.pageField) mark = docxParagraphMark(run);
@@ -166,7 +188,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (ruby?.id !== run.ruby?.id) yield encoder.encode(docxRubyMarkup(undefined, run.ruby));
           ruby = run.ruby;
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
-          yield encoder.encode(`<w:r>${background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
+          runOpening = `<w:r>${background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+          yield encoder.encode(runOpening);
           verticalAlign = run.verticalAlign;
           strike = run.strike === "double" ? "double" : run.strike === true;
           underline = runUnderline;
@@ -185,11 +208,14 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           yield encoder.encode(escape(decoder.decode()) + '</w:t>' + docxInlinePicture(id, run.image.width, run.image.height) + '<w:t xml:space="preserve">');
           continue;
         }
-        for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
+        textOffset = run.start;
+        for await (const bytes of text.streamBlock(snapshot, block, run)) yield* markedText(bytes);
+        yield* markedText(new Uint8Array());
       }
       if (!hasStyle) {
         yield encoder.encode("<w:r><w:t>");
-        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
+        for await (const bytes of text.streamBlock(snapshot, block)) yield* markedText(bytes);
+        yield* markedText(new Uint8Array());
       }
       yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + "</w:t></w:r>" : "") + docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
@@ -210,9 +236,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
-    for (const kind of ["footnote", "endnote"] as const) {
-      const part = notes[kind];
-      if (part) yield {name: `word/${kind}s.xml`, source: (async function* () {
+    for (const [name, part] of [["footnotes", notes.footnote], ["endnotes", notes.endnote], ["comments", comments]] as const) {
+      if (part) yield {name: `word/${name}.xml`, source: (async function* () {
         for (let offset = 0; offset < part.size; offset += 16384) {
           signal.throwIfAborted();
           yield await storage.read(part.position + offset, Math.min(16384, part.size - offset));

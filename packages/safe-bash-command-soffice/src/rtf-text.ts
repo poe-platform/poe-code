@@ -11,7 +11,13 @@ export interface RtfNoteStyle {
 }
 
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
+export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
+
 export type RtfTextStep =
+  | {readonly kind: "comment-destination"; readonly destination: RtfCommentDestination; readonly active: boolean}
+  | {readonly kind: "comment-text"; readonly value: string}
+  | {readonly kind: "comment-paragraph"}
+  | {readonly kind: "comment-date"; readonly value: string}
   | { readonly kind: "footnote-start"; readonly id: number; readonly noteKind: "footnote" | "endnote"; readonly anchor?: RtfNoteStyle; readonly label?: string }
   | { readonly kind: "footnote-text"; readonly value: string; readonly style?: RtfNoteStyle; readonly marker?: boolean }
   | { readonly kind: "footnote-paragraph" }
@@ -49,6 +55,10 @@ const digit = (byte: number | undefined): boolean => byte !== undefined && byte 
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
 export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false, html = false): Generator<RtfTextStep, void, number | undefined> {
+  let annotationDepth = 0, commentDepth = 0, commentDestination: RtfCommentDestination = "annotation", commentText = "";
+  function* flushComment(): Generator<RtfTextStep, void, number | undefined> {
+    if (commentText) {yield {kind: "comment-text", value: commentText}; commentText = "";}
+  }
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strikeState = 0, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
   let highlight = 0, autoKerning = true, nonzeroTracking = false;
@@ -142,6 +152,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number, ruby?: DocxRuby): Generator<RtfTextStep, void, number | undefined> {
+    if (commentDepth && commentDestination === "atndate") {if (commentText.length <= 64) commentText += value; return;}
+    if (annotationDepth || commentDepth) {
+      if (paragraphEnd && !commentDepth) {yield* flushComment(); yield {kind: "comment-paragraph"}; return;}
+      commentText += value;
+      const unit = commentText.charCodeAt(commentText.length - 1);
+      if (commentText.length >= 1024 && !(unit >= 0xd800 && unit <= 0xdbff)) yield* flushComment();
+      return;
+    }
     if (formFieldDepth) {
       if (entryDepth) {
         entryText += value;
@@ -234,6 +252,19 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * 23 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
       depth++;
     } else if (byte === 125) {
+      if (commentDepth === depth) {
+        if (commentDestination === "atndate") {
+          const value = Number(commentText.trim());
+          if (commentText.trim() && Number.isInteger(value) && value >= -2147483648 && value <= 4294967295) {
+            const packed = value >>> 0, minute = packed & 63, hour = packed >>> 6 & 31, day = packed >>> 11 & 31, month = packed >>> 16 & 15, year = (packed >>> 20 & 511) + 1900;
+            if (minute < 60 && hour < 24 && day && day <= 31 && month && month <= 12)
+              yield {kind: "comment-date", value: new Date(Date.UTC(year, month - 1, day, hour, minute)).toISOString().slice(0, 19) + "Z"};
+          }
+          commentText = "";
+        } else {yield* flushComment(); yield {kind: "comment-destination", destination: commentDestination, active: false};}
+        commentDepth = 0;
+      }
+      if (annotationDepth === depth) {yield* flushComment(); yield {kind: "comment-destination", destination: "annotation", active: false}; annotationDepth = 0;}
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
       let completedNoteLabel: string | undefined;
       if (noteDepth && depth === noteDepth) {
@@ -366,6 +397,21 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (skip) {
           skip--;
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
+          continue;
+        }
+        if (editable === "docx" && !storyDepth && !noteDepth && depth &&
+            ["annotation", "atnauthor", "atnid", "atndate", "atnref", "atrfstart", "atrfend"].includes(word) &&
+            !(yield {kind: "group-read", index: (depth - 1) * 23})) {
+          if (pending) {yield pending; pending = undefined;}
+          yield* flushComment();
+          const destination = word as RtfCommentDestination;
+          if (destination === "annotation") {
+            if (annotationDepth) throw new Error("Unsupported nested RTF annotation");
+            annotationDepth = depth;
+          } else {commentDepth = depth; commentDestination = destination;}
+          hidden = false;
+          if (destination === "atndate") {commentText = hasParameter ? String(parameter) : "";}
+          else yield {kind: "comment-destination", destination, active: true};
           continue;
         }
         if ((pdf || txt || html || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
@@ -614,6 +660,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if ((!hidden || uriInstructionDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   yield* finishSpace();
+  if (annotationDepth || commentDepth) throw new Error("Truncated RTF annotation");
   if (noteDepth) throw new Error("Truncated RTF footnote group");
   if (picture?.format) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;

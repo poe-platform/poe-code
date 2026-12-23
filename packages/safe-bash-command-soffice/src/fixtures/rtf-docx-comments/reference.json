@@ -1,0 +1,135 @@
+[
+  {
+    "name": "docx-none",
+    "bodyParagraphs": [
+      "Before MARKER after.",
+      "Second body paragraph."
+    ],
+    "anchors": [],
+    "comments": []
+  },
+  {
+    "name": "docx-single",
+    "bodyParagraphs": [
+      "Before MARKER after.",
+      "Second body paragraph."
+    ],
+    "anchors": [
+      {
+        "kind": "commentRangeStart",
+        "id": "0",
+        "offset": 7
+      },
+      {
+        "kind": "commentRangeEnd",
+        "id": "0",
+        "offset": 13,
+        "rangeText": "MARKER"
+      },
+      {
+        "kind": "commentReference",
+        "id": "0",
+        "offset": 13
+      }
+    ],
+    "comments": [
+      {
+        "id": "0",
+        "author": "Review Author",
+        "date": "2026-01-01T00:00:00Z",
+        "initials": "RA",
+        "paragraphs": [
+          "COMMENT MARKER"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "docx-pair",
+    "bodyParagraphs": [
+      "Before MARKER after.",
+      "Second body paragraph."
+    ],
+    "anchors": [
+      {
+        "kind": "commentRangeStart",
+        "id": "0",
+        "offset": 7
+      },
+      {
+        "kind": "commentRangeEnd",
+        "id": "0",
+        "offset": 13,
+        "rangeText": "MARKER"
+      },
+      {
+        "kind": "commentReference",
+        "id": "0",
+        "offset": 13
+      },
+      {
+        "kind": "commentRangeStart",
+        "id": "1",
+        "offset": 20
+      },
+      {
+        "kind": "commentRangeEnd",
+        "id": "1",
+        "offset": 42,
+        "rangeText": "Second body paragraph."
+      },
+      {
+        "kind": "commentReference",
+        "id": "1",
+        "offset": 42
+      }
+    ],
+    "comments": [
+      {
+        "id": "0",
+        "author": "Zoë ?ukasz",
+        "date": "2026-01-01T00:00:00Z",
+        "initials": "RA",
+        "paragraphs": [
+          "Révision α",
+          "Second line"
+        ]
+      },
+      {
+        "id": "1",
+        "author": "Reviewer ?",
+        "date": "2026-01-01T00:00:00Z",
+        "initials": "RA",
+        "paragraphs": [
+          "Comment β",
+          "Second line"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "odt-single",
+    "bodyParagraphs": [
+      "Before after.",
+      "Second body paragraph."
+    ],
+    "anchors": [
+      {
+        "kind": "commentReference",
+        "id": "0",
+        "offset": 7
+      }
+    ],
+    "comments": [
+      {
+        "id": "0",
+        "author": "Review Author",
+        "date": "2026-01-01T00:00:00Z",
+        "initials": "",
+        "paragraphs": [
+          "COMMENT MARKER"
+        ]
+      }
+    ]
+  }
+]

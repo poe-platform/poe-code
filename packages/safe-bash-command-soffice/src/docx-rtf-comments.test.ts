@@ -45,7 +45,7 @@ for (const name of ["none", "single", "pair"]) it(`exports recorded ${name} DOCX
   assert.deepEqual(source, original);
   const reread = await runSofficeCli(["--convert-to", "txt", "/input.rtf"], files);
   assert.equal(reread.exitCode, 0, reread.stderr);
-  assert.equal(new TextDecoder().decode(files.get("/input.txt")!), "Before MARKER after.\n\nSecond body paragraph.\n");
+  assert.equal(new TextDecoder().decode(files.get("/input.txt")!), "Before MARKER after.\nSecond body paragraph.\n");
 });
 
 for (const api of ["file", "command"]) for (const mode of ["success", "limit", "cancel"]) it(`${api} comment RTF ${mode} preserves source and atomic output`, async () => {

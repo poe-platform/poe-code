@@ -61,6 +61,7 @@ export interface RetainedLine {
 }
 
 export interface RetainedTextBlocks {
+  commentMarks?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-comments.js").RetainedCommentMark>;
   notePart?(snapshot: RetainedTextSnapshot, kind: "footnote" | "endnote"): Promise<SofficeSnapshot | undefined>;
   readonly writerPageGeometry?: boolean;
   readonly propLineSpacingShrinksFirstLine?: boolean;

@@ -2321,9 +2321,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                     let inline = 0, blips = 0, id: string | undefined;
                     let width = 432, height = 226.8;
+                    let margins: RetainedImage["margins"];
                     for await (const item of story.elements(drawing.open + 1, drawing.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
                       const name = await story.name(item.name);
-                      if (name === "inline") inline++;
+                      if (name === "inline") {
+                        inline++;
+                        margins = {
+                          left: await story.attribute(item, "distL") ? 0 : docxDefaultInlineDistance,
+                          right: await story.attribute(item, "distR") ? 0 : docxDefaultInlineDistance
+                        };
+                      }
                       if (name === "blip") { blips++; id = await value(story, item, "embed"); }
                       if (name === "extent") {
                         width = docxImageDimension(await value(story, item, "cx"), 432);
@@ -2358,7 +2365,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       if (descriptionRange) description = await retain(story.xml.value(descriptionRange, true));
                       break;
                     }
-                    content.addImage(media, width, height, title, description, name, pagePosition);
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

@@ -172,5 +172,11 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     await files.mkdir(path.dirname(filename), { recursive: true });
     await files.writeFile(filename, text);
   }
+  for (const relative of await files.readdir(path.join(root, "dist"), { recursive: true })) {
+    const filename = path.join(root, "dist", relative);
+    if (!typeTargets(filename).length || outputs.has(filename)) continue;
+    await assertSafeOutputDirectory(root, filename, files);
+    if ((await files.stat(filename)).isFile()) await files.rm(filename);
+  }
   return new Set(outputs.keys());
 }

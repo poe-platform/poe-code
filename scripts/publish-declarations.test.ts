@@ -79,6 +79,9 @@ it("publishes only the reachable declaration closure and survives workspace rebu
     "/repo/packages/xml/dist/model.d.ts": "export declare class Xml {}",
     "/repo/packages/xml/dist/unused.d.ts": 'export * from "missing-private-package";',
     "/repo/dist/types/stale/index.d.ts": "export {};",
+    "/repo/dist/cli/internal.d.ts": "export declare function internal(): void;",
+    "/repo/dist/agent.compile-check.d.ts": "export type CompileOnly = true;",
+    "/repo/dist/cli/internal.js": "export function internal() {}",
   });
   const files = createFsFromVolume(volume).promises;
   const manifest = { exports: { "./fs": { types: "./dist/types/fs/index.d.ts" } } };
@@ -93,6 +96,9 @@ it("publishes only the reachable declaration closure and survives workspace rebu
   );
   expect(volume.existsSync("/repo/dist/types/xml/unused.d.ts")).toBe(false);
   expect(volume.existsSync("/repo/dist/types/stale/index.d.ts")).toBe(false);
+  expect(volume.existsSync("/repo/dist/cli/internal.d.ts")).toBe(false);
+  expect(volume.existsSync("/repo/dist/agent.compile-check.d.ts")).toBe(false);
+  expect(volume.readFileSync("/repo/dist/cli/internal.js", "utf8")).toBe("export function internal() {}");
   await files.rm("/repo/packages", { recursive: true });
   expect(volume.readFileSync("/repo/dist/types/xml/model.d.ts", "utf8")).toBe("export declare class Xml {}");
 });

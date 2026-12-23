@@ -154,7 +154,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listTableDepth = 0, overrideTableDepth = 0, listDepth = 0, overrideDepth = 0;
   let listId = 0, listStart = 1, listFormat = 0, listLevelDepth = 0, overrideId = 0;
   let listLevels: RtfListLevel[] = [];
-  let overrideStart = 0, listFont: number | undefined, listSize: number | undefined, listBold: boolean | undefined, listItalic: boolean | undefined;
+  let overrideStart = 0, listFont: number | undefined, listSize: number | undefined, listBold: boolean | undefined, listItalic: boolean | undefined, listStrike: boolean | undefined;
   let listLegal = false, listFollow = 0;
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let paragraphList: RtfList | undefined;
@@ -239,7 +239,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           const isLegal = (yield {kind: "list-read", index: row + 261}) === 1;
           const labelStyle = (yield {kind: "list-read", index: row + 262}) ?? 0;
           const follow = (yield {kind: "list-read", index: row + 263}) ?? 0;
-          levels.push({start, format, text, follow, isLegal, bold: labelStyle & 3 ? (labelStyle & 3) === 2 : undefined, italic: labelStyle & 12 ? (labelStyle & 12) === 8 : undefined, font: labelFont ? labelFont - 1 : undefined, size: labelSize ? labelSize / 2 : undefined});
+          levels.push({start, format, text, follow, isLegal, bold: labelStyle & 3 ? (labelStyle & 3) === 2 : undefined, italic: labelStyle & 12 ? (labelStyle & 12) === 8 : undefined, strike: labelStyle & 48 ? (labelStyle & 48) === 32 : undefined, font: labelFont ? labelFont - 1 : undefined, size: labelSize ? labelSize / 2 : undefined});
           numbers.push(index === listLevel ? next ?? start : next === undefined ? start : next - 1);
         }
         const number = numbers[listLevel]!;
@@ -273,7 +273,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield previous;
     }
     const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: ruby?.size ?? fontSize / 2, baselineRise: 0, value } as const;
-    if (label) yield {...step, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, formField: undefined};
+    if (label) yield {...step, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, strike: paragraphList?.levels[listLevel]?.strike ?? step.strike, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, formField: undefined};
     if (!storyDepth && paragraphEnd) paragraphStart = true;
     // Retain one lookahead character; importers materialize legacy spaces after resolving the font.
     if (longerSpaceSequence && value === " ") {
@@ -331,7 +331,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         levelTextDepth = 0;
       }
       if (listLevelDepth && depth === listLevelDepth) {
-        listLevels.push({start: listStart, format: listFormat, follow: listFollow, isLegal: listLegal, font: listFont, size: listSize, bold: listBold, italic: listItalic, text: listText || (listFormat === 23 ? "" : `${String.fromCharCode(listLevels.length)}.`)});
+        listLevels.push({start: listStart, format: listFormat, follow: listFollow, isLegal: listLegal, font: listFont, size: listSize, bold: listBold, italic: listItalic, strike: listStrike, text: listText || (listFormat === 23 ? "" : `${String.fromCharCode(listLevels.length)}.`)});
         listLevelDepth = 0;
       }
       if (listDepth && depth === listDepth) {
@@ -342,11 +342,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           yield {kind: "list-write", index: row, value: level.start};
           yield {kind: "list-write", index: row + 1, value: level.format};
           yield {kind: "list-write", index: row + 3, value: level.text.length};
-          // Label text occupies slots 4..258, followed by its font, half-point size, legal flag, explicit bold/italic flags and separator.
+          // Label text occupies slots 4..258, followed by its font, half-point size, legal flag, explicit bold/italic/strike flags and separator.
           yield {kind: "list-write", index: row + 259, value: level.font === undefined ? 0 : level.font + 1};
           yield {kind: "list-write", index: row + 260, value: (level.size ?? 0) * 2};
           yield {kind: "list-write", index: row + 261, value: level.isLegal ? 1 : 0};
-          yield {kind: "list-write", index: row + 262, value: (level.bold === undefined ? 0 : level.bold ? 2 : 1) | (level.italic === undefined ? 0 : level.italic ? 8 : 4)};
+          yield {kind: "list-write", index: row + 262, value: (level.bold === undefined ? 0 : level.bold ? 2 : 1) | (level.italic === undefined ? 0 : level.italic ? 8 : 4) | (level.strike === undefined ? 0 : level.strike ? 32 : 16)};
           yield {kind: "list-write", index: row + 263, value: level.follow};
           for (let char = 0; char < level.text.length; char++) yield {kind: "list-write", index: row + 4 + char, value: level.text.charCodeAt(char)};
         }
@@ -547,13 +547,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = overrideStart = 0;}
           if (word === "listlevel" && listDepth) {
             if (listLevels.length >= 9 || listLevelDepth) throw new RangeError("RTF lists support at most nine levels");
-            listLevelDepth = depth; listStart = 1; listFormat = 0; listText = ""; listFont = listSize = undefined; listLegal = false; listBold = listItalic = undefined; listFollow = 0;
+            listLevelDepth = depth; listStart = 1; listFormat = 0; listText = ""; listFont = listSize = undefined; listLegal = false; listBold = listItalic = listStrike = undefined; listFollow = 0;
           }
           if (word === "levelfollow" && listLevelDepth === depth && hasParameter && parameter >= 0 && parameter <= 2) listFollow = parameter;
           if (word === "levellegal" && listLevelDepth === depth) listLegal = !hasParameter || parameter !== 0;
           if (word === "f" && listLevelDepth === depth && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = parameter;
           if (word === "b" && listLevelDepth === depth) listBold = !hasParameter || parameter !== 0;
           if (word === "i" && listLevelDepth === depth) listItalic = !hasParameter || parameter !== 0;
+          if (word === "strike" && listLevelDepth === depth) listStrike = !hasParameter || parameter !== 0;
           if (word === "fs" && listLevelDepth === depth && hasParameter && Number.isSafeInteger(parameter) && parameter > 0) listSize = parameter / 2;
           if (word === "leveltext" && listDepth) {levelTextDepth = depth; levelText = "";}
           if (["listid", "levelstartat", "levelnfc", "ls"].includes(word)) {

@@ -1,0 +1,302 @@
+[
+  {
+    "target": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\strike\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "be1c3e14673771ee953b5b5ba3dd5c2b694f58b9ae0a40e7c54bcee3d91ef2ee",
+    "pdfSha256": "35398f0cbee41a5734b530925d29ab40d50cdd6b5e8401701a9991b3175dac76",
+    "strokes": [
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 711.5999999999999
+          },
+          {
+            "kind": "line",
+            "x": 98.39999999999999,
+            "y": 711.5999999999999
+          }
+        ],
+        "width": 0.8
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 98.35,
+            "y": 711.5999999999999
+          },
+          {
+            "kind": "line",
+            "x": 107.94999999999999,
+            "y": 711.5999999999999
+          }
+        ],
+        "width": 0.8
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 698.15
+          },
+          {
+            "kind": "line",
+            "x": 98.39999999999999,
+            "y": 698.15
+          }
+        ],
+        "width": 0.8
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 98.35,
+            "y": 698.15
+          },
+          {
+            "kind": "line",
+            "x": 107.94999999999999,
+            "y": 698.15
+          }
+        ],
+        "width": 0.8
+      }
+    ],
+    "origins": [
+      {
+        "c": "1",
+        "x": 90.1,
+        "y": 709.3
+      },
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 709.3
+      },
+      {
+        "c": "2",
+        "x": 90.1,
+        "y": 695.85
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 695.85
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 682.4
+      },
+      {
+        "c": "F",
+        "x": 78.458,
+        "y": 682.4
+      }
+    ]
+  },
+  {
+    "target": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\strike\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "6d80702ce81037a00f6c1efd8f166c89f62b5a8dc2fa155a1bf2bad748715e7a",
+    "pdfSha256": "24016051061fad9f1c906fec94c52baaa7d3c6fc20ec231c44299f6a590cf22b",
+    "strokes": [
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 74.8,
+            "y": 727.2
+          },
+          {
+            "kind": "line",
+            "x": 83.8,
+            "y": 727.2
+          }
+        ],
+        "width": 0.7
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 83.7,
+            "y": 727.2
+          },
+          {
+            "kind": "line",
+            "x": 92.7,
+            "y": 727.2
+          }
+        ],
+        "width": 0.7
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 74.8,
+            "y": 713.4
+          },
+          {
+            "kind": "line",
+            "x": 83.8,
+            "y": 713.4
+          }
+        ],
+        "width": 0.7
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 83.7,
+            "y": 713.4
+          },
+          {
+            "kind": "line",
+            "x": 92.7,
+            "y": 713.4
+          }
+        ],
+        "width": 0.7
+      }
+    ],
+    "origins": [
+      {
+        "c": "1",
+        "x": 74.8,
+        "y": 724.1
+      },
+      {
+        "c": "F",
+        "x": 92.8,
+        "y": 724.1
+      },
+      {
+        "c": "2",
+        "x": 74.8,
+        "y": 710.3
+      },
+      {
+        "c": "S",
+        "x": 92.8,
+        "y": 710.3
+      },
+      {
+        "c": "A",
+        "x": 56.8,
+        "y": 696.5
+      },
+      {
+        "c": "F",
+        "x": 65.464,
+        "y": 696.5
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\strike\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "7f8980ff513753ddf26adfd16823aa9314c90e55003212559212a86e41699ef7",
+    "pdfSha256": "35e7b3e1879f815db060e78bb6305f2a841459c69c16d8cc02df0a6492855565",
+    "strokes": [
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 711.9
+          },
+          {
+            "kind": "line",
+            "x": 99.1,
+            "y": 711.9
+          }
+        ],
+        "width": 0.7
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 99,
+            "y": 711.9
+          },
+          {
+            "kind": "line",
+            "x": 108,
+            "y": 711.9
+          }
+        ],
+        "width": 0.7
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 698.1
+          },
+          {
+            "kind": "line",
+            "x": 99.1,
+            "y": 698.1
+          }
+        ],
+        "width": 0.7
+      },
+      {
+        "points": [
+          {
+            "kind": "move",
+            "x": 99,
+            "y": 698.1
+          },
+          {
+            "kind": "line",
+            "x": 108,
+            "y": 698.1
+          }
+        ],
+        "width": 0.7
+      }
+    ],
+    "origins": [
+      {
+        "c": "1",
+        "x": 90.1,
+        "y": 708.8
+      },
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 708.8
+      },
+      {
+        "c": "2",
+        "x": 90.1,
+        "y": 695
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 695
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 681.2
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 681.2
+      }
+    ]
+  }
+]

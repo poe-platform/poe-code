@@ -125,7 +125,7 @@ it(`matches recorded single-strike suffix paint: ${expected.name} (${route})`, a
 
 function document(suffix = "space", tab = 720) {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (index: number, strike: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/>${suffix === "default" ? "" : `<w:suff w:val="${suffix}"/>`}<w:pPr><w:tabs><w:tab w:val="num" w:pos="${tab}"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${strike}</w:rPr></w:lvl>`;
+  const level = (index: number, strike: string) => `<w:lvl w:ilvl="${index}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/>${suffix === "default" ? "" : `<w:suff w:val="${suffix}"/>`}<w:pPr><w:tabs><w:tab w:val="num" w:pos="${tab}"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${strike}</w:rPr></w:lvl>`;
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:strike w:val="0"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
@@ -162,7 +162,7 @@ for (const [suffix, tab] of [["space", 720], ["nothing", 720], ["tab", 720], ["d
     if (index !== 5) {
       const endpoints = strokes.flatMap(path => path.segments.map(segment => "x" in segment ? segment.x : 0));
       assert.ok(Math.abs(Math.min(...endpoints) - label[0]!.matrix[4]) < 0.001);
-      assert.ok(Math.abs(Math.max(...endpoints) - right) < 0.001);
+      assert.ok(Math.abs(Math.max(...endpoints) - right) < 0.001, `strike endpoint ${Math.max(...endpoints)}, body ${right}`);
     }
   }
   assert.ok(lines.length > markers.length);
@@ -187,7 +187,7 @@ it(`resolves direct and inherited strike independently for label, tab and body (
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body>${cases.map((item, i) => `<w:p><w:pPr><w:pStyle w:val="S${i}"/><w:numPr><w:numId w:val="${i + 1}"/></w:numPr></w:pPr><w:r><w:rPr>${item.body}</w:rPr><w:t>Body</w:t></w:r></w:p>`).join("")}</w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${ns}>${cases.map((item, i) => `<w:style w:type="paragraph" w:styleId="S${i}"><w:rPr>${item.style}</w:rPr></w:style>`).join("")}</w:styles>`),
-    "word/numbering.xml": encode(`<w:numbering ${ns}>${cases.map((item, i) => `<w:abstractNum w:abstractNumId="${i + 1}"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:tabs><w:tab w:val="num" w:pos="1800"/></w:tabs><w:ind w:left="1800" w:hanging="720"/></w:pPr><w:rPr>${item.level}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i + 1}"/></w:num>`).join("")}</w:numbering>`)
+    "word/numbering.xml": encode(`<w:numbering ${ns}>${cases.map((item, i) => `<w:abstractNum w:abstractNumId="${i + 1}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:tabs><w:tab w:val="num" w:pos="1800"/></w:tabs><w:ind w:left="1800" w:hanging="720"/></w:pPr><w:rPr>${item.level}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i + 1}"/></w:num>`).join("")}</w:numbering>`)
   });
   const pdf = await convert(input, route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);

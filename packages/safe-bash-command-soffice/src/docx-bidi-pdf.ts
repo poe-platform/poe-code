@@ -451,12 +451,27 @@ export function* docxBidiBorderPaths(borders: readonly DocxShapedBorder[], x: nu
 }
 
 /** A mapped tab owns blank paint independently of glyphs and their origins. */
-export function* docxBidiTabPaths(tabs: readonly DocxShapedTab<Pick<NonNullable<DocBlock["styles"]>[number], "underlineTab" | "underline" | "underlineColor" | "color" | "underlineOffset" | "baselineRise" | "size" | "verticalAlign" | "bold" | "italic" | "fontFamily" | "emphasis">>[], x: number, y: number): Generator<PdfContentNode> {
+export function* docxBidiTabPaths(tabs: readonly DocxShapedTab<Pick<NonNullable<DocBlock["styles"]>[number], "underlineTab" | "underline" | "underlineColor" | "color" | "underlineOffset" | "strike" | "strikeWords" | "baselineRise" | "size" | "verticalAlign" | "bold" | "italic" | "fontFamily" | "emphasis">>[], x: number, y: number): Generator<PdfContentNode> {
   for (const tab of tabs) {
     const style = tab.style;
-    if (!style?.underlineTab || style.underline !== 1) continue;
-    const metrics = docxSingleUnderline(tab.size, false, false, style.fontFamily, tab.font);
+    if (!style) continue;
     const rise = style.baselineRise ?? docxScript(style.size ?? tab.size, style.verticalAlign, style.bold, style.italic, style.fontFamily, style.emphasis).baselineRise;
+    if (!style.strikeWords && (style.strike === "double" || style.strike === true && style.underline !== 3)) {
+      const single = style.strike === true ? docxSingleStrike(tab.size, false, false, style.fontFamily, tab.font) : undefined;
+      const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(tab.size, false, false, style.fontFamily, tab.font);
+      const color = style.color ?? "000000";
+      yield {kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, y + rise].map(value => cosNumber(value))},
+        {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
+        {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
+        ...metrics.offsets.map(offset => ({kind: "path-op" as const, segments: [
+          {kind: "move" as const, x: x + tab.x, y: offset},
+          {kind: "line" as const, x: x + tab.x + tab.advance, y: offset}
+        ], paint: "S" as const}))
+      ]};
+    }
+    if (!style.underlineTab || style.underline !== 1) continue;
+    const metrics = docxSingleUnderline(tab.size, false, false, style.fontFamily, tab.font);
     const bottom = style.underlineOffset === undefined ? -metrics.offset : style.underlineOffset * tab.size;
     const color = style.underlineColor ?? style.color ?? "000000";
     // Writer decorates each blank portion on its 720dpi paint grid. Keep

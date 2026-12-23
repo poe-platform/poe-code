@@ -15308,11 +15308,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   {
                     if (!planeFrame && !isExrBytes(imgBytes)) {
-                      const { width, height } = readImageMetadata(imgBytes);
+                      const { width, height, format, depth } = readImageMetadata(imgBytes);
                       budget.recordFrame(width, height);
-                      // The sequence retains each RGBA raster until execution ends.
+                      // Retain RGBA and PAM's optional 16-bit samples until execution ends.
                       // Reserve before decoding, including failed admission in cleanup.
-                      const bytes = width * height * 4;
+                      const bytes = width * height * (format === "pam" && depth === "ushort" ? 12 : 4);
                       imageSequenceBytes += bytes;
                       budget.allocateMemory(bytes);
                       context.signal.throwIfAborted();

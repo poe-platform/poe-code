@@ -6,6 +6,7 @@ export function imagePipeFrameEnd(bytes: Uint8Array, start: number, decoder: str
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const codec = decoder ?? (isExrBytes(bytes.subarray(start)) ? "exr" : bytes[start] === 137 ? "png" : bytes[start] === 66 ? "bmp"
     : bytes[start] === 113 ? "qoi" : bytes[start] === 255 ? "mjpeg"
+    : bytes[start + 1] === 55 ? "pam"
     : bytes[start + 1] === 49 || bytes[start + 1] === 52 ? "pbm"
     : bytes[start + 1] === 53 || bytes[start + 1] === 50 ? "pgm" : "ppm");
   const invalid = () => new Error(`Invalid or truncated image2pipe ${codec} frame`);
@@ -55,6 +56,40 @@ export function imagePipeFrameEnd(bytes: Uint8Array, start: number, decoder: str
     if (length < 14) throw invalid();
     requireBytes(start, length);
     return start + length;
+  }
+  if (codec === "pam") {
+    if (bytes[start] !== 80 || bytes[start + 1] !== 55) throw invalid();
+    offset += bytes[start + 2] === 13 ? 3 : 2;
+    if (bytes[offset++] !== 10) throw invalid();
+    const fields = new Map<string, number>();
+    for (;;) {
+      let line = "";
+      for (;;) {
+        budget.checkCpu();
+        requireBytes(offset, 1);
+        const byte = bytes[offset++]!;
+        if (byte === 10) break;
+        if (line.length === 4096) throw invalid();
+        line += String.fromCharCode(byte);
+      }
+      line = line.split("#", 1)[0]!.trim();
+      if (line === "ENDHDR") break;
+      let separator = 0;
+      while (separator < line.length && line[separator] !== " " && line[separator] !== "\t") separator++;
+      const key = line.slice(0, separator);
+      if (["WIDTH", "HEIGHT", "DEPTH", "MAXVAL"].includes(key)) {
+        const text = line.slice(separator).trim();
+        if (!text || !Array.from(text).every(char => char >= "0" && char <= "9")) throw invalid();
+        const value = Number(text);
+        if (!Number.isSafeInteger(value) || value < 1) throw invalid();
+        fields.set(key, value);
+      }
+    }
+    const width = fields.get("WIDTH"), height = fields.get("HEIGHT"), depth = fields.get("DEPTH"), max = fields.get("MAXVAL");
+    if (!width || !height || !depth || depth > 4 || !max || max > 65535) throw invalid();
+    const length = width * height * depth * (max > 255 ? 2 : 1);
+    requireBytes(offset, length);
+    return offset + length;
   }
   if (codec === "ppm" || codec === "pgm" || codec === "pbm") {
     const magic = bytes[start + 1];

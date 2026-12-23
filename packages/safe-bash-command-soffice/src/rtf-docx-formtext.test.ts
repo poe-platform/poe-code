@@ -105,7 +105,7 @@ for (const route of ["command", "sync"] as const) {
 }
 
 for (const route of ["command", "sync"] as const) it(`preserves whitespace-only field values and formatting (${route})`, async () => {
-  const output = await convert(encode(String.raw`{\rtf1 ${field("  ")}${field(String.raw`A{\b B}{\i C}`)}${field(" ")}}`), route);
+  const output = await convert(encode(String.raw`{\rtf1\dntblnsbdb ${field("  ")}${field(String.raw`A{\b B}{\i C}`)}${field(" ")}}`), route);
   assert.deepEqual(inspect(output).fields.map(field => field.cache), ["  ", "ABC", " "]);
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("word/document.xml"))))];
   for (const [property, value] of [["b", "B"], ["i", "C"]]) {

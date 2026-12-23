@@ -1,0 +1,238 @@
+[
+  {
+    "target": "docx",
+    "variant": "lower-alpha",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "f3f5de2a60923d4d00c42c8ec4fa3bffa5a9aa8c3a85d4783b49e23c562ca513",
+    "start": 1,
+    "format": "lowerLetter",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "lower-alpha",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "7cb8018194b58cb46951dd615cb54694f059b9ad25cf3ce8d7a71b900dbcf608",
+    "start": 1,
+    "format": "a",
+    "letterSync": "true",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "lower-alpha",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "14793647e61918727356476a7dfd1ebb79e2b7118cae4963f69f6bd1609abefc",
+    "labels": [
+      "a.",
+      "b."
+    ],
+    "origins": [
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 83.20000000000005
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 97
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.79999999999995
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.79999999999995
+      }
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "alpha-next",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat52{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "917d372978dd462462c44232b576c100a92819a9ccd3397ec59d39c62e12120a",
+    "start": 52,
+    "format": "lowerLetter",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "alpha-pairs",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat27{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "fcb361893c8c88ea7c1d001f5ec2f63e9c9f3e06f71fb04a0456341534c3ff17",
+    "start": 27,
+    "format": "lowerLetter",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "alpha-rollover",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat26{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "fa2fc503c6196fcc963096fe536aa30815d449a78db6010bc506e59830227fd9",
+    "start": 26,
+    "format": "lowerLetter",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "alpha-next",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat52{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "af2ff3fec10d71977b7b9191fbcd7883393d03bdc96f508315951562cfaaea5c",
+    "start": 52,
+    "format": "a",
+    "letterSync": "true",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "alpha-pairs",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat27{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "1ea96ee128a097bb19d27f16d19cc192241da5bdd487ac6cdeb208210369c605",
+    "start": 27,
+    "format": "a",
+    "letterSync": "true",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "alpha-rollover",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat26{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "a6d0a556dc9936ae1e376bb91cdd0b7259c90dbc209b20b31e8b3e57357cac28",
+    "start": 26,
+    "format": "a",
+    "letterSync": "true",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "alpha-next",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat52{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "3763010884ccccd06ac0e82ae393c5ae71e8479ca50dc9f0b4f3195ebeeb5edf",
+    "labels": [
+      "zz.",
+      "aaa."
+    ],
+    "origins": [
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 83.20000000000005
+      },
+      {
+        "c": "S",
+        "x": 144.1,
+        "y": 97
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.79999999999995
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.79999999999995
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "alpha-pairs",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat27{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "cd05e4ef6f059ae1e24c83f356e9184de0cf2b08da59a2ee6d8e1c1a0fce7a6a",
+    "labels": [
+      "aa.",
+      "bb."
+    ],
+    "origins": [
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 83.20000000000005
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 97
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.79999999999995
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.79999999999995
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "alpha-rollover",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc4\\leveljc0\\levelfollow0\\levelstartat26{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "ab94c765c001b49d9abfc6122b2384c9536d57d0214aa9d6ae4be983071aac4b",
+    "labels": [
+      "z.",
+      "aa."
+    ],
+    "origins": [
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 83.20000000000005
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 97
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.79999999999995
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.79999999999995
+      }
+    ]
+  }
+]

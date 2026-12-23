@@ -1,3 +1,4 @@
+import {formatDocxCounter} from "./retained-docx-numbering.js";
 import type {RtfList} from "./rtf-lists.js";
 import {formatNoteCounter} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
@@ -217,7 +218,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         const bullet = format === 23 ? String.fromCodePoint((yield {kind: "list-read", index: id * 6 + 5})!) : undefined;
         paragraphList = {id, start, number, format, bullet};
         yield {kind: "list-write", index: id * 6 + 2, value: number + 1};
-        if (pdf || txt) label = `${txt ? "    " : ""}${bullet ?? `${number}.`}${txt ? " " : "\t"}`;
+        if (pdf || txt) label = `${txt ? "    " : ""}${bullet ?? `${formatDocxCounter(number, format === 4 ? "lowerLetter" : "decimal")}.`}${txt ? " " : "\t"}`;
       }
     }
     const unit = value.charCodeAt(0);
@@ -291,7 +292,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         levelTextDepth = 0;
       }
       if (depth === listDepth) {
-        yield {kind: "list-write", index: listId * 6, value: listLevels === 1 && (listFormat === 0 || listFormat === 23 && listBullet > 31) ? listStart + 1 : 0};
+        yield {kind: "list-write", index: listId * 6, value: listLevels === 1 && (listFormat === 0 || listFormat === 4 || listFormat === 23 && listBullet > 31) ? listStart + 1 : 0};
         yield {kind: "list-write", index: listId * 6 + 4, value: listFormat};
         yield {kind: "list-write", index: listId * 6 + 5, value: listBullet};
         listDepth = 0;

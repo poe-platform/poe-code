@@ -9874,6 +9874,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "fillrule") {
                 return { exitCode: 0, stdout: "Evenodd\nNonZero\n", stderr: "" };
             }
+            if (listType === "function") {
+                return { exitCode: 0, stdout: "Polynomial\nSinusoid\nArcSin\nArcTan\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

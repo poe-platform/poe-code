@@ -47,6 +47,7 @@ import { whiteBalancePixelSteps } from "./white-balance-kernel.js";
 import { compareColorspaceSteps } from "./compare-colorspace.js";
 import { setColorspacePixels } from "./set-colorspace.js";
 import { magickIntensity } from "./intensity.js";
+import { kernelOutput, kernelPixels, storedKernel } from "./kernel-output.js";
 import { whiteThresholdMetaPixelSteps } from "./white-threshold-meta.js";
 import { sortPixelSteps } from "./sort-pixels.js";
 import { virtualPixelIndex } from "./virtual-pixel.js";
@@ -16469,7 +16470,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 i++;
                 continue;
             }
-            if (visualDirectoryOutput(writePath) !== undefined || ashlarOutput(writePath) || writePath.toLowerCase().startsWith("8bim:") || writePath.toLowerCase().startsWith("iptc:") || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
+            if (kernelOutput(writePath) !== undefined || visualDirectoryOutput(writePath) !== undefined || ashlarOutput(writePath) || writePath.toLowerCase().startsWith("8bim:") || writePath.toLowerCase().startsWith("iptc:") || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
                 const result = yield* writeConvertOutputSteps([...stack], state, writeTemplate, files, signal, analysis);
                 analysis.text += result.stdout;
                 if (result.stdoutBytes) analysis.bytes.push(result.stdoutBytes);
@@ -19028,15 +19029,23 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
             files.set(target, new TextEncoder().encode(text));
             return { exitCode: 0, stdout: "", stderr: "" };
         }
-        if (outLower.startsWith("sparse-color:") || outLower.startsWith("txt:") || (outLower.endsWith(".txt") && !outSpec.includes(":"))) {
+        const kernel = kernelOutput(outSpec);
+        if (kernel !== undefined || outLower.startsWith("sparse-color:") || outLower.startsWith("txt:") || (outLower.endsWith(".txt") && !outSpec.includes(":"))) {
             const sparse = outLower.startsWith("sparse-color:");
-            const target = sparse ? outSpec.slice(13) : outLower.startsWith("txt:") ? outSpec.slice(4) : outSpec;
-            const separate = sparse && target && target !== "-" && (hasSceneOutputPattern(target, state.filenameLiteral) || (stack.length > 1 && !state.adjoin));
+            const target = kernel ?? (sparse ? outSpec.slice(13) : outLower.startsWith("txt:") ? outSpec.slice(4) : outSpec);
+            const separate = (sparse || kernel !== undefined) && target && target !== "-" && (hasSceneOutputPattern(target, state.filenameLiteral) || (stack.length > 1 && (kernel !== undefined || !state.adjoin)));
             const source = (stack[0] as MagickImage)[magickInput];
             const firstScene = state.scene ?? source?.outputScene ?? source?.sceneIdx ?? 0;
             let txt = "";
             for (const [index, frame] of stack.entries()) {
-                if (sparse) {
+                if (kernel !== undefined) {
+                    const prepared = (frame.space === "b-w" || frame.space === "grey16") && frame.gamma !== 1 ? frame : yield* parseMagickPixelOperation(["-colorspace", "sRGB"], state, 0, signal)!.apply(frame);
+                    let work = 0;
+                    for (const part of kernelPixels(prepared, state.intensity, state.precision)) {
+                        if (++work % 4096 === 0) yield;
+                        txt += part;
+                    }
+                } else if (sparse) {
                     const data = frame.data16 ?? frame.data;
                     for (let start = 0; start < data.length; start += 16384) {
                         yield;
@@ -21723,7 +21732,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     analysis.debug.coder("Write", path);
                     return stack;
                 }
-                if (visualDirectoryOutput(path) !== undefined || ashlarOutput(path) || path.toLowerCase().startsWith("8bim:") || path.toLowerCase().startsWith("iptc:") || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
+                if (kernelOutput(path) !== undefined || visualDirectoryOutput(path) !== undefined || ashlarOutput(path) || path.toLowerCase().startsWith("8bim:") || path.toLowerCase().startsWith("iptc:") || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
                     const images = new StoredImageStack(backend.storage, signal, stack);
                     for (let index = 0; index < stack.length; index++) await images.push((await stack.get(index))!);
                     const result = await writeStoredConvertOutput(images, writeState, writeTemplate, input, backend, signal, analysis, true);
@@ -23413,7 +23422,8 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         const ubrl = ubrlOutput(outSpec);
         const ftxt = lower.startsWith("ftxt:") || (lower.endsWith(".ftxt") && !outSpec.includes(":"));
         const sparse = lower.startsWith("sparse-color:");
-        const text = sparse || lower.startsWith("txt:") || (lower.endsWith(".txt") && !outSpec.includes(":"));
+        const kernel = kernelOutput(outSpec);
+        const text = kernel !== undefined || sparse || lower.startsWith("txt:") || (lower.endsWith(".txt") && !outSpec.includes(":"));
         if (info || text || ftxt || ubrl || lower.startsWith("histogram:")) {
             async function* information(): AsyncGenerator<string> {
                 const source = (await stack.get(0))![magickInput];
@@ -23423,6 +23433,11 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
                 for (let index = 0; index < stack.length; index++) {
                     await yieldTurn(signal);
                     const frame = (await stack.get(index))!;
+                    if (kernel !== undefined) {
+                        const prepared = (frame.space === "b-w" || frame.space === "grey16") && frame.gamma !== 1 ? frame : await transformStoredMagickPixels(frame, backend, parseMagickPixelOperation(["-colorspace", "sRGB"], state, 0, signal)!, signal);
+                        yield* storedKernel(prepared, backend.storage, signal, state.intensity, state.precision);
+                        continue;
+                    }
                     if (sparse) { yield* storedSparseColor(frame, backend.storage, signal, state.precision); continue; }
                     if (ubrl) { yield* storedUbrlText(await prepareStoredMagickOutput(frame, "brf", backend, signal), backend.storage, signal, ubrl.cellHeight); continue; }
                     if (ftxt) { yield* storedFtxt(frame, backend.storage, signal, state.ftxtFormat, state.precision, state.ftxtChannelSeparator); continue; }
@@ -23437,14 +23452,16 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
             }
             try {
                 const parts = info || text || ftxt || ubrl ? information() : storedHistogram(image, backend.storage, signal, state.precision);
-                const chunks = encodeText(parts, signal), target = ubrl ? ubrl.path : sparse ? outSpec.slice(13) : info || lower.startsWith("ftxt:") ? outSpec.slice(5) : ftxt ? outSpec : lower.startsWith("txt:") ? outSpec.slice(4) : text ? outSpec : "-";
+                const chunks = encodeText(parts, signal), target = kernel ?? (ubrl ? ubrl.path : sparse ? outSpec.slice(13) : info || lower.startsWith("ftxt:") ? outSpec.slice(5) : ftxt ? outSpec : lower.startsWith("txt:") ? outSpec.slice(4) : text ? outSpec : "-");
                 if (target && target !== "-") {
-                    if (sparse && (hasSceneOutputPattern(target, state.filenameLiteral) || (stack.length > 1 && !state.adjoin))) {
+                    if ((sparse || kernel !== undefined) && (hasSceneOutputPattern(target, state.filenameLiteral) || (stack.length > 1 && (kernel !== undefined || !state.adjoin)))) {
                         const source = (await stack.get(0))![magickInput];
                         const firstScene = state.scene ?? source?.outputScene ?? source?.sceneIdx ?? 0;
                         for (let index = 0; index < stack.length; index++) {
                             const frame = (await stack.get(index))!;
-                            await backend.stageText(frame, formatSceneOutputPath(target, firstScene + index, state.filenameLiteral, frame.properties, state.optionProperties), encodeText(storedSparseColor(frame, backend.storage, signal, state.precision), signal));
+                            const prepared = kernel === undefined || (frame.space === "b-w" || frame.space === "grey16") && frame.gamma !== 1 ? frame : await transformStoredMagickPixels(frame, backend, parseMagickPixelOperation(["-colorspace", "sRGB"], state, 0, signal)!, signal);
+                            const parts = kernel === undefined ? storedSparseColor(frame, backend.storage, signal, state.precision) : storedKernel(prepared, backend.storage, signal, state.intensity, state.precision);
+                            await backend.stageText(frame, formatSceneOutputPath(target, firstScene + index, state.filenameLiteral, frame.properties, state.optionProperties), encodeText(parts, signal));
                         }
                     } else await backend.stageText(image, target, chunks);
                     if (!intermediate) await backend.publishPending();

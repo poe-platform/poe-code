@@ -1877,9 +1877,36 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     dimensions.sectionIndex = sectionIndex;
     return dimensions;
   };
-  let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
+  let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined, settings: OfficeXml | undefined;
   let failed = true;
   try {
+    const settingsPart = documentBlocks || plainText ? await names.get(await literal("word/settings.xml")) : undefined;
+    settings = settingsPart ? await open(settingsPart) : undefined;
+    // Story fields are laid out before the body, so load their shared definitions first.
+    if (settings && (documentBlocks || plainText)) for await (const declarations of settings.elements(0, settings.count, ["docVars"]))
+      for await (const variable of settings.elements(declarations.open + 1, declarations.end, ["docVar"], true)) {
+        const name = await settings.attribute(variable, "name"), value = await settings.attribute(variable, "val");
+        if (!name || !value) continue;
+        const variables = documentBlocks ? documentBlocks.docxVariables ??= {values: new IntegerTable(storage), count: 0} : undefined;
+        let key: SofficeSnapshot | undefined;
+        for (const [field, range] of [name, value].entries()) {
+          const span = await retain((async function* () {
+            // The XML decoder strips a literal leading BOM; here it belongs to the value.
+            if (range.length >= 3) for await (const bytes of settings.xml.read({start: range.start, length: 3}))
+              if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) yield bytes;
+            yield* settings.xml.value(range, true);
+          })());
+          if (variables) {
+            await variables.values.set(BigInt(variables.count * 4 + field * 2), BigInt(span.position));
+            await variables.values.set(BigInt(variables.count * 4 + field * 2 + 1), BigInt(span.size));
+          }
+          if (resolvedUserVariables) {
+            if (field === 0) key = await retainLower(storage, read(span), signal);
+            else await resolvedUserVariables.set(key!, span);
+          }
+        }
+        if (variables) variables.count++;
+      }
     if (pdfBookmarkReferences) {
       // Resolve whole ranges before layout, including targets after their REF.
       // Names and source positions stay in bounded caller storage.
@@ -2374,7 +2401,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
                   content.stringInput, (!pdf || bookmark) && !assigned ? variable : undefined,
-                  documentBlocks.preserveTextCase ? content.userVariable : undefined);
+                  documentBlocks.preserveTextCase || pdf ? content.userVariable : undefined);
                 const part = content.parts.at(-1);
                 if (type === "end" && pdf && part && "text" in part && part.pageReference) {
                   const key = await literal(part.pageReference);
@@ -2384,18 +2411,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     : bookmarkPages ? "Error: Reference source not found" : "1";
                   if (found || !bookmarkPages) part.storyHref = await literal(`#${part.pageReference}`);
                 }
-                if (type === "end" && bookmark && part && "text" in part && part.bookmarkReference) {
-                  // Reuse the body range, retaining story layout and its body destination.
-                  // Bound decoded text before accumulating a document-sized bookmark.
+                const resolved = type === "end" && pdf && part && "text" in part && part.userVariable
+                  ? await resolvedUserVariables!.get(await literal(part.userVariable.variable.toLowerCase())) : bookmark;
+                if (type === "end" && resolved && part && "text" in part && (part.userVariable || part.bookmarkReference)) {
+                  // Share retained body values, bounding decoded text before accumulating
+                  // a document-sized variable or bookmark in the story layout.
                   const bounds = new DocxStoryContent(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
                   const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
                   part.text = "";
-                  for await (const bytes of read(bookmark)) {
+                  for await (const bytes of read(resolved)) {
                     const text = decoder.decode(bytes, {stream: true});
                     bounds.add(text, part); part.text += text;
                   }
                   const tail = decoder.decode(); bounds.add(tail, part); part.text += tail;
-                  part.storyHref = await literal(`#${part.bookmarkReference}`);
+                  if (part.bookmarkReference) part.storyHref = await literal(`#${part.bookmarkReference}`);
                 }
                 const assignment = part && "text" in part ? part.assignment ?? part.input : undefined;
                 if (type === "end" && assignment)
@@ -3593,35 +3622,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await output.add(await literal(`</li>\n</${list.ordered ? "ol" : "ul"}>\n`));
       }
     };
-    const settingsPart = documentBlocks || plainText ? await names.get(await literal("word/settings.xml")) : undefined;
-    let settings: OfficeXml | undefined;
     const theme = (documentBlocks || html) && fontTheme ? await open(fontTheme) : undefined;
     try {
-      settings = settingsPart ? await open(settingsPart) : undefined;
-      if (settings && (documentBlocks || plainText)) for await (const declarations of settings.elements(0, settings.count, ["docVars"]))
-        for await (const variable of settings.elements(declarations.open + 1, declarations.end, ["docVar"], true)) {
-          const name = await settings.attribute(variable, "name"), value = await settings.attribute(variable, "val");
-          if (!name || !value) continue;
-          const variables = documentBlocks ? documentBlocks.docxVariables ??= {values: new IntegerTable(storage), count: 0} : undefined;
-          let key: SofficeSnapshot | undefined;
-          for (const [field, range] of [name, value].entries()) {
-            const span = await retain((async function* () {
-              // The XML decoder strips a literal leading BOM; here it belongs to the value.
-              if (range.length >= 3) for await (const bytes of settings.xml.read({start: range.start, length: 3}))
-                if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) yield bytes;
-              yield* settings.xml.value(range, true);
-            })());
-            if (variables) {
-              await variables.values.set(BigInt(variables.count * 4 + field * 2), BigInt(span.position));
-              await variables.values.set(BigInt(variables.count * 4 + field * 2 + 1), BigInt(span.size));
-            }
-            if (resolvedUserVariables) {
-              if (field === 0) key = await retainLower(storage, read(span), signal);
-              else await resolvedUserVariables.set(key!, span);
-            }
-          }
-          if (variables) variables.count++;
-        }
       if (settings && documentBlocks) for await (const option of settings.elements(0, settings.count, ["autoHyphenation"], true)) {
         const val = await settings.attribute(option, "val");
         let value = "";
@@ -3722,7 +3724,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           styleFailed = false;
         } finally { await owner.xml.close().catch(error => { if (!styleFailed) throw error; }); }
       }
-    } finally { try { await theme?.xml.close(); } finally { await settings?.xml.close(); } }
+    } finally { await theme?.xml.close(); }
     if (documentBlocks) {
       documentBlocks.paragraphStyleDefinitions = paragraphProperties?.styleDefinitions;
       if (documentBlocks.preserveTextCase) {
@@ -4813,7 +4815,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     try { await numberingXml?.xml.close().catch(error => { if (!failed) throw error; }); }
     finally {
       try { await numberingStyles?.xml.close().catch(error => { if (!failed) throw error; }); }
-      finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
+      finally {
+        try { await settings?.xml.close().catch(error => { if (!failed) throw error; }); }
+        finally { await xml.xml.close().catch(error => { if (!failed) throw error; }); }
+      }
     }
   }
 }

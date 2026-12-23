@@ -1,0 +1,263 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "runtime": "LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "header-simple-matched",
+      "inputSHA256": "5ee8e0c4f4dcb3a36cfe1d5d3117943295c7c44cef1721d4d7fec39d63db3efe",
+      "outputSHA256": "95210c34ab240b804b55e5754affdc05ec2f0e722b68dcae9d8d3d22dd771809",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                47.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page one.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                47.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page two.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "header-complex-matched",
+      "inputSHA256": "b0360a1f875d1b5e041ca4c5f7fac9c81b10ead2ee67a603b53c5b8ef9306a6a",
+      "outputSHA256": "6a6e0243372a85d5ac85b4ede5a84d04483f5956a3cad81a2367dd51e72825da",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                47.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page one.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                47.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page two.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "footer-simple-matched",
+      "inputSHA256": "633bdf96661b1503309def0a7eeda97a80d69a8c329f7f47e4a318b4b59b1213",
+      "outputSHA256": "d4658bc4d3c544f9168eee4d094afabfd6c7d2ef45f86401fe4b1b78c915ae32",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                753.4500122070312
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page one.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                753.4500122070312
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page two.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "footer-complex-matched",
+      "inputSHA256": "aaa7fc4b4f0230dc3513e776f693f031653b183af1e9beda84d42613a2cfa0f6",
+      "outputSHA256": "c94a5c8abae43be1a4255e98d44ab284e7c579f549cdc667ca7a7dac9af97bae",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                753.4500122070312
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page one.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "spans": [
+            {
+              "text": "Project: Approved plan End.",
+              "origin": [
+                90.0999984741211,
+                753.4500122070312
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            },
+            {
+              "text": "Body page two.",
+              "origin": [
+                90.0999984741211,
+                83.25
+              ],
+              "font": "LiberationSans",
+              "size": 12.0,
+              "color": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

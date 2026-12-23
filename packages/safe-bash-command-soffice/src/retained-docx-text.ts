@@ -2362,6 +2362,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
                   content.stringInput, (!pdf || bookmark) && !assigned ? variable : undefined);
                 const part = content.parts.at(-1);
+                if (type === "end" && pdf && part && "text" in part && part.pageReference) {
+                  const key = await literal(part.pageReference);
+                  await (pdfPageReferences ??= new SpanMap(storage, signal)).set(key, key);
+                  const found = await bookmarkPages?.values.get(key);
+                  part.text = found ? new TextDecoder().decode(await storage.read(found.position, found.size))
+                    : bookmarkPages ? "Error: Reference source not found" : "1";
+                  if (found || !bookmarkPages) part.storyHref = await literal(`#${part.pageReference}`);
+                }
                 if (type === "end" && bookmark && part && "text" in part && part.bookmarkReference) {
                   // Reuse the body range, retaining story layout and its body destination.
                   // Bound decoded text before accumulating a document-sized bookmark.

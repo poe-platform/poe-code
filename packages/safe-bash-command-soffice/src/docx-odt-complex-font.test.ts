@@ -24,14 +24,27 @@ function run(value: string, complex: string, properties = ""): string {
   return `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"${complex ? ` w:cs="${complex}"` : ""}/><w:sz w:val="24"/><w:szCs w:val="24"/>${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
-  return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    assert.equal(attr(properties, "font-family"), "Arial");
-    assert.equal(attr(properties, "font-size"), "12pt");
-    return {text: text(span), complex: attr(properties, "font-family-complex")};
-  });
+  const parts = readZipArchiveEntries(output);
+  const root = parseXml(decode(parts.get("content.xml")), {retainContent: true});
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true})), ...elements(root)].filter(node => node.localName === "style");
+  function family(style: XmlElement | undefined): string | undefined {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "font-family-complex")) ?? family(styles.find(node => attr(node, "name") === attr(style, "parent-style-name")));
+  }
+  const result: {text: string; complex: string | undefined}[] = [];
+  function visit(node: XmlElement, inherited?: string) {
+    const style = styles.find(style => attr(style, "name") === attr(node, "style-name"));
+    const complex = family(style) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      const properties = style!.children.find(node => node.localName === "text-properties")!;
+      assert.equal(attr(properties, "font-family"), "Arial");
+      assert.equal(attr(properties, "font-size"), "12pt");
+      result.push({text: text(node), complex});
+    } else for (const child of node.children) visit(child, complex);
+  }
+  visit(root);
+  return result;
 }
 
 // The recorded LibreOffice WASM 2.7.2 controls keep Arial for Latin text and

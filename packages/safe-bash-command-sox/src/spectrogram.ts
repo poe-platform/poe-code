@@ -4,6 +4,7 @@ import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { numeric, seconds } from "./parameters.js";
+import { spectrogramAxes } from "./spectrogram-axes.js";
 
 export function spectrogram(
   pcm: PcmAudio,
@@ -53,7 +54,6 @@ export function spectrogram(
   }
   if (width && density !== undefined && duration !== undefined)
     throw new Error("Only two of spectrogram -x, -X, -d may be given");
-  if (!raw) throw new Error("spectrogram supports only raw mode (-r)");
   if (pcm.channels.length !== 1) throw new Error("spectrogram supports only mono audio");
   if (!pcm.channels[0]!.length) throw new Error("spectrogram requires nonempty audio");
   // Analyze a view so the effect chain retains the complete audio allocation.
@@ -62,8 +62,10 @@ export function spectrogram(
   if (!width) width = density === undefined ? 800 :
     Math.max(1, Math.min(200000, Math.round(density * span)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
-  // Even a one-column image needs the header, full palette and one DEFLATE block.
-  if (maxBytes < 69 + 255 * 3 + 2 * height + 11) throw new Error("Output byte limit exceeded");
+  // Admit even the smallest annotated canvas before allocating transform storage.
+  const minimumRasterBytes = (raw ? 2 : 146) * (height + (raw ? 0 : 78));
+  if (maxBytes < 69 + 255 * 3 + minimumRasterBytes + 5 * Math.ceil(minimumRasterBytes / 65535) + 6)
+    throw new Error("Output byte limit exceeded");
   const scratchSamples = size * 3 + height;
   check(pcm.channels[0]!.length + scratchSamples, 1);
   charge(scratchSamples);
@@ -84,13 +86,14 @@ export function spectrogram(
     const padding = Math.floor((size - step) / 2);
     const transforms = Math.floor(samples.length / step) + (samples.length % step >= (step >> 1) ? 1 : 0);
     width = Math.min(width, Math.max(1, Math.ceil(transforms / blockSteps)));
-    const rasterBytes = (width + 1) * height;
+    const imageWidth = width + (raw ? 0 : 144), imageHeight = height + (raw ? 0 : 78);
+    const rasterBytes = (imageWidth + 1) * imageHeight;
     const deflateBytes = rasterBytes + 5 * Math.ceil(rasterBytes / 65535) + 6;
     const paletteBytes = 255 * 3;
     const length = 69 + paletteBytes + deflateBytes;
     check(pcm.channels[0]!.length + length + rasterBytes + scratchSamples, 1);
     if (length > maxBytes) throw new Error("Output byte limit exceeded");
-    charge(samples.length + 3 * length + rasterBytes + paletteBytes * 8);
+    charge(samples.length + 3 * length + rasterBytes * (raw ? 1 : 8) + paletteBytes * 8);
     const raster = memory.allocate(rasterBytes, () => new Uint8Array(rasterBytes));
     storage.push(raster);
     let lastEnd = NaN;
@@ -134,10 +137,12 @@ export function spectrogram(
       for (let bin = 0; bin < height; bin++) {
         // SoX retains dB values as float before selecting the default 120dB palette.
         const db = Math.fround(10 * Math.log10(power[bin]! / Math.max(1, count)));
-        raster[(height - 1 - bin) * (width + 1) + column + 1] =
+        raster[(height - 1 - bin + (raw ? 0 : 30)) * (imageWidth + 1) + column + 1 + (raw ? 0 : 58)] =
           4 + (db < -120 ? 0 : db >= 0 ? 250 : Math.floor(1 + (1 + db / 120) * 249));
       }
     }
+    if (!raw) spectrogramAxes(raster, width, height, width * step * blockSteps / pcm.sampleRate,
+      pcm.sampleRate, () => { signal?.throwIfAborted(); charge(0); });
     signal?.throwIfAborted();
     const output = memory.allocate(length, () => new Uint8Array(length));
     bytes = output;
@@ -158,8 +163,8 @@ export function spectrogram(
       offset += size + 12;
     };
     chunk("IHDR", 13, (start) => {
-      view.setUint32(start, width);
-      view.setUint32(start + 4, height);
+      view.setUint32(start, imageWidth);
+      view.setUint32(start + 4, imageHeight);
       output[start + 8] = 8;
       output[start + 9] = 3;
     });

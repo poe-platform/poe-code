@@ -5,6 +5,9 @@ import { decodePcm, encodeWav } from "@poe-code/audio-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand, type SoxLimits } from "./index.js";
+import { AudioMemory } from "./memory.js";
+import { spectrogram } from "./spectrogram.js";
+import annotated from "./spectrogram-annotated-reference.json" with { type: "json" };
 
 vi.mock("@poe-code/audio-ast", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@poe-code/audio-ast")>();
@@ -15,10 +18,10 @@ const effect = ["spectrogram", "-x", "100", "-y", "64", "-r", "-o", "spectrum.pn
 const previous = Uint8Array.of(1, 2, 3);
 
 async function run(args = ["trim", "0", "8000s", ...effect], limits: Partial<SoxLimits> = {},
-  channels = [new Float64Array(8000)]) {
+  channels = [new Float64Array(8000)], sampleRate = 8000) {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
-  const input = encodeWav({ sampleRate: 8000, channels }, { bitsPerSample: 16 });
+  const input = encodeWav({ sampleRate, channels }, { bitsPerSample: 16 });
   await writeFuseFile(fs, "/in.wav", input);
   await writeFuseFile(fs, "/out.wav", previous);
   await writeFuseFile(fs, "/spectrum.png", previous);
@@ -84,6 +87,35 @@ it.each([
   }
 });
 
+it.each(annotated.cases)("renders native annotations and preserves silent PCM: $name", async (fixture) => {
+  const channels = [new Float64Array(fixture.frames)];
+  const result = await run(["spectrogram", "-x", String(fixture.width), "-y", String(fixture.height),
+    "-o", "spectrum.png", ...(fixture.light ? ["-l"] : [])], {}, channels, fixture.rate);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(decodePcm(result.audio)).toEqual({ sampleRate: fixture.rate, channels });
+  const png = Buffer.from(result.png);
+  expect(png.readUInt32BE(16)).toBe(fixture.imageWidth);
+  expect(png.readUInt32BE(20)).toBe(fixture.imageHeight);
+  const chunks = new Map<string, Buffer>();
+  for (let offset = 8; offset < png.length;) {
+    const length = png.readUInt32BE(offset);
+    expect(png.readUInt32BE(offset + 8 + length)).toBe(crc32(png.subarray(offset + 4, offset + 8 + length)));
+    chunks.set(png.toString("ascii", offset + 4, offset + 8), png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const palette = chunks.get("PLTE")!;
+  const raster = inflateSync(chunks.get("IDAT")!);
+  const stride = fixture.imageWidth + 1;
+  const rgb = Buffer.concat(Array.from({ length: fixture.imageHeight }, (_, y) => {
+    expect(raster[y * stride]).toBe(0);
+    return Buffer.concat(Array.from(raster.subarray(y * stride + 1, (y + 1) * stride),
+      index => palette.subarray(index * 3, index * 3 + 3)));
+  }));
+  // Recorded Ubuntu SoX 14.4.2+git20190427-4build4; includes every
+  // axis, tick, label, color-scale and "Created by SoX" footer pixel.
+  expect(createHash("sha256").update(rgb).digest("hex")).toBe(fixture.rgbSha256);
+});
+
 it("preserves the neighboring trim-only identity", async () => {
   const result = await run(["trim", "0", "8000s"]);
   expect(result.exitCode, result.stderr).toBe(0);
@@ -101,21 +133,22 @@ it.each([
   expect(encodeWav).not.toHaveBeenCalled();
 });
 
-it("enforces the combined PNG and WAV byte budget", async () => {
-  const successful = await run();
+it.each([false, true])("enforces the combined PNG and WAV byte budget (raw: %s)", async (raw) => {
+  const args = raw ? effect : effect.filter(arg => arg !== "-r");
+  const successful = await run(args);
   expect(successful.exitCode, successful.stderr).toBe(0);
   const total = successful.audio.length + successful.png.length;
-  const rejected = await run(undefined, { maxOutputBytes: total - 1 });
+  const rejected = await run(args, { maxOutputBytes: total - 1 });
   expect(rejected.exitCode).toBe(1);
   expect(rejected.stderr).toContain("Output byte limit");
-  const exact = await run(undefined, { maxOutputBytes: total });
+  const exact = await run(args, { maxOutputBytes: total });
   expect(exact.exitCode, exact.stderr).toBe(0);
 });
 
 it.each([
   ["spectrogram", "-r", "-x", "99"], ["spectrogram", "-r", "-y", "63"],
   ["spectrogram", "-r", "-y", "64.5"], ["spectrogram", "-r", "-z", "60"],
-  ["spectrogram", "-x", "100", "-y", "64"], ["spectrogram", "-r", "-o"]
+  ["spectrogram", "-r", "-o"]
 ])("rejects unsupported options without mutation: %j", async (...args) => {
   expect((await run(args)).exitCode).toBe(1);
 });
@@ -128,13 +161,16 @@ it.each([[Float64Array.of(0), Float64Array.of(0)]])(
   }
 );
 
-it.each(["samples", "work", "bytes"])("admits image setup before allocation with one input frame: %s", async (limit) => {
+it.each([
+  ["samples", true], ["work", true], ["bytes", true],
+  ["samples", false], ["work", false], ["bytes", false]
+] as const)("admits image setup before allocation with one input frame: %s raw=%s", async (limit, raw) => {
   const { spectrogram } = await import("./spectrogram.js");
   const pcm = { sampleRate: 8000, channels: [Float64Array.of(0)] };
   const { AudioMemory } = await import("./memory.js");
   const allocate = vi.spyOn(AudioMemory.prototype, "allocate");
   const failure = () => { throw new Error("injected limit"); };
-  expect(() => spectrogram(pcm, ["-r", "-y", "1200"],
+  expect(() => spectrogram(pcm, [...(raw ? ["-r"] : []), "-y", "1200"],
     limit === "samples" ? failure : () => {},
     limit === "work" ? failure : () => {}, limit === "bytes" ? 1 : 100000)).toThrow(/limit/);
   expect(allocate).not.toHaveBeenCalled();
@@ -165,4 +201,27 @@ it("emits valid stored DEFLATE across multiple blocks", async () => {
   const expected = Buffer.alloc(1101 * 64, 4);
   for (let row = 0; row < 64; row++) expected[row * 1101] = 0;
   expect(inflateSync(png.subarray(idat + 8, idat + 8 + length))).toEqual(expected);
+});
+
+it.each([0, 1, 2, 3])("accounts for the full annotated raster and releases failed allocation %i", (deny) => {
+  let live = 0, allocation = 0;
+  const sizes: number[] = [];
+  const memory = new AudioMemory({ reserve(bytes) {
+    sizes.push(bytes);
+    if (++allocation === deny) throw new Error("memory limit");
+    live += bytes;
+    return () => { live -= bytes; };
+  } });
+  const execute = () => spectrogram({ sampleRate: 8000, channels: [new Float64Array(800)] },
+    ["-x", "100", "-y", "65"], () => {}, () => {}, 100000, undefined, memory);
+  try {
+    if (deny) expect(execute).toThrow("memory limit");
+    else {
+      const output = execute();
+      expect(sizes).toEqual([(128 * 3 + 65) * 8, 245 * 143, output.bytes.length]);
+      expect(live).toBe(output.bytes.length);
+      memory.free([output.bytes]);
+    }
+    expect(live).toBe(0);
+  } finally { memory.release(); }
 });

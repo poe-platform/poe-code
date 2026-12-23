@@ -1,0 +1,77 @@
+{
+  "provenance": {
+    "tool": "Ubuntu SoX 14.4.2+git20190427-4build4",
+    "soxSha256": "85af8756dd6b9ac570704f48769e95770156d44c43b84b022bdb8caaa3d2b43d",
+    "libsoxSha256": "184b4f78d058e798af6f7fcdcb7848922dd49c6683234f907cd24f5091fb2ffd",
+    "input": "Silent mono PCM16 WAV; sox -D in.wav -b 16 out.wav spectrogram -x WIDTH -y HEIGHT [-l] -o out.png",
+    "pixels": "SHA256 of full decoded RGB raster, PNG CRCs and scanline filters validated; default labels and Created by SoX footer. Glyph rows recorded from native footer rendering."
+  },
+  "cases": [
+    {
+      "name": "witness",
+      "frames": 800,
+      "rate": 8000,
+      "width": 100,
+      "height": 65,
+      "light": false,
+      "imageWidth": 244,
+      "imageHeight": 143,
+      "rgbSha256": "efda7e40ac68387c913a860cd33fb7ef46345e5ec30f46e5d849364f2b1b63a0"
+    },
+    {
+      "name": "light",
+      "frames": 800,
+      "rate": 8000,
+      "width": 100,
+      "height": 65,
+      "light": true,
+      "imageWidth": 244,
+      "imageHeight": 143,
+      "rgbSha256": "6b13107f85454008a3e549523c60603edbadd051b2b54800565a9381f8cb312d"
+    },
+    {
+      "name": "seconds",
+      "frames": 8000,
+      "rate": 8000,
+      "width": 100,
+      "height": 64,
+      "light": false,
+      "imageWidth": 244,
+      "imageHeight": 142,
+      "rgbSha256": "4a0906b3b4e706ed1f1d38b46c4c7212b8e0f8af6e01c0f1614bc3f6cca29ca1"
+    },
+    {
+      "name": "tall",
+      "frames": 1600,
+      "rate": 16000,
+      "width": 200,
+      "height": 513,
+      "light": false,
+      "imageWidth": 344,
+      "imageHeight": 591,
+      "rgbSha256": "504f442f5ce3623a6c39f94bb87d9759c9f1c399db09f64786341a3aa13d742c"
+    },
+    {
+      "name": "short",
+      "frames": 31,
+      "rate": 8000,
+      "width": 100,
+      "height": 65,
+      "light": false,
+      "imageWidth": 176,
+      "imageHeight": 143,
+      "rgbSha256": "ba2e3f6ab3712b78741cf0fce2db8f1f3ee2ba495514a79837932ea3e6478952"
+    },
+    {
+      "name": "default",
+      "frames": 800,
+      "rate": 8000,
+      "width": 800,
+      "height": 513,
+      "light": false,
+      "imageWidth": 944,
+      "imageHeight": 591,
+      "rgbSha256": "91e008f1f9d7f6b5269fce680cf7ead863e208e5a2ab26183c145a523c7795a1"
+    }
+  ]
+}

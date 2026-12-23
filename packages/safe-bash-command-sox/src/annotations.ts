@@ -2,6 +2,30 @@ import { probeOggStreamSource, readOgg, type AudioAst } from "@poe-code/audio-as
 
 /** SoX prints annotation records, not the editor's normalized tag dictionary. */
 export async function audioAnnotations(audio: AudioAst, signal: AbortSignal): Promise<string[]> {
+  if (audio.format === "aiff") {
+    const comments: string[] = [];
+    for (const node of audio.nodes) {
+      if (node.type !== "COMT" && node.type !== "ANNO") continue;
+      const decoder = new TextDecoder();
+      let text = "";
+      if (node.type === "COMT") {
+        // parseAudio already checked record bounds and padding. SoX concatenates
+        // their text bytes before splitting annotations at literal newlines.
+        const view = new DataView(node.data.buffer, node.data.byteOffset, node.data.byteLength);
+        let offset = 2;
+        for (let index = 0; index < view.getUint16(0); index++) {
+          const length = view.getUint16(offset + 6);
+          text += decoder.decode(node.data.subarray(offset + 8, offset + 8 + length), { stream: true });
+          offset += 8 + length + length % 2;
+        }
+        text += decoder.decode();
+      } else text = decoder.decode(node.data);
+      const lines = text.split("\0", 1)[0]!.split("\n");
+      if (lines.at(-1) === "") lines.pop();
+      for (const line of lines) comments.push(line);
+    }
+    return comments;
+  }
   if (audio.format === "flac") {
     // SoX uses the first nonempty Vorbis comment block.
     for (const node of audio.nodes) {

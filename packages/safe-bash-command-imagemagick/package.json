@@ -49,7 +49,8 @@
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.269",
     "@cloudflare/workers-types": "4.20260415.1",
     "esbuild": "0.28.1",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16"
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
+    "jpeg-js": "https://registry.npmjs.org/jpeg-js/-/jpeg-js-0.4.4.tgz"
   },
   "sideEffects": false,
   "poeCode": {

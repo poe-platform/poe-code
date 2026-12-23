@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { Shell } from "../../src/shell/shell.js";
+import { exiftoolCommands } from "../../src/commands/exiftool/index.js";
+
+test("bundled ExifTool routes one SVG through stdout, substitution and a named file", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const first = new Uint8Array(Buffer.from("ffd8ffe100344578696600004d4d002a00000008000187690004000000010000001a00000000000188270003000000010064000000000000ffd9", "hex"));
+  const second = first.slice();
+  second[49] = 200;
+  await writeFuseFile(fs, "/image.jpg", first);
+  await writeFuseFile(fs, "/other.jpg", second);
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const command = "exiftool -plot -ISO image.jpg other.jpg";
+  const direct = await shell.exec(command);
+  assert.equal(direct.exitCode, 0, direct.stderr);
+  assert.equal(direct.stderr, "    2 image files read\n");
+  assert.ok(direct.stdout.includes("80 544.8 785 40.2"));
+  const substitution = await shell.exec('chart=$(' + command + '); exiftool -p "$chart" image.jpg');
+  assert.equal(substitution.exitCode, 0, substitution.stderr);
+  assert.equal(substitution.stdout, direct.stdout);
+  assert.equal(substitution.stderr, direct.stderr);
+  const file = await shell.exec(command + " -w chart.svg");
+  assert.equal(file.exitCode, 0, file.stderr);
+  assert.equal(file.stdout, "");
+  assert.equal(file.stderr, "    2 image files read\n    1 output files created\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/chart.svg")), direct.stdout);
+  assert.deepEqual(await readFuseFile(fs, "/image.jpg"), first);
+  assert.deepEqual(await readFuseFile(fs, "/other.jpg"), second);
+});

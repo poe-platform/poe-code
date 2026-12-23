@@ -62,9 +62,9 @@ function inspectPdf(bytes: Uint8Array, sample: Sample) {
   assert.equal(pdf.pageCount, 2);
   for (let page = 0; page < 2; page++) for (const kind of ["header", "footer"]) {
     const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs.filter(g => kind === "header" ? g.baselineY > 720 : g.baselineY < 70);
-    assert.equal(glyphs.map(g => g.unicode).join(""), `[${page ? "II" : "I"}/2]`);
+    assert.equal(glyphs.map(g => g.unicode).join(""), `[${page ? "II" : "I"}/II]`);
     for (const glyph of glyphs) {
-      const field = glyph.unicode === "I" || glyph.unicode === "2";
+      const field = glyph.unicode === "I";
       assert.equal(glyph.fontSize, field ? sample.size : 11);
       assert.equal(glyph.fontName, field ? sample.font : "LiberationSans");
       assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], field && sample.red ? [1, 0, 0] : [0, 0, 0]);

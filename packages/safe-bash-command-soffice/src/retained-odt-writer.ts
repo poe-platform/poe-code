@@ -1064,6 +1064,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         } else if (part.conditional) {
           const {condition, whenTrue, whenFalse} = part.conditional;
           await append(masters, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">${escape(part.text)}</text:conditional-text>`);
+        } else if (part.styleReference) {
+          const name = escape(part.styleReference).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+          await append(masters, `<loext:style-ref text:reference-format="text" text:ref-name="${name}">${escape(part.text)}</loext:style-ref>`);
         } else if (part.mergefield) {
           await append(masters, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(part.mergefield)}">${escape(part.text)}</text:database-display>`);
         } else if (part.fillin !== undefined) {

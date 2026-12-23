@@ -1,0 +1,79 @@
+[
+  {
+    "name": "custom-footer-complex",
+    "inputSHA256": "fe5a8f4242d75af3b78613688b4f2eba6d4696735a121107e62e3dbe00fedf2a",
+    "story": "footer",
+    "fields": [
+      {
+        "name": "Section Title",
+        "format": "text"
+      }
+    ]
+  },
+  {
+    "name": "custom-header-simple",
+    "inputSHA256": "a314f6d42cb00f9d1baac57d2b096e6b847ef0273a9a8a810aa1f9d6f28b35c8",
+    "story": "header",
+    "fields": [
+      {
+        "name": "Section Title",
+        "format": "text"
+      }
+    ]
+  },
+  {
+    "name": "footer-complex-two-headings",
+    "inputSHA256": "0ae575eebf927a0605131e9c09eb3cb245c94c6159cf92002f85167e6c5506cd",
+    "story": "footer",
+    "fields": [
+      {
+        "name": "Heading 1",
+        "format": "text"
+      }
+    ]
+  },
+  {
+    "name": "footer-simple-two-headings",
+    "inputSHA256": "8cc6fdcd254409317dbd58a3ed2c44f1191e53d16bfdfcab747ef8713928a899",
+    "story": "footer",
+    "fields": [
+      {
+        "name": "Heading 1",
+        "format": "text"
+      }
+    ]
+  },
+  {
+    "name": "header-complex-two-headings",
+    "inputSHA256": "bd445bb570e634a543dbfc95e76baabc41ba19fb0450a828ad53a1a762ddca84",
+    "story": "header",
+    "fields": [
+      {
+        "name": "Heading 1",
+        "format": "text"
+      }
+    ]
+  },
+  {
+    "name": "header-simple-carry-heading",
+    "inputSHA256": "7613e87d7187a0f42a6781982217fb6b2d11845d87e4b5406d32ed14449b7411",
+    "story": "header",
+    "fields": [
+      {
+        "name": "Heading 1",
+        "format": "text"
+      }
+    ]
+  },
+  {
+    "name": "header-simple-two-headings",
+    "inputSHA256": "036f42ae2ab8a202d50ee12d3d96e9c661d489939cbb1e911654303a0c24f6a3",
+    "story": "header",
+    "fields": [
+      {
+        "name": "Heading 1",
+        "format": "text"
+      }
+    ]
+  }
+]

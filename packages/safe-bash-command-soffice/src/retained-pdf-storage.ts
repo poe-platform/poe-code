@@ -791,6 +791,7 @@ export class RetainedPdf {
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
   let magnification: unknown, zoom: unknown;
+  let pdfViewSelection: unknown;
   let convertDocumentTargets = false, exportRelativeFileLinks = false;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
@@ -802,6 +803,7 @@ export class RetainedPdf {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
+      pdfViewSelection = unwrap("PDFViewSelection");
       const convertTargets = unwrap("ConvertOOoTargetToPDFTarget");
       convertDocumentTargets = convertTargets === true || convertTargets === "true";
       const relativeLinks = unwrap("ExportLinksRelativeFsys");
@@ -980,17 +982,21 @@ export class RetainedPdf {
         targetDestination = await destination(target.position);
         if (!targetDestination) continue;
       }
-      let extension = -1;
-      if (convertDocumentTargets && !internal) {
+      const launch = pdfViewSelection === 1 || pdfViewSelection === "1";
+      const uriDestination = pdfViewSelection === 2 || pdfViewSelection === "2";
+      let extension = -1, fragment = size, pdfTarget = false;
+      if ((convertDocumentTargets || launch || uriDestination) && !internal) {
         // Find the path suffix in bounded reads, leaving the authority,
         // query and fragment untouched. Replacement has the same byte size.
         let pathEnd = size, schemeEnd = -1, lastSlash = -1, authority = false;
-        for (let at = 0; at < pathEnd; at += 4096) {
+        for (let at = 0; at < fragment; at += 4096) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + at, Math.min(4096, pathEnd - at));
+          const bytes = await storage.read(position + at, Math.min(4096, size - at));
           for (let i = 0; i < bytes.length; i++) {
             const offset = at + i, byte = bytes[i];
-            if (byte === 63 || byte === 35) {pathEnd = offset; break;}
+            if (byte === 35) {fragment = offset; pathEnd = Math.min(pathEnd, offset); break;}
+            if (byte === 63) pathEnd = Math.min(pathEnd, offset);
+            if (offset >= pathEnd) continue;
             if (byte === 58 && lastSlash < 0) schemeEnd = offset;
             if (byte === 47) {
               authority = lastSlash === offset - 1 && offset === schemeEnd + 2;
@@ -1000,7 +1006,33 @@ export class RetainedPdf {
         }
         if (!authority && pathEnd >= 4) {
           const suffix = new TextDecoder().decode(await storage.read(position + pathEnd - 4, 4)).toLowerCase();
-          if (suffix === ".odt" || suffix === ".odm") extension = pathEnd - 3;
+          if (convertDocumentTargets && (suffix === ".odt" || suffix === ".odm")) extension = pathEnd - 3;
+          pdfTarget = suffix === ".pdf" || extension >= 0;
+        }
+      }
+      const remoteDestination = launch && pdfTarget;
+      const localLaunch = launch && !pdfTarget && fragment >= size - 1 && size >= 5 &&
+        new TextDecoder().decode(await storage.read(position, 5)).toLowerCase() === "file:";
+      async function* linkText(start: number, end: number, destinationName = false) {
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let at = start; at < end; at += 4096) {
+          signal.throwIfAborted();
+          let bytes = await storage.read(position + at, Math.min(4096, end - at));
+          if (extension >= 0 && at < extension + 3 && at + bytes.length > extension) {
+            bytes = bytes.slice();
+            for (let i = Math.max(at, extension); i < Math.min(at + bytes.length, extension + 3); i++) bytes[i - at] = "pdf".charCodeAt(i - extension);
+          }
+          const value = decoder.decode(bytes, {stream: at + 4096 < end});
+          if (!destinationName) {yield value; continue;}
+          // LibreOffice encodes the literal fragment's UTF-16 units, without
+          // percent-decoding or treating page= as a numeric destination.
+          let name = "";
+          for (let i = 0; i < value.length; i++) {
+            const unit = value.charCodeAt(i);
+            name += unit >= 48 && unit <= 57 || unit >= 65 && unit <= 90 || unit >= 97 && unit <= 122 || unit === 45
+              ? value[i] : unit.toString(16).toUpperCase().padStart(unit > 255 ? 4 : 2, "0");
+          }
+          yield name;
         }
       }
       let uriStart = 0, parentDirectories = 0;
@@ -1027,23 +1059,28 @@ export class RetainedPdf {
         yield encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
         if (targetDestination) yield encoder.encode(`/S /GoTo /D ${targetDestination}`);
         else {
-          yield encoder.encode("/S /URI /URI <FEFF");
+          yield encoder.encode(remoteDestination ? "/S /GoToR /F <FEFF" : localLaunch ? "/S /Launch /F <FEFF" : "/S /URI /URI <FEFF");
           if (parentDirectories) yield encoder.encode("002e002e002f".repeat(parentDirectories));
           else if (uriStart > 0 && uriStart === size) yield encoder.encode("002e002f");
-          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-          for (let at = uriStart; at < size; at += 4096) {
-            signal.throwIfAborted();
-            let bytes = await storage.read(position + at, Math.min(4096, size - at));
-            if (extension >= 0 && at < extension + 3 && at + bytes.length > extension) {
-              bytes = bytes.slice();
-              for (let i = Math.max(at, extension); i < Math.min(at + bytes.length, extension + 3); i++) bytes[i - at] = "pdf".charCodeAt(i - extension);
-            }
-            const value = decoder.decode(bytes, {stream: at + 4096 < size});
+          const encodeFragment = uriDestination && pdfTarget && fragment < size;
+          for await (const value of linkText(uriStart, remoteDestination || encodeFragment ? fragment : size)) {
             let hex = "";
             for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
             yield encoder.encode(hex);
           }
+          if (encodeFragment) {
+            yield encoder.encode("0023");
+            for await (const value of linkText(fragment + 1, size, true)) {
+              let hex = "";
+              for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
+              yield encoder.encode(hex);
+            }
+          }
           yield encoder.encode(">");
+          if (remoteDestination && fragment < size - 1) {
+            yield encoder.encode(" /D /");
+            for await (const name of linkText(fragment + 1, size, true)) yield encoder.encode(name);
+          }
         }
         yield encoder.encode(" >> >>\n");
       }

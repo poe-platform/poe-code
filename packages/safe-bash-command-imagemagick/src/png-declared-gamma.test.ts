@@ -3,7 +3,7 @@ import { decodeImage } from "@poe-code/image-ast";
 import { expect, it, onTestFinished } from "vitest";
 
 import { runConvertCli, runMagickCli } from "./index.js";
-import cases from "./png-declared-gamma.json";
+import cases from "./png-declared-gamma.json" with { type: "json" };
 
 // Recorded ImageMagick 7.1.2-35 Q16-HDRI RGBA pixels and working gamma.
 for (const retained of [false, true]) {

@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 
-import recorded from "./fits-identify-scenes.json";
+import recorded from "./fits-identify-scenes.json" with { type: "json" };
 import { runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 it.each(["sync", "retained"] as const)("preserves requested FITS selectors in %s identify summaries", async mode => {

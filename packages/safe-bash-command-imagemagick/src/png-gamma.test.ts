@@ -5,8 +5,9 @@ import { runConvertCliSync } from "./index.js";
 
     it.each([
         { initial: 45455, options: [], gamma: 45455, pixels: [200, 240, 250, 255] },
-        { initial: 45455, options: ["-gamma", "2"], gamma: 90909, pixels: [226, 247, 252, 255] },
-        { initial: 45455, options: ["-gamma", "0.1"], gamma: 4545, pixels: [22, 139, 209, 255] },
+        { initial: 45455, options: ["-gamma", "2"], gamma: 90910, pixels: [226, 247, 252, 255] },
+        { initial: 45455, options: ["-gamma", "0.1"], gamma: 4546, pixels: [22, 139, 209, 255] },
+        { initial: 60000, options: ["-gamma", "1"], gamma: 60000, pixels: [200, 240, 250, 255] },
         { initial: 60000, options: ["-gamma", "2"], gamma: 120000, pixels: [226, 247, 252, 255] },
         { initial: 60000, options: ["-gamma", "2", "-gamma", "0.5"], gamma: 60000, pixels: [200, 240, 250, 255] }
     ])("preserves native PNG gamma and pixels $options via " + "sync", async ({ initial, options, gamma, pixels }) => {
@@ -30,3 +31,17 @@ import { runConvertCliSync } from "./index.js";
         }
         expect(actual).toBe(gamma);
     });
+
+it.each([
+    { gamma: "1", metadata: "0.454545", encoded: 0.45455, pixels: [200, 240, 250, 255] },
+    { gamma: "2", metadata: "0.909091", encoded: 0.90909, pixels: [226, 247, 252, 255] }
+])("uses the default gamma for untagged PNG with -gamma $gamma", async ({ gamma, metadata, encoded, pixels }) => {
+    const input = await sharp(Uint8Array.of(200, 240, 250), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
+    expect(decodeImage(input).gamma).toBeUndefined();
+    const files = new Map([["/input.png", input]]);
+    const result = runConvertCliSync(["/input.png", "-gamma", gamma, "-write", "/output.png", "-format", "%[gamma]", "info:"], files);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: metadata });
+    const output = decodeImage(files.get("/output.png")!);
+    expect(output.gamma).toBe(encoded);
+    expect([...output.data]).toEqual(pixels);
+});

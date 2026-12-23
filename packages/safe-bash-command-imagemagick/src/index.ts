@@ -11651,8 +11651,7 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
             const mask = [channels.r, gray ? channels.r : channels.g, gray ? channels.r : channels.b, channels.a && (image.hasAlpha || image.alphaSeparate === true && image.alphaBlend !== false)];
             // CMYK stores black in the working plane and alpha in the RGBA backing.
             if (cmyk) mask.splice(3, 0, channels.k === true);
-            // Native PNG readback treats the rounded sRGB gAMA value as 1/2.2.
-            const inputGamma = image.gamma === undefined || image.gamma === 0.45455 ? 1 / 2.2 : image.gamma;
+            const inputGamma = image.gamma ?? 1 / 2.2;
             const data = new Uint8Array(image.data);
             const data16 = image.data16 ? new Uint16Array(image.data16) : undefined;
             const evaluateSamples = image.evaluateSamples?.slice() ?? Float64Array.from(image.data16 ?? image.data, value => image.data16 ? value / 257 : value);

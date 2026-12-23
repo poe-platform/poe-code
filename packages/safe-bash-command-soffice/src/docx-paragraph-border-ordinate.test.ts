@@ -9,6 +9,7 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./fixtures/docx-paragraph-border-ordinate/cases.json" with {type: "json"};
 
 import widthCases from "./fixtures/docx-paragraph-border-ordinate/width-preservation.json" with {type: "json"};
+import widthReference from "./fixtures/docx-paragraph-border-width/reference.json" with {type: "json"};
 
 import centerCases from "./fixtures/docx-paragraph-border-ordinate/integer-width-cases.json" with {type: "json"};
 
@@ -70,7 +71,7 @@ it(`aligns the paragraph bottom border without moving its text: ${sample.id} (${
 });
 
 for (const sample of widthCases) for (const route of ["command", "sync"] as const)
-it(`preserves fractional-twip border width and ordinate with qualified right edge: ${sample.id} (${route})`, async () => {
+it(`matches recorded fractional paragraph border width and ordinate with qualified right edge: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-paragraph-border-ordinate/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const original = input.slice(), path = `/${sample.id}.docx`, outputPath = `/output/${sample.id}.pdf`;
@@ -90,6 +91,37 @@ it(`preserves fractional-twip border width and ordinate with qualified right edg
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    assert.equal(createHash("sha256").update(output).digest("hex"), sample.qualifiedRightOutputSHA256[route]);
+    // Historical hashes remain in their original fixture; exact OPC members
+    // bind these inputs to the separately recorded fractional-width correction.
+    const qualification = widthReference.cases.find(record => record.historicalInputSHA256 === sample.inputSHA256)!;
+    const recorded = qualification.before.find(record => record.route === route)!;
+    const pdf = PdfDocument.load(output), page = pdf.getPage(0), display = page.evaluateDisplayList();
+    const previous = recorded.pages[0]!;
+    assert.equal(pdf.pageCount, recorded.pages.length);
+    assert.deepEqual([page.width, page.height], previous.size);
+    assert.equal(display.paths.length, previous.paths.length);
+    assert.equal(display.paths[0]!.strokeWidth, qualification.reference.strokeWidth);
+    assert.deepEqual(display.paths[0]!.segments, [
+      {kind: "move", x: qualification.reference.left, y: qualification.reference.y},
+      {kind: "line", x: qualification.reference.right, y: qualification.reference.y}
+    ]);
+    assert.deepEqual([display.paths[0]!.strokeColor, display.paths[0]!.strokeAlpha],
+      [previous.paths[0]!.strokeColor, previous.paths[0]!.strokeAlpha]);
+    assert.deepEqual(display.annotations.map(annotation => ({uri: annotation.uri ?? null, rect: annotation.rect})), previous.annotations);
+    assert.equal(display.images.length, previous.imageCount);
+    assert.equal(display.glyphs.length, previous.glyphs.length);
+    for (const [index, glyph] of display.glyphs.entries()) {
+      const actual = {unicode: glyph.unicode, charCode: glyph.charCode, fontName: glyph.fontName,
+        fontSize: glyph.fontSize, color: glyph.color, matrix: glyph.matrix, advanceWidth: glyph.advanceWidth};
+      const old = previous.glyphs[index]!;
+      if (index < recorded.followingGlyphStart) assert.deepEqual(actual, old);
+      else {
+        const {matrix, ...properties} = actual, {matrix: oldMatrix, ...oldProperties} = old;
+        assert.deepEqual(properties, oldProperties);
+        assert.deepEqual(matrix.slice(0, 5), oldMatrix.slice(0, 5));
+        // Native extraction rounds operands before page-top subtraction.
+        assert.equal(Math.fround(Math.fround(page.height) - Math.fround(matrix[5]!)), qualification.reference.followingOriginY);
+      }
+    }
   } finally {await fs.destroy();}
 });

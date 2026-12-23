@@ -1,3 +1,4 @@
+import { docxParagraphBorderPaint } from "./docx-paragraph-borders.js";
 import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
 import {formatOdtPageField} from "./odt-page-field.js";
 import type {ZipSealedArchive} from "@poe-code/office-package";
@@ -674,7 +675,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const precedingLeading = previousLeading, followsParagraph = y < layout.top;
     previousLeading = 0;
     const spacing = await paragraphSpacing(block);
-    const bottomBorder = await text.bottomBorder?.(snapshot, block);
+    const bottomBorder = docxParagraphBorderPaint(await text.bottomBorder?.(snapshot, block));
     // Floating pictures do not consume paragraph space.
     if (!measuring && !image?.pagePosition) {
       // Writer adds ODT margins and Word margins when compatibility requests it.
@@ -4835,7 +4836,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       if (border) {
         // Align the inclusive outer bottom edge, then complete its center to twips.
-        // Preserve fractional-twip widths and already aligned paint coordinates.
+        // Use semantic width for placement; mapped paint precision stays separate.
         const bottom = Math.round((height - y + descent + border.space + border.width) * 20);
         const alignedBottom = 2 * Math.floor((bottom - 1) / 2) + 1;
         const center = alignedBottom - border.width * 10;
@@ -4845,7 +4846,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // two-twip device grid, after applying its signed right indent.
         const right = Math.round((columnLeft() + contentWidth - (indent?.right ?? 0)) * 20);
         const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
-        await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${borderRight} ${borderY} l\nS\nQ\n`);
+        await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.strokeWidth} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${borderRight} ${borderY} l\nS\nQ\n`);
       }
       previousLeading = grid || spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;

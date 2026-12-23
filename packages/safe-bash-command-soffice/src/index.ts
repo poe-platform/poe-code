@@ -70,7 +70,7 @@ import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, docxPageBorderPaint, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
-import { docxParagraphBorder } from "./docx-paragraph-borders.js";
+import { docxParagraphBorder, docxParagraphBorderPaint } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableBorderLines, resolveDocxTableBorder } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
@@ -3020,7 +3020,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const topInset = lineIndex === 0 ? inset("top") : 0, bottomInset = lastLine ? inset("bottom") : 0;
-        const border = lastLine ? block.bottomBorder : undefined;
+        const border = docxParagraphBorderPaint(lastLine ? block.bottomBorder : undefined);
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
@@ -4560,7 +4560,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);
         if (border) {
           // Align the inclusive outer bottom edge, then complete its center to twips.
-          // Preserve fractional-twip widths and already aligned paint coordinates.
+          // Use semantic width for placement; mapped paint precision stays separate.
           const bottom = Math.round((height - y + descent + border.space + border.width) * 20);
           const alignedBottom = 2 * Math.floor((bottom - 1) / 2) + 1;
           const center = alignedBottom - border.width * 10;
@@ -4570,7 +4570,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // two-twip device grid, after applying its signed right indent.
           const right = Math.round((left() + contentWidth() - (block.indent?.right ?? 0)) * 20);
           const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
-          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.width,
+          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
         previousLeading = grid || spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;

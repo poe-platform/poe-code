@@ -7,6 +7,7 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./fixtures/docx-paragraph-border-right-edge/cases.json" with {type: "json"};
+import widthReference from "./fixtures/docx-paragraph-border-width/reference.json" with {type: "json"};
 
 for (const sample of cases) for (const route of ["command", "sync"] as const)
 it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${route})`, async () => {
@@ -24,6 +25,9 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
     });
     const before = sample.before.find(record => record.route === route)!;
+    const qualification = sample.cohort === "fractional"
+      ? widthReference.cases.find(record => record.historicalInputSHA256 === sample.inputSHA256) : undefined;
+    const qualifiedBefore = qualification?.before.find(record => record.route === route);
     assert.deepEqual(result, before.result, stderr);
     assert.equal(route === "sync" && "stdout" in result ? result.stdout : stdout, before.stdout);
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
@@ -35,8 +39,24 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
     for (const [i, previous] of before.pages.entries()) {
       const page = pdf.getPage(i), display = page.evaluateDisplayList(), reference = sample.reference[i]!;
       assert.deepEqual([page.width, page.height], previous.size);
-      assert.deepEqual(display.glyphs.map(g => ({unicode: g.unicode, charCode: g.charCode, fontName: g.fontName,
-        fontSize: g.fontSize, color: g.color, matrix: g.matrix, advanceWidth: g.advanceWidth})), previous.glyphs);
+      const glyphs = display.glyphs.map(g => ({unicode: g.unicode, charCode: g.charCode, fontName: g.fontName,
+        fontSize: g.fontSize, color: g.color, matrix: g.matrix, advanceWidth: g.advanceWidth}));
+      if (!qualification) assert.deepEqual(glyphs, previous.glyphs);
+      else {
+        assert.ok(qualifiedBefore);
+        const oldGlyphs = qualifiedBefore.pages[i]!.glyphs;
+        assert.equal(glyphs.length, oldGlyphs.length);
+        for (const [index, glyph] of glyphs.entries()) {
+          const old = oldGlyphs[index]!;
+          if (index < qualifiedBefore.followingGlyphStart) assert.deepEqual(glyph, old);
+          else {
+            const {matrix, ...properties} = glyph, {matrix: oldMatrix, ...oldProperties} = old;
+            assert.deepEqual(properties, oldProperties);
+            assert.deepEqual(matrix.slice(0, 5), oldMatrix.slice(0, 5));
+            assert.equal(Math.fround(Math.fround(page.height) - Math.fround(matrix[5]!)), qualification.reference.followingOriginY);
+          }
+        }
+      }
       assert.deepEqual(display.glyphs.map(g => ({char: g.unicode, color: g.color})), reference.glyphs.map(g => ({char: g.unicode, color: g.color})));
       assert.deepEqual(display.annotations.map(a => ({uri: a.uri ?? null, rect: a.rect})), previous.annotations);
       assert.equal(display.images.length, previous.imageCount);
@@ -44,7 +64,7 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
       for (const [j, painted] of display.paths.entries()) {
         const old = previous.paths[j]!;
         assert.deepEqual([painted.strokeWidth ?? null, painted.strokeColor ?? null, painted.strokeAlpha ?? null],
-          [old.strokeWidth, old.strokeColor, old.strokeAlpha]);
+          [qualification ? qualification.reference.strokeWidth : old.strokeWidth, old.strokeColor, old.strokeAlpha]);
         assert.equal(painted.segments.length, old.segments.length);
         // The reference repeats the same opaque border in reverse direction.
         // Qualify the geometric right endpoint, retaining source paint order.
@@ -54,7 +74,7 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
           const prior = old.segments[k]!;
           assert.ok(segment.kind === "move" || segment.kind === "line");
           if (segment.kind !== "move" && segment.kind !== "line") continue;
-          assert.deepEqual([segment.kind, segment.y], [prior.kind, prior.y]);
+          assert.deepEqual([segment.kind, segment.y], [prior.kind, qualification ? qualification.reference.y : prior.y]);
           assert.equal(segment.x, prior.x === oldRight ? right : prior.x);
         }
       }

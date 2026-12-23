@@ -10,3 +10,11 @@ export function docxParagraphBorder(style: string | undefined, size: string | un
     throw new Error("Invalid DOCX paragraph border space");
   return {width: border.width, color: border.color, space: Number(space ?? 0)};
 }
+
+/** Keep whole-twip PDF layout separate from mapped paint precision. */
+export function docxParagraphBorderPaint(border: DocxParagraphBorder | undefined) {
+  if (!border) return undefined;
+  const twips = Math.floor(border.width * 20);
+  const mapped = twips * 0.05, integer = Math.trunc(mapped);
+  return {...border, width: twips / 20, strokeWidth: integer + Math.trunc((mapped - integer) * 100000) / 100000};
+}

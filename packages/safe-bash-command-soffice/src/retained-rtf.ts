@@ -40,6 +40,7 @@ export class RetainedRtfText {
   private readonly keptLines: IntegerTable;
   private readonly keptNext: IntegerTable;
   private readonly widows: IntegerTable;
+  private readonly outlines: IntegerTable;
   hasKeepNext = false;
   hasKeepLines = false;
   private readonly groups: IntegerTable;
@@ -81,6 +82,7 @@ export class RetainedRtfText {
     this.keptLines = new IntegerTable(storage);
     this.keptNext = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
+    this.outlines = new IntegerTable(storage);
     this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
@@ -129,6 +131,7 @@ export class RetainedRtfText {
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
+    let outlineLevel = 0;
     let before = 0, after = 0, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let direction: "ltr" | "rtl" = "ltr";
@@ -232,6 +235,7 @@ export class RetainedRtfText {
           await this.lists.set(BigInt(this.count * 5 + 4), size!);
         }
         if (paragraphTabHead) await this.paragraphTabs.set(BigInt(this.count), BigInt(paragraphTabHead));
+        if (outlineLevel) await this.outlines.set(BigInt(this.count), BigInt(outlineLevel));
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
         if (keepLines) { await this.keptLines.set(BigInt(this.count), 1n); this.hasKeepLines = true; }
@@ -555,7 +559,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        list = step.list;
+        list = step.list; outlineLevel = step.outlineLevel;
         if ((pdf || docx) && !inRow) paragraphTabHead ??= tabHead;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         direction = step.direction; alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
@@ -770,6 +774,10 @@ export class RetainedRtfText {
   async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined> {
     const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)) ?? 0n);
     return value ? {line: Math.floor(value / 4), rule: value % 4 === 1 ? "exact" : value % 4 === 2 ? "atLeast" : "auto"} : undefined;
+  }
+  async outline(snapshot: RetainedTextSnapshot, index: number) {
+    const level = Number(await this.outlines.get(BigInt(snapshot.firstBlock + index)) ?? 0n);
+    return level ? {level, title: this.streamBlock(snapshot, index)} : undefined;
   }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number, ligatures = false) {

@@ -1,0 +1,274 @@
+{
+  "reference": "LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "body",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel9 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel9 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 0
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": []
+    },
+    {
+      "name": "group-clean",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 First title.\\par{\\outlinelevel1 Child title.\\par}Outer title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 First title.\\par{\\outlinelevel1 Child title.\\par}Outer title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Child title.",
+          "outlineLevel": 2
+        },
+        {
+          "text": "Outer title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        },
+        {
+          "depth": 1,
+          "title": "Child title.",
+          "page": 0
+        },
+        {
+          "depth": 0,
+          "title": "Outer title.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "hierarchy",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel1 Child title.\\par\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 Last title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel1 Child title.\\par\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 Last title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Child title.",
+          "outlineLevel": 2
+        },
+        {
+          "text": "Last title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        },
+        {
+          "depth": 1,
+          "title": "Child title.",
+          "page": 0
+        },
+        {
+          "depth": 0,
+          "title": "Last title.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "ninth",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel8 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel8 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 9
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "plain-keeps",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 First title.\\par\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 First title.\\par\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 1
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        },
+        {
+          "depth": 0,
+          "title": "Body after.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "plain",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 0
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": []
+    },
+    {
+      "name": "reset-nine",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 First title.\\par\\outlinelevel9 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 First title.\\par\\outlinelevel9 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "reset-pard",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "second",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel1 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel1 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 2
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        }
+      ]
+    },
+    {
+      "name": "top",
+      "rtf": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\outlinelevel0 First title.\\par\\pard\\plain\\f0\\fs22\\kerning1 Body after.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\outlinelevel0 First title.\\par\\pard\\plain\\f0\\fs24\\kerning0 Body after.\\par}"
+      },
+      "paragraphs": [
+        {
+          "text": "First title.",
+          "outlineLevel": 1
+        },
+        {
+          "text": "Body after.",
+          "outlineLevel": 0
+        }
+      ],
+      "outline": [
+        {
+          "depth": 0,
+          "title": "First title.",
+          "page": 0
+        }
+      ]
+    }
+  ]
+}

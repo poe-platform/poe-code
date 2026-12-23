@@ -2947,7 +2947,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if ((block.pageSize || spacingRule) && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
-        return {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
+        return {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
       };
       const bodyContinuation = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts && block.direction !== "rtl"
         && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
@@ -2964,7 +2964,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (next.done) break;
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
-        const {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        const {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
         // Ordinary DOCX selections use each visual line's logical box.
         // Other stories retain their existing geometry.
         const bodySelection = bodyContinuation && !hasTab;
@@ -3039,7 +3039,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (lineIndex === 0 && block.endnoteSeparator)
           page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (spacing.before ?? 0), block.endnoteSeparator));
-        if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y + (writerPageGeometry ? docxPdfPageGeometry({width, height}).offset : 0));
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
           const x = Math.max(0, left() + (block.indent?.left ?? 0));
@@ -3053,6 +3052,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Match retained layout: minimum leading is above the natural line,
         // while exact line boxes use a four-fifths ascent.
         y -= extraAbove + baselineOffset;
+        if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y + ascent - ascentOffset + (writerPageGeometry ? docxPdfPageGeometry({width, height}).offset : 0));
         if (!block.pagePosition && !block.suppressLineNumbers && block.pageSize?.lineNumbering && ++lineNumber % block.pageSize.lineNumbering.interval === 0) {
           const label = String(lineNumber), font = runFont("Arial");
           page.drawText(label, {x: left() - block.pageSize.lineNumbering.distance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20 + textOriginOffset, y, size: 12, font, color: rgb(0, 0, 0)});
@@ -5641,7 +5641,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let storyLineSpacing: DocxLineSpacing | undefined;
   let storyAlignment: "left" | "center" | "right" = "left";
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
-  let keepLines = false, keepNext = false, widowControl = false;
+  let keepLines = false, keepNext = false, widowControl = false, outlineLevel = 0;
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   let spaceBefore = 0, spaceAfter = 0;
@@ -5678,7 +5678,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
@@ -5748,7 +5748,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     }
     if (step.kind === "text" && !story) { list = step.list;
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
-      keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
+      outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "list-read") next = steps.next(listState.get(step.index));
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
@@ -6062,7 +6062,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const widowControl = rtf && b.widowControl;
       const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark(b.styles[0]!) : "";
-      bodyParts.push(`<w:p>${rtl || tabs || b.list || mark || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
+      bodyParts.push(`<w:p>${rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};

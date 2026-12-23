@@ -161,6 +161,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let legacyDepth = 0, legacyBody = false, legacyDecimal = false, legacyBullet = false, legacySelected = 0;
   let bulletId = 1, bulletText = "", bulletFont: number | undefined;
   let legacyStart = 1;
+  let legacyAffixDepth = 0, legacySuffix = false, legacyBefore = "";
+  let legacyAfter: string | undefined;
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", listText = "";
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
@@ -169,6 +171,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number, ruby?: DocxRuby): Generator<RtfTextStep, void, number | undefined> {
+    if (legacyAffixDepth) {
+      // Share the bounded list-level label record, including its numeric placeholder.
+      if (legacyBefore.length + (legacyAfter?.length ?? 0) + value.length + 1 > 255) throw new RangeError("RTF list label exceeds 255 characters");
+      if (legacySuffix) legacyAfter = (legacyAfter ?? "") + value; else legacyBefore += value;
+      return;
+    }
     if (levelTextDepth) {
       // RTF leveltext has a one-byte length, followed by the label and terminator.
       if (levelText.length + value.length > 257) throw new RangeError("RTF list label exceeds 255 characters");
@@ -332,6 +340,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "list-write", index: depth * 4096 + 7, value: legacySelected};
       depth++;
     } else if (byte === 125) {
+      if (legacyAffixDepth === depth) legacyAffixDepth = 0;
       if (levelTextDepth && depth === levelTextDepth) {
         const label = levelText.slice(1, -1);
         listText = legacyDepth ? levelText : levelText.endsWith(";") && levelText.charCodeAt(0) === label.length ? label : "";
@@ -384,7 +393,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (legacySelected) {
           listSelection = listLevel = 0;
-          const row = legacySelected * 4096, label = legacyBullet ? listText : "\u0000.";
+          const row = legacySelected * 4096, label = legacyBullet ? listText : `${legacyBefore}\u0000${legacyAfter ?? "."}`;
+          if (label.length > 255) throw new RangeError("RTF list label exceeds 255 characters");
           // Definition 1 keeps the decimal counter across paragraph-local PN groups.
           if (!(yield {kind: "list-read", index: row})) {
             yield {kind: "list-write", index: row, value: 1};
@@ -519,11 +529,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
-      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (skip) skip--; else if (!hidden || uriInstructionDepth || levelTextDepth) yield* text(latin1[symbol]!); }
+      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (skip) skip--; else if (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) yield* text(latin1[symbol]!); }
       else if (symbol === 39) {
         const first = hex(yield { kind: "read", position: position++ });
         const second = hex(yield { kind: "read", position: position++ });
-        if (skip) skip--; else if ((!hidden || uriInstructionDepth || levelTextDepth) && first >= 0 && second >= 0) yield* text(latin1[first * 16 + second]!);
+        if (skip) skip--; else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) && first >= 0 && second >= 0) yield* text(latin1[first * 16 + second]!);
       } else if (letter(symbol)) {
         let word = String.fromCharCode(symbol!), next = yield { kind: "read", position };
         while (letter(next)) {
@@ -579,6 +589,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             !(yield {kind: "group-read", index: (depth - 1) * 23})) {
           legacyDepth = depth; legacyBody = legacyDecimal = legacyBullet = false; legacyStart = 1; hidden = true;
           listText = ""; listFont = font;
+          legacyBefore = ""; legacyAfter = undefined;
         }
         if (legacyDepth) {
           if (depth === legacyDepth && word === "pnlvlbody") legacyBody = true;
@@ -591,8 +602,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
               throw new RangeError("Invalid RTF list value");
             legacyStart = parameter;
           }
+          if (!legacyBullet && depth === legacyDepth + 1 && (word === "pntxtb" || word === "pntxta")) {
+            legacyAffixDepth = depth; legacySuffix = word === "pntxta";
+            if (legacySuffix) legacyAfter ??= "";
+          }
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) {position += parameter; continue;}
-          if (!levelTextDepth && word !== "uc") continue;
+          if (!levelTextDepth && !legacyAffixDepth && word !== "uc") continue;
         }
         if (word === "listtable") {listTableDepth = depth; hidden = true;}
         if (word === "listoverridetable") {overrideTableDepth = depth; hidden = true;}
@@ -691,17 +706,17 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           }
         }
         if (word === "uc" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) unicodeFallback = parameter;
-        if (word === "bullet" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2022");
-        if (word === "emdash" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2014");
+        if (word === "bullet" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u2022");
+        if (word === "emdash" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u2014");
         if (word === "u" && hasParameter && Number.isInteger(parameter) && parameter >= -32768 && parameter <= 65535) {
-          if (!hidden || uriInstructionDepth || levelTextDepth) yield* text(String.fromCharCode(parameter & 0xffff));
+          if (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) yield* text(String.fromCharCode(parameter & 0xffff));
           skip = unicodeFallback;
         }
-        if (word === "ldblquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u201c");
-        if (word === "rdblquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u201d");
-        if (word === "lquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2018");
-        if (word === "endash" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2013");
-        if (word === "rquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2019");
+        if (word === "ldblquote" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u201c");
+        if (word === "rdblquote" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u201d");
+        if (word === "lquote" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u2018");
+        if (word === "endash" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u2013");
+        if (word === "rquote" && (!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth)) yield* text("\u2019");
         if (word === "colortbl") { colorTableDepth = depth; colorIndex = 0; red = green = blue = 0; }
         if (colorTableDepth && ["red", "green", "blue"].includes(word)) {
           if (!hasParameter || !Number.isInteger(parameter) || parameter < 0 || parameter > 255) throw new Error("Invalid RTF color component");
@@ -841,9 +856,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "tab") yield* text("\t");
         }
       } else if (skip && symbol !== 13 && symbol !== 10) skip--;
-      else if ((!hidden || uriInstructionDepth || levelTextDepth) && symbol === 126) yield* text("\u00a0");
-      else if ((!hidden || uriInstructionDepth || levelTextDepth) && symbol === 95) yield* text("\u2011");
-      else if ((!hidden || uriInstructionDepth || levelTextDepth) && symbol === 45) yield* text("\u00ad");
+      else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) && symbol === 126) yield* text("\u00a0");
+      else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) && symbol === 95) yield* text("\u2011");
+      else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) && symbol === 45) yield* text("\u00ad");
     } else if (picture?.depth === depth && byte !== 32 && byte !== 9 && byte !== 13 && byte !== 10) {
       if (picture.binary) throw new Error("Invalid RTF picture trailing payload");
       if (picture.position < 0) picture.position = position - 1;
@@ -864,7 +879,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield { kind: "font-write", index: font, value: family, name: fontName.trim() };
         fontName = "";
       } else if (byte !== 13 && byte !== 10 && fontName.length < 128) fontName += latin1[byte]!;
-    } else if ((!hidden || uriInstructionDepth || levelTextDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
+    } else if ((!hidden || uriInstructionDepth || levelTextDepth || legacyAffixDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   yield* finishSpace();
   if (annotationDepth || commentDepth) throw new Error("Truncated RTF annotation");

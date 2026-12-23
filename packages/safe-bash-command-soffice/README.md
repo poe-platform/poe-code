@@ -91,7 +91,8 @@ inline bold and italic text in paragraphs, headings, lists, and tables.
 RTF single-level decimal, bullet, and lowercase alphabetic lists stay editable in
 DOCX and ODT, and retain their labels in PDF and TXT. Authored starting values
 continue across items in the same list. Alphabetic labels repeat after z (aa, bb, …),
-and cached list labels are ignored.
+and cached list labels are ignored. Legacy RTF numbering preserves literal text
+before and after the number, including parenthesized labels such as `(1)`.
 RTF HTML exports preserve footnote references and their separate note bodies,
 with links in both directions that Writer reopens as editable footnotes.
 HTML PDF exports place linked footnotes at the bottom of their reference page, with numbered references and a separator.

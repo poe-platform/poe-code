@@ -106,7 +106,7 @@ for (const route of ["file", "sync"] as const) it(`decodes legacy bullet Unicode
 });
 
 for (const route of ["file", "sync"] as const) it(`keeps legacy bullets, decimal counters and modern lists independent (${route})`, async () => {
-  const input = String.raw`{\rtf1\dntblnsbdb{\*\listtable{\list{\listlevel\levelnfc0\levelstartat7}\listid0}}{\*\listoverridetable{\listoverride\listid0\ls1}}\pard{\*\pn\pnlvlbody\pndec}One\par\pard{\*\pn\pnlvlblt{\pntxtb\u8226?}}Bullet\par{\pard GAP\par}Bullet2\par\pard\ls1 Modern\par\pard{\*\pn\pnlvlbody\pndec}Two\par\pard AFTER\par}`;
+  const input = String.raw`{\rtf1\dntblnsbdb{\*\listtable{\list{\listlevel\levelnfc0\levelstartat7}\listid0}}{\*\listoverridetable{\listoverride\listid0\ls1}}\pard{\*\pn\pnlvlbody\pndec{\pntxta.}}One\par\pard{\*\pn\pnlvlblt{\pntxtb\u8226?}}Bullet\par{\pard GAP\par}Bullet2\par\pard\ls1 Modern\par\pard{\*\pn\pnlvlbody\pndec{\pntxta.}}Two\par\pard AFTER\par}`;
   assert.equal(decode(await convert(input, "txt", route)), "    1. One\n    • Bullet\nGAP\n    • Bullet2\n    7. Modern\n    2. Two\nAFTER\n");
 });
 

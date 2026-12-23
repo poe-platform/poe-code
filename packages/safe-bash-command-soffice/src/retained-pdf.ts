@@ -16,6 +16,7 @@ import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import {docxBidiText} from "./docx-bidi.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
+import {paragraphDoubleBorderLines} from "./paragraph-double-border.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
@@ -2788,29 +2789,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const border = paragraphBox.borders[edge];
           if (!border || edge === "top" && !firstLine || edge === "bottom" && end !== count) continue;
           if (border.style === "double") {
-            const band = border.width / 3;
             const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
-            const horizontal = edge === "top" || edge === "bottom";
-            // The inner band stops inside adjoining borders. At intermediate
-            // text lines the vertical bands meet without a gap or extra cap.
-            const join = (side: "top" | "right" | "bottom" | "left") => {
-              const adjacent = paragraphBox.borders[side];
-              return adjacent ? adjacent.width * (adjacent.style === "double" ? 2 / 3 : 1) : 0;
-            };
-            for (const inner of [false, true]) {
-              const offset = (inner ? -band : band) * (edge === "top" || edge === "right" ? 1 : -1);
-              let startX = fromX + (horizontal ? inner ? join("left") : 0 : offset);
-              let endX = toX + (horizontal ? inner ? -join("right") : 0 : offset);
-              let startY = fromY + (horizontal ? offset : inner && firstLine ? -join("top") : 0);
-              let endY = toY + (horizontal ? offset : inner && end === count ? join("bottom") : 0);
-              if (edge === "bottom" || edge === "left") {
-                [startX, endX] = [endX, startX]; [startY, endY] = [endY, startY];
-              }
-              // Writer exports positions on its top-down twip grid.
-              startX = Math.round(startX * 20) / 20; endX = Math.round(endX * 20) / 20;
-              startY = height - Math.round((height - startY) * 20) / 20;
-              endY = height - Math.round((height - endY) * 20) / 20;
-              await pdf.append(`q\n${color} RG\n${band} w\n${startX} ${startY} m\n${endX} ${endY} l\nS\nQ\n`);
+            for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
+              {x1: fromX, y1: fromY, x2: toX, y2: toY}, firstLine, end === count, height)) {
+              await pdf.append(`q\n${color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
             }
           } else if (border.style === "dashed" && (edge === "left" || edge === "right")) {
             const top = dashedSides.get(edge)?.top ?? fromY;

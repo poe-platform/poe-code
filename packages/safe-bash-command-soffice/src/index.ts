@@ -113,6 +113,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import {rtfLanguages} from "./rtf-languages.js";
 import {rtfParagraphBox, rtfParagraphBordersXml} from "./rtf-paragraph-borders.js";
+import {paragraphDoubleBorderLines} from "./paragraph-double-border.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
 import {rtfHtmlNote} from "./rtf-html-notes.js";
@@ -3060,8 +3061,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ] as const) {
             const edgeBorder = paragraphBox.borders[edge];
             if (!edgeBorder || edge === "top" && lineIndex !== 0 || edge === "bottom" && !lastLine) continue;
-            page.drawLine({x1: fromX, y1: fromY, x2: toX, y2: toY, strokeWidth: edgeBorder.width,
-              stroke: rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255)});
+            const stroke = rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255);
+            if (edgeBorder.style === "double") {
+              for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
+                {x1: fromX, y1: fromY, x2: toX, y2: toY}, lineIndex === 0, lastLine, height)) page.drawLine({...line, stroke});
+            } else page.drawLine({x1: fromX, y1: fromY, x2: toX, y2: toY, strokeWidth: edgeBorder.width, stroke});
           }
         }
         if (block.paragraphFill) {

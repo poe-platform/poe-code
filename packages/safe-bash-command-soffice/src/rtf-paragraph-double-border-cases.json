@@ -1,0 +1,46 @@
+[
+  {
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrdb\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "f65c75c4349de8827ecfd28e982e664156c7589d3a2819e0d927305ae19cbf6b",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "double",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ]
+  },
+  {
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrdb\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "0783d9caef82c9754924ed2ffa11ef1a9910f757281b148e0cf098043bec7fa3",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "border-line-width-top": "0.0138in 0.0138in 0.0138in",
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "3pt double #000000",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ]
+  }
+]

@@ -9908,6 +9908,13 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "orientation") {
                 return { exitCode: 0, stdout: "TopLeft\nTopRight\nBottomRight\nBottomLeft\nLeftTop\nRightTop\nRightBottom\nLeftBottom\n", stderr: "" };
             }
+            if (listType === "pixelchannel") {
+                return {
+                    exitCode: 0,
+                    stdout: "Undefined\nA\nAlpha\nB\nBk\nBlack\nBlue\nCb\nComposite\nCompositeMask\nC\nCr\nCyan\nGray\nG\nGreen\nIndex\nIntensity\nK\nM\nMagenta\nMeta\nMeta0\nMeta1\nMeta2\nMeta3\nMeta4\nMeta5\nMeta6\nMeta7\nMeta8\nMeta9\nMeta10\nMeta11\nMeta12\nMeta13\nMeta14\nMeta15\nMeta16\nMeta17\nMeta18\nMeta19\nMeta20\nMeta21\nMeta22\nMeta23\nMeta24\nMeta25\nMeta26\nMeta27\nMeta28\nMeta29\nMeta30\nMeta31\nMeta32\nMeta33\nMeta34\nMeta35\nMeta36\nMeta37\nMeta38\nMeta39\nMeta40\nMeta41\nMeta42\nMeta43\nMeta44\nMeta45\nMeta46\nMeta47\nMeta48\nMeta49\nMeta50\nMeta51\nMeta52\nMeta53\nMeta54\nO\nR\nReadMask\nRed\nSync\nWriteMask\nY\nYellow\n",
+                    stderr: ""
+                };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

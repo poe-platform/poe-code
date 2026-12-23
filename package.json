@@ -550,7 +550,8 @@
     "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
     "ts-morph": "^27.0.2",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.50",
-    "gray-matter": "^4.0.3"
+    "gray-matter": "^4.0.3",
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -626,7 +627,8 @@
     "@poe-code/agent-harness-tools": {
       "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40"
     },
-    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server"
+    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server",
+    "tiny-mcp-client": "$tiny-mcp-client"
   },
   "name": "poe-code",
   "types": "./dist/index.d.ts",
@@ -673,8 +675,7 @@
     "tiny-stdio-mcp-server": "https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.35.tgz",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.12",
     "auth-store": "npm:@poe-platform/auth-store@0.0.13",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
+    "tiny-mcp-client": "https://registry.npmjs.org/tiny-mcp-client/-/tiny-mcp-client-1.0.18.tgz",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.14",
     "@poe-code/providers": "npm:@poe-platform/providers@0.0.12",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.1"
@@ -698,8 +699,6 @@
     "@poe-code/task-list",
     "@poe-code/poe-acp-client",
     "auth-store",
-    "tiny-mcp-client",
-    "mcp-oauth",
     "@poe-code/remote-execution",
     "@poe-code/providers",
     "@poe-code/safe-playwright"

@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { findPackageJSON } from "node:module";
 import { minVersion, satisfies } from "semver";
 import { describe, expect, it } from "vitest";
 
@@ -171,10 +170,12 @@ describe("standalone package publish metadata", () => {
     });
   });
 
-  it("preserves published OAuth error identity in the installed MCP client", () => {
-    const clientPackage = JSON.parse(fs.readFileSync(findPackageJSON("tiny-mcp-client", import.meta.url)!, "utf8"));
-    expect(clientPackage.dependencies?.["mcp-oauth"]).toMatch(/^npm:@poe-platform\/mcp-oauth@\d+\.\d+\.\d+$/);
-    expect(clientPackage.devDependencies?.["mcp-oauth"]).toBeUndefined();
+  it("recognizes OAuth errors across the public client and OAuth package", async () => {
+    const { OAuthError: ClientError } = await import("tiny-mcp-client");
+    const { OAuthError } = await import("mcp-oauth");
+    expect(OAuthError.is(new ClientError({ error: "invalid_token" }, 401))).toBe(true);
+    expect(ClientError.is(new OAuthError({ error: "invalid_token" }, 401))).toBe(true);
+    expect(ClientError.is(new Error("invalid_token"))).toBe(false);
   });
   it("keeps root poe-code exports focused on supported SDK surfaces", () => {
     const root = readPackageJson("package.json");

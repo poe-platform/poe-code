@@ -1,6 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from 'poe-code/safe-fs';
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import * as config from "poe-code/config";
 import { openMemory, startMemoryMcpServer } from "poe-code/memory";
@@ -13,6 +14,12 @@ assert.equal("compileConfigSchemaFromEntrypoints" in config, false);
 assert.equal("compileConfigSchemaFromSourceTexts" in config, false);
 assert.equal(PublicFsError, FsError);
 const require = createRequire(import.meta.resolve("poe-code"));
+const publicMcp = await import("tiny-mcp-client");
+assert.equal(typeof publicMcp.McpClient, "function");
+assert.equal(typeof publicMcp.HttpTransport, "function");
+for (const name of ["tiny-mcp-client", "mcp-oauth"]) {
+  assert.equal(existsSync(new URL("../node_modules/" + name + "/package.json", import.meta.resolve("poe-code"))), false);
+}
 const { createRgCommand } = await import(pathToFileURL(require.resolve("#poe-code-search")).href);
 const fs = createMemoryFuseFileSystem();
 const cleanup = [];

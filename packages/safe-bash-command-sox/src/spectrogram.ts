@@ -50,6 +50,7 @@ export function spectrogram(
   let suppressAxes = false;
   let start = 0, permutation = 0, quantisation = 249;
   let title: string | undefined;
+  let comment = "Created by SoX";
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
@@ -70,6 +71,10 @@ export function spectrogram(
     } else if (option === "-t") {
       title = args[++index];
       if (title === undefined) throw new Error("Missing spectrogram title");
+    } else if (option === "-c") {
+      const value = args[++index];
+      if (value === undefined) throw new Error("Missing spectrogram comment");
+      comment = value;
     } else if (option === "-o") {
       name = args[++index] ?? "";
       if (!name) throw new Error("Missing spectrogram filename");
@@ -206,7 +211,7 @@ export function spectrogram(
       }
     }
     if (!raw) spectrogramAxes(raster, width, height, width * step * blockSteps / pcm.sampleRate,
-      pcm.sampleRate, maximum, quantisation, suppressAxes, title, () => { signal?.throwIfAborted(); charge(0); });
+      pcm.sampleRate, maximum, quantisation, suppressAxes, title, comment, () => { signal?.throwIfAborted(); charge(0); });
     signal?.throwIfAborted();
     const output = memory.allocate(length, () => new Uint8Array(length));
     bytes = output;

@@ -17,7 +17,7 @@ function ticks(end: number, count: number) {
 
 export function spectrogramAxes(
   raster: Uint8Array, width: number, height: number, duration: number, sampleRate: number, maximum: number, quantisation: number,
-  suppressAxes: boolean, title: string | undefined, checkpoint: () => void
+  suppressAxes: boolean, title: string | undefined, comment: string, checkpoint: () => void
 ): void {
   const columns = width + 144, rows = height + (title === undefined ? 78 : 98);
   const pixel = (x: number, y: number, color: number) => {
@@ -25,8 +25,8 @@ export function spectrogramAxes(
       raster[(rows - 1 - y) * (columns + 1) + x + 1] = color;
   };
   const text = (label: string, x: number, y: number, color: number, vertical = false) => {
-    checkpoint();
     for (const character of label) {
+      checkpoint();
       const glyph = font[character] ?? font["\u007f"]!;
       for (let row = 0; row < 12; row++)
         for (let column = 0; column < 5; column++)
@@ -39,7 +39,18 @@ export function spectrogramAxes(
 
   if (title !== undefined && title.length * 6 <= columns)
     text(title, Math.trunc((columns - title.length * 6) / 2), rows - 12, 1);
-  text("Created by SoX", 1, 12, 1);
+  // Native text uses one fallback glyph per non-ASCII UTF-8 byte and omits
+  // comments that do not fit. Bound conversion by the existing canvas width.
+  if (comment.length * 6 <= columns) {
+    let footer = "";
+    for (const character of comment) {
+      checkpoint();
+      const code = character.codePointAt(0)!;
+      footer += code < 128 ? character : "\u007f".repeat(code < 0x800 ? 2 : code < 0x10000 ? 3 : 4);
+      if (footer.length * 6 > columns) break;
+    }
+    if (footer.length * 6 <= columns) text(footer, 1, 12, 1);
+  }
   if (!suppressAxes) {
     for (let x = 57; x <= 58 + width; x++) {
       if (x % 1024 === 0) checkpoint();

@@ -1,0 +1,230 @@
+{
+  "provenance": "Ubuntu SoX 14.4.2+git20190427-4build4, mono PCM16 silence: 800 samples at 8000 Hz; complete decoded RGB pixels.",
+  "cases": [
+    {
+      "name": "raw",
+      "args": [
+        "-x",
+        "100",
+        "-r",
+        "-y",
+        "65",
+        "-o",
+        "out.png"
+      ],
+      "width": 100,
+      "height": 65,
+      "rgbSha256": "a044c9b18fc0196e85cfb2cd58d9956586a4ec81c32a04928c6e76ea3b57a83b"
+    },
+    {
+      "name": "decorated",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "efda7e40ac68387c913a860cd33fb7ef46345e5ec30f46e5d849364f2b1b63a0"
+    },
+    {
+      "name": "commentA",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "Audit A",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "5b7eace19548e2082d44d415453e810510efada42983d8596ae4b84c2386d0a2"
+    },
+    {
+      "name": "commentB",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "Audit B",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "57590c9c072ba95f504d9f883b669b077527a46ea68339d93adf5325207645ee"
+    },
+    {
+      "name": "comment-raw",
+      "args": [
+        "-x",
+        "100",
+        "-r",
+        "-y",
+        "65",
+        "-c",
+        "Audit A",
+        "-o",
+        "out.png"
+      ],
+      "width": 100,
+      "height": 65,
+      "rgbSha256": "a044c9b18fc0196e85cfb2cd58d9956586a4ec81c32a04928c6e76ea3b57a83b"
+    },
+    {
+      "name": "ascii-32",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        " !\"#$%&'()*+,-./0123456789:;<=>?",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "30f79f16668e3c4b092fba9e315a27bb9384b8fabb54d0c91f2360078d8a4e65"
+    },
+    {
+      "name": "ascii-64",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "8ff3da332cefb3440f3b9cea469587438b637b52f3156454e5698acc25e79594"
+    },
+    {
+      "name": "ascii-96",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "`abcdefghijklmnopqrstuvwxyz{|}~",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "a5e36e2da6ad31d7105f2482aa9c4a1e2c066068e7aa949d0d0f13636eabd546"
+    },
+    {
+      "name": "empty",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "dbdfb846da66dab3472a3974c9fd314bbe79e71b51f8341786bfad9bfe0fd291"
+    },
+    {
+      "name": "fits",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "2640d83922157cb731f414e4722dfe2e9e562087530f5583b34cf101bbf25f7a"
+    },
+    {
+      "name": "too-wide",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "dbdfb846da66dab3472a3974c9fd314bbe79e71b51f8341786bfad9bfe0fd291"
+    },
+    {
+      "name": "fallback",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "\t\n\u007f",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "83af674c013f45edac25005e63522b65c613b532382fa2bbe8d12369f5dce00f"
+    },
+    {
+      "name": "unicode",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "Caf\u00e9 \ud83c\udf0a",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 143,
+      "rgbSha256": "7648e291c59a0c0b689d441e4690be3ddc3a60706e6cae27c83cda05e651a233"
+    },
+    {
+      "name": "title-and-footer-without-axes",
+      "args": [
+        "-x",
+        "100",
+        "-y",
+        "65",
+        "-c",
+        "Audit A",
+        "-t",
+        "Header",
+        "-a",
+        "-o",
+        "out.png"
+      ],
+      "width": 244,
+      "height": 163,
+      "rgbSha256": "ec90ae58bcc04302a6405a9bf21feddc3039aba06432e15d3d5ecfc0b371809d"
+    }
+  ]
+}

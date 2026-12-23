@@ -4,6 +4,7 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import type {RetainedImage} from "./retained-blocks.js";
 import {RetainedSpans} from "./retained-spans.js";
 import {monochromePicturePixels} from "./odt-image.js";
+import {duotonePicturePixels} from "./docx-image-duotone.js";
 import {docxPictureTone} from "./docx-picture-tone.js";
 
 /** Bake DrawingML tone changes that ODF graphic properties cannot represent. */
@@ -27,15 +28,7 @@ export async function retainImageTone(storage: PagedStorage, image: RetainedImag
   for (let offset = 0; offset < decoded.width * decoded.height * 4; offset += 16384) {
     signal.throwIfAborted();
     const bytes = await storage.read(decoded.position + offset, Math.min(16384, decoded.width * decoded.height * 4 - offset));
-    if (duotone) for (let pixel = 0; pixel < bytes.length; pixel += 4) {
-      const luminance = (76 * bytes[pixel]! + 151 * bytes[pixel + 1]! + 29 * bytes[pixel + 2]!) >> 8;
-      // BitmapDuoToneFilter truncates each endpoint contribution separately.
-      for (let channel = 0; channel < 3; channel++) {
-        const shift = (2 - channel) * 8;
-        bytes[pixel + channel] = Math.floor(((duotone[0] >> shift) & 255) * (255 - luminance) / 255)
-          + Math.floor(((duotone[1] >> shift) & 255) * luminance / 255);
-      }
-    }
+    if (duotone) duotonePicturePixels(bytes, duotone);
     // Writer bakes non-default bilevel thresholds before brightness/contrast,
     // preserving alpha and leaving the standard 50% mode editable.
     if (threshold !== undefined) monochromePicturePixels(bytes, threshold);

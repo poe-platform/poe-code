@@ -6,6 +6,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { resamplePdfImage } from "./retained-image-resample.js";
 import { gammaPicturePixels, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, bluePicturePixels } from "./odt-image.js";
 import type { RetainedImage } from "./retained-blocks.js";
+import {duotonePicturePixels} from "./docx-image-duotone.js";
 import {docxPictureTone} from "./docx-picture-tone.js";
 
 /** Tint the source silhouette in bounded chunks, retaining alpha and RGB off heap. */
@@ -98,11 +99,12 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
       && maxResolution === 0 && !image.crop?.some(value => value !== 0)
       && Math.floor(400 * width * height / image.size) > targetRatio;
-    if (!tone && !image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (!image.duotone && !tone && !image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
     // The decoder resolves CMYK inks to RGBA; encode those RGB samples, not CMYK.
     if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
   } else return undefined;
+  if (image.duotone) decoded = {...decoded, space: "srgb", channels: decoded.hasAlpha ? 4 : 3};
   if (image.softEdgeRadius) decoded = await retainSoftEdgePicture(decoded, storage, image, image.softEdgeRadius, signal);
   const reduced = dimensions(decoded.width, decoded.height);
   if (reduced.width !== decoded.width || reduced.height !== decoded.height) decoded = await resamplePdfImage(decoded, storage, reduced, signal);
@@ -112,6 +114,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
   for (let first = 0; first < count; first += 4096) {
     signal.throwIfAborted();
     const length = Math.min(4096, count - first), bytes = await storage.read(decoded.position + first * 4, length * 4);
+    if (image.duotone) duotonePicturePixels(bytes, image.duotone);
     if (image.colorMode === "greyscale") grayscalePicturePixels(bytes);
     if (image.colorMode === "watermark") watermarkPicturePixels(bytes);
     if (image.colorMode === "mono" || image.monochromeThreshold !== undefined) {

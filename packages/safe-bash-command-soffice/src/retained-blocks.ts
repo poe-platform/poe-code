@@ -196,6 +196,7 @@ export interface RetainedImage {
   readonly contrast?: number | undefined;
   /** DrawingML brightness in thousandths of a percent. */
   readonly brightness?: number | undefined;
+  readonly duotone?: readonly [number, number] | undefined;
   readonly colorInversion?: boolean | undefined;
   readonly colorMode?: "greyscale" | "mono" | "watermark" | undefined;
   /** Authored DrawingML bilevel threshold in thousandths of a percent. */

@@ -3,7 +3,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, type FfprobeLimits } from "./index.js";
 import { formatTaggedRows, type TaggedAudioRow } from "./tag-format.js";
-import fixtures from "./fixtures/compact-controls.json";
+import fixtures from "./fixtures/compact-controls.json" with { type: "json" };
 
 // Recorded FFprobe 7.0.2 output; FLAC padding removed, metadata and audio retained.
 async function run(inputHex: string, writer: string, limits: Partial<FfprobeLimits> = {}) {

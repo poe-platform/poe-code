@@ -343,6 +343,8 @@ function parseMp4Chapters(moovBox: Mp4Box, durationSeconds: number, tracks: read
 
 export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp4Document {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  const initialMemory = budget.getStats().currentMemoryBytes;
+  try {
   budget.checkInputBytes(bytes.byteLength);
   budget.allocateMemory(Math.min(bytes.byteLength, 65536));
 
@@ -684,8 +686,7 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
     let decodedVideoFrames: MediaVideoFrame[] | undefined;
     if (options.decodeFrames && type === "video" && width && height) {
       decodedVideoFrames = [];
-      for (const frame of decodeH264Samples(samples, codecDescriptions, width, height, Math.max(1, timescale))) {
-        budget.recordFrame(frame.width, frame.height);
+      for (const frame of decodeH264Samples(samples, codecDescriptions, width, height, Math.max(1, timescale), budget)) {
         decodedVideoFrames.push(frame);
       }
     }
@@ -798,6 +799,10 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
     boxes: topBoxes,
     byteLength: bytes.byteLength
   };
+  } catch (error) {
+    budget.releaseMemory(budget.getStats().currentMemoryBytes - initialMemory);
+    throw error;
+  }
 }
 
 function buildVisualStsdEntry(desc: MediaCodecDescription, width: number, height: number, writeColr: boolean, budget?: MediaBudgetTracker): Uint8Array {
@@ -2368,6 +2373,7 @@ export function* sliceMp4Steps(doc: MediaDocument, options: SliceMediaOptions = 
         ? startSec + options.durationSeconds
         : doc.durationSeconds;
 
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   const movieTimescale = doc.timescale || 1000;
   const slicedTracks: MediaTrack[] = [];
 
@@ -2507,16 +2513,16 @@ export function* sliceMp4Steps(doc: MediaDocument, options: SliceMediaOptions = 
       }
       const w = track.width ?? materialized.codecDescriptions[0]?.width ?? 64;
       const h = track.height ?? materialized.codecDescriptions[0]?.height ?? 64;
-      let rgba: Uint8Array | undefined;
       const target = materialized.samples[actualStartIdx]!;
-      for (const frame of decodeH264Samples(materialized.samples.slice(keyIdx), materialized.codecDescriptions, w, h, track.timescale)) {
-        if (Math.abs(frame.ptsSeconds - target.pts / track.timescale) < 1 / track.timescale) {
-          rgba = frame.data;
-          break;
+      for (const frame of decodeH264Samples(materialized.samples.slice(keyIdx), materialized.codecDescriptions, w, h, track.timescale, budget)) {
+        try {
+          if (Math.abs(frame.ptsSeconds - target.pts / track.timescale) < 1 / track.timescale) {
+            promotedFirstSampleData = encodeH264IdrFrame(frame.data, w, h, 0);
+            break;
+          }
+        } finally {
+          budget.releaseMemory(frame.data.byteLength + (frame.native?.pixels.byteLength ?? 0));
         }
-      }
-      if (rgba) {
-        promotedFirstSampleData = encodeH264IdrFrame(rgba, w, h, 0);
       }
     }
 

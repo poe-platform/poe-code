@@ -1,6 +1,6 @@
 import { decodeH264 } from "@poe-code/media-codecs";
 import { avccToAnnexB, buildH264SpsPps } from "./codecs.js";
-import type { MediaCodecDescription, MediaSample, MediaVideoFrame } from "./types.js";
+import type { MediaBudgetTracker, MediaCodecDescription, MediaSample, MediaVideoFrame } from "./types.js";
 
 /** Decode complete access units in display order, retaining SPS/PPS and reference pictures. */
 export function* decodeH264Samples(
@@ -8,7 +8,8 @@ export function* decodeH264Samples(
   descriptions: readonly MediaCodecDescription[],
   width: number,
   height: number,
-  timescale: number
+  timescale: number,
+  budget?: MediaBudgetTracker
 ): Generator<MediaVideoFrame> {
   if (samples.length === 0) return;
   // H.264 allocates complete macroblocks before applying SPS display cropping.
@@ -37,7 +38,7 @@ export function* decodeH264Samples(
     }
   }
   let decoded = 0;
-  for (const picture of decodeH264(packets(), new Uint8Array(), maxPixels)) {
+  for (const picture of decodeH264(packets(), new Uint8Array(), maxPixels, budget)) {
     const source = byTimestamp.get(picture.pts);
     if (!source) throw new Error("H.264 decoder returned an unknown presentation timestamp");
     decoded++;

@@ -788,7 +788,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
 
     let decodedVideoFrames: MediaVideoFrame[] | undefined;
     if (options.decodeFrames && codecName === "h264" && type === "video" && width && height) {
-      decodedVideoFrames = [...decodeH264Samples(rawSamples, [{ formatFourCC: "avc1", codecName: "h264", avcC }], width, height, timescale)];
+      decodedVideoFrames = [...decodeH264Samples(rawSamples, [{ formatFourCC: "avc1", codecName: "h264", avcC }], width, height, timescale, budget)];
     }
 
     if ((info.displayUnit === undefined || info.displayUnit === 0) && width && height) {

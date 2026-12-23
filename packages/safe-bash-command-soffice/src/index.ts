@@ -1,3 +1,4 @@
+import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
 import {rtfDocxSection} from "./rtf-docx-section.js";
 import {rtfColumns} from "./rtf-columns.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, rtfDocxStyleMetadata, type RtfStyle} from "./rtf-styles.js";
@@ -348,7 +349,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   const background = root.children.find(child => child.localName === "document")?.children.find(child => child.localName === "background");
   const displayBackground = settingsRoot && pptxElements(settingsRoot, "displayBackgroundShape").next().value;
   const pageBackground = pdf && displayBackground && [undefined, "1", "true", "on"].includes(attribute(displayBackground, "val")) ? docxPageBackground(background && attribute(background, "color")) : undefined;
-  const pageSizes = docxPageSizes(root);
+  const gridStyles = styleRoot ? [...pptxElements(styleRoot, "style")] : [];
+  let gridStyle = gridStyles.find(style => attribute(style, "type") === "paragraph" && ["1", "true", "on"].includes(attribute(style, "default") ?? ""));
+  let gridSize: string | undefined;
+  const gridParents = new Set<XmlElement>();
+  while (gridStyle && !gridParents.has(gridStyle)) {
+    gridParents.add(gridStyle);
+    const size = gridStyle.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+    gridSize ??= size && attribute(size, "val");
+    const parent = gridStyle.children.find(child => child.localName === "basedOn");
+    gridStyle = parent ? gridStyles.find(style => attribute(style, "styleId") === attribute(parent, "val")) : undefined;
+  }
+  const defaultGridSize = styleRoot && [...pptxElements(styleRoot, "rPrDefault")][0]?.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
+  gridSize ??= defaultGridSize && attribute(defaultGridSize, "val");
+  const pageSizes = docxPageSizes(root, gridSize ? docxRunSize(gridSize) : 12);
   const section = [...pptxElements(root, "sectPr")][0];
   const size = section?.children.find(child => child.localName === "pgSz");
   const authoredWidth = size && attribute(size, "w");
@@ -2465,6 +2479,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           first = end;
         }
       }
+      const characterGrid = bodyFit && !bidi ? grid?.character : undefined;
+      const gridGlyphs = new Map<number, GridGlyph>(), gridLeading = new Map<number, number>();
+      if (characterGrid) {
+        const cursor = new DocxCharacterGrid(characterGrid);
+        const finish = (portion: ReturnType<DocxCharacterGrid["finish"]>) => {
+          if (!portion) return;
+          gridLeading.set(portion.first, portion.leading);
+          gridGlyphs.get(portion.last)!.width += portion.padding;
+        };
+        let styleIndex = 0;
+        for (let offset = 0; offset < text.length;) {
+          while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+          const style = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
+          const character = String.fromCodePoint(text.codePointAt(offset)!);
+          const {glyph, finished} = cursor.append(character, offset, style, heading);
+          finish(finished); gridGlyphs.set(offset, glyph); offset += character.length;
+        }
+        finish(cursor.finish());
+      }
       const measureFit = bodyFit ? docxCursorWidth : docxRunWidth;
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
@@ -2714,6 +2747,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
             let next = invisible ? 0 : active?.checkbox !== undefined ? docxFontHeight(runSize, active.bold ?? heading, !!active.italic, active.fontFamily) * unitScale : rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth())) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            if (characterGrid) next = gridGlyphs.get(offset)!.width * unitScale;
             next += markerAdvance * unitScale;
             if (!bodyFit && (block.pagePosition || !active?.verticalAlign)) next = Math.ceil(next);
             if (active?.ruby && next > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
@@ -4028,7 +4062,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               end = Math.min(end, hardPortionAt + (hardPortion ? 1 : 0));
               const decorationStart = offset >= decorationEnd;
               if (decorationStart) decorationEnd = end;
-              if (quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
+              if (characterGrid || quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
               if (!active?.image && !active?.math && !active?.pageField) {
@@ -4048,6 +4082,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (rotation) {
                 if (rotationPaint?.start !== active!.start) rotationPaint = {start: active!.start, x, advance: 0};
                 x = rotationPaint.x + rotationPaint.advance;
+              }
+              if (characterGrid) {
+                const glyph = gridGlyphs.get(offset)!;
+                x = lineLeft + docxGridPaint(gridGlyphs.get(start)!, glyph, gridLeading.get(glyph.portion)!);
+                layoutLoss = 0; spacingLoss = 0; trackedGlyphs = undefined;
               }
               const bold = active?.bold ?? heading, italic = active?.italic, runSize = active?.math ? docxMathSize : active?.size ?? size;
               if (bodySelection && selectionUri !== active?.uri) {
@@ -4169,7 +4208,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (joinedUnderline && sameDocxRunProperties(joinedUnderline.style, active)) underlineGap += kern;
                   previousStyle = active;
                   if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
-                  const paintX = x + (rotation ? 0 : glyphOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text, kern) : 0);
+                  const paintX = x + (rotation ? 0 : glyphOriginOffset) + (!characterGrid && quantizedTracking ? trackedGlyphs!(segment.text, kern) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint && offset >= shadowEnd) {
                     const sourceEnd = Math.min(active.end, shadowLineEnd);

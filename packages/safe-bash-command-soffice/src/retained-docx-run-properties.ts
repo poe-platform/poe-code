@@ -47,7 +47,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 }
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, implicitPdfDefaults = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{noteLabelFonts: {footnote: {active: bigint; inheritedUnderline: bigint | undefined}; endnote: {active: bigint; inheritedUnderline: bigint | undefined}}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleFonts: IntegerTable; characterStyleAsianFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleItalics: IntegerTable; characterStyleKernings: IntegerTable; characterStyleSpacings: IntegerTable; characterStyleScales: IntegerTable; characterStyleHidden: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, implicitPdfDefaults = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{defaultAsianSize: number; noteLabelFonts: {footnote: {active: bigint; inheritedUnderline: bigint | undefined}; endnote: {active: bigint; inheritedUnderline: bigint | undefined}}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleFonts: IntegerTable; characterStyleAsianFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleItalics: IntegerTable; characterStyleKernings: IntegerTable; characterStyleSpacings: IntegerTable; characterStyleScales: IntegerTable; characterStyleHidden: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
   // Formatted exports need implicit kerning even when no run property is authored.
   let found = pdf;
   for (const source of [xml, styles]) {
@@ -266,6 +266,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let defaultSpacing: number | undefined;
     let defaultDoubleStrike = false, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultBorder = 0n;
     let defaultShading: bigint | undefined;
+    let defaultAsianSize = 12;
     let defaults = pdf ? 65536n : 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     const anchorStyles: {footnote?: RetainedXmlNode; endnote?: RetainedXmlNode} = {};
     let footnoteStyle: RetainedXmlNode | undefined, endnoteStyle: RetainedXmlNode | undefined;
@@ -273,6 +274,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
       const runDefaults = await child(definitions, documentDefaults, "rPrDefault");
       const properties = await child(definitions, runDefaults, "rPr");
+      defaultAsianSize = Number(await size(definitions, properties) ?? 24n) / 2;
       defaultBrackets = await brackets(definitions, properties) ?? 0n;
       defaultSizeCs = await size(definitions, properties, "szCs") ?? (implicitPdfDefaults ? (runDefaults ? 20n : 24n) : 0n);
       const boldCs = pdf && await child(definitions, properties, "bCs");
@@ -557,6 +559,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const endnoteAnchorStrike = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "strike") : undefined;
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
+    defaultAsianSize = Number(((await inherit(defaultStyle, BigInt(defaultAsianSize * 2) << 5n, true)).active >> 5n) & 2047n) / 2;
     const body = await word(document, document.root, "document");
     const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");
     let count = 0;
@@ -855,7 +858,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     }
     const definitionsSpan = await characterStyleDefinitions.finish();
     failed = false;
-    return {noteLabelFonts, storyInheritedSizes, characterStyles, characterStyleColors, characterStyleSizes, characterStyleFonts, characterStyleAsianFonts, characterStyleUnderlines, characterStyleBolds, characterStyleItalics, characterStyleKernings, characterStyleSpacings, characterStyleScales, characterStyleHidden, characterStyleDefinitions: definitionsSpan, positions, rotations, combineBrackets, underlines, runs: runProperties, paragraphStyles, spacing, shadows, imprints, emphasis, shading, borders, doubleStrikes, turkishCase, languages, sizesCs, italicsCs, boldsCs};
+    return {defaultAsianSize, noteLabelFonts, storyInheritedSizes, characterStyles, characterStyleColors, characterStyleSizes, characterStyleFonts, characterStyleAsianFonts, characterStyleUnderlines, characterStyleBolds, characterStyleItalics, characterStyleKernings, characterStyleSpacings, characterStyleScales, characterStyleHidden, characterStyleDefinitions: definitionsSpan, positions, rotations, combineBrackets, underlines, runs: runProperties, paragraphStyles, spacing, shadows, imprints, emphasis, shading, borders, doubleStrikes, turkishCase, languages, sizesCs, italicsCs, boldsCs};
   } finally {
     try { await definitions?.close().catch(error => { if (!failed) throw error; }); }
     finally { await document.close().catch(error => { if (!failed) throw error; }); }

@@ -1634,8 +1634,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     if (section) for await (const grid of xml.elements(section.open + 1, section.end, ["docGrid"], true)) {
       const attributes: Record<string, string> = {};
-      for (const name of ["type", "linePitch"]) {
-        if (name === "linePitch" && attributes.type !== "lines") break;
+      for (const name of ["type", "linePitch", "charSpace"]) {
+        if (name === "charSpace" && attributes.type === "lines") continue;
+        if (name !== "type" && !["lines", "linesAndChars", "snapToChars"].includes(attributes.type ?? "")) break;
         const range = await xml.attribute(grid, name);
         if (!range) continue;
         if (range.length > 64) throw new Error("Invalid DOCX line grid pitch");
@@ -1643,7 +1644,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
         attributes[name] = value;
       }
-      dimensions.lineGrid = docxLineGrid(attributes.type, attributes.linePitch, dimensions);
+      dimensions.lineGrid = docxLineGrid(attributes.type, attributes.linePitch, dimensions, attributes.charSpace, runProperties?.defaultAsianSize ?? 12);
     }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;
@@ -3146,6 +3147,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
       documentBlocks.defaultFont = {size, fontFamilyAsian: defaultAsianFontFamily, sourceFontFamily: defaultSourceFontFamily, fontFamily: docxFontFamilies[family - 1], bold: !!(font & 2n), italic: !!(font & 4n)};
       noteSeparatorHeight = docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined);
+      // The first section is read before styles; resolve its character width
+      // once the default Asian height is available, just like later sections.
+      if (documentBlocks.pageSize.lineGrid?.character) documentBlocks.pageSize.lineGrid = (await sectionSize(currentSection.value)).lineGrid;
     }
     const heading = async (block: OfficeElement) => {
       if (!markup && !documentBlocks) return false;

@@ -14,7 +14,7 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
   };
   const gridAttributes = async (element: OfficeElement) => {
     const values = new Map<string, string>();
-    for (const name of ["mode", "standard-mode", "base-height", "ruby-height", "ruby-below", "lines"]) {
+    for (const name of ["mode", "standard-mode", "base-height", "ruby-height", "ruby-below", "lines", "base-width", "snap-to"]) {
       const range = await styles.attribute(element, `layout-grid-${name}`);
       if (!range) continue;
       if (range.length > 64) throw new Error("Invalid ODT line grid");
@@ -62,7 +62,7 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
     if (layout) for await (const element of styles.elements(layout.position, layout.position + layout.size, ["page-layout-properties"], true)) {
       properties = element;
       const grid = new Map([...defaultGrid, ...await gridAttributes(element)]);
-      if (grid.get("mode") === "line") {
+      if (grid.get("mode") === "line" || grid.get("mode") === "both") {
         const standard = ["true", "1"].includes(grid.get("standard-mode") ?? "false");
         const length = (name: string, fallback: number) => {
           const value = grid.get(name);
@@ -76,6 +76,11 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
         const lines = Number(grid.get("lines") ?? (standard ? 44 : 20));
         if (!Number.isInteger(lines) || lines < 1 || lines > 32767) throw new Error("Invalid ODT line grid count");
         size.lineGrid = {pitch: (base + ruby) / 20, lines};
+        if (grid.get("mode") === "both") {
+          const width = standard ? length("base-width", 312) : base;
+          if (!width) throw new Error("Invalid ODT character grid width");
+          size.lineGrid.character = {width: width / 20, snap: !["false", "0"].includes(grid.get("snap-to") ?? "true")};
+        }
         if (ruby) size.lineGrid.ruby = (["true", "1"].includes(grid.get("ruby-below") ?? "false") ? -ruby : ruby) / 20;
       }
       const orientation = await styles.attribute(element, "print-orientation");

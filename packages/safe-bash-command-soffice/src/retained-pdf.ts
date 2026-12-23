@@ -1,3 +1,4 @@
+import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
 import {formatOdtPageField} from "./odt-page-field.js";
 import type {ZipSealedArchive} from "@poe-code/office-package";
 import {docxTextAlignmentRise} from "./docx-text-alignment.js";
@@ -1798,6 +1799,37 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
     const authoredSpacing = await text.lineSpacing?.(snapshot, block);
     const grid = !frame && await text.snapToGrid?.(snapshot, block) !== false ? currentSize.lineGrid : undefined;
+    const characterGrid = bodyFit && !frame && !bidi ? grid?.character : undefined;
+    const gridPositions = characterGrid ? new IntegerTable(storage) : undefined;
+    if (characterGrid) {
+      const cursor = new DocxCharacterGrid(characterGrid), decoder = new TextDecoder();
+      const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
+      let style = await styles?.next(), offset = 0;
+      const finish = async (portion: ReturnType<DocxCharacterGrid["finish"]>) => {
+        if (!portion) return;
+        await gridPositions!.set(BigInt(portion.first * 6 + 4), BigInt(Math.round(portion.leading * 1_000_000)));
+        await gridPositions!.set(BigInt(portion.last * 6 + 5), BigInt(Math.round(portion.padding * 1_000_000)) + 1_000_000n);
+      };
+      for await (const bytes of text.streamBlock(snapshot, block)) {
+        signal.throwIfAborted();
+        for (const character of decoder.decode(bytes, {stream: true})) {
+          while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+          const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+          const {glyph, finished} = cursor.append(character, offset, active, heading);
+          await finish(finished);
+          for (const [index, value] of [glyph.layout, glyph.paint, glyph.width, glyph.portion].entries())
+            await gridPositions!.set(BigInt(offset * 6 + index), BigInt(Math.round(value * 1_000_000)));
+          const cp = character.codePointAt(0)!;
+          offset += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+        }
+      }
+      await finish(cursor.finish());
+    }
+    const gridGlyph = async (offset: number): Promise<GridGlyph> => {
+      const values: number[] = [];
+      for (let index = 0; index < 4; index++) values.push(Number(await gridPositions!.get(BigInt(offset * 6 + index))) / 1_000_000);
+      return {layout: values[0]!, paint: values[1]!, width: values[2]!, portion: values[3]!};
+    };
     const spacingRule = grid ? undefined : authoredSpacing;
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
@@ -2137,6 +2169,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (textFrame && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
           if (image && !image.characterPosition && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
           let units = invisible ? 0 : active?.checkbox !== undefined ? runHeight * unitScale : rotation ? (position === active!.start ? rotation.width * unitScale : 0) : textFrame ? Math.ceil(textFrame.width * unitScale) : image?.characterPosition ? 0 : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          if (gridPositions) units = Number((await gridPositions.get(BigInt(position * 6 + 2)) ?? 0n) + (await gridPositions.get(BigInt(position * 6 + 5)) ?? 1_000_000n) - 1_000_000n) / 1_000_000 * unitScale;
           if (!bodyFit && (frame || !active?.verticalAlign)) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (active?.ruby && units > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
@@ -3077,6 +3110,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let endnotePaintLoss = 0;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
+      const firstGridGlyph = gridPositions ? await gridGlyph(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0))))) : undefined;
       let x = lineLeft, link: {uri: {position: number; size: number; source?: number | undefined}; left: number; right: number; bottom: number; top: number} | undefined;
       let portionLeft = x, scriptWordLayout = 0, commentPortionStart = 0;
       let rtfWordStyle: NonNullable<typeof paragraphStyle> | undefined, rtfWordOffset = 0;
@@ -4254,7 +4288,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
               };
-              let firstCharacter = true, drawnOffset = offset, drawEnd = offset;
+              let firstCharacter = true, drawnOffset = offset, drawEnd = offset, gridOffset = offset;
               const draw = async (value: string) => {
                 if (!value) return;
                 if ((discretionaryHyphens || endnotePaint) && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\ufeff") || value.includes("\u200b"))) {
@@ -4343,7 +4377,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       && (manualBreak || x + width + docxRunWidth(" ", part.size, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale > columnLeft() + lineIndent(firstLine) + lineWidth(firstLine))) width -= tracking;
                     await highlight(width, active, part.size, rise, !!active.italic && terminalWord && drawnOffset === limit && part === parts.at(-1) && part.text.trim().length > 0);
                   }
-                  if (active && (rotation || active.emphasis || tracking || quantizedTracking || active.autoKerning || kernEnabled)) {
+                  if (gridPositions) {
+                    for (const character of part.text) {
+                      const glyph = await gridGlyph(gridOffset);
+                      const leading = Number(await gridPositions.get(BigInt(glyph.portion * 6 + 4))) / 1_000_000;
+                      x = lineLeft + docxGridPaint(firstGridGlyph!, glyph, leading);
+                      layoutLoss = 0; spacingLoss = 0; trackedGlyphs = undefined;
+                      await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                      x += (await paintText(character, part.size)) * scale;
+                      const cp = character.codePointAt(0)!;
+                      gridOffset += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+                      paintedCharacter = character; paintedSize = part.size; firstCharacter = false;
+                    }
+                  } else if (active && (rotation || active.emphasis || tracking || quantizedTracking || active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;

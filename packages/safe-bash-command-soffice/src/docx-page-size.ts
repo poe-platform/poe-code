@@ -40,7 +40,7 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
 }
 
 export interface DocxPageSize {
-  lineGrid?: {pitch: number; lines: number; ruby?: number} | undefined;
+  lineGrid?: {pitch: number; lines: number; ruby?: number; character?: {width: number; snap: boolean}} | undefined;
   sectionIndex?: number;
   sectionType?: "continuous" | "oddPage" | "evenPage";
   width: number;
@@ -87,7 +87,7 @@ export function docxPageSizeStartsPage(previous: DocxPageSize, next: DocxPageSiz
 }
 
 /** Section properties follow their content; walk backwards to resolve each block. */
-export function docxPageSizes(document: XmlElement) {
+export function docxPageSizes(document: XmlElement, asianSize = 12) {
   const sizes = new Map<XmlElement, DocxPageSize>(), pending = [document];
   const sections: DocxPageSize[] = [];
   let size: DocxPageSize = {width: 612, height: 792};
@@ -108,7 +108,7 @@ export function docxPageSizes(document: XmlElement) {
         pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value),
         pageNumberFormat: numbering?.attributes.find(entry => entry.localName === "fmt")?.value ?? "decimal"};
       const grid = section.children.find(child => child.localName === "docGrid");
-      size.lineGrid = docxLineGrid(grid?.attributes.find(entry => entry.localName === "type")?.value, grid?.attributes.find(entry => entry.localName === "linePitch")?.value, size);
+      size.lineGrid = docxLineGrid(grid?.attributes.find(entry => entry.localName === "type")?.value, grid?.attributes.find(entry => entry.localName === "linePitch")?.value, size, grid?.attributes.find(entry => entry.localName === "charSpace")?.value, asianSize);
       const lineNumbering = section.children.find(child => child.localName === "lnNumType");
       if (lineNumbering) size.lineNumbering = docxLineNumbering(Object.fromEntries(lineNumbering.attributes.map(entry => [entry.localName, entry.value])));
       const type = section.children.find(child => child.localName === "type")?.attributes.find(entry => entry.localName === "val")?.value;

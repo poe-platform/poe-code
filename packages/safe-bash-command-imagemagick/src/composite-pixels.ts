@@ -372,11 +372,12 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
             if (norm === "blend") {
                 const [sStr, dStr] = (composeArgs ?? "100x100").split(/[xX,]/);
                 const wSrc = Math.max(0, (parseFloat(sStr || "50") || 0) / 100);
-                const wDst = dStr !== undefined ? Math.max(0, (parseFloat(dStr) || 0) / 100) : Math.max(0, 1 - wSrc);
+                // Blend permits subtraction, including the complement of strengths above 100%.
+                const wDst = dStr !== undefined ? (parseFloat(dStr) || 0) / 100 : 1 - wSrc;
                 const effSa = sa * wSrc;
                 const effDa = da * wDst;
-                // ImageMagick caps opacity before unpremultiplying the weighted color sum.
-                const alpha = Math.min(1, effSa + effDa);
+                // ImageMagick clamps opacity before unpremultiplying the weighted color sum.
+                const alpha = Math.max(0, Math.min(1, effSa + effDa));
                 out[dIdx] = alpha === 0 ? 0 : clampByteVal((sr * effSa + dr * effDa) / alpha);
                 out[dIdx + 1] = alpha === 0 ? 0 : clampByteVal((sg * effSa + dg * effDa) / alpha);
                 out[dIdx + 2] = alpha === 0 ? 0 : clampByteVal((sb * effSa + db * effDa) / alpha);

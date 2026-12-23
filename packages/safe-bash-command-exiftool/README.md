@@ -25,6 +25,7 @@ flowchart LR
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
+| Read single-page DjVu dimensions | `exiftool -j -ImageWidth -ImageHeight /scan.djvu` |
 | Read Photoshop copyright status | `exiftool -j -CopyrightFlag /image.jpg` (boolean; `-n` preserves the number) |
 | Read FotoStation IPTC titles | `exiftool -G1 -s -ObjectName /news.jpg` (`IPTC2` for the trailer; `IPTC` for Photoshop APP13) |
 | Read creator contact location from XMP | `exiftool -j -CreatorCity -CreatorCountry /image.jpg` |
@@ -59,6 +60,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+Single-page DjVu reads its INFO header for dimensions, version, spatial resolution, gamma and orientation, plus format identity. Chunk bodies are skipped without decoding pixels or annotations. The reader requires the ordinary ten-byte INFO header; multipage DjVu and metadata writes are unsupported.
 
 Use `-k` or `-pause` (SDK: `pause: true`) to print `-- press any key --` on stderr after processing and wait for supplied stdin, such as a newline. The command uses only its supplied input stream; cancellation interrupts the wait. Prompt output is admitted before processing files and shares the normal output, work and retained-memory limits.
 

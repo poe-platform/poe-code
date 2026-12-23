@@ -13,6 +13,7 @@ import { inspectNetpbm } from "./netpbm.js";
 import { inspectGif } from "./gif.js";
 import { inspectJpeg2000 } from "./jpeg2000.js";
 import { inspectPcx } from "./pcx.js";
+import { inspectDjvu } from "./djvu.js";
 import { inspectBmp } from "./bmp.js";
 import { inspectContainerOrWebp } from "./containers.js";
 import { systemTags } from "./system-tags.js";
@@ -206,6 +207,7 @@ function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, 
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast === 2).tags;
   if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite, undefined, unknown, extractEmbedded).tags;
   if (fast) throw new Error("Fast extraction is currently supported only for PNG and JPEG");
+  if ((bytes[0] === 65 && bytes[1] === 84 && bytes[2] === 38 && bytes[3] === 84) || extension === "DJVU" || extension === "DJV") return inspectDjvu(bytes, resources, composite);
   if (extension === "JP2" || extension === "JPEG2000" || (bytes[4] === 106 && bytes[5] === 80 && bytes[6] === 32 && bytes[7] === 32)) return inspectJpeg2000(bytes, resources, composite);
   if (bytes[0] === 80 && (bytes[1] === 52 || bytes[1] === 53 || bytes[1] === 54)) return inspectNetpbm(bytes, resources, composite);
   if (bytes[0] === 66 && bytes[1] === 77) return inspectBmp(bytes, resources, composite);

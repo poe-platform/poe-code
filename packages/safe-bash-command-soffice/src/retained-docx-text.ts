@@ -2793,6 +2793,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             const noteMarks = new RetainedSpans(storage, signal), noteStarts = new SpanMap(storage, signal);
             const noteRanges = new RetainedDocxBookmarks(storage, signal);
+            let field: {instruction: string; result: boolean; emitted: boolean; simple?: OfficeElement} | undefined;
             let footnoteTableEnd = -1;
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
             let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
@@ -2833,18 +2834,46 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (index > hyperlinkEnd) noteHref = undefined;
               if (kind === "endnote" && index === generatedMarker) { await content.add(await literal("\0")); length++; }
               const token = await noteXml.token(index);
+              const simpleEnd = field?.simple?.end === index;
               if (token.kind === "end-name" && await noteXml.name(token.range) === "ruby") {
                 ruby = undefined;
                 if (rubyRun) ({family, runPosition, fontFamilyCs} = rubyRun);
                 rubyRun = undefined;
               }
               if (token.kind === "end-name" && await noteXml.name(token.range) === "p") { await content.add(await literal("\x1e")); length++; }
-              if (token.kind !== "start-name") continue;
+              if (token.kind !== "start-name" && !simpleEnd) continue;
               const name = await noteXml.name(token.range);
               const tableElement = await tableElements.get(BigInt(index));
               if (tableElement !== undefined) {index = Number(tableElement); continue;}
               if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
-              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink" && name !== "drawing" && name !== "tbl")) {
+              for await (const element of simpleEnd ? [field!.simple!] : noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink" && name !== "drawing" && name !== "tbl" && name !== "fldSimple" && name !== "instrText")) {
+                let pageField: ReturnType<typeof docxPageInstruction>;
+                if (!pdf && documentBlocks.preserveTextCase && ["fldSimple", "fldChar", "instrText"].includes(name)) {
+                  const type = simpleEnd ? "end" : name === "fldSimple" ? "begin" : name === "fldChar" ? await value(noteXml, element, "fldCharType") : "instruction";
+                  if (type === "begin" && !field) {
+                    field = {instruction: name === "fldSimple" ? await value(noteXml, element, "instr") ?? "" : "", result: name === "fldSimple", emitted: false,
+                      ...(name === "fldSimple" ? {simple: element} : {})};
+                    if (field.simple) {
+                      const parsed = docxPageInstruction(field.instruction);
+                      if (parsed?.field !== "PAGE") throw new Error(`Unsupported DOCX ${kind} field`);
+                      if (element.open === element.end) {pageField = parsed; field = undefined;}
+                    }
+                  } else if (type === "instruction" && field && !field.result) {
+                    if (element.body.length > 1024) throw new Error(`Invalid DOCX ${kind} field instruction`);
+                    const instruction = await retain(noteXml.xml.value(element.body, false));
+                    field.instruction += new TextDecoder().decode(await storage.read(instruction.position, instruction.size));
+                    if (field.instruction.length > 256) throw new Error(`Invalid DOCX ${kind} field instruction`);
+                  } else if (type === "separate" && field && !field.result) {
+                    if (docxPageInstruction(field.instruction)?.field !== "PAGE") throw new Error(`Unsupported DOCX ${kind} field`);
+                    field.result = true;
+                  } else if (type === "end" && field) {
+                    const parsed = docxPageInstruction(field.instruction);
+                    if (parsed?.field !== "PAGE") throw new Error(`Unsupported DOCX ${kind} field`);
+                    if (!field.emitted) pageField = parsed;
+                    field = undefined;
+                  } else throw new Error(`Invalid or nested DOCX ${kind} field`);
+                  if (!pageField) {index = name === "fldSimple" && !simpleEnd ? element.open : element.end; break;}
+                }
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 if (name === "tbl" && kind === "footnote" && pdf) {
                   const width = documentBlocks.pageSize.width - (documentBlocks.pageSize.margins?.left ?? 90) - (documentBlocks.pageSize.margins?.right ?? 90);
@@ -2951,7 +2980,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await content.add(placeholder); length += placeholder.size;
                   index = element.end; break;
                 }
-                if (name !== "vanish" || !documentBlocks.preserveHiddenText) validateNoteElement(name, kind, setting);
+                if (!pageField && (name !== "vanish" || !documentBlocks.preserveHiddenText)) validateNoteElement(name, kind, setting);
                 if (name === "ruby") {
                   if (ruby) throw new Error("Unsupported nested DOCX ruby");
                   ruby = {id: element.first, annotation: false, alignment: "center"};
@@ -3023,9 +3052,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),
                     italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))};
                 }
-                if (name === "t" || name === "noBreakHyphen" || name === "softHyphen" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {
+                if (pageField || name === "t" || name === "noBreakHyphen" || name === "softHyphen" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {
+                  if (field) {
+                    if (!field.result || field.emitted) {index = element.end; break;}
+                    pageField = docxPageInstruction(field.instruction);
+                    field.emitted = true;
+                  }
                   const turkishCase = Boolean(await noteRuns?.turkishCase.get(BigInt(element.name.start)));
-                  let span = name === "t" ? await runText(noteXml, element) : name === "noBreakHyphen" ? await literal("\u2011") : name === "softHyphen" ? await literal("\u00ad") : name === "tab" ? tab : newline;
+                  let span = pageField ? await literal("1") : name === "t" ? await runText(noteXml, element) : name === "noBreakHyphen" ? await literal("\u2011") : name === "softHyphen" ? await literal("\u00ad") : name === "tab" ? tab : newline;
                   if (name === "t") {
                     const property = await noteRuns?.italicsCs.get(BigInt(element.name.start)) ? "iCs"
                       : await noteRuns?.boldsCs.get(BigInt(element.name.start)) ? "bCs"
@@ -3044,6 +3078,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     })());
                   }
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+                  // Note runs share the body field representation and ODT writer.
+                  if (pageField) bytes[91] = 1 | ((pageField.numberFormat ? docxPageNumberFormats.indexOf(pageField.numberFormat) + 1 : 0) << 2);
                   view.setFloat64(32, noteHref?.position ?? 0); view.setFloat64(40, noteHref?.size ?? 0);
                   const underline = await noteRuns?.underlines.get(BigInt(element.name.start)) ?? 0n;
                   view.setUint32(92, Number(underline & 33554431n));
@@ -3099,6 +3135,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 index = element.end; break;
               }
             }
+            if (field) throw new Error(`Unterminated DOCX ${kind} field`);
             if (markers > 1) throw new Error(`Invalid DOCX ${kind} marker`);
             const span = await content.finish();
             await notes.set(key, span); await labelRuns.set(BigInt(span.position), labelRun);

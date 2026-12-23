@@ -7005,7 +7005,7 @@ export function runSofficeCliSync(
     return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
   if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "odt")
     return { exitCode: 1, stdout: "", stderr: "Error: ODT conversion requires the asynchronous runSofficeCli API\n" };
-  if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "txt" && parsed.convertSpec.split(":")[1] === "Text (encoded)") {
+  if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "txt") {
     for (const input of parsed.inputs.filter(isWordPackage)) {
       const bytes = files.get(input) ?? files.get(resolvePath(cwd, input));
       if (!bytes) continue;
@@ -7017,7 +7017,7 @@ export function runSofficeCliSync(
           const attribute = (name: string) => element.attributes.find(attr => attr.localName === name)?.value;
           if (element.localName === "instrText") { fields.addInstruction(element.text); continue; }
           const field = element.localName === "fldSimple" ? docxPageField(attribute("instr") ?? "") : fields.marker(attribute("fldCharType"));
-          if (field === "PAGE") return {exitCode: 1, stdout: "", stderr: "Error: DOCX PAGE text conversion requires the asynchronous runSofficeCli API\n"};
+          if (field === "NUMPAGES" || field === "PAGE" && parsed.convertSpec.split(":")[1] === "Text (encoded)") return {exitCode: 1, stdout: "", stderr: `Error: DOCX ${field} text conversion requires the asynchronous runSofficeCli API\n`};
         }
       } catch { /* The normal conversion reports invalid input. */ }
     }

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "docx-count-one",
+    "inputSHA256": "4d15431c7f678c40d4e5e7bf464dfff4c16f99b8bc6f27f60c67b361169b8b2f",
+    "outputSHA256": "c95a60e7110dd2d0107ace50eee566a763d99ca25cf751246e219cbd2021e29a",
+    "text": "﻿Body page: 1\n"
+  },
+  {
+    "name": "docx-count-two",
+    "inputSHA256": "d6b47787c4df4137e3964134434fed31b849e00a09fe4e494afcd62ccc5a2ae8",
+    "outputSHA256": "e4fb8292ac9f95ad5e132788aea00df870d6c823f9e2e206a0c272ae03fe254a",
+    "text": "﻿Body page: 2\n\nBody page: 2\n"
+  },
+  {
+    "name": "count-cache7",
+    "inputSHA256": "7423cebb0da44cb48deff9124641f84db6170aaaa05c5d1c11bd9ba3ee3e9b0f",
+    "outputSHA256": "c95a60e7110dd2d0107ace50eee566a763d99ca25cf751246e219cbd2021e29a",
+    "text": "﻿Body page: 1\n"
+  },
+  {
+    "name": "count-complex-two",
+    "inputSHA256": "b57da174c10f64754a85c265e4aa7acc1fb85be14188a5b5546a4788f0e6eb41",
+    "outputSHA256": "e4fb8292ac9f95ad5e132788aea00df870d6c823f9e2e206a0c272ae03fe254a",
+    "text": "﻿Body page: 2\n\nBody page: 2\n"
+  },
+  {
+    "name": "count-literal99",
+    "inputSHA256": "85d70aad002099b46b97f584a1a4e780cb306f2da6fd9d18deda4341f251f3a3",
+    "outputSHA256": "4a2b3b1fdc591362bf34b663c162452dad3d092b14438d8ac19fcf14d3275ea5",
+    "text": "﻿Body page: 99\n"
+  },
+  {
+    "name": "mixed-page-count-two",
+    "inputSHA256": "4f1724d5a501417afd31229d129952ec6c016976bc2321f1c08ef459dfeedcb9",
+    "outputSHA256": "b3042a9cf240dcf2b5833d8e6537c43a8c61bcfe0a5359acf8583fafa657edad",
+    "text": "﻿Body page: 5 of 2\n\nBody page: 6 of 2\n"
+  }
+]

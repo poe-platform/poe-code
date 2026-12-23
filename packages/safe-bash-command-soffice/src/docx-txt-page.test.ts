@@ -46,7 +46,7 @@ for (const mode of ["command", "file"] as const) {
       assert.ok(!output.includes("99"));
     });
     it(`preserves other cached fields in TXT (${mode}, ${complex})`, async () => {
-      assert.equal((await convert(document(`<w:p>${run("Before 99 ")}${field(complex)}<w:fldSimple w:instr="NUMPAGES">${run("77")}</w:fldSimple>${run(" after 99")}</w:p>`), mode)).trim(), "Before 99 177 after 99");
+      assert.equal((await convert(document(`<w:p>${run("Before 99 ")}${field(complex)}<w:fldSimple w:instr="DATE">${run("77")}</w:fldSimple>${run(" after 99")}</w:p>`), mode)).trim(), "Before 99 177 after 99");
     });
   }
 }

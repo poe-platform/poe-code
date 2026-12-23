@@ -15,15 +15,18 @@ export function authorTimecode(tracks: readonly MediaTrack[], globalTimecode: st
     const rate = track.timescale / duration;
     const fps = Math.round(rate);
     const drop = value.includes(";");
-    if (fields.length !== 4 || fields.some(field => !field.length || [...field].some(c => c < "0" || c > "9")) ||
+    if (fields.length !== 4 || fields.some((field, index) => {
+      const digits = index === 0 && (field[0] === "-" || field[0] === "+") ? field.slice(1) : field;
+      return !digits.length || [...digits].some(c => c < "0" || c > "9");
+    }) ||
         !Number.isFinite(rate) || fps < 1 || fps > 255 || minutes! > 59 || seconds! > 59 || frames! >= fps ||
         (drop && Math.abs(rate - (fps * 1000 / 1001)) > 0.01) || (drop && fps !== 30 && fps !== 60)) {
       throw new Error(`Invalid timecode ${value}`);
     }
     const totalMinutes = hours! * 60 + minutes!;
     const frameNumber = ((hours! * 3600 + minutes! * 60 + seconds!) * fps + frames!) -
-      (drop ? (fps / 15) * (totalMinutes - Math.floor(totalMinutes / 10)) : 0);
-    if (!Number.isSafeInteger(frameNumber) || frameNumber > 2147483647) throw new Error(`Invalid timecode ${value}`);
+      (drop ? (fps / 15) * (totalMinutes - Math.trunc(totalMinutes / 10)) : 0);
+    if (!Number.isSafeInteger(frameNumber) || frameNumber < -2147483648 || frameNumber > 2147483647) throw new Error(`Invalid timecode ${value}`);
     // Keep the nominal label rate above independent of output-clock rounding.
     const timescale = videoTrackTimescale || track.timescale;
     const lastSample = track.samples.at(-1);

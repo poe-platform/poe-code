@@ -1001,8 +1001,17 @@ export class DocxStoryLines<Image = never> {
 }
 
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal, measure = stories?.bodyFontMetrics ? docxFitWidth : docxRunWidth) {
-  if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
+  const floatingImages: Extract<DocxStoryPart<Image>, {image: Image}>[] = [];
+  if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: [], floatingImages};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
+  const collectImages = (parts: DocxStoryPart<Image>[]) => {
+    for (const part of parts) {
+      signal?.throwIfAborted();
+      if ("image" in part && part.pagePosition) floatingImages.push(part);
+      else if ("row" in part) for (const cell of part.row) collectImages(cell.parts);
+    }
+  };
+  collectImages(selected.header); collectImages(selected.footer);
   // Only an earlier physical page using this variant counts as a repetition.
   // Page-number restarts and repeated layout probes do not reset SET state.
   const previousSectionPage = sectionPage - (stories.even ? 2 : 1);
@@ -1153,7 +1162,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   // each renderer checks its resolved line metrics before advancing pages.
   if (top + baselineInset <= bottom || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
-  return {left, contentWidth: columns?.[stories.columnRtl ? columns.length - 1 : 0]?.width ?? contentWidth, columns, top, baselineInset, bottom, headerY, footerY, header, footer};
+  return {left, contentWidth: columns?.[stories.columnRtl ? columns.length - 1 : 0]?.width ?? contentWidth, columns, top, baselineInset, bottom, headerY, footerY, header, footer, floatingImages};
 }
 
 const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.localName === name)?.value;

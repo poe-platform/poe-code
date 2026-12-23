@@ -4970,6 +4970,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
     const finalLayout = docxStoryLayout(width, height, stories, page, total, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage, pageNumberFormat, signal);
+    // Decorations precede the retained body stream. Paint story anchors before
+    // story text too: wrapNone pictures are background for either behindDoc value.
+    for (const part of finalLayout.floatingImages) {
+      signal.throwIfAborted();
+      const key = `${part.image.position}:${part.width}:${part.height}`;
+      let image = storyImages.get(key);
+      if (!image) {
+        const retained = await retainPdfImage(storage, {...part.image, width: part.width, height: part.height}, signal, losslessImages, imageQuality, maxImageResolution);
+        if (!retained) throw new Error("Invalid referenced DOCX header/footer image");
+        if (retained.jpeg && retained.position === part.image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+        image = retained; storyImages.set(key, image);
+      }
+      // Writer places the picture top one twip above its authored page offset.
+      await pdf.image(image, {x: part.pagePosition!.x, y: height - part.pagePosition!.y + 0.05 - part.height, width: part.width, height: part.height});
+    }
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {

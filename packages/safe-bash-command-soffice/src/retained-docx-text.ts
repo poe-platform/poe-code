@@ -2301,7 +2301,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 } else if (name === "drawing") {
                   for await (const drawing of story.elements(index, story.count, ["drawing"], true)) {
-                    let pagePosition = paragraphPictures === "all" && !pdf ? await retainedDocxImageAnchor(story, drawing) : undefined;
+                    let pagePosition = paragraphPictures === "all" || pdf ? await retainedDocxImageAnchor(story, drawing) : undefined;
                     if (pagePosition) {
                       if (pagePosition.horizontalRelativeFrom !== "page" || pagePosition.verticalRelativeFrom !== "page")
                         throw new Error("Unsupported DOCX header/footer image placement or effect");

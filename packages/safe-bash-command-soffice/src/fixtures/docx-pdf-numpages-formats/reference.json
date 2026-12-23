@@ -1,0 +1,215 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, embedded LibreOfficeDev 24.8.8.0.0 Emscripten; recorded body/table PDF text.",
+  "cases": [
+    {
+      "file": "docx-story-page-count/section-count-qualified-decimal-1.docx",
+      "sha256": "73de477606fbb6f2a0127011efb6fa0cce67fea4d771044e4487772cdc52c7cd",
+      "pages": [
+        [
+          "Body simple: page 1 / total 3",
+          "Body complex: page 1 / total 3"
+        ],
+        [
+          "Body simple: page 2 / total 3",
+          "Body complex: page 2 / total 3"
+        ],
+        [
+          "Body simple: page 3 / total 3",
+          "Body complex: page 3 / total 3"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/section-count-qualified-decimal-7.docx",
+      "sha256": "9f518984921157d9607c39e5d2dd072a43d011e47defc3bb2c38cdafa7f07058",
+      "pages": [
+        [
+          "Body simple: page 7 / total 3",
+          "Body complex: page 7 / total 3"
+        ],
+        [
+          "Body simple: page 8 / total 3",
+          "Body complex: page 8 / total 3"
+        ],
+        [
+          "Body simple: page 9 / total 3",
+          "Body complex: page 9 / total 3"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/section-count-qualified-lowerRoman-1.docx",
+      "sha256": "ba3195dcc8779b50ad1d93686ffc07a6562a1913d8acd320119a2872612b55f1",
+      "pages": [
+        [
+          "Body simple: page i / total iii",
+          "Body complex: page i / total iii"
+        ],
+        [
+          "Body simple: page ii / total iii",
+          "Body complex: page ii / total iii"
+        ],
+        [
+          "Body simple: page iii / total iii",
+          "Body complex: page iii / total iii"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/section-count-qualified-upperRoman-1.docx",
+      "sha256": "9b24a22bd7df4e7f9d8940d2e326183d5d30dc886c3c11007b7114e00f35c4d9",
+      "pages": [
+        [
+          "Body simple: page I / total III",
+          "Body complex: page I / total III"
+        ],
+        [
+          "Body simple: page II / total III",
+          "Body complex: page II / total III"
+        ],
+        [
+          "Body simple: page III / total III",
+          "Body complex: page III / total III"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/section-count-qualified-lowerLetter-1.docx",
+      "sha256": "3c5a4ce27d1308c7900cc167f23cc811ff4c6d5ad041f017abef7220b218318c",
+      "pages": [
+        [
+          "Body simple: page a / total c",
+          "Body complex: page a / total c"
+        ],
+        [
+          "Body simple: page b / total c",
+          "Body complex: page b / total c"
+        ],
+        [
+          "Body simple: page c / total c",
+          "Body complex: page c / total c"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/section-count-qualified-upperLetter-1.docx",
+      "sha256": "de50e0a1dc4ed4e164e790818f2f163123c4466fd3d9abbb57861f928a2a7792",
+      "pages": [
+        [
+          "Body simple: page A / total C",
+          "Body complex: page A / total C"
+        ],
+        [
+          "Body simple: page B / total C",
+          "Body complex: page B / total C"
+        ],
+        [
+          "Body simple: page C / total C",
+          "Body complex: page C / total C"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/section-count-qualified-lowerRoman-7.docx",
+      "sha256": "b8602efd0a918c9137a56a71cb6430539df44c31646ef416523d39d72f250121",
+      "pages": [
+        [
+          "Body simple: page vii / total iii",
+          "Body complex: page vii / total iii"
+        ],
+        [
+          "Body simple: page viii / total iii",
+          "Body complex: page viii / total iii"
+        ],
+        [
+          "Body simple: page ix / total iii",
+          "Body complex: page ix / total iii"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/mixed-lowerRoman-decimal.docx",
+      "sha256": "bf9e139253e4a5e78ea4fb52514c4215537de368c00b728a77d89d094c30375e",
+      "pages": [
+        [
+          "Body section 1 simple: page i / total iv",
+          "Body section 1 complex: page i / total iv"
+        ],
+        [
+          "Body section 1 simple: page ii / total iv",
+          "Body section 1 complex: page ii / total iv"
+        ],
+        [
+          "Body section 2 simple: page 1 / total 4",
+          "Body section 2 complex: page 1 / total 4"
+        ],
+        [
+          "Body section 2 simple: page 2 / total 4",
+          "Body section 2 complex: page 2 / total 4"
+        ]
+      ]
+    },
+    {
+      "file": "docx-story-page-count/mixed-decimal-upperRoman.docx",
+      "sha256": "99824ebf293271c1aa812af8320e78a760533079fc04423021facdb6f9d922eb",
+      "pages": [
+        [
+          "Body section 1 simple: page 1 / total 4",
+          "Body section 1 complex: page 1 / total 4"
+        ],
+        [
+          "Body section 1 simple: page 2 / total 4",
+          "Body section 1 complex: page 2 / total 4"
+        ],
+        [
+          "Body section 2 simple: page I / total IV",
+          "Body section 2 complex: page I / total IV"
+        ],
+        [
+          "Body section 2 simple: page II / total IV",
+          "Body section 2 complex: page II / total IV"
+        ]
+      ]
+    },
+    {
+      "file": "docx-pdf-numpages-formats/table-decimal.docx",
+      "sha256": "5a06367b9ace9fa6c225e498861ab150ca5e72140297f26d4dfc53eadeeed19f",
+      "pages": [
+        [
+          "Body simple: page 1 / total 3",
+          "Body complex: page 1 / total 3"
+        ],
+        [
+          "Body simple: page 2 / total 3",
+          "Cell simple: page 2 / total 3",
+          "Cell complex: page 2 / total 3",
+          "Body complex: page 2 / total 3"
+        ],
+        [
+          "Body simple: page 3 / total 3",
+          "Body complex: page 3 / total 3"
+        ]
+      ]
+    },
+    {
+      "file": "docx-pdf-numpages-formats/table-lowerRoman.docx",
+      "sha256": "9bc7c58e7a6be372d9122597d2fa71eae7a6345f137004c4244331e23c70e372",
+      "pages": [
+        [
+          "Body simple: page i / total iii",
+          "Body complex: page i / total iii"
+        ],
+        [
+          "Body simple: page ii / total iii",
+          "Cell simple: page ii / total iii",
+          "Cell complex: page ii / total iii",
+          "Body complex: page ii / total iii"
+        ],
+        [
+          "Body simple: page iii / total iii",
+          "Body complex: page iii / total iii"
+        ]
+      ]
+    }
+  ]
+}

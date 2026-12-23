@@ -6,7 +6,7 @@ import runtime from "#svgo-runtime";
 export async function optimize(
   context: CommandContext,
   limits: GraphvizLimits,
-  sources: (recursive: boolean) => AsyncIterable<{ source: string; path?: string; last: boolean }>,
+  sources: (recursive: boolean, quiet: boolean) => AsyncIterable<{ source: string; path?: string; last: boolean }>,
   options: {
     config?: string;
     precision?: number;
@@ -146,7 +146,7 @@ export async function optimize(
       const config = file ? (await import(file)).default : {};
       if (config == null || typeof config !== "object" || Array.isArray(config)) throw new Error("Invalid config file " + file);
       // One byte keeps the handshake within even the smallest file-byte budget.
-      emit(config.recursive ? 1 : 0);
+      emit((config.recursive ? 1 : 0) | ((options.quiet ?? config.quiet) ? 2 : 0));
       for (let request = next(); request; request = next()) {
         emit(optimizeSvg(request.source, {...options, path: request.path}, config, ${limits.maxOutputBytes}));
         if (request.last) break;
@@ -158,7 +158,7 @@ export async function optimize(
     bytes = 0;
   const decoder = new TextDecoder();
   const arguments_ = createCommandArguments(["--input-type=module", "-e", script]);
-  let recursive: boolean | undefined;
+  let configFlags: number | undefined;
   let last = options.showPlugins;
   let finalResult: { data: string; info: string } | undefined;
   let hostFailure: { reason: unknown } | undefined;
@@ -171,8 +171,8 @@ export async function optimize(
     stdin: (async function* () {
       try {
         // The guest emits discovery settings before requesting its first SVG.
-        if (recursive === undefined) throw new UsageError("missing optimizer config");
-        for await (const request of sources(recursive)) {
+        if (configFlags === undefined) throw new UsageError("missing optimizer config");
+        for await (const request of sources((configFlags & 1) !== 0, (configFlags & 2) !== 0)) {
           last = request.last;
           resetLimits();
           reserve(65536 + 64 * (request.source.length + (request.path?.length ?? 0)));
@@ -194,7 +194,7 @@ export async function optimize(
         reserve(chunk.length * 6 + 64);
         result += decoder.decode(chunk, { stream: true });
         if (result.endsWith("\n")) {
-          if (!options.showPlugins && recursive === undefined) recursive = JSON.parse(result) === 1;
+          if (!options.showPlugins && configFlags === undefined) configFlags = JSON.parse(result);
           else if (last) finalResult = JSON.parse(result);
           else {
             try {

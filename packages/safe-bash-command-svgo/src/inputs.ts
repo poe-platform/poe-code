@@ -39,7 +39,8 @@ export async function collectInputs(
   folder: string | undefined,
   recursive: boolean,
   exclusions: readonly string[],
-  limits: SvgoLimits
+  limits: SvgoLimits,
+  announce: (folder: string) => Promise<void>
 ): Promise<{ input: string; output: string }[]> {
   const budget = new Budget(context, { maxSteps: Math.max(1, limits.maxLayoutCost) });
   const patterns = exclusions.map((source) => {
@@ -117,6 +118,7 @@ export async function collectInputs(
     (directory ? folders : jobs).push({ input, output });
   }
   for (const root of folders) {
+    await announce(root.input);
     const pending = [root];
     const before = jobs.length;
     while (pending.length) {

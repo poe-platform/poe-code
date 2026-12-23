@@ -218,7 +218,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         let jobs: { input: string; output: string }[] = [];
         const read = inputReader(context, limits, reserve);
         let outputBytes = 0;
-        const sources = async function* (configRecursive: boolean) {
+        const sources = async function* (configRecursive: boolean, configQuiet: boolean) {
           jobs = await collectInputs(
             context,
             selectedInputs,
@@ -226,7 +226,16 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             folder,
             recursive || configRecursive,
             exclusions,
-            limits
+            limits,
+            async (input) => {
+              if (configQuiet) return;
+              reserve(3 * (input.length + 26));
+              const announcement = `Processing directory '${input}':\n\n`;
+              outputBytes += new TextEncoder().encode(announcement).length;
+              if (outputBytes > limits.maxOutputBytes)
+                throw new UsageError("output byte limit exceeded");
+              await writeText(context.stdout, announcement);
+            }
           );
           if (literal !== undefined || (!selectedInputs.length && folder === undefined))
             jobs.push({ input: "-", output: outputs[0] ?? "-" });

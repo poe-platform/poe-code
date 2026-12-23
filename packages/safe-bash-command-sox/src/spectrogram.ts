@@ -1,3 +1,4 @@
+import { fillSpectrogramWindow, spectrogramWindows } from "./spectrogram-window.js";
 import { transform } from "./rate-phase.js";
 import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
@@ -16,6 +17,7 @@ export function spectrogram(
   let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
   let density: number | undefined;
   let start = 0;
+  let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === "-r") raw = true;
@@ -27,6 +29,11 @@ export function spectrogram(
     } else if (option === "-o") {
       name = args[++index] ?? "";
       if (!name) throw new Error("Missing spectrogram filename");
+    } else if (option === "-w") {
+      const value = args[++index]?.toLowerCase();
+      const matches = value ? spectrogramWindows.filter(name => name.toLowerCase().startsWith(value)) : [];
+      if (matches.length !== 1) throw new Error("Invalid spectrogram -w window");
+      windowKind = matches[0]!;
     } else if (option === "-X") {
       density = numeric(args[++index], "spectrogram -X");
       if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
@@ -47,22 +54,11 @@ export function spectrogram(
   if (!width) width = density === undefined ? 800 :
     Math.max(1, Math.min(200000, Math.round(density * samples.length / pcm.sampleRate)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
-  // Hann density is N/2. Fit an integral number of overlapping transforms
-  // into each pixel, with the same nearest-step drain rounding as SoX.
-  const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / (density ?? Math.min(5000, width * pcm.sampleRate / samples.length))));
-  const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / (size / 2))));
-  const blockSteps = Math.round(pixelSamples / step);
-  const padding = Math.floor((size - step) / 2);
-  const transforms = Math.floor(samples.length / step) + (samples.length % step >= (step >> 1) ? 1 : 0);
-  width = Math.min(width, Math.max(1, Math.ceil(transforms / blockSteps)));
-  const rasterBytes = (width + 1) * height;
-  const deflateBytes = rasterBytes + 5 * Math.ceil(rasterBytes / 65535) + 6;
-  const paletteBytes = 255 * 3;
-  const length = 69 + paletteBytes + deflateBytes;
+  // Even a one-column image needs the header, full palette and one DEFLATE block.
+  if (maxBytes < 69 + 255 * 3 + 2 * height + 11) throw new Error("Output byte limit exceeded");
   const scratchSamples = size * 3 + height;
-  check(pcm.channels[0]!.length + length + rasterBytes + scratchSamples, 1);
-  if (length > maxBytes) throw new Error("Output byte limit exceeded");
-  charge(samples.length + 3 * length + rasterBytes + scratchSamples + paletteBytes * 8);
+  check(pcm.channels[0]!.length + scratchSamples, 1);
+  charge(scratchSamples);
   signal?.throwIfAborted();
   const storage: ArrayBufferView[] = [];
   let bytes: Uint8Array | undefined;
@@ -71,6 +67,22 @@ export function spectrogram(
     storage.push(scratch);
     const window = scratch.subarray(0, size), real = scratch.subarray(size, 2 * size);
     const imaginary = scratch.subarray(2 * size, 3 * size), power = scratch.subarray(3 * size);
+    const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, charge, signal);
+    // Fit an integral number of overlapping transforms for the selected window
+    // into each pixel, with the same nearest-step drain rounding as SoX.
+    const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / (density ?? Math.min(5000, width * pcm.sampleRate / samples.length))));
+    const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / Math.max(1, Math.round(windowDensity)))));
+    const blockSteps = Math.round(pixelSamples / step);
+    const padding = Math.floor((size - step) / 2);
+    const transforms = Math.floor(samples.length / step) + (samples.length % step >= (step >> 1) ? 1 : 0);
+    width = Math.min(width, Math.max(1, Math.ceil(transforms / blockSteps)));
+    const rasterBytes = (width + 1) * height;
+    const deflateBytes = rasterBytes + 5 * Math.ceil(rasterBytes / 65535) + 6;
+    const paletteBytes = 255 * 3;
+    const length = 69 + paletteBytes + deflateBytes;
+    check(pcm.channels[0]!.length + length + rasterBytes + scratchSamples, 1);
+    if (length > maxBytes) throw new Error("Output byte limit exceeded");
+    charge(samples.length + 3 * length + rasterBytes + paletteBytes * 8);
     const raster = memory.allocate(rasterBytes, () => new Uint8Array(rasterBytes));
     storage.push(raster);
     let lastEnd = NaN;
@@ -87,13 +99,7 @@ export function spectrogram(
         if (end !== lastEnd) {
           lastEnd = end;
           const span = size - Math.abs(end), offset = Math.max(0, end);
-          window.fill(0);
-          let sum = 0;
-          for (let i = 0; i < size; i++) {
-            if (i >= offset && i <= offset + span)
-              window[i] = span ? .5 - .5 * Math.cos(2 * Math.PI * (i - offset) / span) : 0;
-            sum += window[i]!;
-          }
+          const sum = fillSpectrogramWindow(window, windowKind, span, offset, charge, signal);
           const scale = sum ? 2 / sum * (span / size) ** 2 : 0;
           for (let i = 0; i < size; i++) window[i] = window[i]! * scale;
         }

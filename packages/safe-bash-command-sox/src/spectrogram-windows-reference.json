@@ -1,0 +1,86 @@
+{
+  "provenance": "SoX 14.4.2+git20190427-4build4; recorded PCM16 1kHz tone at 8kHz, trunc(8192*sin(2*pi*1000*i/8000)); PNG CRCs and full decoded RGB checked.",
+  "cases": [
+    {
+      "name": "Hann",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "559059e444cd19cf068d01d29a33d7a82204486c5358b1ac244a83373b404d82",
+      "colors": 106
+    },
+    {
+      "name": "Hamming",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "500167536079b274f3293712da0f68010166807a89ee9673378eb8465f03028b",
+      "colors": 93
+    },
+    {
+      "name": "Bartlett",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "38240dba168186017b7470627d82c8d12f07c6b65c288a8076b7b348e00e08f4",
+      "colors": 116
+    },
+    {
+      "name": "Rectangular",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "21edf45c6454ff58e0d878124d0ae5fa9b5fdaff61edc1d84caebfe4172000ae",
+      "colors": 98
+    },
+    {
+      "name": "Kaiser",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "38147f7dfbf92eba4d4d7c12f1db3d68d201af85c3deef8b329ba5fc565ff4c7",
+      "colors": 47
+    },
+    {
+      "name": "Dolph",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "042dbbd8c3c9eeb7e16741592c5e560aa1b20153b20e34cd189cb3a6566d9f71",
+      "colors": 50
+    },
+    {
+      "name": "tone-plain",
+      "frames": 1600,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "0d5b7f439922ee17955f18274bc0b4f4df44b0e7907a92227a8f68d7dad66af3",
+      "rgbSha256": "559059e444cd19cf068d01d29a33d7a82204486c5358b1ac244a83373b404d82",
+      "colors": 106
+    },
+    {
+      "name": "Hamming",
+      "frames": 800,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "ceed2a47fd054a9cb86d6665c8a788294668a0469d4ac1d0593b4fba8ecfbf31",
+      "rgbSha256": "20884375c9223481d4427985287274e64ebf9558395441d64f76acc7f1c98705",
+      "colors": 121
+    },
+    {
+      "name": "tone-plain",
+      "frames": 800,
+      "width": 100,
+      "height": 65,
+      "inputSha256": "ceed2a47fd054a9cb86d6665c8a788294668a0469d4ac1d0593b4fba8ecfbf31",
+      "rgbSha256": "ab450b52da5517292ca211bc24e4a72e440744b4304771724d19c56a97780c1d",
+      "colors": 150
+    }
+  ]
+}

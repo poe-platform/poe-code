@@ -1,6 +1,6 @@
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
-import reference from "./compare-raw-search.json";
+import reference from "./compare-raw-search.json" with { type: "json" };
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 for (const mode of ["sync", "map", "retained"] as const) {

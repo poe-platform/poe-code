@@ -382,7 +382,11 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             noteReference = true; customNoteLabel = run.customNoteLabel; endnote = run.endnote;
             if (customNoteLabel === undefined) await append("\\chftn ");
           }
-          if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}", formResult);
+          if (run.pageField === "NUMPAGES") {
+            const formats: Record<string, string> = {lowerRoman: "roman", upperRoman: "ROMAN", lowerLetter: "alphabetic", upperLetter: "ALPHABETIC", decimal: "ARABIC"};
+            const format = run.pageFieldFormat && formats[run.pageFieldFormat];
+            await append(`{\\field{\\*\\fldinst NUMPAGES${format ? ` \\\\* ${format}` : ""}}{\\fldrslt }}`, formResult);
+          }
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ", formResult);
           closing = run.pageField === "PAGE" ? "}}}" : "}";
         }

@@ -44,7 +44,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             pixels: image.width * image.height,
             channelStatistics,
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),
-            ...(image.virtualCanvas ? { pageGeometry: image.virtualCanvas } : {}),
+            pageGeometry: image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 },
             ...(image.properties ? { properties: image.properties } : {})
         }
     };

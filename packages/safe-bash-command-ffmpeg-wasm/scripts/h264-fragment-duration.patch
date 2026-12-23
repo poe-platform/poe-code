@@ -1,0 +1,92 @@
+--- a/libavformat/demux.c
++++ b/libavformat/demux.c
+@@ -683,7 +683,7 @@
+ /**
+  * Return the frame duration in seconds. Return 0 if not available.
+  */
+-static void compute_frame_duration(AVFormatContext *s, int *pnum, int *pden,
++void ff_compute_frame_duration(AVFormatContext *s, int *pnum, int *pden,
+                                    AVStream *st, AVCodecParserContext *pc,
+                                    AVPacket *pkt)
+ {
+@@ -1044,7 +1044,7 @@
+ 
+     duration = av_mul_q((AVRational) {pkt->duration, 1}, st->time_base);
+     if (pkt->duration <= 0) {
+-        compute_frame_duration(s, &num, &den, st, pc, pkt);
++        ff_compute_frame_duration(s, &num, &den, st, pc, pkt);
+         if (den && num) {
+             duration = (AVRational) {num, den};
+             pkt->duration = av_rescale_rnd(1,
+@@ -1907,7 +1907,7 @@
+                 (st->start_time != AV_NOPTS_VALUE ||
+                  sti->first_dts != AV_NOPTS_VALUE)) {
+                 if (pkt->duration == 0) {
+-                    compute_frame_duration(ic, &num, &den, st, sti->parser, pkt);
++                    ff_compute_frame_duration(ic, &num, &den, st, sti->parser, pkt);
+                     if (den && num) {
+                         pkt->duration = av_rescale_rnd(1,
+                                            num * (int64_t) st->time_base.den,
+--- a/libavformat/demux.h
++++ b/libavformat/demux.h
+@@ -27,6 +27,10 @@
+ #include "avformat.h"
+ 
+ struct AVDeviceInfoList;
++
++void ff_compute_frame_duration(AVFormatContext *s, int *pnum, int *pden,
++                               AVStream *st, struct AVCodecParserContext *pc,
++                               AVPacket *pkt);
+ 
+ /**
+  * For an FFInputFormat with this flag set read_close() needs to be called
+--- a/fftools/ffprobe.c
++++ b/fftools/ffprobe.c
+@@ -30,6 +30,8 @@
+ #include <math.h>
+ 
+ #include "libavformat/avformat.h"
++#include "libavformat/demux.h"
++#include "libavformat/isom.h"
+ #include "libavformat/version.h"
+ #include "libavcodec/avcodec.h"
+ #include "libavcodec/version.h"
+@@ -1204,6 +1206,27 @@
+     AVStream *st = ifile->streams[pkt->stream_index].st;
+     AVBPrint pbuf;
+     const char *s;
++    int64_t duration = pkt->duration;
++
++    /* FFmpeg 7 inferred H.264 fragment packet durations through the parser.
++     * Project that value here only: stored spans, decoder input and stream
++     * copy must retain FFmpeg 8's complete media timeline. */
++    if (st->codecpar->codec_id == AV_CODEC_ID_H264 &&
++        !strcmp(ifile->fmt_ctx->iformat->name, "mov,mp4,m4a,3gp,3g2,mj2") &&
++        ((MOVContext *)ifile->fmt_ctx->priv_data)->frag_index.nb_items) {
++        int num, den;
++        /* Stream discovery may have closed the parser and filled r_frame_rate.
++         * Keep the coarse-clock precedence from the original parsed packet. */
++        if (st->time_base.num * 1000LL > st->time_base.den) {
++            num = st->time_base.num;
++            den = st->time_base.den;
++        } else
++            ff_compute_frame_duration(ifile->fmt_ctx, &num, &den, st,
++                                      av_stream_get_parser(st), pkt);
++        if (num && den)
++            duration = av_rescale_rnd(1, num * (int64_t)st->time_base.den,
++                                     den * (int64_t)st->time_base.num, AV_ROUND_DOWN);
++    }
+ 
+     av_bprint_init(&pbuf, 1, AV_BPRINT_SIZE_UNLIMITED);
+ 
+@@ -1217,8 +1240,8 @@
+     print_time("pts_time",        pkt->pts, &st->time_base);
+     print_ts  ("dts",             pkt->dts);
+     print_time("dts_time",        pkt->dts, &st->time_base);
+-    print_duration_ts("duration",        pkt->duration);
+-    print_duration_time("duration_time", pkt->duration, &st->time_base);
++    print_duration_ts("duration",        duration);
++    print_duration_time("duration_time", duration, &st->time_base);
+     print_val("size",             pkt->size, unit_byte_str);
+     if (pkt->pos != -1) print_fmt    ("pos", "%"PRId64, pkt->pos);
+     else                print_str_opt("pos", "N/A");

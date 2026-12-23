@@ -134,6 +134,9 @@ const directory = join(root, 'ffmpeg-8.0.1');
 // Preserve FFmpeg 7's final flat-MOV packet span after applying track edits.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./mov-final-packet-duration.patch', import.meta.url))]);
+// Infer H.264 fragment packet durations with FFmpeg 7's demux/parser rules.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./h264-fragment-duration.patch', import.meta.url))]);
 // Preserve FFmpeg 7 timestamp precision after setpts during CFR conversion.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./setpts-frame-rate.patch', import.meta.url))]);

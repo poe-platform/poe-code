@@ -39,14 +39,14 @@ it(`matches DOCX ${name} (${mode})`, async () => {
 });
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:kern w:val="0"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 function styledFixture(inherited: boolean, bidi: boolean) {
   const sub = inherited ? '<w:rStyle w:val="Child"/>' : '<w:vertAlign w:val="subscript"/>';
   const body = run("A") + run("B", sub) + run("C", sub + '<w:b/><w:color w:val="FF0000"/>')
     + run("D", (inherited ? sub : "") + '<w:vertAlign w:val="baseline"/>') + run("E");
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:pPr>${bidi ? '<w:bidi/>' : ''}</w:pPr>${body}</w:p><w:p>${run("Following")}</w:p></w:body></w:document>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:vertAlign w:val="subscript"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:vertAlign w:val="subscript"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
 }
 for (const mode of ["command", "sync"] as const) for (const bidi of [false, true])

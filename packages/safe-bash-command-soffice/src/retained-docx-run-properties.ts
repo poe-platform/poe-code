@@ -461,6 +461,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedScale ??= await horizontalScale(definitions, properties);
         inheritedSpacing ??= await tracking(definitions, properties);
         inheritedAlignment ??= await verticalAlign(definitions, properties);
+        if (!paragraph && inheritedAlignment === undefined) {
+          // Character styles resolve their final size later, so Writer maps a
+          // nonzero position to automatic script at this level of the chain.
+          const position = await baseline(definitions, properties);
+          if (position !== undefined) inheritedAlignment = position > 0 ? 1n : 2n;
+        }
         if (inheritedSize === undefined) {
           const value = await size(definitions, properties);
           // Retain validation and other properties of the unnamed default style.

@@ -158,7 +158,7 @@ const inheritedPositionInput = createStoredZipArchive({
   </w:styles>`)
 });
 
-for (const route of ["file", "command"] as const) it(`resolves paragraph position chains without changing character-style semantics (${route})`, async () => {
+for (const route of ["file", "command"] as const) it(`resolves paragraph offsets over automatic character-style scripts (${route})`, async () => {
   const fs = createMemoryFuseFileSystem();
   let chunks = 0;
   const filesystem = new Proxy(fs, {get(target, key) {
@@ -180,7 +180,9 @@ for (const route of ["file", "command"] as const) it(`resolves paragraph positio
     assert.deepEqual([...elements(content)].filter(node => node.localName === "p").map(text), ["Inherited", "Reset", "Positive", "Nearest", "Plain"]);
     // Zero leaves the inherited downward offset intact; named styles retain their own spans.
     assert.deepEqual(runs.map(run => run.text), ["Inherited", "Reset", "Positive", "Nearest", "Plain"]);
-    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-300 / 11}% 100%`, undefined, `${-600 / 11}% 100%`, undefined]);
+    // A character-style negative position supplies automatic subscript where
+    // no paragraph offset wins, as recorded in docx-character-style-position.
+    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-300 / 11}% 100%`, "sub 58%", `${-600 / 11}% 100%`, "sub 58%"]);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), inheritedPositionInput);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}

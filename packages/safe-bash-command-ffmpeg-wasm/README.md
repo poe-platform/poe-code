@@ -60,6 +60,9 @@ With multiple registrations, filters default to the last device and emit a warni
 Software filters such as `hflip` and `vflip`
 can run before upload and after download. This profile supports adjacent
 upload/download pairs in `-vf` or `-filter:v`, followed by `format=rgba`.
+For a single rawvideo input, `-hwaccel vulkan` before `-i` also supplies the
+software upload device, without explicit registration. The default selector and
+`-hwaccel_device 0` use the same device; `-hwaccel none` supplies no device.
 Physical devices and direct mapping are unsupported.
 
 Use `-vf "dnn_processing=model=/m.pb:input=x:output=y"` for named RGB24 model

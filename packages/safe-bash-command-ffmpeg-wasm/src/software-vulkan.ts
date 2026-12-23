@@ -2,6 +2,8 @@
 export function softwareVulkanArgs(args: readonly string[]): { args: readonly string[]; warning?: string } {
   const devices = new Set<string>(), removed = new Set<number>();
   let selected: string | undefined, last = '', logLevel = 32;
+  let acceleration: number | undefined, decoder: number | undefined;
+  let format: string | undefined, selector: string | undefined, inputs = 0;
   for (let i = 0; i < args.length; i++) {
     const option = args[i];
     if (option === '-v' || option === '-loglevel') {
@@ -9,6 +11,21 @@ export function softwareVulkanArgs(args: readonly string[]): { args: readonly st
       const named = ['quiet', 'panic', 'fatal', 'error', 'warning', 'info', 'verbose', 'debug', 'trace'].indexOf(level);
       if (named >= 0) logLevel = (named - 1) * 8;
       else if (level && Number.isFinite(Number(level))) logLevel = Number(level);
+    } else if (option === '-hwaccel') {
+      acceleration = i++;
+    } else if (option === '-hwaccel_device') {
+      selector = args[++i];
+    } else if (option === '-f') {
+      format = args[++i];
+    } else if (option === '-i') {
+      inputs++;
+      if (acceleration !== undefined && args[acceleration + 1] === 'vulkan') {
+        if (format !== 'rawvideo' || (selector !== undefined && selector !== '0')) return { args };
+        decoder = acceleration;
+      }
+      acceleration = undefined;
+      selector = format = undefined;
+      i++;
     } else if (option === '-init_hw_device') {
       const value = args[i + 1] ?? '', colon = value.indexOf(':');
       const name = value.slice('vulkan='.length, colon);
@@ -24,9 +41,13 @@ export function softwareVulkanArgs(args: readonly string[]): { args: readonly st
       removed.add(i).add(++i);
     }
   }
-  if (!devices.size) return { args };
+  // A simple graph has an unambiguous decoder context with one input. Leave
+  // multi-input selection and unsupported decoders to upstream validation.
+  if (decoder !== undefined && inputs !== 1) return { args };
+  if (!devices.size && decoder === undefined) return { args };
 
   const result = [...args];
+  if (decoder !== undefined) result[decoder + 1] = 'none';
   let transfers = 0;
   for (let i = 0; i < args.length - 1; i++) {
     if (args[i] !== '-vf' && args[i] !== '-filter:v') continue;

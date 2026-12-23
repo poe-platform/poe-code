@@ -151,10 +151,10 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       const height = part.payload[1]! * 256 + part.payload[2]!;
       const width = part.payload[3]! * 256 + part.payload[4]!;
       if (!width || !height) throw new Error("Invalid JPEG dimensions");
-      add("ImageWidth", String(width), "JPEG", part.start); add("ImageHeight", String(height), "JPEG", part.start);
-      add("EncodingProcess", String(part.marker - 0xc0), "JPEG", part.start, { printValue: encodingProcess });
-      add("BitsPerSample", String(part.payload[0]), "JPEG", part.start);
-      add("ColorComponents", String(part.payload[5]), "JPEG", part.start);
+      add("ImageWidth", String(width), "File", part.start); add("ImageHeight", String(height), "File", part.start);
+      add("EncodingProcess", String(part.marker - 0xc0), "File", part.start, { printValue: encodingProcess });
+      add("BitsPerSample", String(part.payload[0]), "File", part.start);
+      add("ColorComponents", String(part.payload[5]), "File", part.start);
       if (composite) add("ImageSize", width + "x" + height, "Composite", part.start);
       if (part.payload[5] === 3 && part.payload.length >= 15) {
         const horizontal = [7, 10, 13].map(offset => part.payload[offset]! >> 4);
@@ -162,7 +162,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
         const hmin = Math.min(...horizontal), vmin = Math.min(...vertical);
         if (hmin && vmin) {
           const value = `${Math.max(...horizontal) / hmin} ${Math.max(...vertical) / vmin}`;
-          add("YCbCrSubSampling", value, "JPEG", part.start, {
+          add("YCbCrSubSampling", value, "File", part.start, {
             printValue: `${samplingLabels[value] ?? "Unknown"} (${value})`,
           });
         }
@@ -195,7 +195,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       resources.admit("decoded", part.payload.length * 2);
       resources.admit("retained", part.payload.length * 2);
       resources.admit("work", part.payload.length);
-      add("Comment", new TextDecoder().decode(part.payload), "JPEG", part.start);
+      add("Comment", new TextDecoder().decode(part.payload), "File", part.start);
     }
     if (isAdobe(part) && part.payload.length >= 7) {
       add("DCTEncodeVersion", String(part.payload[5]! * 256 + part.payload[6]!), "Adobe", part.end - part.payload.length + 5);

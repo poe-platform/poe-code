@@ -1,0 +1,172 @@
+{
+  "source": "ExifTool 13.59 recorded JPEG family 1 output; unchanged input bytes",
+  "files": {
+    "input.jpg": "ffd8ffe000104a46494600010200000100010000ffe1010e4578696600004d4d002a000000080006011a00050000000100000056011b0005000000010000005e012800030000000100010000013b00020000000d0000006602130003000000010001000087690004000000010000007400000000000000010000000100000001000000014120262042203c426c75653e00000008829a000500000001000000da829d000500000001000000e28827000300000001006400009000000700000004303233329003000200000014000000ea910100070000000401020300920a000500000001000000fea001000300000001ffff000000000000000000010000007d0000000e00000005323032343a30313a33312032333a33303a3030000000003200000001fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+  },
+  "cases": [
+    {
+      "name": "base-ImageWidth-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-ImageWidth",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[File]          ImageWidth                      : 8\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-ImageHeight-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-ImageHeight",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[File]          ImageHeight                     : 8\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-BitsPerSample-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-BitsPerSample",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[File]          BitsPerSample                   : 8\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-ColorComponents-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-ColorComponents",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[File]          ColorComponents                 : 3\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-Comment-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-Comment",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[File]          Comment                         : Lavc61.3.100\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-JFIFVersion-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-JFIFVersion",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[JFIF]          JFIFVersion                     : 1.02\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-ResolutionUnit-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-ResolutionUnit",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[JFIF]          ResolutionUnit                  : None\n[IFD0]          ResolutionUnit                  : None\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-XResolution-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-XResolution",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[JFIF]          XResolution                     : 1\n[IFD0]          XResolution                     : 1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-YResolution-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-YResolution",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[JFIF]          YResolution                     : 1\n[IFD0]          YResolution                     : 1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "base-Artist-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-Artist",
+        "input.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[IFD0]          Artist                          : A & B <Blue>\n",
+        "stderr": ""
+      }
+    }
+  ],
+  "grouped": {
+    "SourceFile": "input.jpg",
+    "File:ImageWidth": 8,
+    "File:ImageHeight": 8,
+    "File:BitsPerSample": 8,
+    "File:ColorComponents": 3,
+    "File:EncodingProcess": "Baseline DCT, Huffman coding",
+    "File:YCbCrSubSampling": "YCbCr4:2:0 (2 2)",
+    "File:Comment": "Lavc61.3.100",
+    "JFIF:JFIFVersion": 1.02,
+    "JFIF:XResolution": 1,
+    "IFD0:XResolution": 1,
+    "IFD0:Artist": "A & B <Blue>"
+  }
+}

@@ -51,7 +51,7 @@ test("JPEG ColorComponents reads grayscale and color frames in text and JSON wit
 
 test("JPEG ColorComponents supports grouped selection and stays read only", () => {
   const input = jpeg(1);
-  assert.equal(evalSyncExiftool(input, ["-s3", "-JPEG:ColorComponents#", "-"]), "1\n");
+  assert.equal(evalSyncExiftool(input, ["-s3", "-File:ColorComponents#", "-"]), "1\n");
   assert.deepEqual(JSON.parse(evalSyncExiftool(new Uint8Array([255, 216, 255, 217]), ["-j", "-ColorComponents", "-"])!), [{ SourceFile: "-" }]);
   assert.throws(() => editJpeg(input, [{ name: "ColorComponents", operation: "set", value: "3" }], { signal }), /Tag write not yet supported/);
 });
@@ -65,7 +65,7 @@ test("JPEG ColorComponents preserves frame bounds, budgets and cancellation", ()
   const resources = new Resources({ signal });
   const tag = inspectJpeg(input, resources).tags.find(tag => tag.name === "ColorComponents");
   assert.equal(tag?.value, "3");
-  assert.equal(tag?.group, "JPEG");
+  assert.equal(tag?.group, "File");
   for (const [kind, limit] of [["decoded", "maxDecodedBytes"], ["retained", "maxRetainedBytes"], ["work", "maxWork"]] as const) {
     assert.throws(() => inspectJpeg(input, { signal, [limit]: resources.usage[kind] - 1 }), /budget exceeded/);
   }

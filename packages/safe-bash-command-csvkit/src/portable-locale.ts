@@ -68,7 +68,8 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       (scientific ? 2 + Math.max(2, String(Math.abs(decimalExponent)).length) : grouping ? Math.floor((integerDigits - 1) / 3) : 0);
     // csvstat strips terminal zeroes, including exponent zeroes. Bound only
     // the unavoidable output here; Runtime checks the exact emitted byte count.
-    const minimumOutput = scientific ? characters - (precision ? Math.max(2, String(Math.abs(decimalExponent)).length) : 0) : sign.length + integerDigits;
+    const minimumOutput = scientific ? characters - Math.max(2, String(Math.abs(decimalExponent)).length) :
+      sign.length + (precision ? integerDigits : 0);
     if (minimumOutput > (budget?.limits.maxOutputBytes ?? Infinity)) throw new CsvkitOutputBudgetError();
     // Admit expansion before constructing powers, BigInts or padded output.
     const expandedDigits = integerDigits + precision;

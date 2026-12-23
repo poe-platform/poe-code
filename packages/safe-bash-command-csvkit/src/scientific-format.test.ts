@@ -41,6 +41,10 @@ test.each([
   ["5e-324", "%.2e", "4.94e-324"],
   ["1.7976931348623157e308", "%.2e", "1.80e+308"],
   ["2.5", "%.0e", "2e+00"],
+  ["10", "%i", "10"],
+  ["0.5", "%.0f", "0"],
+  ["2.5e10", "%.0e", "2e+10"],
+  ["2.5e10", "%.3e", "2.500e+10"],
   ["1e-7", "%.20e", "9.99999999999999954748e-08"],
   ["1e23", "%.20e", "9.99999999999999916114e+22"],
   ["1.5", "%.101e", "1.5" + "0".repeat(100) + "e+00"],
@@ -50,7 +54,22 @@ test.each([
   expect(portableLocale.formatNumber(value, "C", format, true)).toBe(expected);
 });
 
+// Recorded csvkit 2.2.0 / CPython 3.14.0 results, LC_ALL=C.
 test.each([
+  ["10", "%i", "1\n"],
+  ["10", "%d", "1\n"],
+  ["10", "%s", "1\n"],
+  ["0.5", "%i", "\n"],
+  ["0.5", "%.0f", "\n"],
+  ["10", "%.0f", "1\n"],
+  ["2.5e10", "%i", "25\n"],
+  ["2.5e10", "%.0f", "25\n"],
+  ["2.5e10", "%.0e", "2e+1\n"],
+  ["2.5e-10", "%.0e", "3e-1\n"],
+  ["123.000", "%.0e", "1e+02\n"],
+  ["2.5e10", "%.3e", "2.500e+1\n"],
+  ["2.5e-10", "%.3e", "2.500e-1\n"],
+  ["10", "%.2f", "10\n"],
   ["2.5", "%.2e", "2.50e+\n"],
   ["2500", "%.2e", "2.50e+03\n"],
   ["0.025", "%.2e", "2.50e-02\n"],
@@ -129,4 +148,24 @@ test("scientific output still rejects the newline beyond an exact finite byte bu
   expect(result.status).toBe(78);
   expect(result.stdout).toBe("");
   expect(new TextEncoder().encode(result.stdout + result.stderr).length).toBeLessThanOrEqual(8);
+});
+
+test.each([
+  ["2.5", "%.0e", "2e+\n"],
+  ["2.5e10", "%.0f", "25\n"],
+])("csvstat admits the stripped output within its exact byte budget: %s with %s", async (value, format, stdout) => {
+  expect(await invoke(`n\n${value}\n`, ["-y0", "--max", "--decimal-format", format], {
+    limits: { ...defaultLimits, maxOutputBytes: stdout.length }
+  })).toEqual({ status: 0, stdout, stderr: "" });
+});
+
+test("csvstat meters terminal zero stripping without a decimal point", async () => {
+  for (const zeroes of [10, 20_000]) {
+    const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", "%i"], {
+      locale: { ...portableLocale, formatNumber: () => "1" + "0".repeat(zeroes) },
+      limits: { ...defaultLimits, maxWork: 10_000 }
+    });
+    if (zeroes === 10) expect(result).toEqual({ status: 0, stdout: "1\n", stderr: "" });
+    else expect(result).toMatchObject({ status: 78, stdout: "" });
+  }
 });

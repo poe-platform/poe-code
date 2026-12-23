@@ -8,6 +8,7 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./fixtures/rtf-decimal-hierarchy.json" with {type: "json"};
+import mixedCases from "./fixtures/rtf-mixed-hierarchy.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -32,7 +33,8 @@ function paragraphText(node: XmlElement): string {
   return node.content.map(child => child.kind === "element" ? paragraphText(child) : child.kind === "text" || child.kind === "cdata" ? child.text : "").join("");
 }
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
-function checkEditable(output: Uint8Array, target: string, paragraphs: string[], plain = false) {
+function checkEditable(output: Uint8Array, target: string, paragraphs: string[], variant = "decimal") {
+  const plain = variant === "plain", mixed = variant === "mixed";
   const parts = readZipArchiveEntries(output), docx = target === "docx";
   const root = parseXml(decode(parts.get(docx ? "word/document.xml" : "content.xml")), {retainContent: true});
   const nodes = [...elements(root)], body = nodes.filter(n => n.name === (docx ? "w:p" : "text:p"));
@@ -44,6 +46,7 @@ function checkEditable(output: Uint8Array, target: string, paragraphs: string[],
       const ids = nodes.filter(n => n.name === "w:numId").map(n => attr(n, "w:val"));
       assert.equal(new Set(ids).size, 1);
       const numbering = parseXml(decode(parts.get("word/numbering.xml")));
+      assert.deepEqual([...elements(numbering)].filter(n => n.name === "w:numFmt").map(n => attr(n, "w:val")), mixed ? ["upperRoman", "lowerLetter"] : ["decimal", "decimal"]);
       assert.deepEqual([...elements(numbering)].filter(n => n.name === "w:lvlText").map(n => attr(n, "w:val")), ["%1.", "%1.%2."]);
       assert.ok(decode(parts.get("word/_rels/document.xml.rels")).includes('Target="numbering.xml"'));
       assert.ok(decode(parts.get("[Content_Types].xml")).includes('PartName="/word/numbering.xml"'));
@@ -59,17 +62,21 @@ function checkEditable(output: Uint8Array, target: string, paragraphs: string[],
       assert.equal(items.length, 2);
       assert.deepEqual(items.map(n => n.children.find(c => c.name === "text:list")!.children.length), [2, 1]);
       const styles = [...nodes, ...elements(parseXml(decode(parts.get("styles.xml"))))];
+      for (const list of nodes.filter(n => n.name === "text:list")) {
+        const style = styles.find(n => n.name === "text:list-style" && attr(n, "style:name") === attr(list, "text:style-name"))!;
+        assert.deepEqual(style.children.map(n => attr(n, "style:num-format")), mixed ? ["I", "a"] : ["1", "1"]);
+      }
       assert.ok(styles.some(n => n.name === "text:list-level-style-number" && attr(n, "text:level") === "2" && attr(n, "text:display-levels") === "2"));
     }
   }
 }
 // Recorded LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
-// Only decimal hierarchy and its plain controls; no live reference tool in tests.
-for (const route of ["file", "sync"] as const) for (const sample of cases) if (sample.target !== "odt" || route === "file")
-it(`preserves two-level decimal lists: ${sample.target}/${sample.variant} (${route})`, async () => {
+// Decimal and mixed ancestor formats with plain controls; no live reference tool in tests.
+for (const route of ["file", "sync"] as const) for (const sample of [...cases, ...mixedCases]) if (sample.target !== "odt" || route === "file")
+it(`preserves two-level lists: ${sample.target}/${sample.variant} (${route})`, async () => {
   assert.equal(createHash("sha256").update(encode(sample.rtf)).digest("hex"), sample.sha256);
-  const output = await convert(sample.rtf, sample.target, route), plain = sample.variant === "plain";
-  if (sample.target !== "pdf") checkEditable(output, sample.target, sample.paragraphs, plain);
+  const output = await convert(sample.rtf, sample.target, route);
+  if (sample.target !== "pdf") checkEditable(output, sample.target, sample.paragraphs, sample.variant);
   else {
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode.trim()).join(""), sample.glyphs.map(g => g.c.trim()).join(""));
@@ -81,26 +88,30 @@ it(`preserves two-level decimal lists: ${sample.target}/${sample.variant} (${rou
     }
   }
 });
-for (const route of ["async", "command"] as const) it(`resets child counters after the next parent (${route})`, async () => {
-  const sample = cases.find(c => c.target === "pdf" && c.variant === "decimal")!;
-  assert.equal(decode(await convert(sample.rtf, "txt", route)), "    1. Parent one.\n        1.1. Child one.\n        1.2. Child two.\n    2. Parent two.\n        2.1. Child three.\nAFTER.\n");
+for (const route of ["async", "command"] as const) for (const variant of ["decimal", "mixed"])
+it(`resets child counters after the next parent: ${variant} (${route})`, async () => {
+  const sample = [...cases, ...mixedCases].find(c => c.target === "pdf" && c.variant === variant)!;
+  assert.equal(decode(await convert(sample.rtf, "txt", route)), variant === "mixed"
+    ? "    I. Parent one.\n        I.a. Child one.\n        I.b. Child two.\n    II. Parent two.\n        II.a. Child three.\nAFTER.\n"
+    : "    1. Parent one.\n        1.1. Child one.\n        1.2. Child two.\n    2. Parent two.\n        2.1. Child three.\nAFTER.\n");
 });
-it("retains editable hierarchy when reopening DOCX as ODT", async () => {
-  const sample = cases.find(c => c.target === "docx" && c.variant === "decimal")!;
+for (const variant of ["decimal", "mixed"]) it(`retains editable ${variant} hierarchy when reopening DOCX as ODT`, async () => {
+  const sample = [...cases, ...mixedCases].find(c => c.target === "docx" && c.variant === variant)!;
   const output = await convert(sample.rtf, "docx", "file");
   const files = new Map([["/input.docx", output]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  checkEditable(files.get("/input.odt")!, "odt", sample.paragraphs);
+  checkEditable(files.get("/input.odt")!, "odt", sample.paragraphs, variant);
   const pdf = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
   assert.equal(pdf.exitCode, 0, pdf.stderr);
   assert.equal(PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode.trim()).join(""),
-    "1.Parentone.1.1.Childone.1.2.Childtwo.2.Parenttwo.2.1.Childthree.AFTER.");
+    variant === "mixed" ? "I.Parentone.I.a.Childone.I.b.Childtwo.II.Parenttwo.II.a.Childthree.AFTER."
+      : "1.Parentone.1.1.Childone.1.2.Childtwo.2.Parenttwo.2.1.Childthree.AFTER.");
 });
 
 for (const failure of ["cancel", "output-limit", "publish", "child-overflow", "levels", "label", "rendered-label"] as const)
 it(`keeps hierarchical list output bounded and atomic on ${failure}`, async t => {
-  const sample = cases.find(c => c.target === "docx" && c.variant === "decimal")!;
+  const sample = mixedCases.find(c => c.target === "docx")!;
   let source = sample.rtf;
   if (failure === "child-overflow") source = source.replace(String.raw`levelstartat1{\leveltext\'04`, String.raw`levelstartat2147483647{\leveltext\'04`);
   if (failure === "levels") source = source.replace(String.raw`\listid1}}`, String.raw`{\listlevel\levelnfc0\levelstartat1}`.repeat(8) + String.raw`\listid1}}`);

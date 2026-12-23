@@ -1,0 +1,56 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "observation": "At 144 dpi, enabling only BackgroundParaOverDrawings makes every control pixel-exact to direct DOCX and reference ODT rereads. Disabling it in reference ODT reproduces the original output. Text geometry is identical in every control.",
+  "controls": [
+    {
+      "name": "background-clear",
+      "sha256": "750cf4adf9caf9df00a75f0baf0f3d9e1e8cfb8033ee5d96900662f4ee8ee11d",
+      "backgroundParaOverDrawings": true,
+      "originalDifferingPixels": 0,
+      "enabledDifferingPixels": 0,
+      "recordedInputSha256": "75f49358d002aac1c4247c6cb8b109efdb45a614bac092486d2b6095eb74a034"
+    },
+    {
+      "name": "background-yellow",
+      "sha256": "82da561b7046d2b13fdf3fd2cc68b3cdd0f6f4b43f063e03991bff9a972796e7",
+      "backgroundParaOverDrawings": true,
+      "originalDifferingPixels": 3479,
+      "enabledDifferingPixels": 0,
+      "recordedInputSha256": "4880fb1f4f5de2bdafbe9dd5d55901db28008c1921bb5e293f6effaf4e65c84d"
+    },
+    {
+      "name": "foreground-clear",
+      "sha256": "5e9eef86c13b6b67d0214cf808b5a90328d993a7262ed9009dd3b8aad3d1f4c6",
+      "backgroundParaOverDrawings": true,
+      "originalDifferingPixels": 0,
+      "enabledDifferingPixels": 0,
+      "recordedInputSha256": "45c0df58e53c10c333b8111fbc5966dbe85f5a04ef31862b7d4f02fd0bfbe980"
+    },
+    {
+      "name": "foreground-yellow",
+      "sha256": "9089b85a0d0a1b698dc5b1bc3a56bf2ec9749d47e33572f43223f5a6abbad8bb",
+      "backgroundParaOverDrawings": true,
+      "originalDifferingPixels": 1688,
+      "enabledDifferingPixels": 0,
+      "recordedInputSha256": "28ed077c9373e278b2243718603cba7010c6a51f9383530fc153ff2b92552e88"
+    },
+    {
+      "name": "none-clear",
+      "sha256": "b2b0863b7a30926dc8f093d3b5fe9ab0f90849a11bc95505da19f5f7ec09afc3",
+      "backgroundParaOverDrawings": true,
+      "originalDifferingPixels": 0,
+      "enabledDifferingPixels": 0,
+      "recordedInputSha256": "a20ef28f19c287a66c9c0b8f3896824ed83ee621412b106bc3e7f94c842ac01e"
+    },
+    {
+      "name": "none-yellow",
+      "sha256": "e06a5342c4d491218e8075f97ad5502a34263f8ac5096ac59e46bc412c596e3e",
+      "backgroundParaOverDrawings": true,
+      "originalDifferingPixels": 1784,
+      "enabledDifferingPixels": 0,
+      "recordedInputSha256": "331cf961724dcb87068f7b721c0ee70967df2335b3a3df4fddc91a18c54af67f"
+    }
+  ],
+  "fixtures": "Reduced from the recorded controls to document, settings and embedded image parts; unused style, metadata, thumbnail and custom XML parts are omitted."
+}

@@ -1518,6 +1518,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (document.paintHellOverHeaderFooter !== undefined) yield encoder.encode(`<config:config-item config:name="PaintHellOverHeaderFooter" config:type="boolean">${document.paintHellOverHeaderFooter}</config:config-item>`);
     // Older Word modes allow italic overhang as well as tabs beyond the margin.
     if (document.tabOverMargin !== undefined) yield encoder.encode(`<config:config-item config:name="TabOverMargin" config:type="boolean">${document.tabOverMargin}</config:config-item>`);
+    // Word paints paragraph shading over behind-text drawings. Keep this
+    // import default scoped to Word, including documents without settings.xml.
+    if (document.tabOverMargin !== undefined) yield encoder.encode('<config:config-item config:name="BackgroundParaOverDrawings" config:type="boolean">true</config:config-item>');
     // Word ignores qualifying blanks when measuring lines around inline pictures.
     // The Word compatibility marker is set even without a source settings part.
     if (document.tabOverMargin !== undefined) yield encoder.encode('<config:config-item config:name="IgnoreTabsAndBlanksForLineCalculation" config:type="boolean">true</config:config-item>');

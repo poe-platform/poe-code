@@ -1,5 +1,33 @@
 import { BitReader } from "./binary.js";
-import type { MediaProbeFrame, MediaTrack } from "./types.js";
+import { decodeVideo } from "@poe-code/media-codecs";
+import type { MediaBudgetTracker, MediaProbeFrame, MediaSample, MediaTrack, MediaVideoFrame } from "./types.js";
+
+/** Decode only demanded VP9 pictures while retaining the stream's reference state. */
+export function* decodeVp9Samples(
+  samples: readonly MediaSample[], width: number, height: number, timescale: number,
+  budget?: MediaBudgetTracker, signal?: AbortSignal
+): Generator<MediaVideoFrame> {
+  if (!samples.length) return;
+  // VP9 allocates complete 64x64 superblocks before display cropping.
+  const maxPixels = Math.ceil(width / 64) * 64 * Math.ceil(height / 64) * 64;
+  const byTimestamp = new Map(samples.map(sample => [sample.pts, sample]));
+  function* packets() {
+    for (const sample of samples) {
+      signal?.throwIfAborted();
+      yield sample;
+    }
+  }
+  for (const picture of decodeVideo("VP9", packets(), new Uint8Array(), maxPixels, budget)) {
+    const sample = byTimestamp.get(picture.pts);
+    if (!sample) throw new Error("VP9 decoder returned an unknown presentation timestamp");
+    yield {
+      width: picture.width, height: picture.height, data: picture.data,
+      ...(picture.native ? { native: picture.native } : {}),
+      ptsSeconds: picture.pts / timescale, durationSeconds: sample.duration / timescale,
+      keyframe: sample.isKeyframe, offset: sample.offset
+    };
+  }
+}
 
 // VP9 uncompressed_header() starts with at most ten bits needed for picture type.
 export function vp9PictureInfo(bytes: Uint8Array): Pick<MediaProbeFrame,

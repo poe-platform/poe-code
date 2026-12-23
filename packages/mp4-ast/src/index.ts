@@ -18,6 +18,8 @@ export { decodeExr } from "./containers/exr.js";
 export * from "./containers/streaming.js";
 
 export { decodeH264Samples } from "./h264.js";
+export { decodeVp8Samples } from "./vp8.js";
+export { decodeVp9Samples } from "./vp9.js";
 
 export { scanMp4SampleTable, type Mp4SampleTables, type Mp4TableRange, type Mp4SampleSpan, type Mp4SampleScanOptions } from "./mp4-sample-source.js";
 

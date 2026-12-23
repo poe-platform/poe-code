@@ -196,7 +196,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       add("EncodingProcess", String(part.marker - 0xc0), "File", part.start, { printValue: encodingProcess });
       add("BitsPerSample", String(part.payload[0]), "File", part.start);
       add("ColorComponents", String(part.payload[5]), "File", part.start);
-      if (composite) add("ImageSize", width + "x" + height, "Composite", part.start);
+      if (composite) add("ImageSize", width + " " + height, "Composite", part.start, { printValue: width + "x" + height });
       if (part.payload[5] === 3 && part.payload.length >= 15) {
         const horizontal = [7, 10, 13].map(offset => part.payload[offset]! >> 4);
         const vertical = [7, 10, 13].map(offset => part.payload[offset]! & 15);

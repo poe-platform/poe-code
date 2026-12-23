@@ -170,11 +170,11 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
         value: String(header.getUint32(0)), raw: new Uint8Array(data.subarray(0, 4)) }));
       const fields = { ImageHeight: String(header.getUint32(4)), BitDepth: String(data[8]),
         ColorType: String(data[9]),
-        FileType: "PNG", MIMEType: "image/png", ...(composite ? { ImageSize: header.getUint32(0) + "x" + header.getUint32(4) } : {}) };
+        FileType: "PNG", MIMEType: "image/png", ...(composite ? { ImageSize: header.getUint32(0) + " " + header.getUint32(4) } : {}) };
       for (const [name, value] of Object.entries(fields)) {
         const printValue = name === "ColorType"
           ? ({ 0: "Grayscale", 2: "RGB", 3: "Palette", 4: "Grayscale with Alpha", 6: "RGB with Alpha" } as Record<number, string>)[data[9]!]
-          : undefined;
+          : name === "ImageSize" ? header.getUint32(0) + "x" + header.getUint32(4) : undefined;
         resources.admit("decoded", (value.length + (printValue?.length ?? 0)) * 2);
         resources.admit("retained", (value.length + (printValue?.length ?? 0)) * 8 + 256);
         tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,

@@ -39,7 +39,8 @@ test("JPEG accepts SOS followed by EOI with trailing MPF/padding bytes and extra
   ]);
   const info = inspectJpeg(withSosAndTrailing, options);
   assert.equal(info.tags.find(tag => tag.name === "Orientation")?.value, "6");
-  assert.equal(info.tags.find(tag => tag.name === "ImageSize")?.value, "64x32");
+  assert.equal(info.tags.find(tag => tag.name === "ImageSize")?.value, "64 32");
+  assert.equal(info.tags.find(tag => tag.name === "ImageSize")?.printValue, "64x32");
 });
 
 const standardTags = { ImageDescription: "1984", Make: "Camera", Model: "Model X", Software: "Editor", ModifyDate: "2026:09:26 12:00:00", Orientation: "3", UserComment: "Hello 世界", DateTimeOriginal: "2020:01:02 03:04:05", CreateDate: "2021:02:03 04:05:06" };

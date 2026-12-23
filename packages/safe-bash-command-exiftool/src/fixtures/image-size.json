@@ -1,0 +1,161 @@
+[
+  {
+    "name": "rgb",
+    "files": {
+      "sample.png": "89504e470d0a1a0a0000000d4948445200000005000000030802000000d45452af0000000c49444154789c6360200d00000030000116899ad10000000049454e44ae426082"
+    },
+    "cases": [
+      {
+        "name": "rgb-4",
+        "args": [
+          "-j",
+          "-ImageSize",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.png\",\n  \"ImageSize\": \"5x3\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "rgb-5",
+        "args": [
+          "-j",
+          "-n",
+          "-ImageSize",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.png\",\n  \"ImageSize\": \"5 3\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "rgb-6",
+        "args": [
+          "-j",
+          "-ImageSize#",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.png\",\n  \"ImageSize\": \"5 3\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "rgb-7",
+        "args": [
+          "-s3",
+          "-ImageSize#",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "5 3\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "name": "gray",
+    "files": {
+      "sample.png": "89504e470d0a1a0a0000000d49484452000000020000000408000000008184b1e50000000b49444154789c6360400000000c00017c4c44c20000000049454e44ae426082"
+    },
+    "cases": [
+      {
+        "name": "gray-4",
+        "args": [
+          "-j",
+          "-ImageSize",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.png\",\n  \"ImageSize\": \"2x4\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "gray-5",
+        "args": [
+          "-j",
+          "-n",
+          "-ImageSize",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.png\",\n  \"ImageSize\": \"2 4\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "gray-6",
+        "args": [
+          "-j",
+          "-ImageSize#",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.png\",\n  \"ImageSize\": \"2 4\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "gray-7",
+        "args": [
+          "-s3",
+          "-ImageSize#",
+          "sample.png"
+        ],
+        "exitCode": 0,
+        "stdout": "2 4\n",
+        "stderr": ""
+      }
+    ]
+  },
+  {
+    "name": "jpeg",
+    "files": {
+      "sample.jpg": "ffd8ffe000104a46494600010200000100010000ffe1010e4578696600004d4d002a000000080006011a00050000000100000056011b0005000000010000005e012800030000000100010000013b00020000000d0000006602130003000000010001000087690004000000010000007400000000000000010000000100000001000000014120262042203c426c75653e00000008829a000500000001000000da829d000500000001000000e28827000300000001006400009000000700000004303233329003000200000014000000ea910100070000000401020300920a000500000001000000fea001000300000001ffff000000000000000000010000007d0000000e00000005323032343a30313a33312032333a33303a3030000000003200000001fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+    },
+    "cases": [
+      {
+        "name": "jpeg-4",
+        "args": [
+          "-j",
+          "-ImageSize",
+          "sample.jpg"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.jpg\",\n  \"ImageSize\": \"8x8\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "jpeg-5",
+        "args": [
+          "-j",
+          "-n",
+          "-ImageSize",
+          "sample.jpg"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.jpg\",\n  \"ImageSize\": \"8 8\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "jpeg-6",
+        "args": [
+          "-j",
+          "-ImageSize#",
+          "sample.jpg"
+        ],
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"sample.jpg\",\n  \"ImageSize\": \"8 8\"\n}]\n",
+        "stderr": ""
+      },
+      {
+        "name": "jpeg-7",
+        "args": [
+          "-s3",
+          "-ImageSize#",
+          "sample.jpg"
+        ],
+        "exitCode": 0,
+        "stdout": "8 8\n",
+        "stderr": ""
+      }
+    ]
+  }
+]

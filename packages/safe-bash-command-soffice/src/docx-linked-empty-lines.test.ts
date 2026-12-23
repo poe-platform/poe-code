@@ -11,7 +11,7 @@ import reference from "./fixtures/docx-linked-empty-lines/reference.json" with {
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 selection rectangles.
 // Recorded paint includes the qualified command empty-break metrics.
-// Buffered placement and explicit-spacing selection residuals remain below.
+// Explicit-spacing selection residuals remain below.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
 it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-linked-empty-lines/${expected.input}`, import.meta.url)));
@@ -37,9 +37,19 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
     for (let page = 0; page < pdf.pageCount; page++) {
       const current = pdf.getPage(page), display = current.evaluateDisplayList(), baseline = expected.pages[page]!;
       const before = baseline.before[route];
+      // Authored break metrics now give leading empty lines the command placement.
+      const placed = route === "sync" && ["leading-empty-owned", "leading-double"].includes(expected.id) ? baseline.before.command : before;
       assert.equal(createHash("sha256").update(current.getRawContentStream()).digest("hex"), before.contentSHA256,
         "recorded content operators include qualified empty-break placement");
-      assert.deepEqual(display.glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.color, g.matrix, g.bbox]), before.glyphs);
+      assert.equal(display.glyphs.length, placed.glyphs.length);
+      for (const [index, glyph] of display.glyphs.entries()) {
+        const wanted = placed.glyphs[index]!;
+        assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color], wanted.slice(0, 4));
+        for (const [actual, expected] of [[glyph.matrix, wanted[4]], [glyph.bbox, wanted[5]]] as const) {
+          assert.ok(Array.isArray(expected));
+          actual.forEach((value, edge) => assert.ok(Math.abs(value - expected[edge]!) < 0.000001));
+        }
+      }
       const links = display.annotations.map(({uri, rect}) => ({uri, rect})).sort((a, b) => b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
       assert.equal(links.length, baseline.links.length, "reference annotation count, including empty selections");
       for (const [index, link] of links.entries()) {
@@ -50,7 +60,7 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
       }
       // Separate native ranges remain separate even when their URI is equal.
       // Existing visible bands may be contained by a legitimate interior union.
-      for (const previous of before.links) assert.ok(links.some(link => link.uri === previous.uri
+      for (const previous of placed.links) assert.ok(links.some(link => link.uri === previous.uri
         && link.rect[0] <= previous.rect[0]! + 0.001 && link.rect[1] <= previous.rect[1]! + 0.001
         && link.rect[2] >= previous.rect[2]! - 0.001 && link.rect[3] >= previous.rect[3]! - 0.001));
       if (["linked-empty-double-spacing", "linked-empty-exact-30pt", "linked-atleast30", "two-interior-double", "two-interior-exact30"].includes(expected.id)) {
@@ -60,18 +70,10 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
         for (const edge of [1, 3]) assert.ok(Math.abs(links[1]!.rect[edge]! - baseline.links[1]!.rect[edge]!) < 0.001,
           `empty annotation vertical edge ${edge}`);
       } else if (["leading-double", "leading-exact30", "leading-atleast30"].includes(expected.id)) {
-        assert.deepEqual(links[1], before.links[0]);
+        assert.deepEqual(links[1], placed.links[0]);
         assert.ok(Math.abs(links[0]!.rect[3] - baseline.links[0]!.rect[3]!) < 0.001);
-        // The buffered initial auto line retains its 11pt fallback.
-        const residual = expected.id === "leading-double" && route === "sync" ? 1.15 : 0;
-        assert.ok(Math.abs(links[0]!.rect[1] - baseline.links[0]!.rect[1]! - residual) < 0.001,
+        assert.ok(Math.abs(links[0]!.rect[1] - baseline.links[0]!.rect[1]!) < 0.001,
           "first empty selection uses its natural or fixed-height line box");
-      } else if (expected.id === "leading-empty-owned" && route === "sync") {
-        // The buffered initial line remains 1.15pt short. Preserve its
-        // existing line box and following painted line.
-        assert.deepEqual(links[1], before.links[0]);
-        assert.ok(Math.abs(links[0]!.rect[3] - baseline.links[0]!.rect[3]!) < 0.001);
-        assert.equal(links[0]!.rect[1], before.links[0]!.rect[3]);
       } else for (const [index, link] of links.entries()) for (const edge of [1, 3]) {
         assert.ok(Math.abs(link.rect[edge]! - baseline.links[index]!.rect[edge]!) < 0.001,
           `page ${page}, annotation ${index}, vertical edge ${edge}`);

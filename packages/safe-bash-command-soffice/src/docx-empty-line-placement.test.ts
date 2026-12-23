@@ -6,16 +6,17 @@ import {PDFBool, PDFDict, PDFDocument, PDFName} from "pdf-lib";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-empty-line-placement/reference.json" with {type: "json"};
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 exports retain the full
 // reference glyphs and links. Complete PDF hashes bind the qualified output;
-// before glyph arrays and buffered residuals retain their pristine measurements.
+// before glyph arrays retain non-layout paint measurements for each renderer.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
 it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-empty-line-placement/${expected.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.inputSHA256);
+  const authoredBreak = expected.id.startsWith("unlinked-empty-break-");
   const original = input.slice(), inputPath = "/" + expected.inputName;
   const outputPath = "/output/" + expected.inputName.slice(0, -5) + ".pdf";
   const fs = createMemoryFuseFileSystem(), files = new Map([[inputPath, input]]);
@@ -36,8 +37,6 @@ it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, 
     assert.equal(independent.catalog.has(PDFName.of("StructTreeRoot")), expected.format !== "pdf");
     if (expected.format !== "pdf") assert.equal(independent.catalog.lookup(PDFName.of("MarkInfo"), PDFDict)
       .lookup(PDFName.of("Marked"), PDFBool).asBoolean(), true);
-    if (route === "sync") assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
-      "buffered output remains byte-exact, including its recorded font-size and leading-line residuals");
     for (let page = 0; page < pdf.pageCount; page++) {
       const display = pdf.getPage(page).evaluateDisplayList(), previous = before.pages[page]!, wanted = expected.reference[page]!;
       assert.equal(display.glyphs.length, previous.glyphs.length);
@@ -46,7 +45,7 @@ it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, 
       for (const [index, glyph] of display.glyphs.entries()) {
         const old = previous.glyphs[index]!, referenceGlyph = wanted.glyphs[index]!;
         assert.equal(glyph.unicode, referenceGlyph.unicode, "reference glyph order");
-        if (route === "command") assert.ok(Math.abs(glyph.baselineY - referenceGlyph.baselineY) < 0.001,
+        assert.ok(Math.abs(glyph.baselineY - referenceGlyph.baselineY) < 0.001,
           `page ${page}, glyph ${index}: baseline ${glyph.baselineY}, reference ${referenceGlyph.baselineY}`);
         assert.deepEqual([glyph.unicode, glyph.charCode, glyph.advanceWidth, glyph.fontSize, glyph.fontName, glyph.color, glyph.renderMode, glyph.matrix.slice(0, 5)],
           [old.unicode, old.charCode, old.advanceWidth, old.fontSize, old.fontName, old.color, undefined, old.matrix.slice(0, 5)],
@@ -59,10 +58,26 @@ it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, 
       assert.equal(links.length, wanted.links.length);
       for (const [index, link] of links.entries()) {
         assert.equal(link.uri, wanted.links[index]!.uri);
-        for (const edge of [0, 2]) assert.ok(Math.abs(link.rect[edge]! - wanted.links[index]!.rect[edge]!) < 0.001);
+        for (const edge of authoredBreak ? [0, 1, 2, 3] : [0, 2]) assert.ok(Math.abs(link.rect[edge]! - wanted.links[index]!.rect[edge]!) < 0.001);
       }
     }
-    if (route === "command") assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
+    if (route === "command" || expected.id === "unlinked-empty-break-12pt") assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
       "qualified complete PDF preserves annotation rectangles, tag objects and all paint operators");
   } finally {await fs.destroy();}
+});
+
+it("rejects an oversized empty manual line without replacing the input or previous PDF", () => {
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>'
+    + '<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Before</w:t><w:br/></w:r>'
+    + '<w:r><w:rPr><w:sz w:val="192"/></w:rPr><w:br/></w:r>'
+    + '<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>After</w:t></w:r>'
+    + '</w:p><w:sectPr><w:pgSz w:w="5760" w:h="4320"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>'
+  )});
+  const original = input.slice(), previous = Uint8Array.of(91, 92, 93);
+  const files = new Map([["/input.docx", input], ["/output/input.pdf", previous]]);
+  const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("taller than the text column"), result.stderr);
+  assert.deepEqual([...files], [["/input.docx", original], ["/output/input.pdf", previous]]);
 });

@@ -1542,9 +1542,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (outputFormat !== "txt" || kind !== "pageBreak") blocks.push({kind});
         }
         else if (run.localName === "br" || run.localName === "cr") {
-          // The break itself belongs to the hyperlink selection, independently
-          // of the URI on either neighboring visible run.
-          if (pdf && uri) styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, uri});
+          // Empty manual lines use the break's font metrics. Its hyperlink
+          // ownership remains independent of either neighboring visible run.
+          if (pdf) styles.push({start: text.length, end: text.length + 1, size, bold, italic, fontFamily, uri});
           text += "\n";
         }
         else if (pdf && run.localName === "AlternateContent" && [...pptxElements(run, "Choice")].some(choice =>
@@ -2888,6 +2888,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (bodyPaint && Math.round(units / unitScale * 20) / 20 > lineMaximum(lineIndex === 0) / unitScale && [...line].length === 1) {
                 lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
               }
+              // A blank manual continuation takes its metrics from the break run.
+              if (active && !line && lineIndex > 0) hardBreakStyles.set(lineIndex, active);
               manualBreaks.add(lineIndex); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
               if (tabStops) { space = 0; gap = " "; gapPaintAdjustment = 0; whitespace = false; }
             }

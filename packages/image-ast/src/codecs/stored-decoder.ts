@@ -1,3 +1,4 @@
+import { isXcfBytes, decodeXcfToStorage } from "./xcf-input.js";
 import { isJbigBytes, decodeJbigToStorage } from "./jbig-input.js";
 import { decodePixToStorage } from "./pix-input.js";
 import { isSf3Bytes, decodeSf3ToStorage } from "./sf3-input.js";
@@ -68,6 +69,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 /** Shared format admission for primary files and secondary resources. */
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
+ if(options?.format === "xcf")return decodeXcfToStorage;
  if(options?.format === "jbig")return decodeJbigToStorage;
  if(options?.format === "sf3")return decodeSf3ToStorage;
  if(options?.format === "pix")return decodePixToStorage;
@@ -82,6 +84,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(options?.format === "aai")return decodeAaiToStorage;
  const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");
+ if(isXcfBytes(prefix))return decodeXcfToStorage;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isSf3Bytes(prefix))return decodeSf3ToStorage;
  if(isMatBytes(prefix))return decodeMatToStorage;

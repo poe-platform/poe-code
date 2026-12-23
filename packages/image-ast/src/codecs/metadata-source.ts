@@ -1,3 +1,4 @@
+import { isXcfBytes, readXcfFromSource } from "./xcf-input.js";
 import { isJbigBytes, readJbigHeader } from "./jbig-input.js";
 import { readPixMetadata } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata } from "./sf3-input.js";
@@ -76,6 +77,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!Number.isSafeInteger(source.size)||source.size<0)throw new RangeError("Invalid image source size");
  if(options?.text || options?.create)return readImageMetadata(undefined,options);
  if(options?.raw)return {...readImageMetadata(new Uint8Array(),options),size:source.size};
+ if(options?.format === "xcf")return (await readXcfFromSource(source,signal,options)).metadata;
  if(options?.format === "jbig") {
   const header=await source.read(0,Math.min(20,source.size),{signal});signal.throwIfAborted();
   return readJbigHeader(header,source.size,options).metadata;
@@ -124,6 +126,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(options?.format === "sf3" || isSf3Bytes(prefix))metadata=readSf3Metadata(prefix,source.size);
+ else if(isXcfBytes(prefix))metadata=(await readXcfFromSource(source,signal,options)).metadata;
  else if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
  else if(isSunBytes(prefix))metadata=(await readSunFromSource(source,signal,options)).metadata;
  else if(isFl32Bytes(prefix))metadata=readFl32Metadata(prefix,source.size);

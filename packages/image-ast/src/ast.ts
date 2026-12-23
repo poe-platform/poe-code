@@ -10,6 +10,7 @@ export type ImageFormat =
   | "aai"
   | "hrz"
   | "cut"
+  | "xcf"
   | "sct"
   | "tim"
   | "dpx"
@@ -395,7 +396,7 @@ export interface CompositeLayer {
 
 export interface SharpInputOptions {
   /** Select signatureless input explicitly. */
-  readonly format?: "jbig" | "pix" | "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv" | "cut" | "sct" | "tim";
+  readonly format?: "jbig" | "pix" | "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv" | "cut" | "sct" | "tim" | "xcf";
   /** Explicit virtual filesystem for path inputs and outputs. */
   readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;

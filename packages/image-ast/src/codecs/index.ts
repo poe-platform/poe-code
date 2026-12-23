@@ -1,3 +1,4 @@
+import { isXcfBytes, readXcfHeader, decodeXcfImage } from "./xcf-input.js";
 import { isJbigBytes, readJbigHeader, decodeJbigImage } from "./jbig-input.js";
 import { readPixMetadata, decodePixImage } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata, decodeSf3Image } from "./sf3-input.js";
@@ -114,6 +115,7 @@ import {
 
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
+  if (isXcfBytes(bytes)) return "xcf";
   if (isSf3Bytes(bytes)) return "sf3";
   if (isMatBytes(bytes)) return "mat";
   if (isJp2Bytes(bytes)) throw new UnsupportedImageFormat();
@@ -294,6 +296,7 @@ export function readImageMetadata(
     case "rgf": meta = readRgfHeader(bytes); break;
     case "mat": meta = readMatEntry(bytes, options).metadata; break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
+    case "xcf": meta = readXcfHeader(bytes, options).metadata; break;
     case "sct": meta = readSctHeader(bytes, bytes.length, options); break;
     case "cut": meta = readCutHeader(bytes, bytes.length, options); break;
     case "tim": meta = readTimHeader(bytes, bytes.length, options).metadata; break;
@@ -572,6 +575,7 @@ export function decodeImage(
     case "rgf": decoded = decodeRgfImage(bytes, options); break;
     case "mat": decoded = decodeMatImage(bytes, options); break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
+    case "xcf": decoded = decodeXcfImage(bytes, options); break;
     case "sct": decoded = decodeSctImage(bytes, options); break;
     case "cut": decoded = decodeCutImage(bytes, options); break;
     case "tim": decoded = decodeTimImage(bytes, options); break;

@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "storage") {
+                return { exitCode: 0, stdout: "Char\nDouble\nFloat\nLong\nLongLong\nQuantum\nShort\n", stderr: "" };
+            }
             if (listType === "statistic") {
                 return { exitCode: 0, stdout: "Contrast\nGradient\nMaximum\nMean\nMedian\nMinimum\nMode\nNonPeak\nRootMeanSquare\nRMS\nStandardDeviation\n", stderr: "" };
             }

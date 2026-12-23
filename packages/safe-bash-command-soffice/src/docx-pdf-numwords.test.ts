@@ -53,7 +53,7 @@ for (const sync of [false, true]) {
     assert.equal(text(await convert(input, sync)), "One two three.\nFour five.\nCount: 9 9 After");
   });
   it(`preserves PAGE, NUMPAGES and opaque fields (${sync})`, async () => {
-    const input = document(`<w:p>${field(false, run("77"), "PAGE")}${run(" ")}${field(true, run("77"), "NUMPAGES")}${run(" ")}${field(false)}${run(" ")}${field(true, run("77"), "NUMWORDS EXTRA")}${run(" ")}${field(false, run("77"), "NUMWORDS \\* ROMAN")}${run(" ")}${field(true, run("77"), "NUMCHARS")}</w:p>`);
+    const input = document(`<w:p>${field(false, run("77"), "PAGE")}${run(" ")}${field(true, run("77"), "NUMPAGES")}${run(" ")}${field(false)}${run(" ")}${field(true, run("77"), "NUMWORDS EXTRA")}${run(" ")}${field(false, run("77"), "NUMWORDS \\* ROMAN")}${run(" ")}${field(true, run("77"), "NUMCHARS EXTRA")}</w:p>`);
     assert.equal(text(await convert(input, sync)), "1 1 6 77 77 77");
   });
 }

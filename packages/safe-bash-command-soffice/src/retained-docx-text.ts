@@ -260,7 +260,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return variable.toLowerCase();
   };
   const pdfStringReferences = pdf ? new SpanMap(storage, signal) : undefined;
-  let hasWordCount = false, pdfWordCount: number | undefined;
+  let hasStatistics = false, pdfWordCount: number | undefined, pdfCharacterCount: number | undefined;
   if (documentBlocks) {
     documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
     documentBlocks.bookmarks = async function* (snapshot, index) {
@@ -854,7 +854,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const field = docxBodyField(instruction);
           if (plainText && (field === "NUMWORDS" || field === "NUMCHARS")) { yield run; continue; }
-          if (field === "NUMWORDS" && (documentBlocks || pdf) || field === "NUMCHARS" && retainCharacterCount) {
+          if (field === "NUMWORDS" && (documentBlocks || pdf) || field === "NUMCHARS" && (retainCharacterCount || pdf)) {
             const previous = simpleDocument;
             simpleDocument = {name: field === "NUMWORDS" ? "word-count" : "character-count", id: run.first, fixed: false};
             const start = length;
@@ -1128,7 +1128,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && (documentBlocks?.preserveTextCase || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
-        if (type === "end" && pdf && (previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
+        if (type === "end" && pdf && (previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         if (type === "end" && previous?.name === "word-count" && !fields.document && documentBlocks && !pdf) fieldEnd = previous;
         pageFieldFormat = fields.numberFormat;
@@ -1146,7 +1146,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const field = docxPageInstruction(instruction);
         if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
-      if (fields.document?.name === "word-count" && !documentBlocks && !pdf || fields.document?.name === "character-count" && !retainCharacterCount) fields.document = undefined;
+      if (fields.document?.name === "word-count" && !documentBlocks && !pdf || fields.document?.name === "character-count" && !retainCharacterCount && !pdf) fields.document = undefined;
       const activeDocument = fieldEnd ?? simpleDocument ?? fields.document;
       const documentField = documentBlocks || activeDocument?.name === "table-formula" ? activeDocument : undefined;
       if (documentField?.name === "variable-get") variableReference = true;
@@ -1176,12 +1176,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       // Direct TXT uses the initial statistic without a layout-driven update.
       if (textStatistic) span = await literal("0");
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
-      else if (documentField?.name === "word-count" && (documentBlocks || pdf) || documentField?.name === "character-count" && retainCharacterCount) {
+      else if (documentField?.name === "word-count" && (documentBlocks || pdf) || documentField?.name === "character-count" && (retainCharacterCount || pdf)) {
         // Count a live statistic as one numeric token, independent of a stale,
         // empty or split cache. Resolve PDF text before measurement; ODT keeps
         // the placeholder until its writer supplies the document-wide value.
         // RTF retains zero until its reader recalculates the live field.
-        span = (!pdf && fieldEnd && documentBlocks?.preserveTextCase) || statisticField === documentField.id ? {position: 0, size: 0} : await literal(String(pdfWordCount ?? 0));
+        span = (!pdf && fieldEnd && documentBlocks?.preserveTextCase) || statisticField === documentField.id ? {position: 0, size: 0} : await literal(String((documentField.name === "character-count" ? pdfCharacterCount : pdfWordCount) ?? 0));
         statisticField = documentField.id;
       }
       else if (dropdownDisplay) span = dropdownDisplay;
@@ -1563,7 +1563,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      if (!fieldEnd || documentField?.name === "word-count" && span.size || pdf && (documentField?.name === "variable-get" || documentField?.name === "word-count")) { await runs.add(span); length += span.size; }
+      if (!fieldEnd || documentField?.name === "word-count" && span.size || pdf && (documentField?.name === "character-count" || documentField?.name === "variable-get" || documentField?.name === "word-count")) { await runs.add(span); length += span.size; }
     }
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
@@ -1807,7 +1807,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (name === "fldSimple") {
           if (fields.suppress) continue;
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
-          hasWordCount ||= docxBodyField(instruction) === "NUMWORDS";
+          const statistic = docxBodyField(instruction);
+          hasStatistics ||= statistic === "NUMWORDS" || statistic === "NUMCHARS";
           assignment = docxSetInstruction(instruction) ?? docxAskInstruction(instruction);
           if (assignment && (!("value" in assignment) || assignment.value === "")) cache = await setCache(run.open + 1, run.end);
           variable = docxReferenceInstruction(instruction);
@@ -1816,7 +1817,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const previous = type === "end" ? fields.stringAssignment ?? fields.stringInput : undefined;
           const previousDocument = fields.document;
           fields.marker(type, run.first);
-          hasWordCount ||= fields.document?.name === "word-count";
+          hasStatistics ||= fields.document?.name === "word-count" || fields.document?.name === "character-count";
           if (type === "separate" && fields.stringInput) { fields.document = fields.stringInput; fields.suppress = true; }
           if (type === "separate" && !previousDocument && (fields.document?.name === "variable-input" || fields.document?.name === "variable-set" && fields.document.value === ""))
             cacheStart = run.end + 1;
@@ -3730,16 +3731,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
     };
-    if (pdf && hasWordCount) {
+    if (pdf && hasStatistics) {
       // Read the same visible paragraph model used by layout, with one numeric
       // token per live statistic. Cached field text and app.xml are not counts.
-      let words = 0;
+      let words = 0, characters = 0;
       for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
         const span = await text(paragraph, true);
         const decoder = new TextDecoder();
         let inWord = false;
         for await (const bytes of read(span)) {
           for (const character of decoder.decode(bytes, {stream: true})) {
+            characters++;
             if (!character.trim()) inWord = false;
             else if (!inWord) { words++; inWord = true; }
           }
@@ -3747,6 +3749,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       pdfWordCount = words;
+      pdfCharacterCount = characters;
     }
     let firstInSection = true;
     async function* blocks() {

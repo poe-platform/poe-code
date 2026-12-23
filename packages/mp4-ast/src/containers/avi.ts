@@ -571,10 +571,11 @@ export function serializeAvi(doc: MediaDocument, options: SerializeMediaOptions 
         frameCount = slotCount;
       }
       const rawBitmap = desc?.codecName === "rawvideo" ? desc.rawAviBitmapBytes : undefined;
-      if (desc?.codecName === "rawvideo" && !rawBitmap) {
+      const i420 = desc?.codecName === "rawvideo" && desc.pixFmt === "yuv420p";
+      if (desc?.codecName === "rawvideo" && !rawBitmap && !i420) {
         throw new Error("AVI rawvideo stream copy requires a bitmap header");
       }
-      const codec = rawBitmap ? "\0\0\0\0" : desc?.codecName === "mjpeg" ? "MJPG" : desc?.codecName === "mpeg4" ? "FMP4" : desc?.codecName === "vp9" ? "VP90" : "H264";
+      const codec = rawBitmap ? decodeFourCC(rawBitmap, 16) : i420 ? "I420" : desc?.codecName === "mjpeg" ? "MJPG" : desc?.codecName === "mpeg4" ? "FMP4" : desc?.codecName === "vp9" ? "VP90" : "H264";
       strh.writeFourCC("vids");
       strh.writeFourCC(codec);
       strh.writeU32LE(0);
@@ -600,9 +601,9 @@ export function serializeAvi(doc: MediaDocument, options: SerializeMediaOptions 
         strf.writeI32LE(w);
         strf.writeI32LE(h);
         strf.writeU16LE(1);
-        strf.writeU16LE(24);
+        strf.writeU16LE(i420 ? 12 : 24);
         strf.writeFourCC(codec);
-        strf.writeU32LE(w * h * 3);
+        strf.writeU32LE(i420 ? w * h + 2 * Math.ceil(w / 2) * Math.ceil(h / 2) : w * h * 3);
         strf.writeZeros(16);
       }
 

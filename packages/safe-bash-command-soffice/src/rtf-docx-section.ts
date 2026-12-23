@@ -6,7 +6,8 @@ export function rtfDocxSection(pageSize: DocxPageSize | undefined, stories: Docx
   if (!pageSize) return "";
   const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
   const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
-  const size = width !== 12240 || height !== 15840 ? `<w:pgSz w:w="${width}" w:h="${height}"/>` : "";
+  const orientation = pageSize.orientation === "landscape" ? ' w:orient="landscape"' : "";
+  const size = width !== 12240 || height !== 15840 || orientation ? `<w:pgSz w:w="${width}" w:h="${height}"${orientation}/>` : "";
   const margins = pageSize.margins;
   const margin = margins && (references || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${stories?.header.length ? ` w:header="${Math.round(stories.margins.header * 20)}"` : ""}${stories?.footer.length ? ` w:footer="${Math.round(stories.margins.footer * 20)}"` : ""}/>` : "";
   return nextPage || size || margin || references ? `<w:sectPr>${references}${nextPage ? '<w:type w:val="nextPage"/>' : ""}${size}${margin}</w:sectPr>` : "";

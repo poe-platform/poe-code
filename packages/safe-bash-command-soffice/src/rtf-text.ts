@@ -144,7 +144,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let storyKind: "header" | "footer" = "header";
   let width = 612, height = 792, landscape = false;
   // PAPERW/PAPERH update both lifetimes; PGWSXN/PGHSXN last until SECTD.
-  let defaultWidth = width, defaultHeight = height;
+  let defaultWidth = width, defaultHeight = height, defaultLandscape = landscape;
   const defaultMargins = {left: 72, right: 72, top: 72, bottom: 72};
   let defaultTabStop: number | undefined = 36;
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
@@ -1057,7 +1057,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           }
           else if (word === "deftab" && !storyDepth && defaultTabStop !== undefined)
             defaultTabStop = !hasParameter ? 36 : Number.isSafeInteger(parameter) ? parameter / 20 : 0;
-          else if (word === "landscape") landscape = true;
+          else if (word === "landscape") defaultLandscape = landscape = true;
+          else if (word === "lndscpsxn") landscape = true;
           else if (word === "header" || word === "footer") {
             if (pending) { yield pending; pending = undefined; }
             // Header and footer substreams start at 12pt without the body's font selection.
@@ -1244,7 +1245,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             pendingSection = true;
           }
           else if (word === "sectd") {
-            width = defaultWidth; height = defaultHeight; sectionType = "nextPage";
+            width = defaultWidth; height = defaultHeight; landscape = defaultLandscape; sectionType = "nextPage";
             for (const side of ["left", "right", "top", "bottom"] as const)
               yield {kind: "margin", side, value: defaultMargins[side]};
           }

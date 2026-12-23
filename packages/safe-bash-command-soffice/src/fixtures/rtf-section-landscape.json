@@ -1,0 +1,289 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "d4f46e7e0beef28c0590befdf687e3e7350541a18f4f58909f59e7ab9b192446",
+      "editableSHA256": "fa9239bcfcd1f385ca686079808244fed75f0cc6b21e4c867159d9bc7b45931b",
+      "pdfSHA256": "ae7b5ae6e651ae235b3089c43d139b6d886a0427d0f2406e8d5d338d77518b3c",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "portrait"
+      ],
+      "margin": 72
+    },
+    {
+      "name": "docx-landscape-flag",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\lndscpsxn\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "d6d0a53ac13ccdb75c57693fb9ef15101beceb10374feedbbbd705642ce4b79a",
+      "editableSHA256": "76b88a24a6d9b5424bff9e4e5eaa7b3b2a2b1488786c968ac5d2c4a024ca6953",
+      "pdfSHA256": "33745c8f4b85861449dc98a9d73df42658a3c977f3e1d64ce155e9c9add4ff85",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 72
+    },
+    {
+      "name": "docx-landscape",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\lndscpsxn\\pgwsxn15840\\pghsxn12240\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "e05e34b91e20c06c6bea1c5b67fae42f33d02315d2e76297a599ef43c13833b0",
+      "editableSHA256": "c47dc9ece85d34c3a7b7435feefebe8a16291ce35c1a1d858ccfcb8e0e2d6438",
+      "pdfSHA256": "ff92d8ed21558cb46dd8dfc94712a31f1398d143c87075ba332e6fe044702cb6",
+      "pages": [
+        {
+          "size": [
+            792.0,
+            612.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 72
+    },
+    {
+      "name": "docx-landscape-flag-global",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\landscape\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "ad0e8e334239d2352758bb0017fdad330f6837f1ecbd559607e247eef2056bb3",
+      "editableSHA256": "7fd6f81e59c7507c8e5666ac8556a7c6af5cff632fa5e51c4239b1b0e72ec31f",
+      "pdfSHA256": "5b3bf4fd865f8643875ffda67f7295a40226668d1fbbb3f9ed9c2c6e3941bd2c",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 72
+    },
+    {
+      "name": "docx-landscape-global",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\landscape\\paperw15840\\paperh12240\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "5852e6ad199c973744e31b0c789b0f7ee18a86a805cfb14b15c059dd7e914c43",
+      "editableSHA256": "1273c3eb012626cbddad3e3a98c8fb996dc2965004c3d8a8acd08f52ae66dce5",
+      "pdfSHA256": "fdd24060479abd97fa66bd13f325004eab89d8d8f4654edf331fb9cad4e3f764",
+      "pages": [
+        {
+          "size": [
+            792.0,
+            612.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 72
+    },
+    {
+      "name": "docx-sections-landscape",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\par\\sect\\sectd\\sbkpage\\lndscpsxn\\pgwsxn15840\\pghsxn12240\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 Third section.\\par}",
+      "inputSHA256": "5214a1df33f2920cf4552f7fcb38037fbabd63e485ada721d0fd6fc94f6980d3",
+      "editableSHA256": "464d8a1c021c9ce3f2d07c3fe1d6f7224ef8a4868fb13004f6a148aed82f4177",
+      "pdfSHA256": "f1a1b9f6645a08b3c3f2a34c7d1d700cff679ce7aac6f4e5ba4ec628458994bb",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "First section.\n"
+        },
+        {
+          "size": [
+            792.0,
+            612.0
+          ],
+          "text": "Second section.\n"
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Third section.\n"
+        }
+      ],
+      "orientations": [
+        "portrait",
+        "landscape",
+        "portrait"
+      ],
+      "margin": 72
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "5a9b013ddf6be3146ce758e8f3af3e6a5bcf768965f7432ba5c7400fc40b9227",
+      "editableSHA256": "ab838bc121964550b3f90ea53b2c01a6ec3c99dfebeedf84eaae1ce75330c3ca",
+      "pdfSHA256": "083d27f09335512566e8a3ec81dc1c547eb14a1558ce983c09a142148b709db9",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho \nsigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "portrait"
+      ],
+      "margin": 56.7
+    },
+    {
+      "name": "odt-landscape-flag",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\lndscpsxn\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "f173b47aa1101e05e8d705002c6883c1ff4cb6a48b235aac6536def0431afb86",
+      "editableSHA256": "07c2e30398cf7cfeb63a2fb172c87596af9360ee398437b65ee7bcb1e9abf58e",
+      "pdfSHA256": "cf0feebc4434f33330ee3bb5c6de2445fd769f5cb25c0c6280f9d13750584e9f",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho \nsigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 56.7
+    },
+    {
+      "name": "odt-landscape",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\lndscpsxn\\pgwsxn15840\\pghsxn12240\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "73a6ccb6fed4c1c4395bb2f411ae8687a76832fa97df865af16ad0ef8efa20e5",
+      "editableSHA256": "968948fbd842f6a5f8836603c0bde4d45c00abf40d9b0211be6cb37f10325dfb",
+      "pdfSHA256": "ccecc7c2384b6531961faf1bb7a9d7979a1dfcb7052337b33153c4b7c550aa88",
+      "pages": [
+        {
+          "size": [
+            792.0,
+            612.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 56.7
+    },
+    {
+      "name": "odt-landscape-flag-global",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\landscape\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "b2a9b8423fd161b9c4450151d138df85696f131cf18c03870c5ac0aa5f99c63a",
+      "editableSHA256": "1e1ea8a95360576995a2c2c94c6f798c6475f404a237d1b3cfd148154c9d6045",
+      "pdfSHA256": "00d5184ec5508c46733abd5022c35a993db1d639f97414ba49dfc84dc0a4a4af",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho \nsigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 56.7
+    },
+    {
+      "name": "odt-landscape-global",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\landscape\\paperw15840\\paperh12240\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "94e226e7eba0b4b38c72b803756de13ec08ae90e4815c7a19c37d457bd31453c",
+      "editableSHA256": "0e3b22870f5ed918aeafaec680bd85dde86ebe7667a7606ff5cd62980defa95e",
+      "pdfSHA256": "ad9c8b1d4adeeb320a36344183af7bd6d2e71de51d3cd4ad555414b13ca887fd",
+      "pages": [
+        {
+          "size": [
+            792.0,
+            612.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n"
+        }
+      ],
+      "orientations": [
+        "landscape"
+      ],
+      "margin": 56.7
+    },
+    {
+      "name": "odt-sections-landscape",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\par\\sect\\sectd\\sbkpage\\lndscpsxn\\pgwsxn15840\\pghsxn12240\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 Third section.\\par}",
+      "inputSHA256": "cee5936f18aa5c4870550bdc5d4c842284c48e22641dc0d637ac2b470e7ced50",
+      "editableSHA256": "3eba9765a6a481a704310d494164e173b18fa42cc463a6c0499199616960ed40",
+      "pdfSHA256": "1d8cee90ae64758680a3382b855d3d63a4078c27745958f0c8b6a586883e0800",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "First section.\n"
+        },
+        {
+          "size": [
+            792.0,
+            612.0
+          ],
+          "text": "Second section.\n"
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Third section.\n"
+        }
+      ],
+      "orientations": [
+        "portrait",
+        "landscape",
+        "portrait"
+      ],
+      "margin": 56.7
+    }
+  ]
+}

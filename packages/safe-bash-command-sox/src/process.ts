@@ -136,7 +136,8 @@ export function processAudio(
         if (outputIndex !== undefined && channel[frame]! >= outputClipThreshold)
           outputClips[outputIndex] = outputClips[outputIndex]! + 1;
       }
-    if (clipped && effect && warnings) {
+    // Native overdrive saturates with a dummy clip counter and reports no effect clips.
+    if (clipped && effect && effect !== "overdrive" && warnings) {
       memory.reserve(512);
       stderr += `sox WARN ${effect}: ${effect} clipped ${clipped} samples; decrease volume?\n`;
     }

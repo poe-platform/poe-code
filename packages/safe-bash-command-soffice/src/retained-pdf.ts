@@ -190,12 +190,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
-      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction, line.bidi.paragraphFont, true, true);
+      // Keep one pending span per painted line. Gaps and line wraps end it;
+      // formatting changes within the same hyperlink only extend its bounds.
+      let link: {uri: {position: number; size: number}; rect: [number, number, number, number]} | undefined;
+      const finishLink = async () => {
+        if (link) await pdf.link(link.uri, link.rect);
+        link = undefined;
+      };
+      const selection = async (uri: {position: number; size: number} | undefined, rect: readonly number[]) => {
+        if (link?.uri.position !== uri?.position || link?.uri.size !== uri?.size) await finishLink();
+        if (!uri) return;
+        if (link) link.rect = [Math.min(link.rect[0], rect[0]!), Math.min(link.rect[1], rect[1]!), Math.max(link.rect[2], rect[2]!), Math.max(link.rect[3], rect[3]!)];
+        else link = {uri, rect: [rect[0]!, rect[1]!, rect[2]!, rect[3]!]};
+      };
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles.map(style => ({...style, uri: style.storyHref})), false, signal, line.bidi.direction, line.bidi.paragraphFont, true, true);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan, shaped = noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions));
         await pdf.append("BT\n");
         await pdf.shapedLine(shaped, left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0, line.direction === "ltr" && !!text.bodyTextOriginOffset && shaped.glyphs.some(glyph => !!glyph.bidiOriginOffset)
-          && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")));
+          && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")), selection);
         await pdf.append("ET\n");
       }
       // Only an ordinary isolated note span follows drawTextLine's local text frame.
@@ -204,6 +217,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && line.runs.every(run => "text" in run && run.tabWidth === undefined);
       for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
         if (!("text" in run)) {
+          await finishLink();
           await paintImage({...run.image, width: run.width, height: run.height}, left + run.x, baselines[index]! + run.height + 0.05);
           continue;
         }
@@ -264,6 +278,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         const advance = await paint();
         await pdf.append("ET\n");
+        if (style.storyHref) {
+          const ascent = docxParagraphAscent(size, style.bold, style.italic, style.fontFamily);
+          const height = docxFontHeight(size, style.bold, style.italic, style.fontFamily);
+          await selection(style.storyHref, rotation
+            ? [left + run.x, baseline - rotation.descent, left + run.x + rotation.width, baseline + rotation.ascent]
+            : [paintX, baseline + ascent - height, paintX + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance), baseline + ascent]);
+        } else await finishLink();
         if (style.emphasis) {
           let x = left + run.x, previous = "";
           for (const character of run.text) {
@@ -331,6 +352,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         await pdf.append(rotation ? "Q\nQ\n" : "Q\n");
       }
+      await finishLink();
     }
     pageNotes = [];
   };

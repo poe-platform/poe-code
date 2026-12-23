@@ -1,0 +1,90 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten; d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+  "proof": "Recorded RTF reference roundtrips match direct DOCX pages. Adding only scoped outl to the six enabled cases makes whole-page pixels exact at 144 DPI.",
+  "cases": [
+    {
+      "name": "body-on",
+      "story": "body",
+      "sha256": "4267dfd6aefaae5712ec8ad29115b4ef1eb7d901d52cfaf1f69c81085feea4b0",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\outl\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n"
+    },
+    {
+      "name": "body-off",
+      "story": "body",
+      "sha256": "7ad89801e494177cf1d142e95a2f8198f23d2a43a11b539cea3d42d1547682c0",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\outl0\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n"
+    },
+    {
+      "name": "body-inherited",
+      "story": "body",
+      "sha256": "f576cf535d42a5d28e19bc6fd9b6bc4095120752891be16a67dc189407179cd1",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\outl\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n"
+    },
+    {
+      "name": "body-inherited-reset",
+      "story": "body",
+      "sha256": "8bad3c7750747c5e2bb866f39d0f7d5699081e2f75fa2f2a748650517ef04c33",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\outl\\cf17\\outl0\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n"
+    },
+    {
+      "name": "header-on",
+      "story": "header",
+      "sha256": "ea49c0afc6e6cb1b58c0a6daef37a203467a1ef197f810c6158af42cf85f0757",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\outl\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "header-off",
+      "story": "header",
+      "sha256": "35f2680fd8d89eae5ce6c6295512c8ee9f1ffb85acf568a1dcd9d77f2339d310",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\outl0\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "header-inherited",
+      "story": "header",
+      "sha256": "e87ddf40897f78001e691eda2dc8008b054a32da4f91907e063080c5dfff7f34",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\outl\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "header-inherited-reset",
+      "story": "header",
+      "sha256": "f5b493e9364c7a32bfefd3d0ab8e31264ea01421797aceefd1f1558e2d6b424f",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\outl\\cf17\\outl0\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "footer-on",
+      "story": "footer",
+      "sha256": "e6e49bcf98d39f0f8698cd88d4987a77f6cdd06c9094f4787f0f515be083c84c",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\outl\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "footer-off",
+      "story": "footer",
+      "sha256": "f22fd599cc048fbbad83346c9ed4631c082622550d67108bbf81548c6778396a",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\outl0\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "footer-inherited",
+      "story": "footer",
+      "sha256": "ae9ce6552d3d9b36f6e7aa72e4028f13351006255cf57d6e72c7e2f0994d2cbf",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\outl\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "footer-inherited-reset",
+      "story": "footer",
+      "sha256": "ef44946b5df527c3095b233a7875105d278ecedb668ca1d412bded75912a4b22",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\outl\\cf17\\outl0\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    }
+  ]
+}

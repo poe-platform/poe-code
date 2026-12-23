@@ -329,7 +329,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
-          properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
+          properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.outline ? "\\outl" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
           if (ruby && !ruby.started) {
             // Writer puts the base style on the field, with annotation text in
             // the EQ instruction. Keep the two ranges separate in paged storage.
@@ -456,7 +456,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.highlight ? `\\highlight${await colors.get(0xffff00n)}` : ""}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}\\fs${(part.size ?? defaultSize) * 2}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
+        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.highlight ? `\\highlight${await colors.get(0xffff00n)}` : ""}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.outline ? "\\outl" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}\\fs${(part.size ?? defaultSize) * 2}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
         if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
           if (part.sequence) instruction = part.formulaFromCache && part.numberFormat === undefined

@@ -43,7 +43,7 @@ for (const chunks of [["x\na\n"], ["x\n", "a\n"], ["x", "\n", "a", "\n"]]) {
     const result = await csvgrep(f.context);
     assert.equal(result.exitCode, 1);
     assert.equal(f.state().output, "x\n");
-    assert.equal(f.state().error, "error: I/O operation on closed file\n");
+    assert.equal(f.state().error, "ValueError: I/O operation on closed file.\n");
     assert.equal(result.accounting.inputBytes, 4);
     assert.equal(result.accounting.setEntries, 1);
     assert.equal(result.accounting.retainedBytes, 0);
@@ -60,6 +60,7 @@ test("SDK shared stdin and explicit CSV stdin use the same sequencing", async ()
   const result = await csvgrep(f.context, { columns: "x", file: "-", filePath: "-" });
   assert.equal(result.exitCode, 1);
   assert.equal(f.state().output, "x\n");
+  assert.equal(f.state().error, "ValueError: I/O operation on closed file.\n");
   assert.equal(f.state().closes, 1);
 });
 
@@ -111,6 +112,8 @@ test("cancellation during match stdin closes the shared producer once", async ()
 });
 
 for (const [input, args, output] of [
+  ["x,y\n", ["-c", "1", "-f", "-"], "x,y\n"],
+  ["x,y\na,b\n", ["-c", "1", "-f", "-"], "x,y\n"],
   ["x", ["-cx", "-f-"], "x\n"],
   ["a\na\n", ["-c1", "-H", "-f-"], "a\na\n"],
   ['"x\ny"\na\n', ["-c1", "-f-"], '"x\ny"\n'],
@@ -119,7 +122,7 @@ for (const [input, args, output] of [
   const result = await csvgrep(f.context);
   assert.equal(result.exitCode, 1);
   assert.equal(f.state().output, output);
-  assert.equal(f.state().error, "error: I/O operation on closed file\n");
+  assert.equal(f.state().error, "ValueError: I/O operation on closed file.\n");
   assert.equal(f.state().closes, 1);
 });
 

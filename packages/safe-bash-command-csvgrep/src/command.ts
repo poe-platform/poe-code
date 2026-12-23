@@ -626,6 +626,11 @@ export async function csvgrep(
         () => Boolean(options.names && headers !== undefined)
       );
       if (!options.names || headers === undefined) await deliver(parser.end());
+      if (headers !== undefined && closeStdin) {
+        await flushStdout();
+        await write("ValueError: I/O operation on closed file.\n", true);
+        return { exitCode: 1, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
+      }
       if (headers === undefined) {
         if (options.names) {
           await write("StopIteration: \n", true);
@@ -633,7 +638,7 @@ export async function csvgrep(
         }
         if (!closeStdin) await prepareMatcher();
         await write(serializeRow([], b));
-      } else if (closeStdin) throw new CsvError("INPUT", "I/O operation on closed file");
+      }
       await flushStdout();
       return { exitCode: 0, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
     } catch (error) {

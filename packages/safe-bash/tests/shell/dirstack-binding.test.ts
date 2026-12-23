@@ -57,7 +57,7 @@ for (const [change, expected] of [
   ["popd >/dev/null", "/saved:"],
   ["dirs -c", "/one:"],
   ["DIRSTACK[1]=/two", "/one:/two"],
-  ["DIRSTACK=(changed wrong)", "/one:/saved"],
+  ["DIRSTACK=(changed wrong)", "/one:wrong"],
   ['unset "DIRSTACK[1]"', "/one:/saved"],
   ["unset DIRSTACK; DIRSTACK=(ordinary saved)", "ordinary:saved"],
   ['f() { local DIRSTACK=(local other); : "${DIRSTACK[1]}"; }; f', "/one:/saved"],

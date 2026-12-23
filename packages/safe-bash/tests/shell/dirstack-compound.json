@@ -1,0 +1,74 @@
+[
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=(one two three); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p; say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ two three>:3:0 1 2\n/\ntwo\nthree\n0:</>:</ two three>:3:0 1 2\n/\ntwo\nthree\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; unset DIRSTACK; DIRSTACK=(a b c); DIRSTACK=(one two three); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p; say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:<one>:<one two three>:3:0 1 2\n/\n/two\n/one\n0:<one>:<one two three>:3:0 1 2\n/\n/two\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=([2]=second); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p; say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /two second>:3:0 1 2\n/\n/two\nsecond\n0:</>:</ /two second>:3:0 1 2\n/\n/two\nsecond\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; unset DIRSTACK; DIRSTACK=(a b c); DIRSTACK=([2]=second); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p; say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:<>:<second>:1:2\n/\n/two\n/one\n0:<>:<second>:1:2\n/\n/two\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=(ignored changed); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ changed /one>:3:0 1 2\n/\nchanged\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=(ignored two three excess); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ two three>:3:0 1 2\n/\ntwo\nthree\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=(); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /two /one>:3:0 1 2\n/\n/two\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=(ignored); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /two /one>:3:0 1 2\n/\n/two\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=([1]=first next); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ first next>:3:0 1 2\n/\nfirst\nnext\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; i=0; DIRSTACK=([++i]=first next); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ first next>:3:0 1 2\n/\nfirst\nnext\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=([1]+=suffix); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ suffix /one>:3:0 1 2\n/\nsuffix\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK+=(excess); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /two /one>:3:0 1 2\n/\n/two\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK+=([1]+=suffix); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /twosuffix /one>:3:0 1 2\n/\n/twosuffix\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK+=([1]+=x [1]+=y); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /twoy /one>:3:0 1 2\n/\n/twoy\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; DIRSTACK=([1]=first [2]=\"${DIRSTACK[1]}\"); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ first /two>:3:0 1 2\n/\nfirst\n/two\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; declare -a DIRSTACK=(ignored two three); say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ two three>:3:0 1 2\n/\ntwo\nthree\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; f() { local DIRSTACK=(local other); }; f; say \"$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}\"; dirs -l -p",
+    "stdout": "0:</>:</ /two /one>:3:0 1 2\n/\n/two\n/one\n"
+  },
+  {
+    "source": "pushd -n /one >/dev/null; pushd -n /two >/dev/null; readonly -a DIRSTACK=(ignored two three); say \"${DIRSTACK[*]}\"; dirs -l -p",
+    "stdout": "/ two three\n/\ntwo\nthree\n"
+  }
+]

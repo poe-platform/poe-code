@@ -4037,8 +4037,8 @@ export class Runtime {
       await released;
     } finally { try { await staged?.release(); await operation.close(); } finally { holding.release(); } }
   }
-  private assertArrayWritable(state: State, name: string, origin: "assignment" | "declaration" = "assignment"): void {
-    if (!state.readonlyVariables?.has(name)) return;
+  private assertArrayWritable(state: State, name: string, origin: "assignment" | "declaration" | "dynamic" = "assignment"): void {
+    if (origin === "dynamic" || !state.readonlyVariables?.has(name)) return;
     throw new DiscardCommandFailure(name, 1, origin);
   }
   async arrayZero(state: State, name: string, io: IO, expand: () => Promise<ShellValue | undefined>, append = false, freeze = false, origin: "assignment" | "getopts" = "assignment"): Promise<void> {
@@ -4162,8 +4162,31 @@ export class Runtime {
     return binding.keyIndex(resolvedValue, owner, this.signal, create !== false);
   }
 
+  private async writeDirectoryStackEntry(state: State, io: IO, index: ArrayIndex, path: string, origin: "assignment" | "declaration" | "dynamic"): Promise<void> {
+    const tail = state.directoryStack;
+    if (!tail || typeof index !== "number" || index <= 0 || index >= tail.entries.length) return;
+    const work = new DirectoryStackWork("DIRSTACK", this.signal, io.stdout, this.budget);
+    try {
+      const removedBytes = await work.scan(directoryStackEntry(tail, index - 1)!, "path");
+      const addedBytes = await work.scan(path, "path");
+      const bytes = tail.bytes - removedBytes + addedBytes;
+      if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
+      await work.charge(1);
+      await work.flushWork();
+      this.assertArrayWritable(state, "DIRSTACK", origin);
+      // Detach shared entries only when this state first writes a slot.
+      const currentEntries = stateMonitor(state)!.raw.directoryStack!.entries;
+      const entries = sharedDirectoryStackEntries.has(currentEntries) ? [...currentEntries] : currentEntries;
+      // Publish first so a rejected mutation leaves the slot intact and a
+      // successful write invalidates the cached DIRSTACK binding.
+      state.directoryStack = { entries, head: tail.head, bytes };
+      entries[(tail.head + index) % entries.length] = path;
+    } finally { await work.flushWork(); }
+  }
   tryFastArrayAssignmentSync(..._args: any[]): boolean { return false; }
-  async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "local" | "printf" | "read" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
+  async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "local" | "printf" | "read" | "dynamic" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
+    const dynamic = origin === "dynamic";
+    if (dynamic) skipSyncFastPath = true;
     const local = origin === "local";
     if (origin === "local") { origin = "declaration"; skipSyncFastPath = true; }
     const printf = origin === "printf";
@@ -4207,25 +4230,8 @@ export class Runtime {
         let value = concatShellValues(fields, io[valueScope]);
         if (previous !== undefined && !state.variableAttributes?.get(name)?.includes("i")) value = await this.arrayJoin(operation, [previous, value], "");
         value = await this.attributeValue(state, name, value, io, "assignment", previous);
-        const path = shellValueText(value);
-        const work = new DirectoryStackWork(name, this.signal, io.stdout, this.budget);
-        try {
-          const removedBytes = await work.scan(directoryStackEntry(tail, index - 1)!, "path");
-          const addedBytes = await work.scan(path, "path");
-          const bytes = tail.bytes - removedBytes + addedBytes;
-          if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
-          await work.charge(1);
-          await work.flushWork();
-          this.assertArrayWritable(state, name, origin);
-          // Detach shared entries only when this state first writes a slot.
-          const currentEntries = stateMonitor(state)!.raw.directoryStack!.entries;
-          const entries = sharedDirectoryStackEntries.has(currentEntries) ? [...currentEntries] : currentEntries;
-          // Publish first: a rejected state mutation must leave the slot intact.
-          // The new record also invalidates the cached DIRSTACK binding.
-          state.directoryStack = { entries, head: tail.head, bytes };
-          entries[(tail.head + index) % entries.length] = path;
-          if (declaration) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
-        } finally { await work.flushWork(); }
+        await this.writeDirectoryStackEntry(state, io, index, shellValueText(value), origin);
+        if (declaration) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
         return;
       }
       // A new local chooses its own kind, while initializer words still read
@@ -4332,6 +4338,31 @@ export class Runtime {
         const fields = await this.valueWord(entry.value, state, io, entry.index === undefined, false, false, false, undefined, false, entry.index === undefined, entry.index === undefined ? undefined : 0);
         operation.reserve({ metadata: 32, slots: 1, work: 1 });
         expandedEntries.push({ entry, fields });
+      }
+      if (name === "DIRSTACK" && !state.dirstackDisabled && !local && !dynamic && assignment.kind === "compound") {
+        // Compound writes expand against the original stack and replace only
+        // explicitly supplied saved slots. Neither replacement nor append grows it.
+        const length = state.directoryStack?.entries.length ?? 1;
+        const maximum = assignment.append ? length - 1 : -1;
+        let cursor: ArrayIndex = assignment.append ? length : 0;
+        staged = IndexedBinding.create(operation);
+        for (const { entry, fields } of expandedEntries) {
+          if (entry.index) cursor = (await this.arrayIndex(undefined, entry.index, state, io, operation, true, maximum))!;
+          const values = entry.index ? [concatShellValues(fields, io[valueScope])] : fields;
+          for (let value of values) {
+            if (typeof cursor === "number" && cursor > 0 && cursor < length) {
+              const previous = assignment.append && entry.append ? directoryStackEntry(state.directoryStack!, cursor - 1)! : undefined;
+              if (previous !== undefined && !state.variableAttributes?.get(name)?.includes("i")) value = await this.arrayJoin(operation, [previous, value], "");
+              value = await this.attributeValue(state, name, value, io, "assignment", previous);
+              const token = await valueToken(staged.owner, value, this.signal);
+              try { staged.insert(cursor, token); } catch (error) { token.release(); throw error; }
+            }
+            cursor = arrayIndexValue(BigInt(cursor) + 1n);
+          }
+        }
+        for (const [index, entry] of staged.values) await this.writeDirectoryStackEntry(state, io, index, entry.text!.value, origin);
+        if (declaration) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
+        return;
       }
       current = local ? undefined : store.get(name);
       initialMaximum = local ? -1 : current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
@@ -12106,7 +12137,7 @@ export class Runtime {
         if ((argument - offset + 1) % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
         let name = args[argument]!;
         const resolvedName = dereference && !functions ? this.referenceName(state, name) : name;
-        const fallbackFunction = !variables && dereference && hasShellFunction(state, name)
+        const fallbackFunction = !variables && dereference && resolvedName !== "BASH_SOURCE" && hasShellFunction(state, name)
           && !Object.hasOwn(state.variables, resolvedName) && !arrayStore(state)?.get(resolvedName)
           && !state.exported.has(resolvedName) && !state.variableAttributes?.has(resolvedName)
           && !state.readonlyVariables?.has(resolvedName) && !state.locals.some(frame => frame.has(resolvedName));
@@ -12128,6 +12159,11 @@ export class Runtime {
           const selector = selected[2]!;
           if (state.readonlyVariables?.has(base)) {
             await this.diagnostic(context, state.extensions?.syntax.indexedDeclarations?.includes("readonly") ? `unset: ${base}: cannot unset: readonly variable` : "indexed array: readonly binding");
+            status = 1;
+            continue;
+          }
+          if (base === "BASH_SOURCE") {
+            await this.diagnostic(context, `unset: ${base}: cannot unset`);
             status = 1;
             continue;
           }
@@ -12176,6 +12212,11 @@ export class Runtime {
         }
         if (!/^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(name)) { await writeDiagnostic(stderr, `unset: ${name}: not a valid identifier\n`); status = 1; continue; }
         const resolved = dereference ? this.referenceName(state, name) : name;
+        if (resolved === "BASH_SOURCE") {
+          await this.diagnostic(context, `unset: ${args[argument]}: cannot unset`);
+          status = 1;
+          continue;
+        }
         if (!dereference && !state.variableAttributes?.get(name)?.includes("n")) continue;
         if (state.readonlyVariables?.has(resolved)) { await this.diagnostic(context, `unset: ${resolved}: cannot unset: readonly variable`); status = 1; continue; }
         // Eval prefixes are removable environments, below any locals created
@@ -12647,7 +12688,7 @@ export class Runtime {
       if (!synchronized || synchronized.cwd !== cwd || synchronized.stack !== stack || synchronized.version !== binding!.version) {
         const entries = [cwd, ...stack ? directoryStackEntries(stack) : []];
         if (!binding || binding.values.size !== entries.length || entries.some((entry, index) => binding!.get(index) !== entry)) {
-          await this.arrayAssignment({ kind: "compound", name: part.name, append: false, entries: entries.map(value => ({ value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] } })) }, state, io);
+          await this.arrayAssignment({ kind: "compound", name: part.name, append: false, entries: entries.map(value => ({ value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] } })) }, state, io, undefined, "dynamic");
           binding = arrayStore(state)!.get(part.name)!;
         }
         synchronizedDirectoryStacks.set(binding, { cwd, stack, version: binding.version });

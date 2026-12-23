@@ -1,0 +1,79 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSha256": "a5a97823ee7a0a79b0361be6b23fcbb4d443304edddcdfb61ec25674e7506bec",
+  "validation": "Public createSofficeCommand DOCX-to-ODT, then direct WASM ODT-to-PDF with UseLosslessCompression=true, compared with recorded direct WASM DOCX-to-PDF at 144 DPI. All two-page exports retain exact full-page pixels and text geometry. Original 80x40 RGBA PNG has 2400 opaque and 800 transparent pixels; frame is 48x24pt.",
+  "cases": [
+    {
+      "story": "header",
+      "mode": "plain",
+      "differentPixels": [
+        0,
+        0
+      ],
+      "textGeometryExact": true,
+      "inputSha256": "e2b4992ddf93d6ad1da43d813f1a19914dec734916e3f6839386af08e5a86f7a",
+      "pngSha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218",
+      "contrast": null
+    },
+    {
+      "story": "header",
+      "mode": "contrast-up",
+      "differentPixels": [
+        0,
+        0
+      ],
+      "textGeometryExact": true,
+      "inputSha256": "0586c2c7260b8557b9711b846a3bd9fee3c1056f66aa5f4d798000fafcca21d5",
+      "pngSha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218",
+      "contrast": "20%"
+    },
+    {
+      "story": "header",
+      "mode": "contrast-down",
+      "differentPixels": [
+        0,
+        0
+      ],
+      "textGeometryExact": true,
+      "inputSha256": "a295137655c0b914a70f85593371d90dce0cc8134cad6f4147cefafb08d65284",
+      "pngSha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218",
+      "contrast": "-20%"
+    },
+    {
+      "story": "footer",
+      "mode": "plain",
+      "differentPixels": [
+        0,
+        0
+      ],
+      "textGeometryExact": true,
+      "inputSha256": "2726fe302e7f12ae1cea11853ccb24f2e03d534ba7fad965ff7a6b0cf06e3fdb",
+      "pngSha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218",
+      "contrast": null
+    },
+    {
+      "story": "footer",
+      "mode": "contrast-up",
+      "differentPixels": [
+        0,
+        0
+      ],
+      "textGeometryExact": true,
+      "inputSha256": "1e578a2c6586fd52f1009b4731721a24f45a0f3c550b4c5130f2145b77583b62",
+      "pngSha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218",
+      "contrast": "20%"
+    },
+    {
+      "story": "footer",
+      "mode": "contrast-down",
+      "differentPixels": [
+        0,
+        0
+      ],
+      "textGeometryExact": true,
+      "inputSha256": "02f48017ca0d29e2402577022316e38df0690eb9eccf5bb23929f81b48fe7b83",
+      "pngSha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218",
+      "contrast": "-20%"
+    }
+  ]
+}

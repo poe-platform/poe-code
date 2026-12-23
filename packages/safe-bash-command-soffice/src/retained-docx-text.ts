@@ -55,6 +55,7 @@ import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import {docxImageEffects} from "./docx-image-effects.js";
 import {docxImageBrightness} from "./docx-image-brightness.js";
+import {docxImageContrast} from "./docx-image-contrast.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import {docxImageThreshold} from "./docx-image-threshold.js";
@@ -2391,7 +2392,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(story, drawing) : undefined;
                     if (documentBlocks.preserveTextCase && monochromeThreshold !== undefined) colorMode = "mono";
                     const brightness = await docxImageBrightness(story, drawing);
-                    content.addImage({...media, monochromeThreshold, colorMode, brightness}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
+                    const contrast = pdf ? undefined : await docxImageContrast(story, drawing);
+                    content.addImage({...media, monochromeThreshold, colorMode, brightness, contrast}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {
@@ -3358,21 +3360,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
             const brightness = await docxImageBrightness(xml, drawing);
-            let contrast: number | undefined;
-            for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
-              for await (const luminance of xml.elements(blip.open + 1, blip.end, ["lum"], true)) {
-                const range = await xml.attribute(luminance, "contrast");
-                if (!range) continue;
-                if (range.length > 64) throw new Error("Invalid DOCX picture contrast");
-                let text = "";
-                for await (const bytes of xml.xml.value(range, true)) text += new TextDecoder().decode(bytes);
-                text = text.trim();
-                const digits = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
-                const value = Number(text);
-                if (!digits || [...digits].some(c => c < "0" || c > "9") || !Number.isInteger(value) || value < -100000 || value > 100000)
-                  throw new Error("Invalid DOCX picture contrast");
-                contrast = value;
-              }
+            const contrast = await docxImageContrast(xml, drawing);
             const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(xml, drawing) : undefined;
             let colorMode: RetainedImage["colorMode"];
             for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))

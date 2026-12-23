@@ -93,10 +93,15 @@ it.each([
   }
 });
 
-it.each(annotated.cases)("renders native annotations and preserves silent PCM: $name", async (fixture) => {
+it.each([
+  ...annotated.cases.map(fixture => ({ ...fixture, suppressAxes: false })),
+  { ...annotated.cases[0]!, name: "suppressed axes", suppressAxes: true,
+    rgbSha256: "e5d1808e9b89d08f5274d2b915d2a5f2c1d6d5d056454efb646249829ffa5559" }
+])("renders native annotations and preserves silent PCM: $name", async (fixture) => {
   const channels = [new Float64Array(fixture.frames)];
   const result = await run(["spectrogram", "-x", String(fixture.width), "-y", String(fixture.height),
-    "-o", "spectrum.png", ...(fixture.light ? ["-l"] : [])], {}, channels, fixture.rate);
+    "-o", "spectrum.png", ...(fixture.light ? ["-l"] : []), ...(fixture.suppressAxes ? ["-a"] : [])],
+  {}, channels, fixture.rate);
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.audio)).toEqual({ sampleRate: fixture.rate, channels });
   const png = Buffer.from(result.png);
@@ -120,6 +125,17 @@ it.each(annotated.cases)("renders native annotations and preserves silent PCM: $
   // Recorded Ubuntu SoX 14.4.2+git20190427-4build4; includes every
   // axis, tick, label, color-scale and "Created by SoX" footer pixel.
   expect(createHash("sha256").update(rgb).digest("hex")).toBe(fixture.rgbSha256);
+});
+
+it("accepts axis suppression in raw mode without changing pixels or audio", async () => {
+  const channels = [new Float64Array(800)];
+  const args = ["spectrogram", "-r", "-x", "100", "-y", "65", "-o", "spectrum.png"];
+  const baseline = await run(args, {}, channels);
+  const suppressed = await run([...args, "-a"], {}, channels);
+  expect(baseline.exitCode, baseline.stderr).toBe(0);
+  expect(suppressed.exitCode, suppressed.stderr).toBe(0);
+  expect(suppressed.png).toEqual(baseline.png);
+  expect(suppressed.audio).toEqual(baseline.audio);
 });
 
 it("preserves the neighboring trim-only identity", async () => {

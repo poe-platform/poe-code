@@ -17,7 +17,7 @@ function ticks(end: number, count: number) {
 
 export function spectrogramAxes(
   raster: Uint8Array, width: number, height: number, duration: number, sampleRate: number, maximum: number, quantisation: number,
-  checkpoint: () => void
+  suppressAxes: boolean, checkpoint: () => void
 ): void {
   const columns = width + 144, rows = height + 78;
   const pixel = (x: number, y: number, color: number) => {
@@ -38,14 +38,16 @@ export function spectrogramAxes(
   };
 
   text("Created by SoX", 1, 12, 1);
-  for (let x = 57; x <= 58 + width; x++) {
-    if (x % 1024 === 0) checkpoint();
-    pixel(x, 47, 3);
-    pixel(x, 48 + height, 3);
-  }
-  for (let y = 48; y < 48 + height; y++) {
-    pixel(57, y, 3);
-    pixel(58 + width, y, 3);
+  if (!suppressAxes) {
+    for (let x = 57; x <= 58 + width; x++) {
+      if (x % 1024 === 0) checkpoint();
+      pixel(x, 47, 3);
+      pixel(x, 48 + height, 3);
+    }
+    for (let y = 48; y < 48 + height; y++) {
+      pixel(57, y, 3);
+      pixel(58 + width, y, 3);
+    }
   }
   const time = ticks(duration, Math.floor(width / 27));
   const timeLabel = `Time (${time.prefix}s)`;
@@ -53,7 +55,7 @@ export function spectrogramAxes(
   for (let tick = 0; tick <= time.limit; tick += time.step) {
     checkpoint();
     const x = Math.round(tick / time.limit * width);
-    for (let length = 0; length < 3; length++) {
+    for (let length = 0; length < (suppressAxes ? 2 : 3); length++) {
       pixel(57 + x, 47 - length, 3);
       pixel(57 + x, 48 + height + length, 3);
     }
@@ -68,7 +70,7 @@ export function spectrogramAxes(
   for (let tick = 0; tick <= frequency.limit; tick += frequency.step) {
     checkpoint();
     const y = 48 + Math.round(tick / frequency.limit * (height - 1));
-    for (let length = 0; length < 3; length++) {
+    for (let length = 0; length < (suppressAxes ? 2 : 3); length++) {
       pixel(57 - length, y, 3);
       pixel(58 + width + length, y, 3);
     }

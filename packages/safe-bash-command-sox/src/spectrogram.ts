@@ -21,11 +21,13 @@ export function spectrogram(
   let adjustment = 0;
   let maximum = 0;
   let slack = false;
+  let suppressAxes = false;
   let start = 0, permutation = 0, quantisation = 249;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === "-r") raw = true;
+    else if (option === "-a") suppressAxes = true;
     else if (option === "-l") light = true;
     else if (option === "-h") highColour = true;
     else if (option === "-s") slack = true;
@@ -171,7 +173,7 @@ export function spectrogram(
       }
     }
     if (!raw) spectrogramAxes(raster, width, height, width * step * blockSteps / pcm.sampleRate,
-      pcm.sampleRate, maximum, quantisation, () => { signal?.throwIfAborted(); charge(0); });
+      pcm.sampleRate, maximum, quantisation, suppressAxes, () => { signal?.throwIfAborted(); charge(0); });
     signal?.throwIfAborted();
     const output = memory.allocate(length, () => new Uint8Array(length));
     bytes = output;

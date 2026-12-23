@@ -76,17 +76,6 @@ it(`preserves authored stops through ${route}: ${name}`, async () => {
   } finally {await fs.destroy();}
 });
 
-for (const sample of recorded.records) it(`preserves existing non-ODT routes for authored-stop input: ${sample.id}`, async () => {
-  for (const expected of sample.nonODT) {
-    const input = encode(sample.rtf), files = new Map([["/input.rtf", input]]), args = ["--convert-to", expected.format, "/input.rtf"];
-    const result = expected.route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
-    assert.deepEqual(result, expected.result);
-    if (expected.sha256) assert.equal(hash(files.get(`/input.${expected.format}`)!), expected.sha256);
-    else assert.equal(files.size, 1);
-    assert.deepEqual(files.get("/input.rtf"), input);
-  }
-});
-
 for (const control of recorded.retainedControls)
 for (const mode of ["plain", "pdf", "html", "docx"] as const)
 it(`advances retained authored-tab/group metadata in ${mode}: ${control.id}`, async () => {

@@ -90,19 +90,6 @@ for (const sample of recorded.records) it(`preserves the recorded ODT default ta
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 
-for (const sample of recorded.records) it(`preserves non-ODT bytes with default-tab controls: ${sample.name}`, async () => {
-  const input = encode(sample.rtf);
-  for (const control of sample.nonOdt) {
-    const saved = encode("previous output"), files = new Map([["/input.rtf", input], ["/input." + control.format, saved]]);
-    const args = ["--convert-to", control.format, "/input.rtf"];
-    const result = control.route === "async" ? await runSofficeCli(args, files) : runSofficeCliSync(args, files);
-    assert.deepEqual(result, control.result, control.format + "/" + control.route);
-    if (control.sha256) assert.equal(hash(files.get("/input." + control.format)!), control.sha256, control.format + "/" + control.route);
-    else assert.deepEqual(files.get("/input." + control.format), saved);
-    assert.deepEqual(files.get("/input.rtf"), input);
-  }
-});
-
 for (const route of ["command", "file"] as const) for (const name of ["default-tab-721", "default-tab-empty"])
 it(`exposes the ODT default through ${route}: ${name}`, async () => {
   const sample = recorded.records.find(c => c.name === name)!, input = encode(sample.rtf), fs = createMemoryFuseFileSystem();

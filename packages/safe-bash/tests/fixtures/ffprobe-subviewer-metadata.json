@@ -1,0 +1,46 @@
+{
+  "input": "[INFORMATION]\n[TITLE]Local fixture\n[AUTHOR]Local author\n[END INFORMATION]\n[SUBTITLE]\n[COLF]&HFFFFFF,[STYLE]no,[SIZE]20,[FONT]Arial\n00:00:01.00,00:00:02.00\nHello world\n\n00:00:03.00,00:00:04.50\nSecond line\n",
+  "expected": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "subviewer",
+        "codec_type": "subtitle",
+        "time_base": "1/1000",
+        "start_pts": 1000,
+        "start_time": "1.000000",
+        "nb_read_packets": "2"
+      }
+    ],
+    "format": {
+      "format_name": "subviewer",
+      "tags": {
+        "title": "Local fixture"
+      }
+    },
+    "packets": [
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 1000,
+        "pts_time": "1.000000",
+        "duration": 1000,
+        "duration_time": "1.000000",
+        "size": "11",
+        "data_hash": "MD5:3e25960a79dbc69b674cd4ec67a72c62"
+      },
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 3000,
+        "pts_time": "3.000000",
+        "duration": 1500,
+        "duration_time": "1.500000",
+        "size": "11",
+        "data_hash": "MD5:c5e37a8173fb1e56748d5d35b25e1a8b"
+      }
+    ]
+  }
+}

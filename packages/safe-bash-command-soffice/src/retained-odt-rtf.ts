@@ -1,3 +1,4 @@
+import {rtfLanguageId} from "./rtf-languages.js";
 import { writeRtfComment } from "./retained-rtf-comments.js";
 import {docxPageNumberFormats} from "./docx-page-size.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -112,6 +113,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 12) * 2)}\\f${Math.max(0, bodyFonts.findIndex(font => font.family === (run.fontFamily ?? "Times-Roman")))} `);
       if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
       if (run.autoKerning !== undefined) await append(`\\kerning${Number(run.autoKerning)} `);
+      const language = run.language && rtfLanguageId(run.language);
+      if (language) await append(`\\lang${language} `);
     };
     const finishRuby = async () => {
       if (!ruby) return;

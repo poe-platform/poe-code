@@ -207,15 +207,17 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
     inspectIcc(profile, resources, (name, value, printValue) => add(name, value, "ICC_Profile", profileOffset, printValue === undefined ? undefined : { printValue }));
   }
   // XMP follows other metadata so the established last-match selection prefers it.
-  for (const packet of packets) {
-    resources.admit("decoded", packet.length * 2);
-    resources.admit("retained", packet.length * 4);
-    const encoding = packet[0] === 0xfe && packet[1] === 0xff || packet[0] === 0 && packet[1] === 60 ? "utf-16be"
-      : packet[0] === 0xff && packet[1] === 0xfe || packet[0] === 60 && packet[1] === 0 ? "utf-16le" : "utf-8";
-    const xml = new TextDecoder(encoding).decode(packet);
-    add("XMP", `(Binary data ${packet.length} bytes, use -b option to extract)`, "XMP", 0, { raw: packet, binary: true });
-    for (const tag of inspectXmp([xml], resources)) add(tag.name, tag.value, tag.group, tag.offset, tag.listValues ? { listValues: tag.listValues } : undefined);
-  }
+  for (const packet of packets) readJpegXmp(packet, resources, add);
+}
+
+export function readJpegXmp(packet: Uint8Array, resources: Resources, add: AddJpegTag): void {
+  resources.admit("decoded", packet.length * 2);
+  resources.admit("retained", packet.length * 4);
+  const encoding = packet[0] === 0xfe && packet[1] === 0xff || packet[0] === 0 && packet[1] === 60 ? "utf-16be"
+    : packet[0] === 0xff && packet[1] === 0xfe || packet[0] === 60 && packet[1] === 0 ? "utf-16le" : "utf-8";
+  const xml = new TextDecoder(encoding).decode(packet);
+  add("XMP", `(Binary data ${packet.length} bytes, use -b option to extract)`, "XMP", 0, { raw: packet, binary: true });
+  for (const tag of inspectXmp([xml], resources)) add(tag.name, tag.value, tag.group, tag.offset, tag.listValues ? { listValues: tag.listValues } : undefined);
 }
 
 /** FotoStation records end with a big-endian tag, total size and signature. */

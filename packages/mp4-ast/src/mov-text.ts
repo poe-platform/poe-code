@@ -1,3 +1,4 @@
+import type { MediaBudgetTracker } from "./types.js";
 import { BinaryReader, BinaryWriter, decodeUtf8, encodeUtf8 } from "./binary.js";
 
 /** Decode tx3g's byte-counted text and character-indexed style records. */
@@ -39,7 +40,7 @@ export function decodeMovText(bytes: Uint8Array): Uint8Array {
 }
 
 /** Encode emphasis using character offsets; the text prefix counts UTF-8 bytes. */
-export function encodeMovText(bytes: Uint8Array): Uint8Array {
+export function encodeMovText(bytes: Uint8Array, budget?: MediaBudgetTracker): Uint8Array {
   const input = decodeUtf8(bytes);
   const characters: string[] = [];
   const ranges: { start: number; end: number; flags: number }[] = [];
@@ -67,9 +68,9 @@ export function encodeMovText(bytes: Uint8Array): Uint8Array {
     characters.push(character);
     position += character.length;
   }
-  const text = encodeUtf8(characters.join(""));
+  const text = encodeUtf8(characters.join(""), budget);
   if (text.length > 0xffff) throw new Error("Timed-text subtitle exceeds 65535 bytes");
-  const writer = new BinaryWriter(2 + text.length + (ranges.length ? 10 + 12 * ranges.length : 0));
+  const writer = new BinaryWriter(2 + text.length + (ranges.length ? 10 + 12 * ranges.length : 0), budget);
   writer.writeU16BE(text.length);
   writer.writeBytes(text);
   if (ranges.length) {

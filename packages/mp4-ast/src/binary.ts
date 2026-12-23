@@ -1,8 +1,20 @@
+import type { MediaBudgetTracker } from "./types.js";
+
 const TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 const TEXT_ENCODER = new TextEncoder();
 
-export function encodeUtf8(text: string): Uint8Array {
-  return TEXT_ENCODER.encode(text);
+export function encodeUtf8(text: string, budget?: MediaBudgetTracker): Uint8Array {
+  if (!budget) return TEXT_ENCODER.encode(text);
+  let size = 0, work = 0;
+  for (const character of text) {
+    if (++work % 1024 === 0) budget.checkCpu();
+    const code = character.codePointAt(0)!;
+    size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  budget.allocateMemory(size);
+  const bytes = new Uint8Array(size);
+  TEXT_ENCODER.encodeInto(text, bytes);
+  return bytes;
 }
 
 export function decodeUtf8(bytes: Uint8Array): string {
@@ -34,11 +46,13 @@ export function decodeFourCC(bytes: Uint8Array, offset = 0): string {
   );
 }
 
-export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
+export function concatBytes(chunks: readonly Uint8Array[], budget?: MediaBudgetTracker): Uint8Array {
   let total = 0;
   for (const chunk of chunks) {
     total += chunk.byteLength;
   }
+  budget?.checkCpu();
+  budget?.allocateMemory(total);
   const out = new Uint8Array(total);
   let pos = 0;
   for (const chunk of chunks) {
@@ -243,7 +257,9 @@ export class BinaryWriter {
   private view: DataView;
   length = 0;
 
-  constructor(initialCapacity = 1024) {
+  constructor(initialCapacity = 1024, private readonly budget?: MediaBudgetTracker) {
+    budget?.checkCpu();
+    budget?.allocateMemory(initialCapacity);
     this.buffer = new Uint8Array(initialCapacity);
     this.view = new DataView(this.buffer.buffer);
   }
@@ -253,8 +269,11 @@ export class BinaryWriter {
     if (needed <= this.buffer.byteLength) return;
     let nextCap = this.buffer.byteLength * 2;
     while (nextCap < needed) nextCap *= 2;
+    this.budget?.checkCpu();
+    this.budget?.allocateMemory(nextCap);
     const next = new Uint8Array(nextCap);
     next.set(this.buffer.subarray(0, this.length));
+    this.budget?.releaseMemory(this.buffer.byteLength);
     this.buffer = next;
     this.view = new DataView(this.buffer.buffer);
   }
@@ -369,18 +388,21 @@ export class BinaryWriter {
   }
 
   writeNullTerminatedString(text: string): void {
-    const bytes = encodeUtf8(text);
+    const bytes = encodeUtf8(text, this.budget);
     this.writeBytes(bytes);
     this.writeU8(0);
   }
 
   toUint8Array(): Uint8Array {
+    this.budget?.allocateMemory(this.length);
     return this.buffer.slice(0, this.length);
   }
 }
 
-export function makeBox(type: string, payload: Uint8Array): Uint8Array {
+export function makeBox(type: string, payload: Uint8Array, budget?: MediaBudgetTracker): Uint8Array {
   const total = 8 + payload.byteLength;
+  budget?.checkCpu();
+  budget?.allocateMemory(total);
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
   view.setUint32(0, total >>> 0, false);
@@ -395,9 +417,12 @@ export function makeFullBox(
   type: string,
   version: number,
   flags: number,
-  payload: Uint8Array
+  payload: Uint8Array,
+  budget?: MediaBudgetTracker
 ): Uint8Array {
   const total = 12 + payload.byteLength;
+  budget?.checkCpu();
+  budget?.allocateMemory(total);
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
   view.setUint32(0, total >>> 0, false);

@@ -271,6 +271,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     throw new Error("Invalid Matroska/WebM file: missing EBML header signature");
   }
 
+  const initialMemory = budget.getStats().currentMemoryBytes;
+  try {
   let docType = "matroska";
   let timecodeScale = 1_000_000; // default 1ms in nanoseconds
   let segmentDurationTicks = 0;
@@ -866,12 +868,12 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
               maxBitrate: 128000,
               avgBitrate: 128000,
               decoderSpecificInfo:
-                info.codecPrivate ?? buildAudioSpecificConfig(sampleRate ?? 44100, channels ?? 2),
+                info.codecPrivate ?? buildAudioSpecificConfig(sampleRate ?? 44100, channels ?? 2, 2, budget),
               rawEsdsBytes: buildEsdsBox(
                 sampleRate ?? 44100,
                 channels ?? 2,
                 128000,
-                info.codecPrivate
+                info.codecPrivate, budget
               ).subarray(8)
             }
           : undefined,
@@ -945,6 +947,10 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     })),
     byteLength: bytes.byteLength
   };
+  } catch (error) {
+    budget.releaseMemory(budget.getStats().currentMemoryBytes - initialMemory);
+    throw error;
+  }
 }
 
 export function serializeMkv(

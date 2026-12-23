@@ -790,7 +790,7 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
   };
 }
 
-function buildVisualStsdEntry(desc: MediaCodecDescription, width: number, height: number, writeColr: boolean): Uint8Array {
+function buildVisualStsdEntry(desc: MediaCodecDescription, width: number, height: number, writeColr: boolean, budget?: MediaBudgetTracker): Uint8Array {
   const entry = desc.rawStsdEntryBytes;
   const children = entry && entry.byteLength >= 86 ? parseMp4Boxes(entry.subarray(86)) : [];
   const existingColor = children.find(box => box.type === "colr");
@@ -804,19 +804,19 @@ function buildVisualStsdEntry(desc: MediaCodecDescription, width: number, height
   const fullRange = desc.colorMetadata?.range !== undefined ? desc.colorMetadata.range === 2
     : colorType === "nclx" ? Boolean((payload?.[10] ?? 0) & 128) : desc.colorRange === "pc";
   const emitColor = writeColr || (primaries !== 2 && transfer !== 2 && matrix !== 2);
-  const color = new BinaryWriter(11);
-  color.writeBytes(encodeUtf8("nclx"));
+  const color = new BinaryWriter(11, budget);
+  color.writeBytes(encodeUtf8("nclx", budget));
   color.writeU16BE(primaries);
   color.writeU16BE(transfer);
   color.writeU16BE(matrix);
   color.writeU8(fullRange ? 128 : 0);
-  const colr = emitColor ? makeBox("colr", color.toUint8Array()) : new Uint8Array();
-  const aspect = new BinaryWriter(8);
+  const colr = emitColor ? makeBox("colr", color.toUint8Array(), budget) : new Uint8Array();
+  const aspect = new BinaryWriter(8, budget);
   if (desc.sarWidth && desc.sarHeight) {
     aspect.writeU32BE(desc.sarWidth);
     aspect.writeU32BE(desc.sarHeight);
   }
-  const pasp = aspect.toUint8Array().length ? makeBox("pasp", aspect.toUint8Array()) : new Uint8Array();
+  const pasp = aspect.toUint8Array().length ? makeBox("pasp", aspect.toUint8Array(), budget) : new Uint8Array();
   if (desc.rawStsdEntryBytes && desc.rawStsdEntryBytes.byteLength >= 86) {
     if (!pasp.length && !writeColr && !desc.colorMetadata) return desc.rawStsdEntryBytes;
     const entry = desc.rawStsdEntryBytes;
@@ -826,9 +826,9 @@ function buildVisualStsdEntry(desc: MediaCodecDescription, width: number, height
         .map(box => entry.subarray(86 + box.offset, 86 + box.offset + box.size)),
       pasp,
       ...(existingColor && !desc.colorMetadata ? [] : [colr])
-    ]));
+    ], budget), budget);
   }
-  const writer = new BinaryWriter(256);
+  const writer = new BinaryWriter(256, budget);
   writer.writeZeros(6); // reserved
   writer.writeU16BE(1); // data_reference_index = 1
   writer.writeU16BE(0); // pre_defined
@@ -851,30 +851,30 @@ function buildVisualStsdEntry(desc: MediaCodecDescription, width: number, height
         const { sps, pps } = buildH264SpsPps(width, height, 30);
         return buildAvcC([sps], [pps]);
       })();
-    writer.writeBytes(makeBox("avcC", avcCBytes));
+    writer.writeBytes(makeBox("avcC", avcCBytes, budget));
   } else if (desc.hvcC) {
-    writer.writeBytes(makeBox("hvcC", desc.hvcC.rawBytes));
+    writer.writeBytes(makeBox("hvcC", desc.hvcC.rawBytes, budget));
   } else if (desc.av1C) {
-    writer.writeBytes(makeBox("av1C", desc.av1C.rawBytes));
+    writer.writeBytes(makeBox("av1C", desc.av1C.rawBytes, budget));
   } else if (desc.vpcC) {
-    writer.writeBytes(makeBox("vpcC", desc.vpcC.rawBytes));
+    writer.writeBytes(makeBox("vpcC", desc.vpcC.rawBytes, budget));
   }
 
   writer.writeBytes(pasp);
   writer.writeBytes(colr);
-  return makeBox(desc.formatFourCC || "avc1", writer.toUint8Array());
+  return makeBox(desc.formatFourCC || "avc1", writer.toUint8Array(), budget);
 }
 
-function buildSubtitleStsdEntry(desc: MediaCodecDescription): Uint8Array {
+function buildSubtitleStsdEntry(desc: MediaCodecDescription, budget?: MediaBudgetTracker): Uint8Array {
   if (desc.rawStsdEntryBytes) return desc.rawStsdEntryBytes;
-  const ftabWriter = new BinaryWriter(16);
+  const ftabWriter = new BinaryWriter(16, budget);
   ftabWriter.writeU16BE(1); // entry_count = 1
   ftabWriter.writeU16BE(1); // font_ID = 1
   ftabWriter.writeU8(5);    // font_name_length = 5
-  ftabWriter.writeBytes(new TextEncoder().encode("Arial"));
-  const ftabBox = makeBox("ftab", ftabWriter.toUint8Array());
+  ftabWriter.writeBytes(encodeUtf8("Arial", budget));
+  const ftabBox = makeBox("ftab", ftabWriter.toUint8Array(), budget);
 
-  const w = new BinaryWriter(38 + ftabBox.byteLength);
+  const w = new BinaryWriter(38 + ftabBox.byteLength, budget);
   w.writeZeros(6);          // reserved
   w.writeU16BE(1);          // data_reference_index
   w.writeU32BE(0);          // displayFlags
@@ -894,10 +894,10 @@ function buildSubtitleStsdEntry(desc: MediaCodecDescription): Uint8Array {
   w.writeU8(16);
   w.writeU32BE(0xffffffff);
   w.writeBytes(ftabBox);
-  return makeBox("tx3g", w.toUint8Array());
+  return makeBox("tx3g", w.toUint8Array(), budget);
 }
 
-function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
+function buildAudioStsdEntry(desc: MediaCodecDescription, budget?: MediaBudgetTracker): Uint8Array {
   if (desc.rawStsdEntryBytes && desc.rawStsdEntryBytes.byteLength >= 36) {
     return desc.rawStsdEntryBytes;
   }
@@ -905,7 +905,7 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
   const channels = desc.channels ?? 2;
   const bitsPerSample = desc.bitsPerSample ?? 16;
 
-  const writer = new BinaryWriter(128);
+  const writer = new BinaryWriter(128, budget);
   writer.writeZeros(6); // reserved
   writer.writeU16BE(1); // data_reference_index = 1
   const g726 = desc.codecName === "adpcm_g726";
@@ -937,13 +937,13 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
 
   if (desc.formatFourCC === "mp4a" || desc.codecName === "aac") {
     const esdsBox = desc.esds?.rawEsdsBytes
-      ? makeBox("esds", desc.esds.rawEsdsBytes)
-      : buildEsdsBox(sampleRate, channels, 128000, desc.esds?.decoderSpecificInfo);
+      ? makeBox("esds", desc.esds.rawEsdsBytes, budget)
+      : buildEsdsBox(sampleRate, channels, 128000, desc.esds?.decoderSpecificInfo, budget);
     writer.writeBytes(esdsBox);
   } else if (desc.codecName === "amr_nb" || desc.codecName === "amr_wb") {
-    writer.writeBytes(makeBox("damr", Uint8Array.of(70, 70, 77, 80, 0, desc.codecName === "amr_wb" ? 1 : 0x81, 0xff, 0, 1)));
+    writer.writeBytes(makeBox("damr", Uint8Array.of(70, 70, 77, 80, 0, desc.codecName === "amr_wb" ? 1 : 0x81, 0xff, 0, 1), budget));
   } else if (desc.dOps) {
-    writer.writeBytes(makeBox("dOps", desc.dOps.rawBytes));
+    writer.writeBytes(makeBox("dOps", desc.dOps.rawBytes, budget));
   } else if (desc.codecName === "opus") {
     const head = desc.extraData;
     if (!head || head.length < 19 || decodeUtf8(head.subarray(0, 8)) !== "OpusHead" ||
@@ -952,14 +952,14 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
     }
     // dOps uses version zero and big-endian fields; the mapping table is unchanged.
     const input = new DataView(head.buffer, head.byteOffset, head.byteLength);
-    const config = new BinaryWriter(head.length - 8);
+    const config = new BinaryWriter(head.length - 8, budget);
     config.writeU8(0);
     config.writeU8(head[9]!);
     config.writeU16BE(input.getUint16(10, true));
     config.writeU32BE(input.getUint32(12, true));
     config.writeI16BE(input.getInt16(16, true));
     config.writeBytes(head.subarray(18));
-    writer.writeBytes(makeBox("dOps", config.toUint8Array()));
+    writer.writeBytes(makeBox("dOps", config.toUint8Array(), budget));
   }
 
   const format = desc.codecName === "pcm_s16le" ? "sowt"
@@ -968,28 +968,28 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
     : desc.codecName === "pcm_mulaw" ? "ulaw"
     : desc.codecName === "pcm_alaw" ? "alaw"
     : desc.formatFourCC || "mp4a";
-  return makeBox(format, writer.toUint8Array());
+  return makeBox(format, writer.toUint8Array(), budget);
 }
 
-function buildIlstTagBox(fourcc: string, value: string): Uint8Array {
-  const utf8 = encodeUtf8(value);
-  const dataPayload = new BinaryWriter(8 + utf8.byteLength);
+function buildIlstTagBox(fourcc: string, value: string, budget?: MediaBudgetTracker): Uint8Array {
+  const utf8 = encodeUtf8(value, budget);
+  const dataPayload = new BinaryWriter(8 + utf8.byteLength, budget);
   dataPayload.writeU32BE(1); // type = 1 (UTF-8)
   dataPayload.writeU32BE(0); // locale = 0
   dataPayload.writeBytes(utf8);
-  const dataBox = makeBox("data", dataPayload.toUint8Array());
-  return makeBox(fourcc, dataBox);
+  const dataBox = makeBox("data", dataPayload.toUint8Array(), budget);
+  return makeBox(fourcc, dataBox, budget);
 }
 
 function buildUdtaMetadataBox(
   tags: Mp4MetadataTags,
   chapters?: readonly Mp4Chapter[],
-  useMetadataTags = false
+  useMetadataTags = false, budget?: MediaBudgetTracker
 ): Uint8Array | undefined {
   const udtaChildren: Uint8Array[] = [];
 
   if (chapters && chapters.length > 0) {
-    const chplWriter = new BinaryWriter(16 + chapters.length * 64);
+    const chplWriter = new BinaryWriter(16 + chapters.length * 64, budget);
     chplWriter.writeU32BE(0); // 4 bytes reserved
     const count = Math.min(255, chapters.length);
     chplWriter.writeU8(count);
@@ -997,11 +997,11 @@ function buildUdtaMetadataBox(
       const ch = chapters[i]!;
       const start100ns = Math.max(0, Math.round(ch.startTimeSeconds * 10_000_000));
       chplWriter.writeU64BE(start100ns);
-      const titleBytes = encodeUtf8(ch.title).subarray(0, 255);
+      const titleBytes = encodeUtf8(ch.title, budget).subarray(0, 255);
       chplWriter.writeU8(titleBytes.byteLength);
       chplWriter.writeBytes(titleBytes);
     }
-    udtaChildren.push(makeFullBox("chpl", 1, 0, chplWriter.toUint8Array()));
+    udtaChildren.push(makeFullBox("chpl", 1, 0, chplWriter.toUint8Array(), budget));
   }
 
   const ilstItems: Uint8Array[] = [];
@@ -1013,72 +1013,72 @@ function buildUdtaMetadataBox(
       if (value !== undefined) entries[mp4ProbeMetadataKeys[key]] = value;
     }
     const keys = Object.entries(entries).filter(([, value]) => value !== "");
-    const writer = new BinaryWriter(4);
+    const writer = new BinaryWriter(4, budget);
     writer.writeU32BE(keys.length);
     for (const [index, [name, value]] of keys.entries()) {
-      const bytes = encodeUtf8(name);
+      const bytes = encodeUtf8(name, budget);
       writer.writeU32BE(8 + bytes.length);
       writer.writeFourCC("mdta");
       writer.writeBytes(bytes);
       const id = index + 1;
-      ilstItems.push(buildIlstTagBox(String.fromCharCode(id >>> 24, (id >>> 16) & 255, (id >>> 8) & 255, id & 255), value));
+      ilstItems.push(buildIlstTagBox(String.fromCharCode(id >>> 24, (id >>> 16) & 255, (id >>> 8) & 255, id & 255), value, budget));
     }
-    keysBox = makeFullBox("keys", 0, 0, writer.toUint8Array());
+    keysBox = makeFullBox("keys", 0, 0, writer.toUint8Array(), budget);
   } else {
-    if (tags.title) ilstItems.push(buildIlstTagBox("\xa9nam", tags.title));
-    if (tags.artist) ilstItems.push(buildIlstTagBox("\xa9ART", tags.artist));
-    if (tags.albumArtist) ilstItems.push(buildIlstTagBox("aART", tags.albumArtist));
-    if (tags.composer) ilstItems.push(buildIlstTagBox("\xa9wrt", tags.composer));
-    if (tags.album) ilstItems.push(buildIlstTagBox("\xa9alb", tags.album));
-    if (tags.date) ilstItems.push(buildIlstTagBox("\xa9day", tags.date));
-    if (tags.comment) ilstItems.push(buildIlstTagBox("\xa9cmt", tags.comment));
-    if (tags.genre) ilstItems.push(buildIlstTagBox("\xa9gen", tags.genre));
-    if (tags.encoder) ilstItems.push(buildIlstTagBox("\xa9too", tags.encoder));
-    if (tags.description) ilstItems.push(buildIlstTagBox("desc", tags.description));
-    if (tags.copyright) ilstItems.push(buildIlstTagBox("cprt", tags.copyright));
+    if (tags.title) ilstItems.push(buildIlstTagBox("\xa9nam", tags.title, budget));
+    if (tags.artist) ilstItems.push(buildIlstTagBox("\xa9ART", tags.artist, budget));
+    if (tags.albumArtist) ilstItems.push(buildIlstTagBox("aART", tags.albumArtist, budget));
+    if (tags.composer) ilstItems.push(buildIlstTagBox("\xa9wrt", tags.composer, budget));
+    if (tags.album) ilstItems.push(buildIlstTagBox("\xa9alb", tags.album, budget));
+    if (tags.date) ilstItems.push(buildIlstTagBox("\xa9day", tags.date, budget));
+    if (tags.comment) ilstItems.push(buildIlstTagBox("\xa9cmt", tags.comment, budget));
+    if (tags.genre) ilstItems.push(buildIlstTagBox("\xa9gen", tags.genre, budget));
+    if (tags.encoder) ilstItems.push(buildIlstTagBox("\xa9too", tags.encoder, budget));
+    if (tags.description) ilstItems.push(buildIlstTagBox("desc", tags.description, budget));
+    if (tags.copyright) ilstItems.push(buildIlstTagBox("cprt", tags.copyright, budget));
     if (tags.compilation !== undefined && tags.compilation !== "") {
-      ilstItems.push(makeBox("cpil", makeBox("data", Uint8Array.of(0, 0, 0, 21, 0, 0, 0, 0, Number(tags.compilation) ? 1 : 0))));
+      ilstItems.push(makeBox("cpil", makeBox("data", Uint8Array.of(0, 0, 0, 21, 0, 0, 0, 0, Number(tags.compilation) ? 1 : 0), budget), budget));
     }
     for (const [type, value] of [["trkn", tags.trackNumber], ["disk", tags.discNumber]] as const) {
       if (!value) continue;
       const [number, total] = value.split("/").map(part => Number.parseInt(part, 10));
       if (!number) continue;
-      const payload = new BinaryWriter(16);
+      const payload = new BinaryWriter(16, budget);
       payload.writeU32BE(0); // implicit data type
       payload.writeU32BE(0); // locale
       payload.writeU16BE(0); // reserved
       payload.writeU16BE(number);
       payload.writeU16BE(total || 0);
       if (type === "trkn") payload.writeU16BE(0);
-      ilstItems.push(makeBox(type, makeBox("data", payload.toUint8Array())));
+      ilstItems.push(makeBox(type, makeBox("data", payload.toUint8Array(), budget), budget));
     }
     if (tags.coverArt) {
-      const payload = new BinaryWriter(8 + tags.coverArt.data.length);
+      const payload = new BinaryWriter(8 + tags.coverArt.data.length, budget);
       payload.writeU32BE(tags.coverArt.mimeType === "image/png" ? 14 : 13);
       payload.writeU32BE(0);
       payload.writeBytes(tags.coverArt.data);
-      ilstItems.push(makeBox("covr", makeBox("data", payload.toUint8Array())));
+      ilstItems.push(makeBox("covr", makeBox("data", payload.toUint8Array(), budget), budget));
     }
   }
 
   if (ilstItems.length > 0) {
-    const hdlrWriter = new BinaryWriter(32);
+    const hdlrWriter = new BinaryWriter(32, budget);
     hdlrWriter.writeU32BE(0);
     hdlrWriter.writeFourCC(useMetadataTags ? "mdta" : "mdir");
     hdlrWriter.writeFourCC(useMetadataTags ? "\0\0\0\0" : "appl");
     hdlrWriter.writeZeros(8);
     hdlrWriter.writeU8(0);
-    const metaHdlr = makeFullBox("hdlr", 0, 0, hdlrWriter.toUint8Array());
-    const ilstBox = makeBox("ilst", concatBytes(ilstItems));
-    const metaBox = makeFullBox("meta", 0, 0, concatBytes(keysBox ? [metaHdlr, keysBox, ilstBox] : [metaHdlr, ilstBox]));
+    const metaHdlr = makeFullBox("hdlr", 0, 0, hdlrWriter.toUint8Array(), budget);
+    const ilstBox = makeBox("ilst", concatBytes(ilstItems, budget), budget);
+    const metaBox = makeFullBox("meta", 0, 0, concatBytes(keysBox ? [metaHdlr, keysBox, ilstBox] : [metaHdlr, ilstBox], budget), budget);
     udtaChildren.push(metaBox);
   }
 
   if (udtaChildren.length === 0) return undefined;
-  return makeBox("udta", concatBytes(udtaChildren));
+  return makeBox("udta", concatBytes(udtaChildren, budget), budget);
 }
 
-function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly number[], maxBFrames = 0): {
+function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly number[], maxBFrames = 0, budget?: MediaBudgetTracker): {
   samples: readonly MediaSample[];
   codecDescriptions: readonly MediaCodecDescription[];
 } {
@@ -1098,6 +1098,7 @@ function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly nu
     for (const [index, s] of track.samples.entries()) {
       const start = Math.max(cursor, Math.round(s.pts));
       if (start > cursor) {
+        budget?.allocateMemory(2);
         const emptyPayload = new Uint8Array([0, 0]);
         tx3gSamples.push({
           data: emptyPayload,
@@ -1111,7 +1112,7 @@ function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly nu
         });
         cursor = start;
       }
-      const wrapped = encodeMovText(s.data);
+      const wrapped = encodeMovText(s.data, budget);
       const next = track.samples[index + 1];
       // Timed text is sequential: the next cue replaces an overlapping cue.
       const dur = Math.min(Math.max(0, Math.round(s.duration)),
@@ -1187,7 +1188,7 @@ function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly nu
       bits.writeBit(0); // extension_flag
       bits.writeRbspTrailingBits();
       const payload = bits.toUint8Array();
-      const rbsp = escapeRbsp(concatBytes([new Uint8Array([45, payload.length]), payload, new Uint8Array([0x80])]));
+      const rbsp = escapeRbsp(concatBytes([new Uint8Array([45, payload.length]), payload, new Uint8Array([0x80])], budget));
       stereoSei = new Uint8Array(5 + rbsp.length);
       new DataView(stereoSei.buffer).setUint32(0, 1 + rbsp.length);
       stereoSei[4] = 6;
@@ -1203,7 +1204,7 @@ function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly nu
         nextForced++;
       }
       const picture = encodeH264IdrFrame(frame.data, width, height, i - gopStart, refBuffer, maxBFrames);
-      const encoded = stereoSei && (picture[4]! & 0x1f) === 5 ? concatBytes([stereoSei, picture]) : picture;
+      const encoded = stereoSei && (picture[4]! & 0x1f) === 5 ? concatBytes([stereoSei, picture], budget) : picture;
       samples.push({
         data: encoded,
         // Frames are encoded in display order, so input decode preroll no longer applies.
@@ -1269,7 +1270,7 @@ function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly nu
         sampleDescriptionIndex: 1
       });
     }
-    const asc = buildAudioSpecificConfig(sampleRate, channels, 2);
+    const asc = buildAudioSpecificConfig(sampleRate, channels, 2, budget);
     return {
       samples,
       codecDescriptions: [
@@ -1288,7 +1289,7 @@ function materializeTrackSamples(track: MediaTrack, forceKeyFrames?: readonly nu
             maxBitrate: 128000,
             avgBitrate: 128000,
             decoderSpecificInfo: asc,
-            rawEsdsBytes: buildEsdsBox(sampleRate, channels, 128000, asc).subarray(8)
+            rawEsdsBytes: buildEsdsBox(sampleRate, channels, 128000, asc, budget).subarray(8)
           }
         }
       ]
@@ -1304,9 +1305,9 @@ function buildTrakBox(
   sampleOffsets: readonly number[],
   fragmented = false,
   writeColr = false,
-  chapterTrackId?: number
+  chapterTrackId?: number, budget?: MediaBudgetTracker
 ): Uint8Array {
-  const materialized = materializeTrackSamples(track);
+  const materialized = materializeTrackSamples(track, undefined, undefined, budget);
   const samples = fragmented ? [] : materialized.samples;
   const codecDescriptions = materialized.codecDescriptions;
 
@@ -1318,7 +1319,7 @@ function buildTrakBox(
     : Math.round((totalSampleDuration / Math.max(1, track.timescale)) * movieTimescale);
 
   // tkhd
-  const tkhdWriter = new BinaryWriter(92);
+  const tkhdWriter = new BinaryWriter(92, budget);
   tkhdWriter.writeU32BE(0); // creation_time
   tkhdWriter.writeU32BE(0); // modification_time
   tkhdWriter.writeU32BE(track.id);
@@ -1338,12 +1339,12 @@ function buildTrakBox(
   }
   tkhdWriter.writeFixed16_16(track.type === "video" ? (track.width ?? 320) : 0);
   tkhdWriter.writeFixed16_16(track.type === "video" ? (track.height ?? 240) : 0);
-  const tkhdBox = makeFullBox("tkhd", 0, track.enabled ? 0x03 : 0x00, tkhdWriter.toUint8Array());
+  const tkhdBox = makeFullBox("tkhd", 0, track.enabled ? 0x03 : 0x00, tkhdWriter.toUint8Array(), budget);
 
   // edts / elst
   let edtsBox: Uint8Array | undefined;
   if (track.editList && track.editList.length > 0) {
-    const elstWriter = new BinaryWriter(8 + track.editList.length * 12);
+    const elstWriter = new BinaryWriter(8 + track.editList.length * 12, budget);
     elstWriter.writeU32BE(track.editList.length);
     for (const entry of track.editList) {
       elstWriter.writeU32BE(entry.segmentDuration);
@@ -1351,21 +1352,21 @@ function buildTrakBox(
       elstWriter.writeI16BE(entry.mediaRateInteger);
       elstWriter.writeI16BE(entry.mediaRateFraction);
     }
-    edtsBox = makeBox("edts", makeFullBox("elst", 0, 0, elstWriter.toUint8Array()));
+    edtsBox = makeBox("edts", makeFullBox("elst", 0, 0, elstWriter.toUint8Array(), budget), budget);
   }
 
   // mdhd
-  const mdhdWriter = new BinaryWriter(24);
+  const mdhdWriter = new BinaryWriter(24, budget);
   mdhdWriter.writeU32BE(0); // creation_time
   mdhdWriter.writeU32BE(0); // modification_time
   mdhdWriter.writeU32BE(track.timescale || 1000);
   mdhdWriter.writeU32BE(fragmented ? 0 : totalSampleDuration);
   mdhdWriter.writeU16BE(packIsoLanguage(track.language || "und"));
   mdhdWriter.writeU16BE(0);
-  const mdhdBox = makeFullBox("mdhd", 0, 0, mdhdWriter.toUint8Array());
+  const mdhdBox = makeFullBox("mdhd", 0, 0, mdhdWriter.toUint8Array(), budget);
 
   // hdlr
-  const hdlrWriter = new BinaryWriter(48);
+  const hdlrWriter = new BinaryWriter(48, budget);
   hdlrWriter.writeU32BE(0); // pre_defined
   hdlrWriter.writeFourCC(
     track.handlerType ||
@@ -1376,47 +1377,47 @@ function buildTrakBox(
     track.handlerName ||
       (track.type === "video" ? "VideoHandler" : track.type === "audio" ? "SoundHandler" : "SubtitleHandler")
   );
-  const hdlrBox = makeFullBox("hdlr", 0, 0, hdlrWriter.toUint8Array());
+  const hdlrBox = makeFullBox("hdlr", 0, 0, hdlrWriter.toUint8Array(), budget);
 
   // vmhd / smhd / nmhd
   let mediaHeaderBox: Uint8Array;
   if (track.type === "video") {
-    const vmhdWriter = new BinaryWriter(8);
+    const vmhdWriter = new BinaryWriter(8, budget);
     vmhdWriter.writeU16BE(0);
     vmhdWriter.writeZeros(6);
-    mediaHeaderBox = makeFullBox("vmhd", 0, 1, vmhdWriter.toUint8Array());
+    mediaHeaderBox = makeFullBox("vmhd", 0, 1, vmhdWriter.toUint8Array(), budget);
   } else if (track.type === "audio") {
-    const smhdWriter = new BinaryWriter(4);
+    const smhdWriter = new BinaryWriter(4, budget);
     smhdWriter.writeZeros(4);
-    mediaHeaderBox = makeFullBox("smhd", 0, 0, smhdWriter.toUint8Array());
+    mediaHeaderBox = makeFullBox("smhd", 0, 0, smhdWriter.toUint8Array(), budget);
   } else {
-    mediaHeaderBox = makeFullBox("nmhd", 0, 0, new Uint8Array(0));
+    mediaHeaderBox = makeFullBox("nmhd", 0, 0, new Uint8Array(0), budget);
   }
 
   // dinf / dref
-  const urlBox = makeFullBox("url ", 0, 1, new Uint8Array(0));
-  const drefWriter = new BinaryWriter(4 + urlBox.byteLength);
+  const urlBox = makeFullBox("url ", 0, 1, new Uint8Array(0), budget);
+  const drefWriter = new BinaryWriter(4 + urlBox.byteLength, budget);
   drefWriter.writeU32BE(1);
   drefWriter.writeBytes(urlBox);
-  const dinfBox = makeBox("dinf", makeFullBox("dref", 0, 0, drefWriter.toUint8Array()));
+  const dinfBox = makeBox("dinf", makeFullBox("dref", 0, 0, drefWriter.toUint8Array(), budget), budget);
 
   // stsd
   const stsdEntries: Uint8Array[] = [];
   for (const desc of codecDescriptions) {
     if (track.type === "video") {
-      stsdEntries.push(buildVisualStsdEntry(desc, track.width ?? desc.width ?? 320, track.height ?? desc.height ?? 240, writeColr));
+      stsdEntries.push(buildVisualStsdEntry(desc, track.width ?? desc.width ?? 320, track.height ?? desc.height ?? 240, writeColr, budget));
     } else if (track.type === "audio") {
-      stsdEntries.push(buildAudioStsdEntry(desc));
+      stsdEntries.push(buildAudioStsdEntry(desc, budget));
     } else if (track.type === "subtitle") {
-      stsdEntries.push(buildSubtitleStsdEntry(desc));
+      stsdEntries.push(buildSubtitleStsdEntry(desc, budget));
     } else if (desc.rawStsdEntryBytes) {
       stsdEntries.push(desc.rawStsdEntryBytes);
     }
   }
-  const stsdWriter = new BinaryWriter(64);
+  const stsdWriter = new BinaryWriter(64, budget);
   stsdWriter.writeU32BE(stsdEntries.length);
   for (const e of stsdEntries) stsdWriter.writeBytes(e);
-  const stsdBox = makeFullBox("stsd", 0, 0, stsdWriter.toUint8Array());
+  const stsdBox = makeFullBox("stsd", 0, 0, stsdWriter.toUint8Array(), budget);
 
   // stts (run-length encode sample durations)
   const sttsRuns: { count: number; delta: number }[] = [];
@@ -1429,13 +1430,13 @@ function buildTrakBox(
       sttsRuns.push({ count: 1, delta });
     }
   }
-  const sttsWriter = new BinaryWriter(4 + sttsRuns.length * 8);
+  const sttsWriter = new BinaryWriter(4 + sttsRuns.length * 8, budget);
   sttsWriter.writeU32BE(sttsRuns.length);
   for (const r of sttsRuns) {
     sttsWriter.writeU32BE(r.count);
     sttsWriter.writeU32BE(r.delta);
   }
-  const sttsBox = makeFullBox("stts", 0, 0, sttsWriter.toUint8Array());
+  const sttsBox = makeFullBox("stts", 0, 0, sttsWriter.toUint8Array(), budget);
 
   // ctts (if any sample has non-zero cts)
   const hasCtts = samples.some((s) => s.cts !== 0);
@@ -1452,14 +1453,14 @@ function buildTrakBox(
         cttsRuns.push({ count: 1, offset });
       }
     }
-    const cttsWriter = new BinaryWriter(4 + cttsRuns.length * 8);
+    const cttsWriter = new BinaryWriter(4 + cttsRuns.length * 8, budget);
     cttsWriter.writeU32BE(cttsRuns.length);
     for (const r of cttsRuns) {
       cttsWriter.writeU32BE(r.count);
       if (hasNegativeCtts) cttsWriter.writeI32BE(r.offset);
       else cttsWriter.writeU32BE(r.offset);
     }
-    cttsBox = makeFullBox("ctts", hasNegativeCtts ? 1 : 0, 0, cttsWriter.toUint8Array());
+    cttsBox = makeFullBox("ctts", hasNegativeCtts ? 1 : 0, 0, cttsWriter.toUint8Array(), budget);
   }
 
   // stsc (1 sample per chunk so every sample can have its own offset and sampleDescriptionIndex)
@@ -1471,37 +1472,37 @@ function buildTrakBox(
       stscRuns.push({ firstChunk: i + 1, samplesPerChunk: 1, sdi });
     }
   }
-  const stscWriter = new BinaryWriter(4 + stscRuns.length * 12);
+  const stscWriter = new BinaryWriter(4 + stscRuns.length * 12, budget);
   stscWriter.writeU32BE(stscRuns.length);
   for (const r of stscRuns) {
     stscWriter.writeU32BE(r.firstChunk);
     stscWriter.writeU32BE(r.samplesPerChunk);
     stscWriter.writeU32BE(r.sdi);
   }
-  const stscBox = makeFullBox("stsc", 0, 0, stscWriter.toUint8Array());
+  const stscBox = makeFullBox("stsc", 0, 0, stscWriter.toUint8Array(), budget);
 
   // stsz
-  const stszWriter = new BinaryWriter(8 + samples.length * 4);
+  const stszWriter = new BinaryWriter(8 + samples.length * 4, budget);
   stszWriter.writeU32BE(0); // sample_size = 0 (variable)
   stszWriter.writeU32BE(samples.length);
   for (const s of samples) {
     stszWriter.writeU32BE(s.data.byteLength);
   }
-  const stszBox = makeFullBox("stsz", 0, 0, stszWriter.toUint8Array());
+  const stszBox = makeFullBox("stsz", 0, 0, stszWriter.toUint8Array(), budget);
 
   // stco / co64
   const needs64BitOffsets = sampleOffsets.some((off) => off > 0xffffffff);
   let chunkOffsetBox: Uint8Array;
   if (needs64BitOffsets) {
-    const co64Writer = new BinaryWriter(4 + sampleOffsets.length * 8);
+    const co64Writer = new BinaryWriter(4 + sampleOffsets.length * 8, budget);
     co64Writer.writeU32BE(sampleOffsets.length);
     for (const off of sampleOffsets) co64Writer.writeU64BE(off);
-    chunkOffsetBox = makeFullBox("co64", 0, 0, co64Writer.toUint8Array());
+    chunkOffsetBox = makeFullBox("co64", 0, 0, co64Writer.toUint8Array(), budget);
   } else {
-    const stcoWriter = new BinaryWriter(4 + sampleOffsets.length * 4);
+    const stcoWriter = new BinaryWriter(4 + sampleOffsets.length * 4, budget);
     stcoWriter.writeU32BE(sampleOffsets.length);
     for (const off of sampleOffsets) stcoWriter.writeU32BE(off);
-    chunkOffsetBox = makeFullBox("stco", 0, 0, stcoWriter.toUint8Array());
+    chunkOffsetBox = makeFullBox("stco", 0, 0, stcoWriter.toUint8Array(), budget);
   }
 
   // stss (for video tracks)
@@ -1513,41 +1514,41 @@ function buildTrakBox(
         keyframeNumbers.push(i + 1);
       }
     }
-    const stssWriter = new BinaryWriter(4 + keyframeNumbers.length * 4);
+    const stssWriter = new BinaryWriter(4 + keyframeNumbers.length * 4, budget);
     stssWriter.writeU32BE(keyframeNumbers.length);
     for (const k of keyframeNumbers) stssWriter.writeU32BE(k);
-    stssBox = makeFullBox("stss", 0, 0, stssWriter.toUint8Array());
+    stssBox = makeFullBox("stss", 0, 0, stssWriter.toUint8Array(), budget);
   }
 
   const stblChildren: Uint8Array[] = [stsdBox, sttsBox];
   if (cttsBox) stblChildren.push(cttsBox);
   stblChildren.push(stscBox, stszBox, chunkOffsetBox);
   if (stssBox) stblChildren.push(stssBox);
-  const stblBox = makeBox("stbl", concatBytes(stblChildren));
+  const stblBox = makeBox("stbl", concatBytes(stblChildren, budget), budget);
 
-  const minfBox = makeBox("minf", concatBytes([mediaHeaderBox, dinfBox, stblBox]));
-  const mdiaBox = makeBox("mdia", concatBytes([mdhdBox, hdlrBox, minfBox]));
+  const minfBox = makeBox("minf", concatBytes([mediaHeaderBox, dinfBox, stblBox], budget), budget);
+  const mdiaBox = makeBox("mdia", concatBytes([mdhdBox, hdlrBox, minfBox], budget), budget);
 
   const trakChildren: Uint8Array[] = [tkhdBox];
   const references: Uint8Array[] = [];
   if (chapterTrackId !== undefined && track.id !== chapterTrackId) {
-    const reference = new BinaryWriter(4);
+    const reference = new BinaryWriter(4, budget);
     reference.writeU32BE(chapterTrackId);
-    references.push(makeBox("chap", reference.toUint8Array()));
+    references.push(makeBox("chap", reference.toUint8Array(), budget));
   }
   if (track.timecodeTrackId !== undefined) {
-    const reference = new BinaryWriter(4);
+    const reference = new BinaryWriter(4, budget);
     reference.writeU32BE(track.timecodeTrackId);
-    references.push(makeBox("tmcd", reference.toUint8Array()));
+    references.push(makeBox("tmcd", reference.toUint8Array(), budget));
   }
-  if (references.length) trakChildren.push(makeBox("tref", concatBytes(references)));
+  if (references.length) trakChildren.push(makeBox("tref", concatBytes(references, budget), budget));
   if (edtsBox) trakChildren.push(edtsBox);
   trakChildren.push(mdiaBox);
   if (track.disposition?.comment) {
     trakChildren.push(makeBox("udta", makeFullBox("kind", 0, 0,
-      new TextEncoder().encode("urn:mpeg:dash:role:2011\0commentary\0"))));
+      encodeUtf8("urn:mpeg:dash:role:2011\0commentary\0", budget), budget), budget));
   }
-  return makeBox("trak", concatBytes(trakChildren));
+  return makeBox("trak", concatBytes(trakChildren, budget), budget);
 }
 
 export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions = {}): Uint8Array {
@@ -1555,6 +1556,9 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     throw new Error("Invalid B-frame count");
   }
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  const initialMemory = budget.getStats().currentMemoryBytes;
+  let retainedBytes = 0;
+  try {
   const isMov = (options.format ?? doc.containerFormat) === "mov";
   const is3gp = options.format === "3gp";
   const majorBrand = options.majorBrand ?? (is3gp ? "3gp4" : isMov ? "qt  " : (doc.majorBrand ?? "isom"));
@@ -1563,11 +1567,11 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     (is3gp ? ["3gp4", "isom", "iso2"] : isMov ? ["qt  "] : (doc.compatibleBrands && doc.compatibleBrands.length > 0 ? doc.compatibleBrands : ["isom", "iso2", "avc1", "mp41"]));
 
   // ftyp
-  const ftypWriter = new BinaryWriter(16 + compatibleBrands.length * 4);
+  const ftypWriter = new BinaryWriter(16 + compatibleBrands.length * 4, budget);
   ftypWriter.writeFourCC(majorBrand);
   ftypWriter.writeU32BE(doc.minorVersion ?? 512);
   for (const b of compatibleBrands) ftypWriter.writeFourCC(b);
-  const ftypBox = makeBox("ftyp", ftypWriter.toUint8Array());
+  const ftypBox = makeBox("ftyp", ftypWriter.toUint8Array(), budget);
 
   const movieTimescale = doc.timescale || 1000;
   // Only fragmented MP4 needs track descriptions before any packets are written.
@@ -1618,7 +1622,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
         })) } : {})
       };
     }
-    const materialized = materializeTrackSamples(t, options.forceKeyFrames, options.maxBFrames);
+    const materialized = materializeTrackSamples(t, options.forceKeyFrames, options.maxBFrames, budget);
     if (!isMov && t.type === "audio") {
       for (const description of materialized.codecDescriptions) {
         if (description.codecName === "pcm_mulaw" || description.codecName === "pcm_alaw") {
@@ -1709,30 +1713,25 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     let textBytes = 0;
     const samples = titledChapters.map((chapter, index): MediaSample => {
       budget.checkCpu();
-      // Bound the temporary UTF-8 encoding as well as the retained text packet.
-      const encodingBytes = Math.min(chapter.title.length, 65536) * 3;
-      budget.allocateMemory(encodingBytes);
-      const title = encodeUtf8(chapter.title.slice(0, 65536)).subarray(0, 65535);
-      budget.allocateMemory(title.length + 2);
+      const title = encodeUtf8(chapter.title.slice(0, 65536), budget).subarray(0, 65535);
       textBytes += title.length + 2;
       budget.checkOutputBytes(textBytes);
-      const writer = new BinaryWriter(title.length + 2);
+      const writer = new BinaryWriter(title.length + 2, budget);
       writer.writeU16BE(title.length);
       writer.writeBytes(title);
       // QuickTime text starts at zero and extends to the next titled chapter.
       const dts = index === 0 ? 0 : Math.round(chapter.startTimeSeconds * timescale);
       const end = Math.round((titledChapters[index + 1]?.startTimeSeconds ?? chapter.endTimeSeconds) * timescale);
       const data = writer.toUint8Array();
-      budget.releaseMemory(encodingBytes);
       return { data, size: data.length, dts, pts: dts, cts: 0,
         duration: Math.max(0, end - dts), isKeyframe: true, sampleDescriptionIndex: 1 };
     });
-    const entry = new BinaryWriter(51);
+    const entry = new BinaryWriter(51, budget);
     entry.writeZeros(6);
     entry.writeU16BE(1); // data reference index
     entry.writeZeros(43); // QuickTime text display, color, rectangle and font fields
     const codecDescriptions = [{ formatFourCC: "text", codecName: "bin_data",
-      rawStsdEntryBytes: makeBox("text", entry.toUint8Array()) }];
+      rawStsdEntryBytes: makeBox("text", entry.toUint8Array(), budget) }];
     const last = samples[samples.length - 1]!;
     const track: MediaTrack = { id: chapterTrackId, type: "data", handlerType: "text",
       handlerName: "SubtitleHandler", timescale, duration: last.dts + last.duration,
@@ -1783,7 +1782,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
   const movieDuration = Math.round(maxDurationSeconds * movieTimescale);
 
   // mvhd
-  const mvhdWriter = new BinaryWriter(100);
+  const mvhdWriter = new BinaryWriter(100, budget);
   mvhdWriter.writeU32BE(0); // creation_time
   mvhdWriter.writeU32BE(0); // modification_time
   mvhdWriter.writeU32BE(movieTimescale);
@@ -1794,7 +1793,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
   for (const m of IDENTITY_MATRIX) mvhdWriter.writeI32BE(m);
   mvhdWriter.writeZeros(24); // pre_defined
   mvhdWriter.writeU32BE(Math.max(0, ...materializedTracks.map(mt => mt.track.id)) + 1); // next_track_id
-  const mvhdBox = makeFullBox("mvhd", 0, 0, mvhdWriter.toUint8Array());
+  const mvhdBox = makeFullBox("mvhd", 0, 0, mvhdWriter.toUint8Array(), budget);
 
   const picture = doc.tracks.find(track => track.type === "video" && track.disposition?.attached_pic === 1);
   const pictureData = picture?.samples[0]?.data;
@@ -1807,7 +1806,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
       data: pictureData
     } : undefined
   };
-  const udtaBox = buildUdtaMetadataBox(mergedMetadata, options.disableChpl ? undefined : doc.chapters, options.useMetadataTags);
+  const udtaBox = buildUdtaMetadataBox(mergedMetadata, options.disableChpl ? undefined : doc.chapters, options.useMetadataTags, budget);
 
   // Fragmented MP4 mode (`ftyp` + `moov(mvex)` + `moof` + `mdat`)
   if (options.fragmented) {
@@ -1820,22 +1819,22 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
       return offset;
     }));
     const trexBoxes = materializedTracks.map((mt) => {
-      const w = new BinaryWriter(20);
+      const w = new BinaryWriter(20, budget);
       w.writeU32BE(mt.track.id);
       w.writeU32BE(1); // default_sample_description_index
       w.writeU32BE(mt.samples[0]?.duration ?? 1024);
       w.writeU32BE(mt.samples[0]?.size ?? 0);
       w.writeU32BE(0);
-      return makeFullBox("trex", 0, 0, w.toUint8Array());
+      return makeFullBox("trex", 0, 0, w.toUint8Array(), budget);
     });
-    const mvexBox = makeBox("mvex", concatBytes(trexBoxes));
+    const mvexBox = makeBox("mvex", concatBytes(trexBoxes, budget), budget);
     const buildMoov = (dataStart: number) => {
       const trakBoxes = initialTracks.map((mt, index) => buildTrakBox(
         { ...mt.track, samples: mt.samples, codecDescriptions: mt.codecDescriptions },
         movieTimescale, initialOffsets[index]!.map(offset => dataStart + offset),
-        options.emptyMoov !== false, options.writeColr, chapterTrackId
+        options.emptyMoov !== false, options.writeColr, chapterTrackId, budget
       ));
-      return makeBox("moov", concatBytes([mvhdBox, ...trakBoxes, mvexBox, ...(udtaBox ? [udtaBox] : [])]));
+      return makeBox("moov", concatBytes([mvhdBox, ...trakBoxes, mvexBox, ...(udtaBox ? [udtaBox] : [])], budget), budget);
     };
     let moovBox = buildMoov(0);
     if (options.emptyMoov === false) moovBox = buildMoov(ftypBox.byteLength + moovBox.byteLength + 8);
@@ -1859,7 +1858,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     const globalIndexOffset = moofOffset;
     moofOffset += globalIndexSize;
     const buildSegmentIndex = (track: MediaTrack, entries: NonNullable<ReturnType<typeof segmentEntries.get>>, offset: number) => {
-      const writer = new BinaryWriter(28 + entries.length * 12);
+      const writer = new BinaryWriter(28 + entries.length * 12, budget);
       writer.writeU32BE(track.id);
       writer.writeU32BE(track.timescale);
       writer.writeU64BE(Math.max(0, entries[0]!.time));
@@ -1873,7 +1872,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
         writer.writeU32BE(entry.duration);
         writer.writeU32BE(entry.sap);
       }
-      return makeFullBox("sidx", 1, 0, writer.toUint8Array());
+      return makeFullBox("sidx", 1, 0, writer.toUint8Array(), budget);
     };
     let sequence = options.fragmentIndex ?? 1;
     for (const fragmentTracks of groups) {
@@ -1892,24 +1891,24 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
 
       // Build moof first with placeholder data_offset, then patch exact moof size + 8
       const buildMoof = (moofByteSize: number): Uint8Array => {
-        const mfhdWriter = new BinaryWriter(4);
+        const mfhdWriter = new BinaryWriter(4, budget);
         mfhdWriter.writeU32BE(sequence); // sequence_number
-        const mfhdBox = makeFullBox("mfhd", 0, 0, mfhdWriter.toUint8Array());
+        const mfhdBox = makeFullBox("mfhd", 0, 0, mfhdWriter.toUint8Array(), budget);
 
         const trafBoxes = fragmentTracks.map((mt, idx) => {
-          const tfhdWriter = new BinaryWriter(options.defaultBaseMoof !== false ? 8 : 16);
+          const tfhdWriter = new BinaryWriter(options.defaultBaseMoof !== false ? 8 : 16, budget);
           tfhdWriter.writeU32BE(mt.track.id);
           if (options.defaultBaseMoof === false) tfhdWriter.writeU64BE(moofOffset);
           tfhdWriter.writeU32BE(1); // sample_description_index
           // Both address modes use the moof start as the base for trun offsets.
-          const tfhdBox = makeFullBox("tfhd", 0, options.defaultBaseMoof !== false ? 0x020002 : 0x000003, tfhdWriter.toUint8Array());
+          const tfhdBox = makeFullBox("tfhd", 0, options.defaultBaseMoof !== false ? 0x020002 : 0x000003, tfhdWriter.toUint8Array(), budget);
 
-          const tfdtWriter = new BinaryWriter(8);
+          const tfdtWriter = new BinaryWriter(8, budget);
           tfdtWriter.writeU64BE(mt.samples[0]?.dts ?? 0);
-          const tfdtBox = makeFullBox("tfdt", 1, 0, tfdtWriter.toUint8Array());
+          const tfdtBox = makeFullBox("tfdt", 1, 0, tfdtWriter.toUint8Array(), budget);
 
           // trun flags: 0x000f01 (data-offset + duration + size + flags + cts)
-          const trunWriter = new BinaryWriter(8 + mt.samples.length * 16);
+          const trunWriter = new BinaryWriter(8 + mt.samples.length * 16, budget);
           trunWriter.writeU32BE(mt.samples.length);
           trunWriter.writeI32BE(moofByteSize + 8 + trackByteStarts[idx]!);
           for (const s of mt.samples) {
@@ -1918,16 +1917,16 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
             trunWriter.writeU32BE(s.isKeyframe ? 0x02000000 : 0x01010000);
             trunWriter.writeI32BE(s.cts);
           }
-          const trunBox = makeFullBox("trun", 1, 0x000f01, trunWriter.toUint8Array());
-          return makeBox("traf", concatBytes([tfhdBox, tfdtBox, trunBox]));
+          const trunBox = makeFullBox("trun", 1, 0x000f01, trunWriter.toUint8Array(), budget);
+          return makeBox("traf", concatBytes([tfhdBox, tfdtBox, trunBox], budget), budget);
         });
 
-        return makeBox("moof", concatBytes([mfhdBox, ...trafBoxes]));
+        return makeBox("moof", concatBytes([mfhdBox, ...trafBoxes], budget), budget);
       };
 
       const dummyMoof = buildMoof(0);
       const finalMoof = buildMoof(dummyMoof.byteLength);
-      const mdatBox = makeBox("mdat", concatBytes(mdatChunks));
+      const mdatBox = makeBox("mdat", concatBytes(mdatChunks, budget), budget);
       if (!options.skipTrailer) {
         for (const [index, mt] of fragmentTracks.entries()) {
           const sample = mt.samples.findIndex(sample => sample.isKeyframe);
@@ -1965,7 +1964,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
         const entries = randomAccess.get(mt.track.id) ?? [];
         const trafBytes = entries.some(entry => entry.traf > 255) ? 4 : 1;
         const sampleBytes = entries.some(entry => entry.sample > 255) ? 4 : 1;
-        const writer = new BinaryWriter(12 + entries.length * (17 + trafBytes + sampleBytes));
+        const writer = new BinaryWriter(12 + entries.length * (17 + trafBytes + sampleBytes), budget);
         writer.writeU32BE(mt.track.id);
         writer.writeU32BE(((trafBytes - 1) << 4) | (sampleBytes - 1));
         writer.writeU32BE(entries.length);
@@ -1976,11 +1975,11 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
           writer.writeU8(1); // One trun per traf.
           if (sampleBytes === 1) writer.writeU8(entry.sample); else writer.writeU32BE(entry.sample);
         }
-        return makeFullBox("tfra", 1, 0, writer.toUint8Array());
+        return makeFullBox("tfra", 1, 0, writer.toUint8Array(), budget);
       });
-      const footer = new BinaryWriter(4);
+      const footer = new BinaryWriter(4, budget);
       footer.writeU32BE(24 + indexes.reduce((size, box) => size + box.byteLength, 0));
-      fragments.push(makeBox("mfra", concatBytes([...indexes, makeFullBox("mfro", 0, 0, footer.toUint8Array())])));
+      fragments.push(makeBox("mfra", concatBytes([...indexes, makeFullBox("mfro", 0, 0, footer.toUint8Array(), budget)], budget), budget));
     }
     const globalIndexes: Uint8Array[] = [];
     let indexOffset = globalIndexOffset;
@@ -1992,8 +1991,9 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
       indexOffset += box.byteLength;
     }
     const result = concatBytes([ftypBox, moovBox,
-      ...(options.emptyMoov === false ? [makeBox("mdat", concatBytes(initialPayloads))] : []), ...globalIndexes, ...fragments]);
+      ...(options.emptyMoov === false ? [makeBox("mdat", concatBytes(initialPayloads, budget), budget)] : []), ...globalIndexes, ...fragments], budget);
     budget.checkOutputBytes(result.byteLength);
+    retainedBytes = result.byteLength;
     return result;
   }
 
@@ -2044,70 +2044,46 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
   const mdatHeaderSize = 8;
   const faststart = options.faststart ?? doc.faststart ?? true;
 
-  if (!faststart) {
-    // Layout: ftyp -> mdat -> moov
-    const mdatDataStart = ftypBox.byteLength + mdatHeaderSize;
-    const trakBoxes = materializedTracks.map((mt, idx) =>
-      buildTrakBox(
-        { ...mt.track, samples: mt.samples, codecDescriptions: mt.codecDescriptions },
-        movieTimescale,
-        relativeSampleOffsetsPerTrack[idx]!.map((rel) => mdatDataStart + rel),
-        false, options.writeColr, chapterTrackId
-      )
-    );
-    const moovChildren = [mvhdBox, ...trakBoxes];
-    if (udtaBox) moovChildren.push(udtaBox);
-    const moovPayload = concatBytes(moovChildren);
-    const moovBox = makeBox("moov", moovPayload);
-    detachBytesBuffer(moovPayload);
-    const mdatPayload = concatBytes(mdatPayloads);
-    const mdatBox = makeBox("mdat", mdatPayload);
-    detachBytesBuffer(mdatPayload);
-    const out = concatBytes([ftypBox, mdatBox, moovBox]);
-    detachBytesBuffer(mdatBox);
-    detachBytesBuffer(moovBox);
-    budget.checkOutputBytes(out.byteLength);
-    return out;
+  const buildMoov = (dataStart: number) => {
+    const tracks = materializedTracks.map((mt, idx) => buildTrakBox(
+      { ...mt.track, samples: mt.samples, codecDescriptions: mt.codecDescriptions },
+      movieTimescale, relativeSampleOffsetsPerTrack[idx]!.map(relative => dataStart + relative),
+      false, options.writeColr, chapterTrackId, budget
+    ));
+    return makeBox("moov", concatBytes([mvhdBox, ...tracks, ...(udtaBox ? [udtaBox] : [])], budget), budget);
+  };
+  let moov = buildMoov(ftypBox.byteLength + mdatHeaderSize);
+  if (faststart) {
+    // Measure the header before placing sample offsets after it.
+    const dataStart = ftypBox.byteLength + moov.byteLength + mdatHeaderSize;
+    const previous = moov;
+    moov = buildMoov(dataStart);
+    budget.releaseMemory(previous.byteLength);
+    detachBytesBuffer(previous);
   }
-
-  // Faststart layout: ftyp -> moov -> mdat
-  // Build moov once with dummy 32-bit offsets to measure exact `moov` byte size
-  const dummyTraks = materializedTracks.map((mt, idx) =>
-    buildTrakBox(
-      { ...mt.track, samples: mt.samples, codecDescriptions: mt.codecDescriptions },
-      movieTimescale,
-      relativeSampleOffsetsPerTrack[idx]!.map((rel) => rel),
-      false, options.writeColr, chapterTrackId
-    )
-  );
-  const dummyMoovChildren = [mvhdBox, ...dummyTraks];
-  if (udtaBox) dummyMoovChildren.push(udtaBox);
-  const dummyMoov = makeBox("moov", concatBytes(dummyMoovChildren));
-
-  const mdatDataStart = ftypBox.byteLength + dummyMoov.byteLength + mdatHeaderSize;
-  const finalTraks = materializedTracks.map((mt, idx) =>
-    buildTrakBox(
-      { ...mt.track, samples: mt.samples, codecDescriptions: mt.codecDescriptions },
-      movieTimescale,
-      relativeSampleOffsetsPerTrack[idx]!.map((rel) => mdatDataStart + rel),
-      false, options.writeColr, chapterTrackId
-    )
-  );
-  const finalMoovChildren = [mvhdBox, ...finalTraks];
-  if (udtaBox) finalMoovChildren.push(udtaBox);
-  detachBytesBuffer(dummyMoov);
-  const finalMoovPayload = concatBytes(finalMoovChildren);
-  const finalMoov = makeBox("moov", finalMoovPayload);
-  detachBytesBuffer(finalMoovPayload);
-  const mdatPayload = concatBytes(mdatPayloads);
-  const mdatBox = makeBox("mdat", mdatPayload);
-  detachBytesBuffer(mdatPayload);
-
-  const out = concatBytes([ftypBox, finalMoov, mdatBox]);
-  detachBytesBuffer(finalMoov);
-  detachBytesBuffer(mdatBox);
-  budget.checkOutputBytes(out.byteLength);
+  const outputSize = ftypBox.byteLength + moov.byteLength + mdatHeaderSize + mdatPayloadSize;
+  budget.checkOutputBytes(outputSize);
+  budget.allocateMemory(outputSize);
+  const out = new Uint8Array(outputSize);
+  out.set(ftypBox);
+  if (faststart) out.set(moov, ftypBox.byteLength);
+  const mdatStart = ftypBox.byteLength + (faststart ? moov.byteLength : 0);
+  const view = new DataView(out.buffer);
+  view.setUint32(mdatStart, mdatHeaderSize + mdatPayloadSize, false);
+  view.setUint32(mdatStart + 4, 0x6d646174, false); // mdat
+  let offset = mdatStart + mdatHeaderSize;
+  // Packet views stay borrowed; copy them once into the admitted result.
+  for (const packet of mdatPayloads) {
+    budget.checkCpu();
+    out.set(packet, offset);
+    offset += packet.byteLength;
+  }
+  if (!faststart) out.set(moov, offset);
+  retainedBytes = out.byteLength;
   return out;
+  } finally {
+    budget.releaseMemory(budget.getStats().currentMemoryBytes - initialMemory - retainedBytes);
+  }
 }
 
 /**

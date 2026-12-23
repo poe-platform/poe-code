@@ -608,7 +608,8 @@ export function parseAudioSpecificConfig(asc: Uint8Array): {
 export function buildAudioSpecificConfig(
   sampleRate = 44100,
   channelCount = 2,
-  audioObjectType = 2
+  audioObjectType = 2,
+  budget?: MediaBudgetTracker
 ): Uint8Array {
   let freqIdx = AAC_SAMPLE_RATES.indexOf(sampleRate);
   if (freqIdx < 0) {
@@ -622,6 +623,7 @@ export function buildAudioSpecificConfig(
   }
   const b0 = ((audioObjectType & 0x1f) << 3) | ((freqIdx >>> 1) & 0x07);
   const b1 = ((freqIdx & 0x01) << 7) | ((channelCount & 0x0f) << 3);
+  budget?.allocateMemory(2);
   return new Uint8Array([b0, b1]);
 }
 
@@ -629,10 +631,14 @@ export function buildEsdsBox(
   sampleRate = 44100,
   channelCount = 2,
   bitrate = 128000,
-  ascBytes?: Uint8Array
+  ascBytes?: Uint8Array,
+  budget?: MediaBudgetTracker
 ): Uint8Array {
-  const asc = ascBytes ?? buildAudioSpecificConfig(sampleRate, channelCount, 2);
-  const writer = new BinaryWriter(64);
+  const initialMemory = budget?.getStats().currentMemoryBytes ?? 0;
+  let retainedBytes = 0;
+  try {
+  const asc = ascBytes ?? buildAudioSpecificConfig(sampleRate, channelCount, 2, budget);
+  const writer = new BinaryWriter(64, budget);
   // FullBox version 0, flags 0
   writer.writeU32BE(0);
   // ES_Descriptor tag 0x03
@@ -663,7 +669,12 @@ export function buildEsdsBox(
   writer.writeU8(1);
   writer.writeU8(0x02);
 
-  return makeBox("esds", writer.toUint8Array());
+  const result = makeBox("esds", writer.toUint8Array(), budget);
+  retainedBytes = result.byteLength;
+  return result;
+  } finally {
+    if (budget) budget.releaseMemory(budget.getStats().currentMemoryBytes - initialMemory - retainedBytes);
+  }
 }
 
 export function parseDOps(payload: Uint8Array): Mp4OpusConfig {

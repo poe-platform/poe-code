@@ -276,7 +276,7 @@ export async function htmlq(
         }
       } else {
         const path = args.output.startsWith("/") ? args.output : `${context.cwd}/${args.output}`;
-        await publishStagedHtmlq(context.fs, path, rendered, options.signal, options.limits.outputBytes);
+        await publishStagedHtmlq(context.fs, path, rendered, options.signal, options.limits.outputBytes, context.onInternalError);
       }
       return { exitCode: 0, accounting: budget.snapshot() };
     } catch (error) {

@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 import { runCompositeCli } from "./index.js";
-import reference from "./blend-negative-weights.json";
+import reference from "./blend-negative-weights.json" with { type: "json" };
 
 // Recorded Q16-HDRI bytes cover positive controls and signed destination weights,
 // including fully transparent sources and input samples with all 16 bits retained.

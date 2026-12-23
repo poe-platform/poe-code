@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 import { runCompositeCli } from "./index.js";
-import reference from "./dissolve-overfull.json";
+import reference from "./dissolve-overfull.json" with { type: "json" };
 
 // Recorded native RGBA8/16 results retain partial alpha and low-order 16-bit samples.
 const cases = [

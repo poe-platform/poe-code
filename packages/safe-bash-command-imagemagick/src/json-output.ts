@@ -4,7 +4,7 @@ import { imageFormatDescriptions } from "./identify-verbose.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -46,6 +46,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             type: properties.type,
             orientation: ["Undefined", "TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"][image.orientation ?? 0] ?? "Undefined",
             depth: Number(properties["bit-depth"]),
+            gamma: Number((image.gamma ?? 1 / 2.2).toPrecision(6)),
             pixels: image.width * image.height,
             ...statistics,
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),

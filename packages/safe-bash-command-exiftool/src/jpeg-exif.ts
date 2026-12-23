@@ -233,6 +233,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
       let printValue = exifPrintConversions[name]?.[Number(value)];
       if (group === "Nikon" && name === "ColorMode" && value === "COLOR") printValue = "Color";
+      if (group === "FujiFilm" && name === "Sharpness" && value === "3") printValue = "0 (normal)";
       if (name === "ISO") printValue = value.replaceAll(" ", ", ");
       if (names === exifTags && exifPrintConversions[name] && printValue === undefined) {
         printValue = `Unknown (${name === "Flash" ? "0x" + Number(value).toString(16) : value})`;

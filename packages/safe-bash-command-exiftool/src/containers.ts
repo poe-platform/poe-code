@@ -301,7 +301,9 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
           resources.admit("work", value.length + tagName.length * 4 + 10);
           resources.admit("decoded", value.length * 3);
           resources.admit("retained", value.length * 8 + 160);
-          const tag = { ...makeTag(tagName, value, "XML", idx++), ...(listValues ? { listValues } : {}) };
+          const group = name === "docProps/core.xml" && tagName === "Title"
+            && element.namespace === "http://purl.org/dc/elements/1.1/" ? "XMP-dc" : "XML";
+          const tag = { ...makeTag(tagName, value, group, idx++), ...(listValues ? { listValues } : {}) };
           if (name === "docProps/core.xml" && ["CreateDate", "ModifyDate", "LastPrinted"].includes(tagName)) {
             // OOXML dates use ValueConv, so -n and # also get EXIF separators.
             // Keep the XML bytes and timezone suffix intact.

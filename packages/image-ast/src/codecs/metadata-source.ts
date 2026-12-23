@@ -1,3 +1,4 @@
+import { isSf3Bytes, readSf3Metadata } from "./sf3-input.js";
 import { isMatBytes, readMatFromSource } from "./mat-input.js";
 import { readMtvFromSource } from "./mtv-input.js";
 import { readRgfHeader } from "./rgf-input.js";
@@ -96,7 +97,8 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!(borrowed instanceof Uint8Array)||borrowed.length!==length)throw new Error("Truncated image metadata source");
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
- if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
+ if(options?.format === "sf3" || isSf3Bytes(prefix))metadata=readSf3Metadata(prefix,source.size);
+ else if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
  else if(isSunBytes(prefix))metadata=(await readSunFromSource(source,signal,options)).metadata;
  else if(isFl32Bytes(prefix))metadata=readFl32Metadata(prefix,source.size);
  else if(isXwdBytes(prefix))metadata=readXwdHeader(prefix,source.size).metadata;

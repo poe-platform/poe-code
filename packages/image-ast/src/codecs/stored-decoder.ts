@@ -1,3 +1,4 @@
+import { isSf3Bytes, decodeSf3ToStorage } from "./sf3-input.js";
 import { isMatBytes, decodeMatToStorage } from "./mat-input.js";
 import { decodeMtvToStorage } from "./mtv-input.js";
 import { decodeRgfToStorage } from "./rgf-input.js";
@@ -62,6 +63,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 /** Shared format admission for primary files and secondary resources. */
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
+ if(options?.format === "sf3")return decodeSf3ToStorage;
  if(options?.format === "rgf")return decodeRgfToStorage;
  if(options?.format === "mat")return decodeMatToStorage;
  if(options?.format === "avs")return decodeAvsToStorage;
@@ -71,6 +73,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
+ if(isSf3Bytes(prefix))return decodeSf3ToStorage;
  if(isMatBytes(prefix))return decodeMatToStorage;
  if(isDdsBytes(prefix))return decodeDdsToStorage;
  if(isSixelBytes(prefix))return decodeSixelToStorage;

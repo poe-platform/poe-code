@@ -42,6 +42,7 @@ export type ImageFormat =
   | "avif"
   | "gif"
   | "pam"
+  | "sf3"
   | "fl32"
   | "pfm"
   | "pnm"
@@ -389,7 +390,7 @@ export interface CompositeLayer {
 
 export interface SharpInputOptions {
   /** Select signatureless input explicitly. */
-  readonly format?: "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv";
+  readonly format?: "sf3" | "mat" | "rgf" | "aai" | "avs" | "hrz" | "mtv";
   /** Explicit virtual filesystem for path inputs and outputs. */
   readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;

@@ -1,3 +1,4 @@
+import { isSf3Bytes, readSf3Metadata, decodeSf3Image } from "./sf3-input.js";
 import { isMatBytes, readMatEntry, decodeMatImage } from "./mat-input.js";
 import { readMtvEntry, decodeMtvImage } from "./mtv-input.js";
 import { readRgfHeader, decodeRgfImage } from "./rgf-input.js";
@@ -108,6 +109,7 @@ import {
 
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
+  if (isSf3Bytes(bytes)) return "sf3";
   if (isMatBytes(bytes)) return "mat";
   if (isJp2Bytes(bytes)) throw new UnsupportedImageFormat();
   if (isDpxBytes(bytes)) return "dpx";
@@ -227,6 +229,7 @@ export function readImageMetadata(
   const fmt = options?.format ?? detectImageFormat(bytes);
   let meta: ImageMetadata;
   switch (fmt) {
+    case "sf3": meta = readSf3Metadata(bytes); break;
     case "sgi": meta = readSgiHeader(bytes).metadata; break;
     case "otb": meta = readOtbHeader(bytes).metadata; break;
     case "sixel": meta = readSixelMetadata(bytes, options); break;
@@ -505,6 +508,7 @@ export function decodeImage(
   switch (meta.containerFormat ?? meta.format) {
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;
+    case "sf3": decoded = decodeSf3Image(bytes, options); break;
     case "sgi": decoded = decodeSgiImage(bytes, options); break;
     case "dpx": decoded = decodeDpxImage(bytes, options); break;
     case "vips": decoded = decodeVipsImage(bytes, options); break;

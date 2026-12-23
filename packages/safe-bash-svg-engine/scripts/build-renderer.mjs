@@ -1,5 +1,6 @@
 import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import ts from "typescript";
 import binaryen from "binaryen";
 
@@ -28,12 +29,40 @@ const fields = {
   MemoryGrow: ["delta"], MemoryInit: ["dest", "offset", "size"], DataDrop: [], MemoryCopy: ["dest", "source", "size"], MemoryFill: ["dest", "value", "size"]
 };
 const children = new Map(Object.entries(fields).map(([name, keys]) => [binaryen[name + "Id"], keys]));
+// tiny-skia's highp source_over, source_over_rgba and tail stages keep fractional
+// source bytes; its lowp equivalents approximate div255 as (v + 255) >> 8.
+// Cairo composites rounded premultiplied bytes with round(v / 255). Validate
+// the pinned, stripped WASM bodies before using their stage names/layouts.
+const compositingStages = new Map([
+  ["41", "fd2797588aedd79f85bf6fbaab0b94b38deca360e2ec81f192d21ce316190f30"],
+  ["46", "0db1988e16d207e15ee7e21095bfd4d47d0e7a036f72d34caf25727bef2072f9"],
+  ["341", "f47536b6ed69023082707381d78f7886458f0c598a9d226bd55a23ca1fd12b5b"],
+  ["68", "b11e96d341bdd4b45b100f9ccfa94041daae17dcdd69ce4fa7db4b83ee71b374"],
+  ["80", "bb27d5eba1c37920f2ab684a8a37959156e5d7ebe287970a16c1d7abe0c3ebf8"],
+  ["114", "e2fadd8a90f9e2d0b31100c5f75f85be3a6940f7769982ae8079fd9b080f758a"],
+]);
+let roundedDivisions = 0;
 let luminanceConversions = 0;
-function visit(ref) {
+function visit(ref, integerCompositing = false) {
   if (!ref) return;
   const info = binaryen.getExpressionInfo(ref), keys = children.get(info.id);
   if (!keys) throw new Error("Unsupported SVG WASM expression " + info.id);
-  for (const key of keys) for (const child of Array.isArray(info[key]) ? info[key] : [info[key]]) visit(child);
+  for (const key of keys) for (const child of Array.isArray(info[key]) ? info[key] : [info[key]]) visit(child, integerCompositing);
+  if (integerCompositing && info.id === binaryen.BinaryId && info.op === binaryen.ShrUInt32) {
+    const shift = binaryen.getExpressionInfo(info.right), mask = binaryen.getExpressionInfo(info.left);
+    if (shift.id === binaryen.ConstId && shift.value === 8 && mask.op === binaryen.AndInt32) {
+      const bits = binaryen.getExpressionInfo(mask.right), sum = binaryen.getExpressionInfo(mask.left);
+      if (bits.id === binaryen.ConstId && bits.value === 65280 && sum.op === binaryen.AddInt32) {
+        const bias = binaryen.getExpressionInfo(sum.right);
+        if (bias.id === binaryen.ConstId && bias.value === 255) {
+          binaryen._BinaryenBinarySetOp(ref, binaryen.DivUInt32);
+          binaryen._BinaryenBinarySetLeft(ref, module.i32.add(sum.left, module.i32.const(127)));
+          binaryen._BinaryenBinarySetRight(ref, module.i32.const(255));
+          roundedDivisions++;
+        }
+      }
+    }
+  }
   if (info.id === binaryen.UnaryId && info.op === binaryen.CeilFloat32) {
     const expressions = [], pending = [info.value];
     while (pending.length) {
@@ -72,9 +101,23 @@ function visit(ref) {
 for (let index = 0; index < module.getNumFunctions(); index++) {
   const fn = module.getFunctionByIndex(index), info = binaryen.getFunctionInfo(fn);
   if (!info.body) continue;
-  visit(info.body);
-  binaryen.Function.setBody(fn, module.block(null, [charge(), info.body], binaryen.getExpressionType(info.body)));
+  const expected = compositingStages.get(info.name);
+  const integerCompositing = ["68", "80", "114"].includes(info.name);
+  const quantize = [];
+  if (expected) {
+    if (createHash("sha256").update(binaryen.emitText(info.body)).digest("hex") !== expected) throw new Error("Unexpected SVG compositing stage " + info.name);
+    compositingStages.delete(info.name);
+    if (!integerCompositing) for (let offset = 0; offset < 128; offset += 4) {
+      quantize.push(module.f32.store(offset, 4, module.local.get(0, binaryen.i32), module.f32.div(
+        module.f32.floor(module.f32.add(module.f32.mul(module.f32.load(offset, 4, module.local.get(0, binaryen.i32)), module.f32.const(255)), module.f32.const(0.5))),
+        module.f32.const(255)
+      )));
+    }
+  }
+  visit(info.body, integerCompositing);
+  binaryen.Function.setBody(fn, module.block(null, [charge(), ...quantize, info.body], binaryen.getExpressionType(info.body)));
 }
+if (compositingStages.size || roundedDivisions !== 192) throw new Error("Expected six SVG compositing stages and 192 rounded divisions");
 if (luminanceConversions !== 1) throw new Error("Expected one SVG luminance conversion");
 if (!module.validate()) throw new Error("Invalid bounded SVG WASM");
 const wasm = Buffer.from(module.emitBinary());

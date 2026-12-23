@@ -2799,7 +2799,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await noteRanges.endpoint(noteXml, element, length, noteMarks, noteStarts);
                   index = element.end; break;
                 }
-                if (name === "drawing" && kind === "footnote" && !pdf && documentBlocks.preserveTextCase) {
+                if (name === "drawing" && !pdf && documentBlocks.preserveTextCase) {
                   let inline = 0, blips = 0, width = 432, height = 226.8, id: string | undefined;
                   const margins = {left: docxDefaultInlineDistance, right: docxDefaultInlineDistance};
                   for await (const item of noteXml.elements(element.open + 1, element.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
@@ -2813,7 +2813,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       blips++; id = await value(noteXml, item, "embed");
                       const blip = (await noteXml.elements(item.first, element.end, ["blip"], true).next()).value!;
                       for (let child = blip.open + 1; child < blip.end; child++)
-                        if ((await noteXml.token(child)).kind === "start-name") throw new Error("Unsupported DOCX footnote image effect");
+                        if ((await noteXml.token(child)).kind === "start-name") throw new Error(`Unsupported DOCX ${kind} image effect`);
                     }
                     if (name === "extent") {
                       width = docxImageDimension(await value(noteXml, item, "cx"), 432);
@@ -2824,19 +2824,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       attributes[key] = await value(noteXml, item, key);
                     validateDocxStoryImageElement(name, key => attributes[key]);
                   }
-                  if (inline !== 1 || blips !== 1) throw new Error("Unsupported DOCX footnote image: expected one inline picture");
-                  if (!id || !relPart) throw new Error("Missing DOCX footnote image relationship");
+                  if (inline !== 1 || blips !== 1) throw new Error(`Unsupported DOCX ${kind} image: expected one inline picture`);
+                  if (!id || !relPart) throw new Error(`Missing DOCX ${kind} image relationship`);
                   const imageRels = await open(relPart);
                   let target: string | undefined;
                   try {
                     for await (const rel of imageRels.elements(0, imageRels.count, ["Relationship"], true)) {
                       if (await value(imageRels, rel, "Id") !== id) continue;
-                      if (target) throw new Error("Invalid duplicate DOCX footnote image relationship");
+                      if (target) throw new Error(`Invalid duplicate DOCX ${kind} image relationship`);
                       target = docxStoryTarget("image", await value(imageRels, rel, "Type"), await value(imageRels, rel, "Target"), await value(imageRels, rel, "TargetMode"), path);
                     }
                   } finally { await imageRels.xml.close(); }
                   const media = target ? await names.get(await literal(target)) : undefined;
-                  if (!media) throw new Error("Missing referenced DOCX footnote image");
+                  if (!media) throw new Error(`Missing referenced DOCX ${kind} image`);
                   // Use the same retained image run as body pictures. Its marker keeps
                   // the authored position, including paragraphs containing only a picture.
                   const image = await literal(JSON.stringify({...media, width, height, margins}));

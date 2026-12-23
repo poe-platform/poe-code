@@ -143,6 +143,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let inRow = false;
   let storyKind: "header" | "footer" = "header";
   let width = 612, height = 792, landscape = false;
+  // PAPERW/PAPERH update both lifetimes; PGWSXN/PGHSXN last until SECTD.
+  let defaultWidth = width, defaultHeight = height;
   let defaultTabStop: number | undefined = 36;
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
   let instructionState: "keyword" | "space" | "target" | "switch" | "local-space" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
@@ -1044,10 +1046,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             }
             if (family === "character") inheritedCharacterBold = inherited; else inheritedBold = inherited;
           }
-          if (word === "paperw" || word === "paperh") {
+          if (word === "paperw" || word === "paperh" || word === "pgwsxn" || word === "pghsxn") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0 || parameter > 288000)
               throw new Error("Invalid RTF page dimension");
-            if (word === "paperw") width = parameter / 20;
+            if (word === "paperw") defaultWidth = width = parameter / 20;
+            else if (word === "paperh") defaultHeight = height = parameter / 20;
+            else if (word === "pgwsxn") width = parameter / 20;
             else height = parameter / 20;
           }
           else if (word === "deftab" && !storyDepth && defaultTabStop !== undefined)
@@ -1233,10 +1237,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth) {
             // A section closes its body paragraph, but an existing PAR already did so.
             if (!paragraphStart) yield* text("\n", undefined, true);
+            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
             yield {kind: "section-end"};
             pendingSection = true;
           }
-          else if (word === "sectd" || word === "sbkpage") sectionType = "nextPage";
+          else if (word === "sectd") { width = defaultWidth; height = defaultHeight; sectionType = "nextPage"; }
+          else if (word === "sbkpage") sectionType = "nextPage";
           else if (word === "sbkodd") sectionType = "oddPage";
           else if (word === "sbkeven") sectionType = "evenPage";
           else if (word === "sbknone") sectionType = "continuous";
@@ -1276,7 +1282,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   if (picture?.format) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;
   if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};
-  // Document paper controls keep their authored axes, including in landscape.
+  // The final section keeps its authored axes, including in landscape.
   yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
 }
 

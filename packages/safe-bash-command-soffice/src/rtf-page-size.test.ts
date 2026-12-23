@@ -57,7 +57,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     ["hidden controls", String.raw`{\*\unknown\paperw0\paperh9000\landscape}`, 612, 792],
     ["landscape before dimensions", String.raw`\landscape\paperw15840\paperh12240`, 792, 612],
     ["landscape preserves authored axes", String.raw`\paperw10080\paperh14400\landscape`, 504, 720],
-    ["section controls stay separate", String.raw`\paperw10080\paperh14400\sectd\pgwsxn15840\pghsxn12240\lndscpsxn`, 504, 720]
+    ["section dimensions override document defaults", String.raw`\paperw10080\paperh14400\sectd\pgwsxn15840\pghsxn12240\lndscpsxn`, 792, 612]
   ] as const) if (mode === "command" || mode === "sync" || name === "landscape") it(`honors RTF ${name} paper and margins (${mode})`, async () => {
     const pdf = (await convert(controls))!, page = pdf.extractPages()[0]!;
     assert.equal(pdf.pageCount, 1);
@@ -88,7 +88,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     assert.deepEqual([page.width, page.height], [504, 360]);
   });
 
-  for (const dimension of ["paperw", "paperh"]) for (const value of ["", "0", "-1", "288001", "9007199254740992", "9".repeat(320)])
+  for (const dimension of ["paperw", "paperh", "pgwsxn", "pghsxn"]) for (const value of ["", "0", "-1", "288001", "9007199254740992", "9".repeat(320)])
     if (mode === "command" || mode === "sync" || dimension === "paperw" && value === "0") it(`rejects invalid RTF ${dimension} ${value.slice(0, 20)} atomically (${mode})`, async () => {
       await convert(`\\${dimension}${value}`, "Page marker", true);
     });

@@ -24,7 +24,7 @@ for (const order of ["p", "t", "b"]) {
         const errors: Uint8Array[] = [];
         const run = async (filter: string) => {
           const result = await executeWithVolume(createFfmpegCommand(), {
-            args: ["-v", "error", "-y", "-i", "/in.y4m", "-vf", filter,
+            args: ["-v", "info", "-y", "-i", "/in.y4m", "-vf", `${filter},showinfo`,
               "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "yuv4mpegpipe", "/out.y4m"],
             cwd: "/", env: {}, signal: new AbortController().signal,
 
@@ -50,6 +50,13 @@ for (const order of ["p", "t", "b"]) {
           ? color ? "9b76d04e5530e43a901fe441ce2b36ec1ccfc6d34a4529dc5903774fc6e9ed40" : "b260f648fde206f4cf06fc49088d6047e8335fb2d83d014ee06e0f8a4947e116"
           : color ? "ff03a8a87805d1f22d05d6e6fcd68c2e6b3b3130b0dcf252b24ca364859bdf91" : "38261296be1c635ef208fc1325250d538f92aa7c4ce5458da622d25b04688f53";
         assert.equal(createHash("sha256").update(Buffer.concat(output.payload)).digest("hex"), hash);
+        const fieldOrder = Buffer.concat(errors).toString().split("\n").filter(line => line.includes(" pts:"))
+          .map(line => line.split(" i:")[1]!.split(" ")[0]);
+        assert.deepEqual(fieldOrder, Array.from({ length: 5 }, () => order === "t" ? ["T", "B"] : ["B", "T"]).flat());
+        for (const field of ["TOPFIRST", "BOTTOMFIRST"]) {
+          const selected = await run(`tinterlace=${mode},select=eq(interlace_type\\,${field})`);
+          assert.deepEqual(selected.payload, output.payload.filter((_, i) => fieldOrder[i] === (field === "TOPFIRST" ? "T" : "B")));
+        }
         const selected = await run(`tinterlace=${mode},select='eq(n,1)*between(t,0.0833,0.0834)+eq(n,9)*between(t,0.7499,0.7501)'`);
         assert.deepEqual(selected.payload, [output.payload[1], output.payload[9]]);
         assert.equal((await run(`trim=end_frame=1,tinterlace=${mode}`)).payload.length, 0);

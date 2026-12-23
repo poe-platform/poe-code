@@ -8143,7 +8143,8 @@ async function applyVideoFilterChain(
         const bottom = top === first ? second : first;
         const native = first.native;
         const combined = { ...first, height, durationSeconds,
-          ptsSeconds: first.ptsSeconds + (doubleRate ? durationSeconds : 0), interlaced: true, topFieldFirst };
+          ptsSeconds: first.ptsSeconds + (doubleRate ? durationSeconds : 0), interlaced: true,
+          topFieldFirst: doubleRate ? !topFieldFirst : topFieldFirst };
         if (native && [0, 4, 5, 12, 13, 14, 49, 68].includes(native.format) && [first, second].every(frame =>
           frame.native?.rgba === frame.data && frame.native.width === frame.width && frame.native.height === frame.height &&
           frame.native.format === native.format && frame.native.colorspace === native.colorspace && frame.native.fullRange === native.fullRange)) {

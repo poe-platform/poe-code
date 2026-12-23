@@ -1,0 +1,152 @@
+[
+  {
+    "target": "docx",
+    "variant": "default",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "1722db525eb8cf44b425ead1c386c77123c3219451c425b7d293c030957cc2f9",
+    "bodySize": 11,
+    "labelSize": 11,
+    "origins": [
+      {
+        "text": "1.First item.",
+        "y": 82.7,
+        "x": 90.1
+      },
+      {
+        "text": "2.Second item.",
+        "y": 96.15,
+        "x": 90.1
+      },
+      {
+        "text": "AFTER.",
+        "y": 109.6,
+        "x": 72.1
+      }
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "size",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fs48\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "9519c5f5917c867292b6a9405bb24ed1ff6fbba56835130fb9d9981529df8e96",
+    "bodySize": 11,
+    "labelSize": 24,
+    "origins": [
+      {
+        "text": "1.First item.",
+        "y": 95.3,
+        "x": 90.1
+      },
+      {
+        "text": "2.Second item.",
+        "y": 124.6,
+        "x": 90.1
+      },
+      {
+        "text": "AFTER.",
+        "y": 141.3,
+        "x": 72.1
+      }
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "default",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "4f63a6f1484d29d625a032ab94a8bafb23218678d286bf1997ec97b0519deb76",
+    "bodySize": 12,
+    "labelSize": 12,
+    "origins": [
+      {
+        "text": "1.First item.",
+        "y": 67.9,
+        "x": 74.8
+      },
+      {
+        "text": "2.Second item.",
+        "y": 81.7,
+        "x": 74.8
+      },
+      {
+        "text": "AFTER.",
+        "y": 95.5,
+        "x": 56.8
+      }
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "size",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fs48\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "365a6820fe98170f3389b02a09156592ae298daed08366661f249d8494e5e575",
+    "bodySize": 12,
+    "labelSize": 24,
+    "origins": [
+      {
+        "text": "1.First item.",
+        "y": 79.1,
+        "x": 74.8
+      },
+      {
+        "text": "2.Second item.",
+        "y": 106.7,
+        "x": 74.8
+      },
+      {
+        "text": "AFTER.",
+        "y": 123.1,
+        "x": 56.8
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "default",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "3f8d890730e691bc1d8267b4af177024204c0eec502afe22795e6b3c99a8cc46",
+    "bodySize": 12,
+    "labelSize": 12,
+    "origins": [
+      {
+        "text": "1.First item.",
+        "y": 83.2,
+        "x": 90.1
+      },
+      {
+        "text": "2.Second item.",
+        "y": 97.0,
+        "x": 90.1
+      },
+      {
+        "text": "AFTER.",
+        "y": 110.8,
+        "x": 72.1
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "size",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Courier New;}}{\\colortbl;\\red200\\green20\\blue30;}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fs48\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "5b9f611bae16c547a96b3e83b296d98c1296c4d443a74e5921979728d2149630",
+    "bodySize": 12,
+    "labelSize": 24,
+    "origins": [
+      {
+        "text": "1.First item.",
+        "y": 94.4,
+        "x": 90.1
+      },
+      {
+        "text": "2.Second item.",
+        "y": 122.0,
+        "x": 90.1
+      },
+      {
+        "text": "AFTER.",
+        "y": 138.4,
+        "x": 72.1
+      }
+    ]
+  }
+]

@@ -1,4 +1,5 @@
 import { mpegProgramStreamAst } from "./mpeg-ps.js";
+import { copyMp4PacketTiming } from "./mp4-copy-timing.js";
 import { mjpegAst } from "./mjpeg.js";
 import { mpegVideoAst } from "./mpegvideo.js";
 import { fixSubtitleHeartbeats } from "./subtitle-heartbeat.js";
@@ -11843,6 +11844,7 @@ export function evalSyncFfmpeg(
         if (imageOutput && videoCodec === "copy") return undefined;
         if ((imageOutput || (maxVideoFrames !== undefined && videoCodec !== "copy")) && doc.tracks.some(track => track.type === "video" && !track.decodedVideoFrames)) return undefined;
       }
+      doc = copyMp4PacketTiming(doc, { audio: audioCodec, video: videoCodec }, budget);
       const sourceStart = inputStartTime(doc, budget);
       inputStarts.push(sourceStart);
       if ((videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
@@ -16016,6 +16018,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }, context.signal)
                 };
               }
+              doc = copyMp4PacketTiming(doc, { audio: audioCodec, video: videoCodec }, budget);
               const sourceStart = inputStartTime(doc, budget);
               inputStarts.push(sourceStart);
               if ((videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);

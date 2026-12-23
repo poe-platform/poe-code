@@ -126,9 +126,9 @@ for (const complex of [false, true]) it(`rejects malformed and oversized story r
   }
 });
 
-it("bounds bookmark reference caches and keeps PDF and RTF evaluation separate", async () => {
+it("bounds bookmark reference caches and keeps PDF evaluation separate", async () => {
   const saved = encode("previous output");
-  for (const [format, cache] of [["odt", "Wide ".repeat(15000)], ["pdf", "Old reference"], ["rtf", "Old reference"]] as const) {
+  for (const [format, cache] of [["odt", "Wide ".repeat(15000)], ["pdf", "Old reference"]] as const) {
     const input = document(field("REF Topic", run(cache), true));
     const files = new Map([["/input.docx", input], [`/input.${format}`, saved]]);
     const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);

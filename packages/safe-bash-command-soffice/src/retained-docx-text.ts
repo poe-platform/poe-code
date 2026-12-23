@@ -2288,7 +2288,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
             const story = await open(part, !documentBlocks.preserveHiddenText), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
-            const storyVariables = documentBlocks.preserveTextCase || pdf ? new SpanMap(storage, signal) : undefined;
+            const storyVariables = new SpanMap(storage, signal);
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               const styleXml = styles ? await open(styles) : undefined;
@@ -2329,14 +2329,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
                 const autoNum = content.autoNum;
-                const variable = (type === "separate" || type === "end") && storyVariables ? content.stringReference : undefined;
-                const assigned = variable === undefined ? undefined : await storyVariables!.get(await literal(variable));
+                const variable = type === "separate" || type === "end" ? content.stringReference : undefined;
+                const assigned = variable === undefined ? undefined : await storyVariables.get(await literal(variable));
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
-                  content.stringInput, documentBlocks.preserveTextCase && !assigned ? variable : undefined);
+                  content.stringInput, !pdf && !assigned ? variable : undefined);
                 const part = content.parts.at(-1);
                 const assignment = part && "text" in part ? part.assignment ?? part.input : undefined;
-                if (type === "end" && storyVariables && assignment)
+                if (type === "end" && assignment)
                   await storyVariables.set(await literal(assignment.variable), await literal(assignment.value));
                 if (type === "end" && pdf && part && "text" in part && part.formulaFromCache) {
                   // Format the completed, page-bounded cache without advancing AutoNr.

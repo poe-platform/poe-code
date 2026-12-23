@@ -1,0 +1,38 @@
+[
+  {
+    "name": "header-ref-simple-target-later",
+    "story": "header",
+    "inputSHA256": "3a8d43ae68fa68d791d7ba1dc7467a8e334c054d48eca753d3fda1aaae20bb74",
+    "referenceSHA256": "55893baf8ab5ce0c87bb1243e4550086d078e13005ce31f8a02861a29dc905de",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  },
+  {
+    "name": "header-ref-complex-target-later",
+    "story": "header",
+    "inputSHA256": "7c262209be92eea9f59d22d7a173cfff8ed6b57904107f130ee9af1f7979d8a9",
+    "referenceSHA256": "55893baf8ab5ce0c87bb1243e4550086d078e13005ce31f8a02861a29dc905de",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  },
+  {
+    "name": "footer-ref-simple-target-later",
+    "story": "footer",
+    "inputSHA256": "fafed375e103d8a5a343d24973ef06f5942b48d03fca973af58656485b430aae",
+    "referenceSHA256": "9246652ff0437500d659d882036b31ece48d0baca23971ad4d0ff9264c90f678",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  },
+  {
+    "name": "footer-ref-complex-target-later",
+    "story": "footer",
+    "inputSHA256": "31ec6856fe19fc509b5086cfe969a0563f251a6fc525cecacd6a72474c12b2e7",
+    "referenceSHA256": "9246652ff0437500d659d882036b31ece48d0baca23971ad4d0ff9264c90f678",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  }
+]

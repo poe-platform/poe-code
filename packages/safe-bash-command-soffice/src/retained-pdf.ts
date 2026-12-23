@@ -1711,11 +1711,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const tabOverMargin = odtBodyPaint && !frame && text instanceof RetainedOfficeBlocks && text.tabOverMargin === true;
-    // Writer keeps the extended anchor under TabOverMargin. Later non-left
-    // stops beyond the paragraph edge act as right stops, including centers.
+    const tabOverSpacing = odtBodyPaint && !frame && text instanceof RetainedOfficeBlocks && text.tabOverSpacing === true;
+    // Later non-left stops act as right stops at the paragraph edge.
+    // TabOverMargin takes precedence and keeps their extended anchor.
     // This is PDF layout state; authored stops remain intact for saved formats.
-    if (tabOverMargin) for (const [index, stop] of tabStops.entries()) {
-      if (index > 0 && stop.position > contentWidth - (indent?.right ?? 0) && stop.alignment !== "left") stop.alignment = "right";
+    if (tabOverMargin || tabOverSpacing) for (const [index, stop] of tabStops.entries()) {
+      if (index > 0 && stop.position > contentWidth - (indent?.right ?? 0) && stop.alignment !== "left") {
+        stop.alignment = "right";
+        if (!tabOverMargin) stop.position = contentWidth - (indent?.right ?? 0);
+      }
     }
     // Writer exposes the paragraph edge as an implicit left stop inside an
     // ordinary hanging indent. Nearer authored stops still win; list tabs
@@ -2291,6 +2295,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           units = (await tabPosition(word, lineIndent(lines === 1) + units / unitScale) - lineIndent(lines === 1)) * unitScale;
           if (tabOverMargin) tabMaximum = units + Number(await words.get(BigInt(word * 9 + 3)));
+          else if (tabOverSpacing && units > lineMaximum(lines === 1) && units < (contentWidth - lineIndent(lines === 1)) * unitScale)
+            tabMaximum = (contentWidth - lineIndent(lines === 1)) * unitScale;
         }
         else if (!next) { lines++; units = 0; tabMaximum = 0; }
         else if (units && units + space + next > Math.max(lineMaximum(lines === 1), tabMaximum)) { lines++; units = next; tabMaximum = 0; }
@@ -2356,6 +2362,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Reserve only this measured field's overflow, without changing the
           // paragraph's indentation or ordinary text before its first tab.
           if (tabOverMargin) lineLimit = Math.max(lineMaximum(firstLine, lineIndex), units + Number(await words.get(BigInt(end * 9 + 3))));
+          // Spacing permits a left stop past the paragraph indent, but never
+          // extends its field beyond the page text frame.
+          else if (tabOverSpacing && units > lineMaximum(firstLine, lineIndex) && units < (contentWidth - lineIndent(firstLine, lineIndex)) * unitScale)
+            lineLimit = (contentWidth - lineIndent(firstLine, lineIndex)) * unitScale;
           // Tabs reuse the natural-height slot for their measured line-relative position.
           await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
           // Writer excludes ordinary tabs from the paragraph's first visual

@@ -1,0 +1,408 @@
+{
+  "reference": "LibreOffice WASM 24.8.8 via @matbee/libreoffice-converter 2.7.2; Western run language only",
+  "cases": [
+    {
+      "name": "plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "western-french",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\lang1036 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\lang1036 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "fr-FR"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "western-french-alias",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\alang1036 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\alang1036 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "fr-FR"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "western-german",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\lang1031 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\lang1031 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "de-DE"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "western-turkish",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\lang1055 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\lang1055 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "tr-TR"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "complex-hebrew",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlch\\lang1037\\ltrch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlch\\lang1037\\ltrch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "complex-hebrew-alias",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlch\\alang1037\\ltrch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlch\\alang1037\\ltrch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "complex-arabic",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\rtlch\\lang1025\\ltrch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\rtlch\\lang1025\\ltrch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "asian-japanese",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "asian-japanese-state",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\dbch\\lang1041\\loch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\dbch\\lang1041\\loch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "asian-chinese",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\langfe2052 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\langfe2052 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "combined",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\lang1036\\rtlch\\lang1025\\ltrch\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\lang1036\\rtlch\\lang1025\\ltrch\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before idi istanbul after.",
+          "fr-FR"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "western-nested",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\lang1036 idi {\\lang1031 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\lang1036 idi {\\lang1031 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before ",
+          "en-US"
+        ],
+        [
+          "idi ",
+          "fr-FR"
+        ],
+        [
+          "KeepPlain",
+          "de-DE"
+        ],
+        [
+          " istanbul",
+          "fr-FR"
+        ],
+        [
+          " after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "western-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\lang1036 idi {\\plain\\f0\\fs22\\kerning1 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\lang1036 idi {\\plain\\f0\\fs24\\kerning0 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before ",
+          "en-US"
+        ],
+        [
+          "idi ",
+          "fr-FR"
+        ],
+        [
+          "KeepPlain",
+          "en-US"
+        ],
+        [
+          " istanbul",
+          "fr-FR"
+        ],
+        [
+          " after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "complex-nested",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\rtlch\\lang1025\\ltrch idi {\\rtlch\\lang1037\\ltrch KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\rtlch\\lang1025\\ltrch idi {\\rtlch\\lang1037\\ltrch KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before ",
+          "en-US"
+        ],
+        [
+          "idi ",
+          "en-US"
+        ],
+        [
+          "KeepPlain",
+          "en-US"
+        ],
+        [
+          " istanbul",
+          "en-US"
+        ],
+        [
+          " after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "complex-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\rtlch\\lang1025\\ltrch idi {\\plain\\f0\\fs22\\kerning1 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\rtlch\\lang1025\\ltrch idi {\\plain\\f0\\fs24\\kerning0 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before ",
+          "en-US"
+        ],
+        [
+          "idi ",
+          "en-US"
+        ],
+        [
+          "KeepPlain",
+          "en-US"
+        ],
+        [
+          " istanbul",
+          "en-US"
+        ],
+        [
+          " after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "asian-nested",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\langfe1041 idi {\\langfe2052 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\langfe1041 idi {\\langfe2052 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before ",
+          "en-US"
+        ],
+        [
+          "idi ",
+          "en-US"
+        ],
+        [
+          "KeepPlain",
+          "en-US"
+        ],
+        [
+          " istanbul",
+          "en-US"
+        ],
+        [
+          " after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    },
+    {
+      "name": "asian-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\langfe1041 idi {\\plain\\f0\\fs22\\kerning1 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\langfe1041 idi {\\plain\\f0\\fs24\\kerning0 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        [
+          "Before ",
+          "en-US"
+        ],
+        [
+          "idi ",
+          "en-US"
+        ],
+        [
+          "KeepPlain",
+          "en-US"
+        ],
+        [
+          " istanbul",
+          "en-US"
+        ],
+        [
+          " after.",
+          "en-US"
+        ],
+        [
+          "Second reset.",
+          "en-US"
+        ]
+      ]
+    }
+  ],
+  "referenceArchiveSHA256": "d79bc3994c6d8fba0d2658c2c01447d1d90045b9a09a09b26887497733e218fe"
+}

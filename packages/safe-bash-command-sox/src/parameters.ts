@@ -66,7 +66,7 @@ export const effects = new Map([
   ["riaa", "riaa"],
   ["silence", "silence [ -l ] above_periods [ duration threshold[d|%] ] [ below_periods duration threshold[d|%] ]"],
   ["sinc", "sinc frequency|-frequency"],
-  ["spectrogram", "spectrogram -r [-l] [-s] [-x width] [-y height] [-S start] [-o PNG] (mono only)"],
+  ["spectrogram", "spectrogram -r [-l] [-s] [-Z max-dBFS] [-x width] [-y height] [-S start] [-o PNG] (mono only)"],
   ["speed", "speed factor[c]"],
   ["splice", "splice [position]"],
   ["stat", "stat [-s N] [-rms] [-freq] [-v]"],

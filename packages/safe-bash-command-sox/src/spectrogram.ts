@@ -19,6 +19,7 @@ export function spectrogram(
   let highColour = false;
   let density: number | undefined, duration: number | undefined;
   let adjustment = 0;
+  let maximum = 0;
   let slack = false;
   let start = 0;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
@@ -48,6 +49,10 @@ export function spectrogram(
     } else if (option === "-W") {
       adjustment = numeric(args[++index], "spectrogram -W");
       if (adjustment < -10 || adjustment > 10) throw new Error("Invalid spectrogram -W");
+    } else if (option === "-Z") {
+      const value = numeric(args[++index], "spectrogram -Z");
+      if (value < -100 || value > 100) throw new Error("Invalid spectrogram -Z");
+      maximum = Math.trunc(value);
     } else if (option === "-X") {
       density = numeric(args[++index], "spectrogram -X");
       if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
@@ -85,7 +90,7 @@ export function spectrogram(
     storage.push(scratch);
     const window = scratch.subarray(0, size), real = scratch.subarray(size, 2 * size);
     const imaginary = scratch.subarray(2 * size, 3 * size), power = scratch.subarray(3 * size);
-    const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, adjustment, charge, signal);
+    const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, adjustment, 120 - maximum, charge, signal);
     // Slack overlap uses sqrt(density * N), rounded before fitting an
     // integral number of transforms into each pixel, as in SoX.
     const windowStep = Math.max(1, Math.round(slack ? Math.sqrt(windowDensity * size) : windowDensity));
@@ -119,7 +124,7 @@ export function spectrogram(
         if (end !== lastEnd) {
           lastEnd = end;
           const span = size - Math.abs(end), offset = Math.max(0, end);
-          const sum = fillSpectrogramWindow(window, windowKind, span, offset, adjustment, charge, signal);
+          const sum = fillSpectrogramWindow(window, windowKind, span, offset, adjustment, 120 - maximum, charge, signal);
           const scale = sum ? 2 / sum * (span / size) ** 2 : 0;
           for (let i = 0; i < size; i++) window[i] = window[i]! * scale;
         }
@@ -145,13 +150,13 @@ export function spectrogram(
       }
       for (let bin = 0; bin < height; bin++) {
         // SoX retains dB values as float before selecting the default 120dB palette.
-        const db = Math.fround(10 * Math.log10(power[bin]! / Math.max(1, count)));
+        const db = Math.fround(10 * Math.log10(power[bin]! / Math.max(1, count)) - maximum);
         raster[(height - 1 - bin + (raw ? 0 : 30)) * (imageWidth + 1) + column + 1 + (raw ? 0 : 58)] =
           4 + (db < -120 ? 0 : db >= 0 ? 250 : Math.floor(1 + (1 + db / 120) * 249));
       }
     }
     if (!raw) spectrogramAxes(raster, width, height, width * step * blockSteps / pcm.sampleRate,
-      pcm.sampleRate, () => { signal?.throwIfAborted(); charge(0); });
+      pcm.sampleRate, maximum, () => { signal?.throwIfAborted(); charge(0); });
     signal?.throwIfAborted();
     const output = memory.allocate(length, () => new Uint8Array(length));
     bytes = output;

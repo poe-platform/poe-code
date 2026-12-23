@@ -165,8 +165,9 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1, wordCount?: number): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
+  let hasWordCount = false;
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
@@ -1224,6 +1225,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const fields = new DocxBodyFields();
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
+      let evaluatedWordCount: number | undefined;
       let fieldId = 0;
       const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, characterStyle: undefined as number | undefined, hidden: undefined as false | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined, linkSource: undefined as number | undefined, linkBold: false}));
       while (runs.length) {
@@ -1314,12 +1316,24 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             portionBoundaries.push(text.length);
             continue;
           }
+          if (docxBodyField(attribute(run, "instr") ?? "") === "NUMWORDS") {
+            documentField = {name: "word-count", id: ++fieldId, fixed: false};
+            if (pptxElements(run, "t").next().done) run = {...run, localName: "t", text: "", children: []};
+          }
           const conditional = docxConditionalInstruction(attribute(run, "instr") ?? "");
           if (conditional) documentField = {name: "conditional-text", id: text.length, fixed: false, conditional};
           const formula = docxArithmeticInstruction(attribute(run, "instr") ?? "");
           if (formula !== undefined) documentField = {name: "table-formula", id: ++fieldId, fixed: false, formula};
         }
-        const activeField = documentField ?? fields.document ?? (fieldEnd?.name === "table-formula" ? fieldEnd : undefined);
+        const activeField = documentField ?? fields.document ?? (fieldEnd?.name === "table-formula" || fieldEnd?.name === "word-count" ? fieldEnd : undefined);
+        let wordCountText: string | undefined;
+        if (activeField?.name === "word-count") {
+          hasWordCount = true;
+          if (["t", "tab", "br", "cr"].includes(run.localName) || fieldEnd === activeField) {
+            wordCountText = evaluatedWordCount === activeField.id ? "" : String(wordCount ?? 0);
+            evaluatedWordCount = activeField.id;
+          }
+        }
         const activeConditional = activeField?.name === "conditional-text" ? activeField.conditional : undefined;
         let conditionalText: string | undefined;
         // Resolve supported body IF text once, using the first cached run's style.
@@ -1422,7 +1436,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           text += "\ufffc";
           if (math.display) flush();
         }
-        else if (conditionalText !== undefined || deletedText?.has(run) || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
+        else if (wordCountText !== undefined || conditionalText !== undefined || deletedText?.has(run) || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
           const space = [run, current.owner, element, root.children[0]?.children.find(child => child.localName === "body"), root.children[0]]
             .map(node => node?.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
           let start = 0, end = run.text.length;
@@ -1430,7 +1444,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             while (start < end && " \t\r\n".includes(run.text[start]!)) start++;
             while (end > start && " \t\r\n".includes(run.text[end - 1]!)) end--;
           }
-          const value = conditionalText !== undefined ? caps ? docxDisplayUppercase(conditionalText) : conditionalText : run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
+          const value = wordCountText ?? (conditionalText !== undefined ? caps ? docxDisplayUppercase(conditionalText) : conditionalText : run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end));
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) {
             const style = {characterStyle, hidden, documentField: conditionalText !== undefined || activeField?.name === "table-formula" ? activeField : undefined, preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset};
@@ -1655,6 +1669,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);
   appendEndnotes(endnotes);
+  if (hasWordCount && wordCount === undefined) {
+    let words = 0;
+    for (const block of blocks) for (const value of block.rows?.flat() ?? [block.text ?? ""]) {
+      let inWord = false;
+      for (const character of value) {
+        if (!character.trim()) inWord = false;
+        else if (!inWord) { words++; inWord = true; }
+      }
+    }
+    // Import the final digits before line fitting, including multi-digit totals.
+    return parseDocxBlocks(zipBytes, outputFormat, footnoteNumbers, notePageCount, words);
+  }
   return { blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, word97Header, word97Footer, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
 }
 

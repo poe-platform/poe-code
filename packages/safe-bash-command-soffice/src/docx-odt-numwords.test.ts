@@ -3,7 +3,6 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
-import {PdfDocument} from "@poe-code/pdf-ast";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
@@ -130,15 +129,12 @@ it("bounds shared recognition and resets independent complex-field identities", 
   assert.equal(fields.document, undefined);
   assert.equal(fields.suppress, false);
 });
-it("preserves cached results on unrelated DOCX output routes", async () => {
+it("preserves cached results in DOCX RTF output", async () => {
   for (const name of ["numwords-simple", "numwords-complex"]) {
     const input = fixture(name), files = new Map([["/input.docx", input]]);
-    for (const format of ["rtf", "pdf"]) {
-      const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
-      assert.equal(result.exitCode, 0, result.stderr);
-      const output = files.get(`/input.${format}`)!;
-      assert.ok((format === "pdf" ? PdfDocument.load(output).getPage(0).extractText() : decode(output)).includes("77"));
-    }
+    const result = await runSofficeCli(["--convert-to", "rtf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(decode(files.get("/input.rtf")).includes("77"));
   }
 });
 

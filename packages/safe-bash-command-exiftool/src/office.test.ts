@@ -36,7 +36,7 @@ for (const extension of ["xlsx", "docx", "pptx"]) {
       Title: "Q3 Budget", Creator: "Jane Doe", Subject: "Planning", Description: "Quarterly budget",
       Keywords: "budget, q3", Category: "Reports", LastModifiedBy: "John Roe", RevisionNumber: 3,
       ContentStatus: "Final", ContentType: "Budget", Identifier: "urn:budget:3", Language: "en-US", Version: 1,
-      CreateDate: "2026-01-02T03:04:05Z", ModifyDate: "2026-02-03T04:05:06Z", LastPrinted: "2026-02-04T04:05:06Z",
+      CreateDate: "2026:01:02 03:04:05Z", ModifyDate: "2026:02:03 04:05:06Z", LastPrinted: "2026:02:04 04:05:06Z",
       Application: "Microsoft Excel", Software: "Microsoft Excel", AppVersion: 16, Company: "Acme & Co",
       Manager: "Alice", Template: "Normal", Pages: 2, PageCount: 2, Words: 42,
       TitlesOfParts: ["Summary", "Q3 & Q4"], HeadingPairs: ["Worksheets", 2],

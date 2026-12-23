@@ -289,6 +289,13 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
           resources.admit("decoded", value.length * 3);
           resources.admit("retained", value.length * 8 + 160);
           const tag = { ...makeTag(tagName, value, "XML", idx++), ...(listValues ? { listValues } : {}) };
+          if (name === "docProps/core.xml" && ["CreateDate", "ModifyDate", "LastPrinted"].includes(tagName)) {
+            // OOXML dates use ValueConv, so -n and # also get EXIF separators.
+            // Keep the XML bytes and timezone suffix intact.
+            resources.admit("work", value.length * 2);
+            resources.admit("retained", value.length * 4);
+            tag.value = value.slice(0, 10).replaceAll("-", ":") + value.slice(10).replace("T", " ");
+          }
           if (office && ["ScaleCrop", "LinksUpToDate", "SharedDoc", "HyperlinksChanged"].includes(tagName)) {
             if (value === "true") tag.printValue = "Yes";
             else if (value === "false") tag.printValue = "No";

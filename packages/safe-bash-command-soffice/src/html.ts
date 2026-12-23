@@ -433,6 +433,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let script: HtmlLanguageChannel = "language";
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
+  let headingLevel = 1;
   const lists: { next: number | undefined; format: string }[] = [];
   let marker = "";
   let preformatted = false;
@@ -495,6 +496,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
     if (value) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
+      if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
       if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
@@ -768,6 +770,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       alignment = style.alignment;
       firstLine = style.firstLine;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
+      headingLevel = kind === "heading" ? Number(tag[1]) : 1;
       if (tag === "ul" || tag === "ol") {
         if (exit) lists.pop();
         else {

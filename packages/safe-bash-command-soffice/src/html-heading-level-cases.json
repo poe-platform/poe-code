@@ -1,0 +1,154 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><p>Target.</p><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 0,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "h1",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><h1>Target.</h1><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 1,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "h2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><h2>Target.</h2><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 2,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "h3",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><h3>Target.</h3><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 3,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "h4",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><h4>Target.</h4><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 4,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "h5",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><h5>Target.</h5><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 5,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "h6",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before.</p><h6>Target.</h6><p>After.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 0,
+        "text": "Before."
+      },
+      {
+        "level": 6,
+        "text": "Target."
+      },
+      {
+        "level": 0,
+        "text": "After."
+      }
+    ]
+  },
+  {
+    "name": "mixed",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><h1>One.</h1><h3>Three.</h3><h2>Two.</h2><h6>Six.</h6><p>Body.</p></body></html>",
+    "paragraphs": [
+      {
+        "level": 1,
+        "text": "One."
+      },
+      {
+        "level": 3,
+        "text": "Three."
+      },
+      {
+        "level": 2,
+        "text": "Two."
+      },
+      {
+        "level": 6,
+        "text": "Six."
+      },
+      {
+        "level": 0,
+        "text": "Body."
+      }
+    ]
+  }
+]

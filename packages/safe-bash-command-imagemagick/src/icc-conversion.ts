@@ -67,6 +67,10 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
                 const range = image.hueSamples ? 1 : image.evaluateSamples ? 255 : image.data16 ? 65535 : 255;
                 const alpha = image.evaluateSamples ?? image.data16 ?? image.data;
                 const alphaRange = image.evaluateSamples ? 255 : image.data16 ? 65535 : 255;
+                // ImageMagick writes RGB into the existing gray channel map before
+                // expanding it: red, green and blue alias the same slot, so blue wins.
+                // A gray profile on RGB storage still retains all three output channels.
+                const grayToRgb = sourceChannels === 1 && destinationSpace === 0x52474220 && image.space === "b-w";
                 for (let start = 0; start < data.length / 4; start += chunkPixels) {
                     yield;
                     const count = Math.min(chunkPixels, data.length / 4 - start);
@@ -88,7 +92,7 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
                         for (let channel = 0; channel < 4; channel++) {
                             const sample = channel === 3 ? alpha[offset + 3]! / alphaRange
                                 : hueSamples && destinationChannels === 4 ? (1 - hueSamples[offset + channel]!) * (1 - hueSamples[offset + 3]!)
-                                : Math.fround(runtime.HEAPF64[result + (destinationChannels === 1 ? 0 : channel)]! / (destinationSpace === 0x4c616220 ? channel === 0 ? 100 : 255 : 1) * 65535) / 65535;
+                                : Math.fround(runtime.HEAPF64[result + (destinationChannels === 1 ? 0 : grayToRgb ? 2 : channel)]! / (destinationSpace === 0x4c616220 ? channel === 0 ? 100 : 255 : 1) * 65535) / 65535;
                             if (hueSamples && destinationSpace === 0x58595a20) hueSamples[offset + channel] = sample;
                             evaluateSamples[offset + channel] = sample * 255;
                             data[offset + channel] = Math.round(Math.max(0, Math.min(1, sample)) * 255);

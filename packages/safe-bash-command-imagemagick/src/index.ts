@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "method") {
+                return { exitCode: 0, stdout: "FillToBorder\nFloodfill\nPoint\nReplace\nReset\n", stderr: "" };
+            }
             if (listType === "linejoin") {
                 return { exitCode: 0, stdout: "Bevel\nMiter\nRound\n", stderr: "" };
             }

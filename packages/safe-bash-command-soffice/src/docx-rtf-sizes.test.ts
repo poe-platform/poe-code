@@ -64,5 +64,5 @@ it("preserves sizes in table cells without leaking into following paragraphs", a
   const cell = (text: string, size: number) => `<w:tc><w:p>${run(text, `<w:sz w:val="${size * 2}"/>`)}</w:p></w:tc>`;
   const glyphs = await convert(document(`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4320"/><w:gridCol w:w="4320"/></w:tblGrid><w:tr>${cell("Small", 8.5)}${cell("Large", 24)}</w:tr></w:tbl><w:p>${run("After")}</w:p>`));
   assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize]),
-    [["Small", 8.5], ["Large", 24], ["After", 12]].flatMap(([text, size]) => [...text as string].map(char => [char, size])));
+    [["Small", 8.5], ["Large", 24], ["After", 11]].flatMap(([text, size]) => [...text as string].map(char => [char, size])));
 });

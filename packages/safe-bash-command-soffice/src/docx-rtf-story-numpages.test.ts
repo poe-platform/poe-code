@@ -79,7 +79,7 @@ function inspect(bytes: Uint8Array) {
     const fields = result.text.filter(run => run.pageField);
     assert.deepEqual(fields.map(run => [run.story, run.pageField]), [["header", "NUMPAGES"], ["footer", "NUMPAGES"]]);
     for (const field of fields) {
-      assert.equal(field.size, cached || complex ? 16 : 12);
+      assert.equal(field.size, cached || complex ? 16 : 11);
       assert.equal(field.bold, cached || complex);
       assert.equal(field.italic, cached || complex);
       assert.equal(field.color, cached || complex ? 0xff0000 : 0);

@@ -52,9 +52,9 @@ for (const after of [0, 360]) it(`retains ${after} twips after each multiline ce
     const paragraphs = output.split("\\pard").slice(1);
     assert.equal(paragraphs.length, 5);
     for (const paragraph of paragraphs.slice(0, 4)) {
-      assert.ok(paragraph.includes(`\\sa${after} `), paragraph);
+      assert.ok(paragraph.split(" ")[0]!.split("\\").includes(`sa${after}`), paragraph);
       assert.ok(paragraph.includes("\\intbl"), paragraph);
-      assert.ok(paragraph.includes("\\line Next"), paragraph);
+      assert.ok(paragraph.includes("\\line ") && paragraph.includes("Next"), paragraph);
       assert.ok(paragraph.includes("\\cell}"), paragraph);
       assert.ok(!paragraph.includes("\\par"), "no artificial paragraph spacing");
     }

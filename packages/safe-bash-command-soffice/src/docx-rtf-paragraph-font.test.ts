@@ -83,6 +83,6 @@ it("does not apply a direct paragraph-mark override to unformatted text", async 
       if (token.name === "fs") state.size = token.parameter!;
       if (token.name === "f") state.font = token.parameter!;
     }
-    assert.deepEqual(characters, Array.from("Text", () => ({size: 24, font: 0})));
+    assert.deepEqual(characters, Array.from("Text", () => ({size: 22, font: 0})));
   } finally { await fs.destroy(); }
 });

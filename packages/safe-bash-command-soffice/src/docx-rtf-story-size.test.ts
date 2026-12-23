@@ -70,8 +70,8 @@ function inspect(bytes: Uint8Array, expected: [string, string, number][]) {
     });
     const expected: [string, string, number][] = ["header", "footer"].flatMap(kind => [
       [kind, "NamedChain", 18], [kind, "Reset", 12], [kind, "Inherited", 18],
-      [kind, "Small", 9.5], [kind, "Restored", 18], [kind, "StyleOverridePlain", 12],
-      [kind, "Direct", 18], [kind, "PlainAgain", 12]
+      [kind, "Small", 9.5], [kind, "Restored", 18], [kind, "StyleOverride", 12], [kind, "Plain", 11],
+      [kind, "Direct", 18], [kind, "PlainAgain", 11]
     ] as [string, string, number][]);
     inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", 12], ["body", "LargeBody", 18], ["body", "PlainBody", 12]]);
   });

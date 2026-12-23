@@ -25,6 +25,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   const { signal } = context, document = new RetainedOfficeBlocks(storage, signal);
   await retainDocxText(storage, source, context, "\n", undefined, document);
   const snapshot = document.snapshot(), output = new RetainedSpans(storage, signal), encoder = new TextEncoder();
+  // DOCX defaults to 11pt (10pt with an empty rPrDefault); RTF plain resets to 12pt.
+  const defaultSize = document.defaultFont?.size ?? 11;
   const fonts = new SpanMap(storage, signal), names = new IntegerTable(storage);
   let fontCount = 0, outputBytes = 0;
   const append = async (value: string, target = output) => {
@@ -175,7 +177,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   await append("{\\stylesheet");
   let paragraphStyle = 0;
   const style = async (font: {size?: number | undefined; sourceFontFamily?: string | undefined; bold?: boolean; italic?: boolean; color?: string | undefined}) => {
-    await append(`{\\s${++paragraphStyle}${font.color ? `\\cf${await colors.get(BigInt(parseInt(font.color, 16)))}` : ""}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}${font.size === undefined ? "" : `\\fs${font.size * 2}`}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Paragraph${paragraphStyle};}`);
+    await append(`{\\s${++paragraphStyle}${font.color ? `\\cf${await colors.get(BigInt(parseInt(font.color, 16)))}` : ""}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}\\fs${(font.size ?? defaultSize) * 2}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Paragraph${paragraphStyle};}`);
   };
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
@@ -191,7 +193,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else {
       const font = await document.paragraphFont(snapshot, block);
       const image = await document.image(snapshot, block);
-      await style(image ? {...font, size: font.size ?? 11} : {size: font.size, sourceFontFamily: font.sourceFontFamily, color: font.color});
+      await style(image ? font : {size: font.size, sourceFontFamily: font.sourceFontFamily, color: font.color});
     }
   }
   let storyStyle = paragraphStyle;
@@ -200,7 +202,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   await append("}\n");
   paragraphStyle = 0;
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], marks?: AsyncIterable<RetainedCommentMark>) => {
-    await append("{\\plain\\kerning0 ");
+    await append(`{\\plain\\kerning0\\fs${defaultSize * 2} `);
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
     const bodies = notes.flatMap(note => typeof note === "string" || !note.content ? [] : [note.content]);
@@ -329,7 +331,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
-          properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
+          properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
           if (ruby && !ruby.started) {
             // Writer puts the base style on the field, with annotation text in
             // the EQ instruction. Keep the two ranges separate in paged storage.
@@ -456,7 +458,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
+        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}\\fs${(part.size ?? defaultSize) * 2}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
         if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
           if (part.sequence) instruction = part.formulaFromCache && part.numberFormat === undefined
@@ -558,7 +560,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             const {lineSpacing} = paragraph;
             if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
             if (paragraph.sourceFontFamily) await append(`\\f${await fontId(paragraph.sourceFontFamily)}`);
-            if (paragraph.size !== undefined) await append(`\\fs${paragraph.size * 2}`);
+            await append(`\\fs${(paragraph.size ?? defaultSize) * 2}`);
             await append(" ");
             await content(paragraph.text, paragraph.styles);
           }
@@ -577,7 +579,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       if (textAlignment) await append(`\\${{auto: "faauto", top: "fahang", center: "facenter", baseline: "faroman", bottom: "favar"}[textAlignment]}`);
       const font = await document.paragraphFont(snapshot, block);
       if (font.sourceFontFamily) await append(`\\f${await fontId(font.sourceFontFamily)}`);
-      if (font.size !== undefined) await append(`\\fs${font.size * 2}`);
+      await append(`\\fs${(font.size ?? defaultSize) * 2}`);
       const indent = await document.indent(snapshot, block);
       if (indent && (indent.left || indent.right || indent.firstLine))
         await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)}`);

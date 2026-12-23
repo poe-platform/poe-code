@@ -23,8 +23,8 @@ for (const alignment of ["left", "center", "right", "both"]) {
       const paragraphs = new TextDecoder().decode(files.get("/input.rtf")!).split("\\pard").slice(1);
       assert.equal(paragraphs.length, 2);
       const control = {left: "ql", center: "qc", right: "qr", both: "qj"}[alignment]!;
-      assert.ok(paragraphs[0]!.includes(`\\${control} `), paragraphs[0]);
-      assert.ok(paragraphs[1]!.includes("\\ql "), paragraphs[1]);
+      assert.ok(paragraphs[0]!.split(" ")[0]!.split("\\").includes(control), paragraphs[0]);
+      assert.ok(paragraphs[1]!.split(" ")[0]!.split("\\").includes("ql"), paragraphs[1]);
     });
   }
 }
@@ -47,7 +47,7 @@ for (const mode of ["convert", "output limit", "cancel publication"]) it(`retain
     });
     if (mode === "convert") {
       assert.equal((await execution).exitCode, 0, stderr);
-      assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/input.rtf")).includes("\\qc "));
+      assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/input.rtf")).includes("\\qc\\fs22 "));
     } else {
       if (mode === "output limit") {
         assert.notEqual((await execution).exitCode, 0);

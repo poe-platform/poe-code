@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import {extractRtf} from "safe-bash-command-unrtf";
 import { docxMetadata } from "./docx-parts.js";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
@@ -25,7 +26,20 @@ it(`preserves editable double and single DOCX underlines with a plain reset (com
   const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
   assert.equal(result.exitCode, 0, diagnostic);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
-  const rtf = new TextDecoder().decode(await readFuseFile(fs, "/output/input.rtf"));
+  const rtf = await readFuseFile(fs, "/output/input.rtf");
   // Each group's closing brace restores plain formatting before the next run.
-  assert.ok(rtf.includes(String.raw`Plain{\cf0\kerning0\uldb Double}Reset{\cf0\kerning0\ul Single}Plain`), rtf);
+  let underline = 0;
+  const stack: number[] = [], characters: [string, number][] = [];
+  for await (const token of extractRtf(toByteSource(rtf), {signal: new AbortController().signal})) {
+    if (token.kind === "open") stack.push(underline);
+    if (token.kind === "close") underline = stack.pop()!;
+    if (token.kind === "control") {
+      if (token.name === "plain" || token.name === "ulnone") underline = 0;
+      if (token.name === "ul") underline = token.parameter === 0 ? 0 : 1;
+      if (token.name === "uldb") underline = token.parameter === 0 ? 0 : 2;
+    }
+    if (token.kind === "text") for (const character of token.text.trim()) characters.push([character, underline]);
+  }
+  assert.deepEqual(characters, [["Plain", 0], ["Double", 2], ["Reset", 0], ["Single", 1], ["Plain", 0]]
+    .flatMap(([text, value]) => [...text as string].map(character => [character, value])));
 });

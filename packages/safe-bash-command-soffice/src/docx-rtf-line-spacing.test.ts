@@ -62,7 +62,7 @@ for (const table of [false, true]) {
       // An auto-only override of exact spacing reopens at 13.8pt.
       const surrounding = styleXml ? {line: 276, multiple: 1, breaks: 0} : {breaks: 0};
       assert.deepEqual(paragraphs, [surrounding, {line, multiple, breaks: 3}, surrounding]);
-      assert.deepEqual([...new Set(sizes)], [24]);
+      assert.deepEqual([...new Set(sizes)], [22, 24]);
       assert.deepEqual(widths, table ? [4320] : []);
       assert.equal(rows, table ? 1 : 0);
       assert.equal(cells, table ? 1 : 0);

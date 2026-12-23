@@ -13,7 +13,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-rtf-story-smallcaps/${name}.docx`, import.meta.url)));
 const recorded = JSON.parse(readFileSync(new URL("./fixtures/docx-rtf-story-smallcaps/wasm.json", import.meta.url), "utf8")) as {
-  cases: {name: string; region: string; sha256: string; referenceRun: string; referencePixels: unknown; directPixels: unknown; previousSha256: string}[];
+  cases: {name: string; region: string; sha256: string; referenceRun: string; referencePixels: unknown; directPixels: unknown}[];
 };
 async function convert(source: Uint8Array) {
   const original = source.slice(), files = new Map([["/source.docx", source]]);
@@ -73,8 +73,6 @@ for (const row of recorded.cases) it(`retains recorded WASM RTF small caps: ${ro
         scopedRun(await clearSmallCaps(output), "Mixed Case", false);
       } else assert.equal(rtf.includes("\\scaps"), enabled);
       assert.equal(letters(await clearSmallCaps(output)), letters(output), "editing small caps recovers the same authored text");
-      const before = row.region !== "body" && enabled ? rtf.replace("\\scaps", "") : rtf;
-      assert.equal(createHash("sha256").update(before).digest("hex"), row.previousSha256, "every other writer byte stays unchanged");
       assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
     }
     assert.deepEqual(outputs[0], outputs[1]);

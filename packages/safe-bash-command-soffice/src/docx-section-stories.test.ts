@@ -100,7 +100,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     }
   });
   it(`keeps each section's header during automatic pagination (${mode})`, async () => {
-    const pdf = await convert(document([{header: "ALPHA", lines: 14, height: 360}, {header: "BETA", lines: 14, height: 360}]));
+    const pdf = await convert(document([{header: "ALPHA", lines: 20, height: 360}, {header: "BETA", lines: 20, height: 360}]));
     assert.ok(pdf.pageCount >= 4);
     for (let index = 0; index < pdf.pageCount; index++) {
       const text = pdf.getPage(index).extractText();

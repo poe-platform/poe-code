@@ -1,0 +1,199 @@
+{
+  "oracle": "Matbee LibreOffice WASM 2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSHA256": "ff0144fc7d3fd60029138526aabcb08006da72b01f11e1f96733a022c90ee5fe",
+  "cases": [
+    {
+      "file": "docx-story-distribute/story-alignment-header-Courier-New-distribute.docx",
+      "story": "header",
+      "inputSHA256": "3e76dd94403b6ba0d219ec872542ecefb7644b4c562cbd519a5f8cd55a6586f3",
+      "referenceSHA256": "829c50ae3acbc0d93b44ec3271dc142c6e617c894f228af7b70546a1b0b62cb4",
+      "paragraphs": [
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Reset",
+          "properties": {
+            "fo:text-align": "start",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        }
+      ]
+    },
+    {
+      "file": "docx-story-distribute/story-alignment-header-Courier-New-inherited-distribute.docx",
+      "story": "header",
+      "inputSHA256": "191c96255e93a14aa95cafa18051a3917811a52fffe6208d6fa120b0462a374f",
+      "referenceSHA256": "1c7516cc3d34841fef859e660bbf10e0be60742d199c1c2fdb286f087e9b2a97",
+      "paragraphs": [
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Reset",
+          "properties": {
+            "fo:text-align": "start",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        }
+      ]
+    },
+    {
+      "file": "docx-story-justification/story-alignment-header-Courier-New-both.docx",
+      "story": "header",
+      "inputSHA256": "986ac808e666e5074e5fee776b2e8bb9979c66c3915f2a2d94a0af1fdce37127",
+      "referenceSHA256": "f4fd205aaf6dc9a7761c5603de456705f237d4f98621aab1122b37bd05e37a94",
+      "paragraphs": [
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Reset",
+          "properties": {
+            "fo:text-align": "start",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        }
+      ]
+    },
+    {
+      "file": "docx-story-distribute/story-alignment-footer-Courier-New-distribute.docx",
+      "story": "footer",
+      "inputSHA256": "36d47b68348eb0762c4c993e1b76b24e4f5fea51182033ecb8bf7c749f88b540",
+      "referenceSHA256": "9c5ea83e9a636aa6fd1587893102f3de4fc49d82c62d18258d99e4ab30bd4d94",
+      "paragraphs": [
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Reset",
+          "properties": {
+            "fo:text-align": "start",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        }
+      ]
+    },
+    {
+      "file": "docx-story-distribute/story-alignment-footer-Courier-New-inherited-distribute.docx",
+      "story": "footer",
+      "inputSHA256": "28864360c2fae2b064614557322e95c05f19c82fcf88c3f9c5a6c51c5a18d8bd",
+      "referenceSHA256": "c832f2c4e9ba0b18675444041fb0933ab627a92bccf5081bc17c0005e24f7d52",
+      "paragraphs": [
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Reset",
+          "properties": {
+            "fo:text-align": "start",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": "justify",
+            "style:justify-single-word": "false"
+          }
+        }
+      ]
+    },
+    {
+      "file": "docx-story-justification/story-alignment-footer-Courier-New-both.docx",
+      "story": "footer",
+      "inputSHA256": "465379c350ed81809079c9dd29506bec765195be794d61b3956a61279ea94aa5",
+      "referenceSHA256": "898f52dc36caddd63bab14589cb2ca4c6d2cb1e49e96f93ce461ba043e8129a1",
+      "paragraphs": [
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Reset",
+          "properties": {
+            "fo:text-align": "start",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        },
+        {
+          "text": "Alpha beta gamma delta epsilon zeta eta theta.",
+          "properties": {
+            "fo:text-align": "justify",
+            "fo:text-align-last": null,
+            "style:justify-single-word": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

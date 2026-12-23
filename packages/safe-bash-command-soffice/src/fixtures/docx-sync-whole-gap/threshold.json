@@ -1,0 +1,1556 @@
+[
+  {
+    "id": "uniform-width266-untagged",
+    "input": "../docx-sync-whole-gap/uniform-width266.docx",
+    "inputName": "uniform-width266.docx",
+    "inputSHA256": "c6c50c2a82e69f63ddb388805d23f1ca98771a1ce8b69d6b2083de905ce6663c",
+    "format": "pdf",
+    "referenceSHA256": "c68e2844a4359e65cb49f8d8f2564d28b67b2ee6bb2499201c2152a9c9f5db45",
+    "reference": [
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          122.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "before": [
+      {
+        "route": "command",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /uniform-width266.docx -> /output/uniform-width266.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "a59f7e30ebec9af3da87d87ec5f2379ad7e7787d1193f245cc08e979c1a197d9",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.092,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.092,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": []
+      },
+      {
+        "route": "sync",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /uniform-width266.docx -> /output/uniform-width266.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /uniform-width266.docx -> /output/uniform-width266.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "51467ff942bacd0bc5786aed0435720167419ca3a70c1a373cd960ca6d767d5c",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.104,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.104,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": []
+      }
+    ],
+    "commandOutputSHA256": "a59f7e30ebec9af3da87d87ec5f2379ad7e7787d1193f245cc08e979c1a197d9",
+    "preserveSync": true
+  },
+  {
+    "id": "uniform-width266-tagged",
+    "input": "../docx-sync-whole-gap/uniform-width266.docx",
+    "inputName": "uniform-width266.docx",
+    "inputSHA256": "c6c50c2a82e69f63ddb388805d23f1ca98771a1ce8b69d6b2083de905ce6663c",
+    "format": "pdf:writer_pdf_Export:{\"UseTaggedPDF\":{\"type\":\"boolean\",\"value\":true}}",
+    "referenceSHA256": "19a39037f3b235a7df613112cea9e37e8a81dba24cff908d58a814968c1cf420",
+    "reference": [
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          98.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          122.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "before": [
+      {
+        "route": "command",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /uniform-width266.docx -> /output/uniform-width266.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "3cb47cdc0de4162e019c67fc45af43cbcf7a4387a072f07d057c45e723bcc3d0",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.092,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              98.1,
+              685.056,
+              101.42399999999999,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              98.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.092,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": [
+          [
+            "P:0"
+          ]
+        ]
+      },
+      {
+        "route": "sync",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /uniform-width266.docx -> /output/uniform-width266.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /uniform-width266.docx -> /output/uniform-width266.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "d99eda504877074dbe2cf1d2c12a685070550c7e52f67244531d78c2132f5d23",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.104,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.45,
+              685.056,
+              100.774,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.45,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.104,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": [
+          [
+            "P:0"
+          ]
+        ]
+      }
+    ],
+    "commandOutputSHA256": "3cb47cdc0de4162e019c67fc45af43cbcf7a4387a072f07d057c45e723bcc3d0",
+    "preserveSync": false
+  },
+  {
+    "id": "uniform-width267-untagged",
+    "input": "../docx-sync-whole-gap/uniform-width267.docx",
+    "inputName": "uniform-width267.docx",
+    "inputSHA256": "bdcab3e0401e2adb3a72e7fb72f6533cb474308ccfa02d18dcb497eb79008612",
+    "format": "pdf",
+    "referenceSHA256": "381f59262bb0c32c4dbbe11eb9973df3130d7840ec7b505b0f71ef71b13c5a3d",
+    "reference": [
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          97.4439926147461,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          100.76799011230469,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          122.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "before": [
+      {
+        "route": "command",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /uniform-width267.docx -> /output/uniform-width267.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "49877dfc940d9ac1879c9a1ea3c664cc4f530548c6d3b114b6e8eff46d274acc",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.092,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.44999999999999,
+              685.056,
+              100.77399999999999,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.44999999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              100.77399999999999,
+              685.056,
+              104.09799999999998,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              100.77399999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.092,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": []
+      },
+      {
+        "route": "sync",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /uniform-width267.docx -> /output/uniform-width267.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /uniform-width267.docx -> /output/uniform-width267.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "07cc7b8f5facd4211a7abd50911b2700a4b85facf8426a20ed741aba768bb585",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.104,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.104,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": []
+      }
+    ],
+    "commandOutputSHA256": "49877dfc940d9ac1879c9a1ea3c664cc4f530548c6d3b114b6e8eff46d274acc",
+    "preserveSync": false
+  },
+  {
+    "id": "uniform-width267-tagged",
+    "input": "../docx-sync-whole-gap/uniform-width267.docx",
+    "inputName": "uniform-width267.docx",
+    "inputSHA256": "bdcab3e0401e2adb3a72e7fb72f6533cb474308ccfa02d18dcb497eb79008612",
+    "format": "pdf:writer_pdf_Export:{\"UseTaggedPDF\":{\"type\":\"boolean\",\"value\":true}}",
+    "referenceSHA256": "bcede7e0c1f20ef4a9955a03c05eb4834a9ea36e234555ffa1b21c5c929a2aae",
+    "reference": [
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          97.4439926147461,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          100.76799011230469,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          122.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "before": [
+      {
+        "route": "command",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /uniform-width267.docx -> /output/uniform-width267.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "b325d0d42992bcfc707e9c99fad67b33f5290424951b4b89b8f7d913ed4d7ddf",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.092,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.44999999999999,
+              685.056,
+              100.77399999999999,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.44999999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              100.77399999999999,
+              685.056,
+              104.09799999999998,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              100.77399999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.092,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": [
+          [
+            "P:0"
+          ]
+        ]
+      },
+      {
+        "route": "sync",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /uniform-width267.docx -> /output/uniform-width267.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /uniform-width267.docx -> /output/uniform-width267.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "10481fd70f73814e5d622b05f4643544ad75212a4a7d8b9c26f91864b3e10497",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.104,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.45,
+              685.056,
+              100.774,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.45,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.104,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": [
+          [
+            "P:0"
+          ]
+        ]
+      }
+    ],
+    "commandOutputSHA256": "b325d0d42992bcfc707e9c99fad67b33f5290424951b4b89b8f7d913ed4d7ddf",
+    "preserveSync": false
+  },
+  {
+    "id": "uniform-width268-untagged",
+    "input": "../docx-sync-whole-gap/uniform-width268.docx",
+    "inputName": "uniform-width268.docx",
+    "inputSHA256": "78a09ed2f32a9719c98f92248825a007738f72b1f4a3d8e0c62b09bfca2f4d87",
+    "format": "pdf",
+    "referenceSHA256": "42565860f27ead53e5add90d7555b39bce57e626e9b8bc9d7b31bb960c6ccc66",
+    "reference": [
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          97.4439926147461,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          100.76799011230469,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          122.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "before": [
+      {
+        "route": "command",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /uniform-width268.docx -> /output/uniform-width268.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "49877dfc940d9ac1879c9a1ea3c664cc4f530548c6d3b114b6e8eff46d274acc",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.092,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.44999999999999,
+              685.056,
+              100.77399999999999,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.44999999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              100.77399999999999,
+              685.056,
+              104.09799999999998,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              100.77399999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.092,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": []
+      },
+      {
+        "route": "sync",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /uniform-width268.docx -> /output/uniform-width268.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /uniform-width268.docx -> /output/uniform-width268.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "dddaa0a4af488c1c65dcc6a33eb44f03379d9e118d33e6b20c567e7dd0c0fd50",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.104,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.104,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": []
+      }
+    ],
+    "commandOutputSHA256": "49877dfc940d9ac1879c9a1ea3c664cc4f530548c6d3b114b6e8eff46d274acc",
+    "preserveSync": false
+  },
+  {
+    "id": "uniform-width268-tagged",
+    "input": "../docx-sync-whole-gap/uniform-width268.docx",
+    "inputName": "uniform-width268.docx",
+    "inputSHA256": "78a09ed2f32a9719c98f92248825a007738f72b1f4a3d8e0c62b09bfca2f4d87",
+    "format": "pdf:writer_pdf_Export:{\"UseTaggedPDF\":{\"type\":\"boolean\",\"value\":true}}",
+    "referenceSHA256": "a07d62b5fa7a0f4411f0c45bd2caa1921124d5f358c1f3424b16dca34e25ae28",
+    "reference": [
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          97.4439926147461,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": " ",
+        "origin": [
+          100.76799011230469,
+          104.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "char": "A",
+        "origin": [
+          90.0999984741211,
+          122.4000244140625
+        ],
+        "font": "LiberationSans",
+        "size": 12,
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "before": [
+      {
+        "route": "command",
+        "result": {
+          "exitCode": 0
+        },
+        "stdout": "convert /uniform-width268.docx -> /output/uniform-width268.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "b325d0d42992bcfc707e9c99fad67b33f5290424951b4b89b8f7d913ed4d7ddf",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.092,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.44999999999999,
+              685.056,
+              100.77399999999999,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.44999999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              100.77399999999999,
+              685.056,
+              104.09799999999998,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              100.77399999999999,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.092,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 7.992000000000004,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": [
+          [
+            "P:0"
+          ]
+        ]
+      },
+      {
+        "route": "sync",
+        "result": {
+          "exitCode": 0,
+          "stdout": "convert /uniform-width268.docx -> /output/uniform-width268.pdf using filter : writer_pdf_Export\n",
+          "stderr": ""
+        },
+        "stdout": "convert /uniform-width268.docx -> /output/uniform-width268.pdf using filter : writer_pdf_Export\n",
+        "stderr": "",
+        "outputSHA256": "40e94f113318f164ba860cfc2807254cbadf2fc9a4d6da9a39f6bd7c41b18b34",
+        "pages": 1,
+        "glyphs": [
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              685.056,
+              98.104,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": " ",
+            "charCode": 3,
+            "bbox": [
+              97.45,
+              685.056,
+              100.774,
+              698.46
+            ],
+            "baselineY": 687.6,
+            "advanceWidth": 3.323999999999998,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              97.45,
+              687.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          },
+          {
+            "unicode": "A",
+            "charCode": 36,
+            "bbox": [
+              90.1,
+              667.056,
+              98.104,
+              680.46
+            ],
+            "baselineY": 669.6,
+            "advanceWidth": 8.004000000000005,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              90.1,
+              669.6
+            ],
+            "fontSize": 12,
+            "fontName": "LiberationSans",
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0
+            }
+          }
+        ],
+        "annotations": [],
+        "tags": [
+          [
+            "P:0"
+          ]
+        ]
+      }
+    ],
+    "commandOutputSHA256": "b325d0d42992bcfc707e9c99fad67b33f5290424951b4b89b8f7d913ed4d7ddf",
+    "preserveSync": false
+  }
+]

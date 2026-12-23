@@ -290,7 +290,8 @@
         "annotations": [],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedSyncOutputSHA256": "c5c8bb3988811d6be7533d62cbd765056bb20423f615412e6cdeb1c6451558f4"
   },
   {
     "id": "uniform-width279-tagged",
@@ -618,7 +619,8 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedSyncOutputSHA256": "4a5262faa202ed199eeb284703c93516cff5e9d17ea3bfe098a7f163600767f4"
   },
   {
     "id": "following-red-width280-untagged",
@@ -1176,7 +1178,8 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedSyncOutputSHA256": "32d441749bd96b69fe6a058c69c5a7f3720636546a602c2bfdac13be44e738ab"
   },
   {
     "id": "preceding-red-width280-untagged",
@@ -1496,7 +1499,8 @@
         "annotations": [],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedSyncOutputSHA256": "8a939c9dda1d800db4e889caae621455a7a8fe3c77721c67c0d5478874fe05aa"
   },
   {
     "id": "preceding-red-width280-tagged",
@@ -1851,6 +1855,7 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedSyncOutputSHA256": "056abbc3a46f94e36476b4adb4f14b17fc4136938a779ef17d8ba31c626d6380"
   }
 ]

@@ -3189,7 +3189,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (!("segments" in shaped) && bodyFit && !alignment && block.direction !== "rtl" && !lastLine && !manualBreaks.has(lineIndex)
             && (rtfLigatures || shaped.glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
               && !glyph.bidiOriginOffset && !glyph.cluster))) {
-            let gapEnd = end, gapWidth = 0;
+            let gapEnd = end, gapWidth = 0, measuredGapWidth = 0;
             while (text[gapEnd] === " ") {
               const active = bidi!.fontAt(byteOffsets[gapEnd]!)?.style;
               const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
@@ -3197,6 +3197,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                 : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, true);
               gapWidth += Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
+              measuredGapWidth += bidi!.widthAt(byteOffsets[gapEnd]!);
               gapEnd++;
             }
             if (gapEnd > end) {
@@ -3207,7 +3208,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 && previous.style?.verticalAlign === next.style?.verticalAlign && previous.style?.smallCaps === next.style?.smallCaps
                 ? runKerning(previous.unicode, next.unicode, !!previous.style?.bold, !!previous.style?.italic, previous.style?.fontFamily)
                   * previous.size * (previous.style?.horizontalScale ?? 100) / 100 : 0;
-              if (shaped.width + gapWidth > lineWidth(lineIndex === 0)) {
+              const lastGap = bidi!.fontAt(byteOffsets[gapEnd - 1]!)?.style, following = bidi!.fontAt(byteOffsets[gapEnd]!)?.style;
+              // A continued portion retains its measured pair into the next
+              // word; a paint or URI boundary ends the blanks' physical extent.
+              const continuesGap = writerPageGeometry && !odtFonts && !rtf
+                && sameDocxRunProperties(lastGap, following) && lastGap?.uri === following?.uri;
+              if ((continuesGap ? lineWidths[lineIndex]! + measuredGapWidth : shaped.width + gapWidth) > lineWidth(lineIndex === 0)) {
                 let fitEnd = end, fitWidth = Math.round(lineWidths[lineIndex]! * 20) / 20;
                 while (fitEnd < gapEnd) {
                   const active = bidi!.fontAt(byteOffsets[fitEnd]!)?.style;
@@ -3238,7 +3244,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                 }
                 if (tagged && writerPageGeometry && !odtFonts && !rtf && fitEnd < gapEnd && text[gapEnd] !== "\u2060" && text[gapEnd] !== "\ufeff") {
-                  taggedSpaceX = lineLeft + fitWidth;
+                  // With no admitted blank, a continued first portion ends at
+                  // the visible line, before its pair with an omitted space.
+                  taggedSpaceX = lineLeft + (fitEnd === end && sameDocxRunProperties(previous?.style, next?.style) && previous?.style?.uri === next?.style?.uri
+                    ? Math.round(shaped.width * 20) / 20 : fitWidth);
                   taggedSpaceStyle = bidi!.fontAt(byteOffsets[fitEnd - 1]!)?.style;
                 }
                 gapEnd = fitEnd;

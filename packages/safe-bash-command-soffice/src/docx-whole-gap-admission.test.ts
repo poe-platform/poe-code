@@ -24,7 +24,7 @@ function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: 
 // Recorded actual LibreOffice WASM references retain authored blue blanks only
 // when the whole gap fits. A tagged omitted suffix instead owns a red synthetic blank.
 for (const sample of [...cases, ...uniform, ...crossed]) for (const route of ["command", "sync"] as const)
-it(`${"preserveSync" in sample && route === "sync" ? "preserves pristine sync (reference residuals recorded)" : "fits the whole authored wrap gap"}: ${sample.id} (${route})`, async () => {
+it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && route === "sync" ? "preserves pristine sync (reference residuals recorded)" : "fits the whole authored wrap gap"}: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-whole-gap-admission/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const original = input.slice(), path = "/" + sample.inputName, outputPath = "/output/" + sample.inputName.slice(0, -5) + ".pdf";
@@ -45,9 +45,10 @@ it(`${"preserveSync" in sample && route === "sync" ? "preserves pristine sync (r
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
     if ("preserveSync" in sample && route === "sync") {
-      // The recorded actual reference remains unchanged. Its missing authored
-      // blanks predate this command-only repair and have a separate follow-up.
-      assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      // Preserve the historical source and actual reference records. Qualified
+      // sync corrections have a distinct complete-output guard.
+      assert.equal(createHash("sha256").update(output).digest("hex"),
+        "qualifiedSyncOutputSHA256" in sample ? sample.qualifiedSyncOutputSHA256 : before.outputSHA256);
       return;
     }
     const pdf = PdfDocument.load(output), page = pdf.getPage(0), display = page.evaluateDisplayList();

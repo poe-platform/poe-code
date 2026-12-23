@@ -291,7 +291,8 @@
       }
     ],
     "preserveSync": true,
-    "preserveCommand": true
+    "preserveCommand": true,
+    "qualifiedSyncOutputSHA256": "4d0a8e21fbc1ca0f8afe159eec78a77787626dbfdd881aa3deff045853864cd3"
   },
   {
     "id": "uniform-width280-tagged",
@@ -620,7 +621,8 @@
       }
     ],
     "preserveSync": true,
-    "preserveCommand": true
+    "preserveCommand": true,
+    "qualifiedSyncOutputSHA256": "cb9769b17602eabb154788dd5339379dd0223f5c77c2c1850bf8cb7fdec58649"
   },
   {
     "id": "uniform-width281-untagged",
@@ -914,7 +916,8 @@
       }
     ],
     "preserveSync": true,
-    "preserveCommand": true
+    "preserveCommand": true,
+    "qualifiedSyncOutputSHA256": "fa2bc7635f9275898ac4ecc91ce222e7342a08839c04473f176627673c26e0db"
   },
   {
     "id": "uniform-width281-tagged",
@@ -1243,6 +1246,7 @@
       }
     ],
     "preserveSync": true,
-    "preserveCommand": true
+    "preserveCommand": true,
+    "qualifiedSyncOutputSHA256": "25b651126e81b2bfd05cd80a3081f383dc72a57faca636dbcfad522ad123a9a5"
   }
 ]

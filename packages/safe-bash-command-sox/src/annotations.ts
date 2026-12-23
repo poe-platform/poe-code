@@ -53,6 +53,19 @@ export async function audioAnnotations(audio: AudioAst, signal: AbortSignal): Pr
     });
     return records;
   }
+  if (audio.format === "mp3") {
+    // SoX mp3-util.h id3tagmap order, independent of ID3 frame order.
+    const labels: Record<string, string> = {
+      title: "Title", artist: "Artist", album: "Album", track: "Tracknumber",
+      date: "Year", genre: "Genre", comment: "Comment", disc: "Discnumber"
+    };
+    return [
+      ...Object.entries(labels).flatMap(([key, label]) =>
+        audio.tags[key] === undefined ? [] : `${label}=${audio.tags[key]}`.split("\n")),
+      ...Object.entries(audio.tags).flatMap(([key, value]) =>
+        Object.hasOwn(labels, key) ? [] : `${key}=${value}`.split("\n"))
+    ];
+  }
   return Object.entries(audio.tags)
     .flatMap(([key, value]) => (key === "comment" ? value : `${key}=${value}`).split("\n"));
 }

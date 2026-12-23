@@ -3471,7 +3471,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const next = lineLeft + tabPositions.get(byteOffsets[offset - 1]!)!;
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset - 1) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset - 1 ? styles[styleIndex] : undefined;
-              const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito");
+              // ODT normalizes Times New Roman to Times-Roman; both use layout twips.
+              const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Times-Roman");
               // Tab portions use whole layout twips, not the preceding Tj endpoint.
               x = layoutTabs ? Math.round((x + layoutLoss) * 20) / 20 : x + layoutLoss;
               layoutLoss = 0;
@@ -5701,6 +5702,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         else if (step.control === "pard") tabs = {stops: [], alignment: "left", leader: undefined, shared: false, style: 0, bodyParagraph: true};
         else if (step.control === "tldot") tabs.leader = "dot";
         else if (step.control === "tlul" || step.control === "tlth") tabs.leader = "underscore";
+        else if (step.control === "tlhyph") tabs.leader = "hyphen";
         else if (step.control !== "tx") tabs.alignment = step.control === "tqr" ? "right" : step.control === "tqc" ? "center" : "decimal";
         else {
           if (tabs.shared) { tabs.stops = tabs.stops.slice(); tabs.shared = false; }

@@ -379,6 +379,7 @@ export class RetainedRtfText {
           if (step.control === "pard") {tabHead = 0; tabAlignment = 0; tabLeader = 0;}
           else if (step.control === "tldot") tabLeader = 1;
           else if (step.control === "tlul" || step.control === "tlth") tabLeader = 2;
+          else if (step.control === "tlhyph") tabLeader = 3;
           else if (step.control === "tx") {
             const row = BigInt(++this.tabCount * 3), value = step.value!;
             await this.tabDefinitions.set(row, BigInt(tabHead));
@@ -613,7 +614,7 @@ export class RetainedRtfText {
       if (!stops.has(position)) {
         if (stops.size >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
         const flags = Number(await this.tabDefinitions.get(row + 2n));
-        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 4)]!, ...(flags % 4 ? {leader: flags % 4 === 1 ? "dot" as const : "underscore" as const} : {})});
+        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 4)]!, ...(flags % 4 ? {leader: flags % 4 === 1 ? "dot" as const : flags % 4 === 2 ? "underscore" as const : "hyphen" as const} : {})});
       }
       head = Number(await this.tabDefinitions.get(row) ?? 0n);
     }

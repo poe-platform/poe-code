@@ -1,0 +1,123 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (b72a3d584bc28c5111afafcf25def7a24fb5fcb0), LibreOfficeDev 24.8.8.0.0",
+  "archiveSHA256": "513e82d496ab54277d16a528ebb87b4b48be5bb67f97e6f51e81f912bcff17a8",
+  "comparison": "Effective story text properties extracted from recorded WASM ODT exports. Enabled properties also equal the property-only repairs, whose full-page 144 DPI renders match the reference.",
+  "cases": [
+    {
+      "name": "header-on",
+      "region": "header",
+      "sha256": "c3fd7ac6d4fa5ca94141e0d703d94393126e4dbb922e3fdd6127798affe8b243",
+      "referenceSHA256": "c99914e5b1c5e6c43569c3d9aa3145eb22e6eeabd4b96f609baf1f9876cda505",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "engraved",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "sha256": "060e031ba16da6790777cf37997643dc1ad6557ab53f0f49a5048f18fc4c7e89",
+      "referenceSHA256": "95af259e1c02b639325bdc6d6d9e152c9b345d6e0fcf22445a5187cccb5df0af",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "sha256": "33bec3668b3308e6eaa3333047040acd557dc29b08d6ba5357dd908a1effdca3",
+      "referenceSHA256": "d67c050fd82dfc7bb93b7922240a4baeb98141e4d14b4d41711bcec64684251f",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "engraved",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "sha256": "df8a99834d4be8d2e8acd4ecfaaa5e28a7502168ba36a4b5a62901f481a5649a",
+      "referenceSHA256": "0be942c5696c84aed2f67ee83b6ea79d501a0aadc522ad2b4e7a4dec7f902e44",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "sha256": "dbf830a8cab29ba308e5f024a7366e1566d4678279003a836dce7d96064f1ae2",
+      "referenceSHA256": "27a6d9056df0259f26a9db61ce3e7543455877fc443fdde727499e6d69ff425b",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "engraved",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "sha256": "fab85da63e7d7f9dc20f3a5ce8702300508bc3c9ff986e26eac5b29d22f0ae4d",
+      "referenceSHA256": "906ce3a272da2cc35bf1a12eb9bd611e064cafcf21a4491f57de435bc11b167f",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "sha256": "59a88fdef2ba143b3990a520a8e9f4a50903a38cde336ae69855c1147ab01da9",
+      "referenceSHA256": "8c86303cab238ad628cb9aa55460977fa83aa3849d912baff5fffa0b57e813d8",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "engraved",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "sha256": "c97b27899da391ddb19c80e1e5b2d96792c0d74033e02e5defeaf5d4c04be6f4",
+      "referenceSHA256": "4e4ee37e4314e2b495993231212246c05971a7169be6e04fbb697cb305f2e22a",
+      "expected": {
+        "text": "Mixed Case",
+        "relief": "none",
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    }
+  ]
+}

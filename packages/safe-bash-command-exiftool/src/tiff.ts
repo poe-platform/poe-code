@@ -2,8 +2,11 @@ import { editScalar } from "./shifts.js";
 import { exifPrintConversions, inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
+import { gpsTags } from "./jpeg-tags.js";
 
-export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, SensitivityType: 0x8830, Flash: 0x9209, FocalLength: 0x920a, LensInfo: 0xa432, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
+const gpsWriteTags = { GPSVersionID: 0, GPSLatitudeRef: 1, GPSLatitude: 2, GPSLongitudeRef: 3, GPSLongitude: 4, GPSAltitudeRef: 5, GPSAltitude: 6, GPSTimeStamp: 7, GPSDateStamp: 29 };
+
+export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ...gpsWriteTags, ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, SensitivityType: 0x8830, Flash: 0x9209, FocalLength: 0x920a, LensInfo: 0xa432, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
 const jpegReadIfd0Tags: Readonly<Record<number, string>> = Object.freeze({
   0x010e: "ImageDescription",
   0x010f: "Make",
@@ -74,6 +77,7 @@ let bytes: Uint8Array = base.bytes;
 type Value = { type: number; count: number; bytes: Uint8Array };
 const rootChanges = new Map<number, Value | undefined>();
 const exifChanges = new Map<number, Value | undefined>();
+const gpsChanges = new Map<number, Value | undefined>();
 const deleteThumbnail = compact && changes.has(0x0201);
 const thumbnailIfd = deleteThumbnail ? base.view.getUint32(base.offset + 2 + base.count * 12, base.little) : 0;
 const thumbnailChanges = new Map<number, Value | undefined>([[0x0201, undefined], [0x0202, undefined]]);
@@ -82,8 +86,37 @@ for (const [tag, change] of changes) {
   if (deleteThumbnail && tag === 0x0201) continue;
   let value = change.value;
   let encoded: Value | undefined;
+  const gps = Object.hasOwn(gpsTags, tag);
+  if (gps) {
+    resources.admit("work", value.length + 128);
+    resources.admit("retained", value.length * 8 + 1024);
+  }
   if (value !== "") {
-    if (tag === 0x0112 || tag === 0x0128) {
+    if (gps && [0, 5].includes(tag)) {
+      const values = value.split(" ").map(Number);
+      if (values.length !== (tag === 0 ? 4 : 1) || values.some(n => !Number.isInteger(n) || n < 0 || n > (tag === 5 ? 1 : 255))) throw new Error("Invalid GPS byte value");
+      encoded = { type: 1, count: values.length, bytes: new Uint8Array(values) };
+    } else if (gps && [2, 4, 6, 7].includes(tag)) {
+      let values = value.split(" ").map(Number);
+      if (tag === 2 || tag === 4) {
+        const coordinate = Number(value);
+        if (!Number.isFinite(coordinate) || coordinate < 0 || coordinate > (tag === 2 ? 90 : 180)) throw new Error("Invalid GPS coordinate");
+        const degrees = Math.floor(coordinate), minutes = Math.floor((coordinate - degrees) * 60);
+        values = [degrees, minutes, ((coordinate - degrees) * 60 - minutes) * 60];
+      }
+      if (values.length !== (tag === 6 ? 1 : 3) || values.some(n => !Number.isFinite(n) || n < 0)) throw new Error("Invalid GPS rational value");
+      const data = new Uint8Array(values.length * 8), view = new DataView(data.buffer);
+      for (const [index, number] of values.entries()) {
+        let numerator = Math.round(number * 1000000), denominator = 1000000;
+        let a = numerator, b = denominator;
+        while (b) { const remainder = a % b; a = b; b = remainder; }
+        numerator /= a; denominator /= a;
+        if (!Number.isSafeInteger(numerator) || numerator > 0xffffffff) throw new Error("GPS value is outside the TIFF RATIONAL range");
+        view.setUint32(index * 8, numerator, base.little);
+        view.setUint32(index * 8 + 4, denominator, base.little);
+      }
+      encoded = { type: 5, count: values.length, bytes: data };
+    } else if (tag === 0x0112 || tag === 0x0128) {
       const maximum = tag === 0x0112 ? "8" : "3";
       if (value.length !== 1 || value < "1" || value > maximum) throw new Error(tag === 0x0112 ? "Orientation must be an integer from 1 to 8" : "ResolutionUnit must be an integer from 1 to 3");
       const data = new Uint8Array(2);
@@ -159,11 +192,16 @@ for (const [tag, change] of changes) {
       encoded = { type: 2, count: data.length, bytes: data };
     }
   }
-  (Object.hasOwn(jpegReadExifIfdTags, tag) ? exifChanges : rootChanges).set(tag, encoded);
+  (gps ? gpsChanges : Object.hasOwn(jpegReadExifIfdTags, tag) ? exifChanges : rootChanges).set(tag, encoded);
 }
 let oldExifOffset = 0;
+let oldGpsOffset = 0;
 for (let i = 0; i < base.count; i++) {
   const entry = base.offset + 2 + i * 12;
+  if (gpsChanges.size && base.view.getUint16(entry, base.little) === 0x8825) {
+    if (base.view.getUint16(entry + 2, base.little) !== 4 || base.view.getUint32(entry + 4, base.little) !== 1) throw new Error("Invalid GPS directory pointer");
+    oldGpsOffset = base.view.getUint32(entry + 8, base.little);
+  }
   if (base.view.getUint16(entry, base.little) === 0x8769) {
     if (base.view.getUint16(entry + 2, base.little) !== 4 || base.view.getUint32(entry + 4, base.little) !== 1) throw new Error("Invalid ExifIFD pointer");
     oldExifOffset = base.view.getUint32(entry + 8, base.little);
@@ -309,6 +347,12 @@ if (exifChanges.size || oldExifOffset) {
   const pointer = new Uint8Array(4);
   new DataView(pointer.buffer).setUint32(0, offset, base.little);
   rootChanges.set(0x8769, { type: 4, count: 1, bytes: pointer });
+}
+if (gpsChanges.size) {
+  const offset = appendDirectory(oldGpsOffset, gpsChanges);
+  const pointer = new Uint8Array(4);
+  new DataView(pointer.buffer).setUint32(0, offset, base.little);
+  rootChanges.set(0x8825, { type: 4, count: 1, bytes: pointer });
 }
 const offset = appendDirectory(base.offset, rootChanges);
 new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(4, offset, base.little);

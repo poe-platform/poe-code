@@ -19,6 +19,8 @@ export interface Invocation {
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   errorFile?: { file: string; overwrite: boolean };
+  geotag?: string;
+  geotime?: string;
   separator?: string;
   sourceFile?: string;
   textOut?: string;
@@ -73,6 +75,13 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-geotag" || option.startsWith("-geotag=")) {
+      if (result.geotag !== undefined) throw new Error("Repeated -geotag options are not yet supported");
+      result.geotag = option === "-geotag" ? value() : arg.slice(8);
+      if (!result.geotag || result.geotag === "-") throw new Error("Geotag requires an explicit GPX file");
+      continue;
+    }
+    if (option.startsWith("-geotime=")) { result.geotime = arg.slice(9); continue; }
     if (option === "-plot") { result.plot = true; continue; }
     if (["-W", "-W!", "-W+"].includes(arg) || ["-tagout", "-tagout!", "-tagout+"].includes(option)) {
       if (result.tagOut !== undefined) throw new Error("Repeated -W options are not yet supported");
@@ -295,7 +304,9 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (!selectorName(name, result.userParams)) throw new Error("ExifTool exclusion tag not yet supported: " + name);
   }
   const listing = result.listFormats || result.listGroups !== undefined;
-  const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if ((result.geotag !== undefined) !== (result.geotime !== undefined)) throw new Error("Geotag requires a GPX file and explicit -geotime");
+  if (result.geotag !== undefined && result.files.length + 1 > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
+  const writing = result.geotag !== undefined || result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
   if (result.listDirectory && (writing || !result.tags.length || result.tags.some(name => name.toLowerCase() !== "filename") || result.files.includes("-") || listing || result.sourceFile !== undefined || result.alternateFiles.length || result.scanForXMP || result.htmlDump !== undefined || result.plot || result.diff !== undefined || result.verbose !== undefined || result.template !== undefined || result.textOut !== undefined || result.tagOut !== undefined || result.errorFile !== undefined || result.fileOrder === "ISO" || result.fileOrder === "-ISO")) {
     throw new Error("-list_dir requires FileName extraction from explicit VFS operands");
   }

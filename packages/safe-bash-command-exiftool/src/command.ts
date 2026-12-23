@@ -31,6 +31,7 @@ import { renderHtmlDump } from "./html-dump.js";
 import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
 import { Resources, ResourceLimitError, type ResourceLimits } from "./resources.js";
+import { geotagAssignments } from "./geotag.js";
 import { escapeValue, unescapeValue } from "./escaping.js";
 import { encodeJsonScalar, printable } from "./scalar.js";
 import { exiftoolRegistry } from "./registry.js";
@@ -439,6 +440,19 @@ Limits:
           });
           return { path, original, bytes };
         };
+        if (invocation.geotag !== undefined) {
+          try {
+            const track = await acquire(invocation.geotag);
+            invocation.assignments.push(...geotagAssignments(track.bytes, invocation.geotime!, resources));
+          } catch (error) {
+            if (budgetFailure) throw budgetFailure.reason;
+            if (resources.memoryFailure) throw resources.memoryFailure.reason;
+            context.signal.throwIfAborted();
+            if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
+            await output("Error: " + (error instanceof Error ? error.message : String(error)) + "\n", true);
+            return await finish(1);
+          }
+        }
         let isoOrder: number[] | undefined;
         if (invocation.fileOrder === "ISO" || invocation.fileOrder === "-ISO") {
           resources.admit("retained", invocation.files.length * 8);
@@ -935,6 +949,7 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    if (invocation.geotag !== undefined) return undefined;
     // Plots aggregate files and route their diagnostics separately from the SVG.
     if (invocation.plot) return undefined;
     if (invocation.textOut !== undefined) return undefined;

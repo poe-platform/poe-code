@@ -604,7 +604,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       }
       let box: DocxShapedBorder | undefined;
       const border = style?.border;
-      if (border && !border.style && glyphs.length) {
+      if (border && (!border.style || border.style === "double") && glyphs.length) {
         // RTL portions own both edges. LTR portions join matching logical
         // neighbors, including the separate complex-script trailing space.
         const joinLeft = !(level % 2) && start > first && sameRunBorder(border, selected[start - 1]?.style?.border);
@@ -877,7 +877,13 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
           const {font, style, size} = selected[run.first]!;
           if (font) tabPortions.push({font, style, size, x: width, advance: run.width});
         }
-        if (run.border) borders.push({...run.border, left: run.border.left + width, right: run.border.right + width});
+        if (run.border) {
+          const box = {...run.border, left: run.border.left + width, right: run.border.right + width}, previous = borders.at(-1);
+          if (box.border.style === "double" && previous?.joinRight && box.joinLeft && sameRunBorder(previous.border, box.border)
+            && previous.right === box.left && previous.top === box.top && previous.bottom === box.bottom) {
+            previous.right = box.right; previous.joinRight = box.joinRight;
+          } else borders.push(box);
+        }
         width += run.width;
       }
       // CalcLine enlarges a note's number portion with the font restored after

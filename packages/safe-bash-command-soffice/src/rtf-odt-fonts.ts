@@ -358,7 +358,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         }
         if (run.border) {
           const border = unpackRunBorder(BigInt(run.border));
-          const attributes = {"loext:border": border ? `${border.width}pt solid #${border.color}` : "none", "loext:padding": `${border?.space ?? 0}pt`};
+          const attributes = {"loext:border": border ? `${border.width}pt ${border.style ?? "solid"} #${border.color}` : "none", "loext:padding": `${border?.space ?? 0}pt`,
+            ...(border?.style === "double" ? {"loext:border-line-width": `${border.width / 3}pt ${border.width / 3}pt ${border.width / 3}pt`} : {})};
           if (composite) Object.assign(composite, attributes);
           const properties = `<style:text-properties${Object.entries(attributes).map(([name, value]) => ` ${name}="${value}"`).join("")}/>`;
           let name = textFormats.get(properties);

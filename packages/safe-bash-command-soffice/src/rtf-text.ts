@@ -1064,7 +1064,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (borderEdge === 16 && characterBorder && (word.startsWith("brdr") || word === "brsp")) {
             const key = BigInt((yield {kind: "group-read", index: characterBorder}) ?? 0);
             let border = unpackRunBorder(key);
-            if (word === "brdrs") border = border ?? {width: 1, space: 0, color: "000000"};
+            if (word === "brdrs" || word === "brdrdb") {
+              border ??= {width: 1, space: 0, color: "000000"};
+              // Retained double borders store both strokes and the equal-width gap.
+              const width = border.width / (border.style === "double" ? 3 : 1);
+              if (word === "brdrdb") {border.style = "double"; border.width = width * 3;}
+              else {delete border.style; border.width = width;}
+            }
             else if (word === "brdrnone" || word === "brdrnil") border = undefined;
             else if (word === "brdrcf") {
               if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0) throw new Error("Invalid RTF color reference");
@@ -1081,7 +1087,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
               // RTF uses twips; the retained border stores eighth-point units in one byte.
               const width = parameter === 1 || parameter === 2 ? 1 : Math.trunc(parameter * 2 / 5);
               if (!hasParameter || !Number.isSafeInteger(parameter) || parameter < 0 || width > 255) throw new Error("Invalid RTF character border width");
-              if (border) border.width = width / 8;
+              if (border) border.width = width / 8 * (border.style === "double" ? 3 : 1);
             }
             // Other character-border properties must not mutate paragraph borders.
             yield {kind: "group-write", index: characterBorder, value: Number(border ? packRunBorder(border) : noRunBorder)};

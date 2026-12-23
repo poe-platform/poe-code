@@ -438,12 +438,16 @@ export function* docxBidiBorderPaths(borders: readonly DocxShapedBorder[], x: nu
     const {border} = box;
     const children: PdfContentNode[] = [
       {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(border.color.slice(i, i + 2), 16) / 255))},
-      {kind: "state-op", operator: "w", operands: [cosNumber(border.width)]}
+      {kind: "state-op", operator: "w", operands: [cosNumber(border.style === "double" ? border.width / 3 : border.width)]}
     ];
     let edge = 0;
-    for (const [x1, y1, x2, y2] of runBorderLines(border, x + box.left, x + box.right, y + box.top, y + box.bottom)) {
+    for (const [start, y1, end, y2] of runBorderLines(border, x + box.left, x + box.right, y + box.top, y + box.bottom)) {
+      let x1 = start, x2 = end;
       const joined = edge === 1 && box.joinRight || edge === 3 && box.joinLeft;
-      edge++;
+      // Joined portions have no side edge or inset, including the inner band.
+      if (edge === 0) {if (box.joinLeft) x1 = x + box.left; if (box.joinRight) x2 = x + box.right - 0.05;}
+      if (edge === 2) {if (box.joinRight) x1 = x + box.right - 0.05; if (box.joinLeft) x2 = x + box.left;}
+      edge = (edge + 1) % 4;
       if (!joined) children.push({kind: "path-op", segments: [{kind: "move", x: x1, y: y1}, {kind: "line", x: x2, y: y2}], paint: "S"});
     }
     yield {kind: "graphics-group", ops: children};

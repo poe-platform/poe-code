@@ -9803,6 +9803,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "boolean") {
                 return { exitCode: 0, stdout: "False\nTrue\n0\n1\n", stderr: "" };
             }
+            if (listType === "compliance") {
+                return { exitCode: 0, stdout: "CSS\nMVG\nNo\nSVG\nX11\nXPM\n", stderr: "" };
+            }
             if (listType === "class") {
                 return { exitCode: 0, stdout: "DirectClass\nPseudoClass\n", stderr: "" };
             }

@@ -467,10 +467,10 @@ export function evalSyncDf(
         else if (ch === "h") { scaleMode = "human-1024"; grouping = false; }
         else if (ch === "H") { scaleMode = "human-1000"; grouping = false; }
         else if (ch === "i") showInodes = true;
-        else if (ch === "k") { scaleMode = "blocks"; grouping = false; blockSize = 1024n; blockHeader = portability ? "1024-blocks" : "1K-blocks"; }
+        else if (ch === "k") { scaleMode = "blocks"; grouping = false; blockSize = 1024n; blockHeader = "1K-blocks"; }
         else if (ch === "m") { scaleMode = "blocks"; grouping = false; blockSize = 1048576n; blockHeader = "1M-blocks"; }
         else if (ch === "l" || ch === "v") { /* VFS mounts are local; -v is ignored for SysV compatibility. */ }
-        else if (ch === "P") { portability = true; if (blockSize === 1024n && env.POSIXLY_CORRECT === undefined) blockHeader = "1024-blocks"; }
+        else if (ch === "P") portability = true;
         else if (ch === "T") printType = true;
         else if (ch === "B") {
           const val = arg.slice(j + 1) || args[++i];
@@ -503,6 +503,7 @@ export function evalSyncDf(
     }
   }
   scaleMode ??= "blocks";
+  if (portability) blockHeader = `${blockSize}-blocks`;
 
   for (const t of includeTypes) if (excludeTypes.has(t)) return undefined;
 
@@ -820,7 +821,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                 scaleMode = "blocks";
                 grouping = false;
                 blockSize = 1024n;
-                blockHeader = portability ? "1024-blocks" : "1K-blocks";
+                blockHeader = "1K-blocks";
                 break;
               case "m":
                 scaleMode = "blocks";
@@ -833,9 +834,6 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                 break;
               case "P":
                 portability = true;
-                if (blockSize === 1024n && context.env.POSIXLY_CORRECT === undefined) {
-                  blockHeader = "1024-blocks";
-                }
                 break;
               case "T":
                 printType = true;
@@ -900,6 +898,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
       }
       scaleMode ??= "blocks";
+      if (portability) blockHeader = `${blockSize}-blocks`;
 
       for (const t of includeTypes) {
         context.checkBudget?.();

@@ -16,10 +16,16 @@ const cases: { name: string; args: string[]; env: Record<string, string>; header
   { name: "POSIX portability keeps 512-byte default", args: ["-P"], env: { DF_BLOCK_SIZE: "1M", POSIXLY_CORRECT: "" }, header: "512-blocks", counts: ["16", "4", "12"] },
   { name: "environment precedes POSIX default without portability", args: [], env: { DF_BLOCK_SIZE: "1M", POSIXLY_CORRECT: "" }, header: "1M-blocks", counts: ["1", "1", "1"] },
   { name: "DF_BLOCK_SIZE has precedence", args: [], env: { DF_BLOCK_SIZE: "2K", BLOCK_SIZE: "1M", BLOCKSIZE: "1G" }, header: "2K-blocks", counts: ["4", "1", "3"] },
-  ...[["-B2K", "-P"], ["-P", "--block-size=2K"]].map(args => ({ name: `explicit size ${args.join(" ")}`, args, env: { DF_BLOCK_SIZE: "1M" }, header: "2K-blocks", counts: ["4", "1", "3"] })),
+  ...[["-B2K", "-P"], ["-P", "--block-size=2K"]].map(args => ({ name: `explicit size ${args.join(" ")}`, args, env: { DF_BLOCK_SIZE: "1M" }, header: "2048-blocks", counts: ["4", "1", "3"] })),
   ...[["-hP"], ["-P", "--human-readable"]].map(args => ({ name: `explicit human size ${args.join(" ")}`, args, env: { DF_BLOCK_SIZE: "1M" }, header: "Size", counts: ["8.0K", "2.0K", "6.0K"] })),
   { name: "explicit kilobytes", args: ["-Pk"], env: { DF_BLOCK_SIZE: "1M" }, header: "1024-blocks", counts: ["8", "2", "6"] },
-  { name: "explicit megabytes", args: ["-mP"], env: { DF_BLOCK_SIZE: "2K" }, header: "1M-blocks", counts: ["1", "1", "1"] },
+  // Recorded GNU coreutils headers; numeric cells use the configured mount below.
+  ...[["-Pm"], ["-mP"], ["-PB1M"], ["-B1M", "--portability"]].map(args => ({
+    name: `explicit megabytes ${args.join(" ")}`, args: [...args, "/"], env: { LC_ALL: "C" },
+    header: "1048576-blocks", counts: ["1", "1", "1"],
+  })),
+  { name: "explicit 512-byte blocks", args: ["-PB512", "/"], env: { LC_ALL: "C" }, header: "512-blocks", counts: ["16", "4", "12"] },
+  { name: "megabytes without portability", args: ["-B1M", "/"], env: { LC_ALL: "C" }, header: "1M-blocks", counts: ["1", "1", "1"] },
   { name: "explicit SI", args: ["-PH"], env: { DF_BLOCK_SIZE: "1M" }, header: "Size", counts: ["8.2k", "2.1k", "6.2k"] },
 ];
 

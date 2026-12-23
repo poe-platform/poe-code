@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "shuffle") {
+                return { exitCode: 0, stdout: "Ascending\nDescending\nRandom\n", stderr: "" };
+            }
             if (listType === "method") {
                 return { exitCode: 0, stdout: "FillToBorder\nFloodfill\nPoint\nReplace\nReset\n", stderr: "" };
             }

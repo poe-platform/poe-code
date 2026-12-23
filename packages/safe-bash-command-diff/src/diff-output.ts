@@ -77,7 +77,7 @@ export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = I
   return result;
 }
 
-function clipped(line: string, width: number, expand: boolean, tabsize: number, indent = ""): { text: string; column: number } {
+function clipped(line: string, width: number, expand: boolean, tabsize: number, cLocale: boolean, indent = ""): { text: string; column: number } {
   let column = 0, inputColumn = 0, text = "";
   for (const character of line) {
     if (character === "\n") break;
@@ -87,8 +87,10 @@ function clipped(line: string, width: number, expand: boolean, tabsize: number, 
       inputColumn = 0;
       continue;
     }
+    const cells = character === "\u0007" || character === "\f" || character === "\v" ? 0
+      : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!);
     // Retain the input cursor beyond the edge so backspaces can return into view.
-    const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+    const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
     inputColumn = next;
     if (next > width || (character === "\b" && next >= column)) continue;
     text += character === "\t" && expand ? " ".repeat(next - column) : character;
@@ -107,6 +109,9 @@ function padding(column: number, target: number, expand: boolean, tabsize: numbe
 }
 
 export async function sideBySide(changes: readonly Edit[], options: DisplayOptions, budget: Budget, append: (text: string) => void | Promise<void>): Promise<void> {
+  const env = budget.context.env;
+  const ctype = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
+  const cLocale = ctype === "C" || ctype === "POSIX";
   // GNU aligns the right column to a tab stop unless -t is used.
   const tabsize = options.tabsize ?? 8;
   let half = Math.max(0, Math.floor((options.width - 3) / 2));
@@ -120,7 +125,7 @@ export async function sideBySide(changes: readonly Edit[], options: DisplayOptio
   const row = async (left: string | undefined, right: string | undefined, marker: string) => {
     if (marker === " " && options.suppressCommon) return;
     if (options.width > budget.limits.maxOutputBytes) throw new ToolError("output byte limit exceeded");
-    const first = clipped(left ?? "", half, options.expand, tabsize);
+    const first = clipped(left ?? "", half, options.expand, tabsize, cLocale);
     let text = first.text;
     if (marker === " " && options.leftColumn) {
       await append(text + padding(first.column, markerColumn, options.expand, tabsize) + "(" + (left?.endsWith("\n") ? "\n" : ""));
@@ -129,7 +134,7 @@ export async function sideBySide(changes: readonly Edit[], options: DisplayOptio
     if (marker !== " ") text += padding(first.column, markerColumn, options.expand, tabsize) + marker;
     if (right !== undefined && right.length > 0 && right !== "\n") {
       const column = marker === " " ? first.column : markerColumn + 1;
-      const second = clipped(right, half, options.expand, tabsize, padding(0, rightStart, options.expand, tabsize));
+      const second = clipped(right, half, options.expand, tabsize, cLocale, padding(0, rightStart, options.expand, tabsize));
       text += padding(column, rightStart, options.expand, tabsize) + second.text;
     }
     text += left?.endsWith("\n") || right?.endsWith("\n") ? "\n" : "";

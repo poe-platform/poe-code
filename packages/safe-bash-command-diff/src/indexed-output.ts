@@ -33,7 +33,7 @@ export async function renderEd(next: IndexedDocument, count: number, group: Grou
   }
 }
 
-async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, tabsize: number, indent?: () => Promise<void>): Promise<number> {
+async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, tabsize: number, cLocale: boolean, indent?: () => Promise<void>): Promise<number> {
   const bounds = await document.line(position);
   let column = 0, inputColumn = 0, pending = "";
   outer: for await (const text of documentText(document, bounds.start, bounds.end, utf8)) {
@@ -47,8 +47,10 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
         inputColumn = 0;
         continue;
       }
+      const cells = character === "\u0007" || character === "\f" || character === "\v" ? 0
+        : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!);
       // Retain the input cursor beyond the edge so backspaces can return into view.
-      const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+      const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
       inputColumn = next;
       if (next > width || (character === "\b" && next >= column)) continue;
       pending += character === "\t" && expand ? " ".repeat(next - column) : character;
@@ -70,6 +72,9 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
   }
   const markerColumn = Math.max(0, Math.floor((half + rightStart - 1) / 2));
   const utf8 = old.validUtf8 && next.validUtf8;
+  const env = budget.context.env;
+  const ctype = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
+  const cLocale = ctype === "C" || ctype === "POSIX";
   const padding = async (column: number, target: number) => {
     const tabs = options.expand ? 0 : Math.max(0, Math.floor(target / tabsize) - Math.floor(column / tabsize));
     const spaces = Math.max(0, target - (tabs ? (Math.floor(column / tabsize) + tabs) * tabsize : column));
@@ -96,7 +101,7 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
       : left === undefined ? ">" : right === undefined ? "<" : !leftLf && rightLf ? "\\" : leftLf && !rightLf ? "/" : "|";
     const colored = options.color && (marker === "<" || marker === ">");
     if (colored) await append(encodeBytes(colorCode(marker === "<" ? 31 : 32, options)));
-    const column = left === undefined ? 0 : await clipped(old, left, half, options.expand, utf8, append, tabsize);
+    const column = left === undefined ? 0 : await clipped(old, left, half, options.expand, utf8, append, tabsize, cLocale);
     if (marker === " " && options.leftColumn) {
       await padding(column, markerColumn);
       await append(encodeBytes("(" + (leftLf ? "\n" : "")));
@@ -107,7 +112,7 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
       const bounds = await next.line(right);
       if (bounds.end - bounds.start > Number(rightLf)) {
         await padding(marker === " " ? column : markerColumn + 1, rightStart);
-        await clipped(next, right, half, options.expand, utf8, append, tabsize,
+        await clipped(next, right, half, options.expand, utf8, append, tabsize, cLocale,
           () => padding(0, rightStart));
       }
     }

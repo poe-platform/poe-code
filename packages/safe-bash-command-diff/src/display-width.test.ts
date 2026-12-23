@@ -28,7 +28,7 @@ for (const buffered of [false, true]) {
   ]) {
     test(`side-by-side clips display cells ${JSON.stringify(old)} (buffered=${buffered})`, async () => {
       const result = await run("diff", ["-I", "NEVER_MATCH", "-y", "-t", "-W31", "old", "new"], {
-        buffered, files: { old: old!, new: next! },
+        buffered, files: { old: old!, new: next! }, env: { LC_ALL: "C.UTF-8" },
       });
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, expected);

@@ -38,7 +38,7 @@ test("forced text side-by-side preserves UTF-8 column boundaries", async () => {
  const render = async (text: boolean) => {
   const output: Uint8Array[] = [];
   const result = await createDiffCommand().execute({
-   command: "diff", args: [...(text ? ["-a"] : []), "-y", "-W", "15", "/left", "/right"], cwd: "/", env: {}, fs: fs,
+   command: "diff", args: [...(text ? ["-a"] : []), "-y", "-W", "15", "/left", "/right"], cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: fs,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} },
   });

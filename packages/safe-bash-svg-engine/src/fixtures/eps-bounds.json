@@ -1,0 +1,141 @@
+[
+  {
+    "name": "inset",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0.5in\" height=\"0.25in\" viewBox=\"0 0 48 24\"><rect x=\"3\" y=\"3\" width=\"42\" height=\"18\" fill=\"#264653\"/><g id=\"chart\" transform=\"translate(12 6)\"><rect width=\"24\" height=\"12\" fill=\"#e9c46a\"/><switch><rect systemLanguage=\"fr\" x=\"3\" y=\"3\" width=\"6\" height=\"6\" fill=\"#00ff00\"/><rect systemLanguage=\"en\" x=\"3\" y=\"3\" width=\"6\" height=\"6\" fill=\"#0000ff\"/><rect x=\"3\" y=\"3\" width=\"6\" height=\"6\" fill=\"#000000\"/></switch><rect class=\"accent\" x=\"15\" y=\"3\" width=\"6\" height=\"6\" fill=\"#800080\"/></g></svg>",
+    "options": {},
+    "bounds": [
+      2,
+      2,
+      34,
+      16
+    ]
+  },
+  {
+    "name": "off-center",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect x=\"4\" y=\"2\" width=\"12\" height=\"6\"/></svg>",
+    "options": {},
+    "bounds": [
+      3,
+      12,
+      12,
+      17
+    ]
+  },
+  {
+    "name": "stroke",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect x=\"4\" y=\"2\" width=\"12\" height=\"6\" fill=\"none\" stroke=\"black\" stroke-width=\"2\"/></svg>",
+    "options": {},
+    "bounds": [
+      2,
+      11,
+      13,
+      18
+    ]
+  },
+  {
+    "name": "clipped",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><defs><clipPath id=\"c\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"6\"/></clipPath></defs><rect width=\"48\" height=\"24\" clip-path=\"url(#c)\"/></svg>",
+    "options": {},
+    "bounds": [
+      4,
+      9,
+      14,
+      14
+    ]
+  },
+  {
+    "name": "empty",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"></svg>",
+    "options": {},
+    "bounds": [
+      0,
+      18,
+      0,
+      18
+    ]
+  },
+  {
+    "name": "transparent",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect width=\"48\" height=\"24\" opacity=\"0\"/></svg>",
+    "options": {},
+    "bounds": [
+      0,
+      18,
+      0,
+      18
+    ]
+  },
+  {
+    "name": "background",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect x=\"4\" y=\"2\" width=\"12\" height=\"6\"/></svg>",
+    "options": {
+      "backgroundColor": "white"
+    },
+    "bounds": [
+      0,
+      0,
+      36,
+      18
+    ]
+  },
+  {
+    "name": "positioned",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect x=\"4\" y=\"2\" width=\"12\" height=\"6\"/></svg>",
+    "options": {
+      "pageWidth": "64",
+      "pageHeight": "48",
+      "left": "8",
+      "top": "4"
+    },
+    "bounds": [
+      9,
+      27,
+      18,
+      32
+    ]
+  },
+  {
+    "name": "curve",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><path d=\"M 4 8 C 4 -4 20 -4 20 8 Z\"/></svg>",
+    "options": {},
+    "bounds": [
+      3,
+      12,
+      15,
+      18
+    ]
+  },
+  {
+    "name": "thin",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect x=\"4\" y=\"2\" width=\"12\" height=\"0.01\"/></svg>",
+    "options": {},
+    "bounds": [
+      3,
+      16,
+      12,
+      17
+    ]
+  },
+  {
+    "name": "outside",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><rect x=\"60\" y=\"2\" width=\"12\" height=\"6\"/></svg>",
+    "options": {},
+    "bounds": [
+      0,
+      18,
+      0,
+      18
+    ]
+  },
+  {
+    "name": "transformed",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\"><g transform=\"translate(8 4) scale(0.5)\"><rect x=\"4\" y=\"2\" width=\"12\" height=\"6\"/></g></svg>",
+    "options": {},
+    "bounds": [
+      7,
+      12,
+      12,
+      15
+    ]
+  }
+]

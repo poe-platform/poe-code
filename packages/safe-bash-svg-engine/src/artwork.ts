@@ -117,9 +117,8 @@ export async function measureArtwork(root: XmlElement, dpiX: number, dpiY: numbe
     });
     await yieldTurn(signal);
     const bounds = svg.getBBox();
-    if (!bounds || !(bounds.width > 0 && bounds.height > 0)) throw new RangeError("SVG has no dimensions");
-    const result = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
-    bounds.free(); svg.free();
+    const result = bounds && bounds.width > 0 && bounds.height > 0 ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : undefined;
+    bounds?.free(); svg.free();
     return result;
   } catch (error) {
     signal.throwIfAborted();

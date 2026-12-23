@@ -1,3 +1,4 @@
+import { epsBounds } from "./eps-bounds.js";
 import { checkSvgElements, takeSvgBytes } from "./limits.js";
 import { prepareSvg } from "./document-options.js";
 import { length } from "./length.js";
@@ -131,7 +132,9 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const rootFontSize = svgLength(rootAttrs["font-size"], 16, dpiY);
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX, undefined, rootFontSize);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY, undefined, rootFontSize);
-  const bounds = options.exportId !== undefined || !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal, options.onAllocation) : undefined;
+  const needsBounds = options.exportId !== undefined || !box && (intrinsicWidth === undefined || intrinsicHeight === undefined);
+  const bounds = needsBounds ? await measureArtwork(root, dpiX, dpiY, signal, options.onAllocation) : undefined;
+  if (needsBounds && !bounds) throw new RangeError("SVG has no dimensions");
   const width = bounds?.width ?? intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
   const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
   const layout = svgLayout(width, height, options);
@@ -380,7 +383,9 @@ export async function renderSvgDocument(source: string | readonly string[], form
   const pages = doc.getPages();
   const width = pages.reduce((max, page) => Math.max(max, page.width), 0);
   const height = pages.reduce((max, page) => Math.max(max, page.height), 0);
-  let output = `%!PS-Adobe-3.0${format === "eps" ? " EPSF-3.0" : ""}\n%%Pages: ${pages.length}\n%%BoundingBox: 0 0 ${Math.ceil(width)} ${Math.ceil(height)}\n%%LanguageLevel: 2\n%%EndComments\n`;
+  let documentBounds = [0, 0, Math.ceil(width), Math.ceil(height)];
+  let painted = false;
+  let output = "";
   for (const [index, page] of pages.entries()) {
     await yieldTurn(signal);
     const display = page.evaluateDisplayList();
@@ -391,7 +396,15 @@ export async function renderSvgDocument(source: string | readonly string[], form
       while (!step.done) { if (step.value instanceof Promise) await step.value; await yieldTurn(signal); step = steps.next(); }
       if (!step.value) { native = false; break; }
     }
-    output += `%%Page: ${index + 1} ${index + 1}\n%%PageBoundingBox: 0 0 ${Math.ceil(page.width)} ${Math.ceil(page.height)}\n`;
+    let bounds = [0, 0, Math.ceil(page.width), Math.ceil(page.height)];
+    if (format === "eps") {
+      bounds = await epsBounds(display, native, options, signal);
+      if (bounds[2]! > bounds[0]! && bounds[3]! > bounds[1]!) {
+        documentBounds = painted ? [Math.min(documentBounds[0]!, bounds[0]!), Math.min(documentBounds[1]!, bounds[1]!), Math.max(documentBounds[2]!, bounds[2]!), Math.max(documentBounds[3]!, bounds[3]!)] : bounds;
+        painted = true;
+      } else if (!painted) documentBounds = bounds;
+    }
+    output += `%%Page: ${index + 1} ${index + 1}\n%%PageBoundingBox: ${bounds.join(" ")}\n`;
     if (format === "ps") output += `<< /PageSize [${page.width} ${page.height}] >> setpagedevice\n`;
     output += "gsave\n";
     if (native) {
@@ -427,5 +440,5 @@ export async function renderSvgDocument(source: string | readonly string[], form
     output += "grestore\nshowpage\n";
   }
   signal.throwIfAborted();
-  return encoder.encode(output + "%%Trailer\n%%EOF\n");
+  return encoder.encode(`%!PS-Adobe-3.0${format === "eps" ? " EPSF-3.0" : ""}\n%%Pages: ${pages.length}\n%%BoundingBox: ${documentBounds.join(" ")}\n%%LanguageLevel: 2\n%%EndComments\n` + output + "%%Trailer\n%%EOF\n");
 }

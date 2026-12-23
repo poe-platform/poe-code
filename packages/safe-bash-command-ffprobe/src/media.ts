@@ -19,6 +19,7 @@ export { parseConcatManifest, parseHlsDuration } from "./concat.js";
 import { imagePathMetadata, imageSequenceFilename, probeImageSequence } from "./image-sequence.js";
 import { imageGlobPaths } from "./image-glob.js";
 import { applyImageFrameRate } from "./image-framerate.js";
+import { probeImagePipe } from "./image-pipe.js";
 import { probeRawVideo } from "./rawvideo.js";
 import { probeLavfi } from "./lavfi.js";
 import { probeIrcamHeader } from "./ircam-header.js";
@@ -1807,7 +1808,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             if (isNetworkInput(inputTarget)) throw new Error("Remote concat manifests are not supported");
             probeResult = await probeConcat(bytes, inputTarget, context.cwd, registry, readInput, budget, safe, segmentTimeMetadata, showPackets || countPackets, showFrames || countFrames);
           } else {
-            const plugin = registry.detect(bytes, inputTarget, explicitFormat);
+            const plugin = registry.detect(bytes, inputTarget, explicitFormat === "image2pipe" ? "image2" : explicitFormat);
             if (!plugin || !plugin.canDemux) {
               detectionFailed = !explicitFormat;
               throw new Error(explicitFormat
@@ -1823,7 +1824,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             }
             if (!probeResult) {
               const resolveResource = await loadManifestResources(plugin, bytes, inputTarget, context.cwd, readInput, budget, allowedExtensions);
-              let probe = plugin.probe(bytes, {
+              const probeOptions = {
                 webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget) && !inlineInput,
                 resolveResource,
                 filename: inputTarget,
@@ -1831,15 +1832,17 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 budget,
                 showPackets: showPackets || countPackets,
                 showFrames: showFrames || countFrames
-              });
-              if (plugin.id === "image2" && frameRate !== undefined) probe = applyImageFrameRate(probe, frameRate);
+              };
+              const imagePipe = plugin.id === "image2" && explicitFormat !== "image2";
+              let probe = imagePipe ? probeImagePipe(bytes, plugin, probeOptions, budget, frameRate) : plugin.probe(bytes, probeOptions);
+              if (!imagePipe && plugin.id === "image2" && frameRate !== undefined) probe = applyImageFrameRate(probe, frameRate);
               const stream = probe.streams[0];
               if (plugin.id === "y4m" && stream?.time_base)
                 intervalVideo = { time_base: stream.time_base, format_name: plugin.formatName };
               if ((!explicitFormat || explicitFormat === "bmp_pipe") && plugin.id === "image2" && stream && isImagePipe(stream.codec_name, bytes)) {
                 const name = stream.codec_name === "mjpeg" ? "jpeg" : stream.codec_name;
-                // This single-image pipe starts its packet at byte zero.
-                probe = { ...probe, frames: probe.frames?.map(frame => ({ ...frame, pkt_pos: "0" })),
+                // Single-image metadata probes have no retained packet offset.
+                probe = { ...probe, frames: probe.frames?.map(frame => ({ ...frame, pkt_pos: frame.pkt_pos ?? "0" })),
                   format: { ...probe.format, format_name: `${name}_pipe`, format_long_name: `piped ${name} sequence` } };
               }
               if (readIntervals && stream?.codec_name?.startsWith("pcm_") && stream.bits_per_sample && stream.channels &&
@@ -1996,7 +1999,7 @@ export function evalSyncFfprobe(
     if (!bytes || bytes.byteLength > 262144) return undefined;
     const budget = new MediaBudgetTracker();
     budget.checkInputBytes(bytes.byteLength);
-    const plugin = registry.detect(bytes, inputTarget, explicitFormat);
+    const plugin = registry.detect(bytes, inputTarget, explicitFormat === "image2pipe" ? "image2" : explicitFormat);
     if (explicitFormat !== "rawvideo" && (!plugin || !plugin.canDemux)) return undefined;
     if ((plugin?.id === "mp4" || plugin?.id === "mov") && (
       args.includes("-advanced_editlist") || args.includes("-ignore_editlist") ||
@@ -2004,18 +2007,21 @@ export function evalSyncFfprobe(
         trak.children?.find(box => box.type === "edts")?.children?.some(box => box.type === "elst" && box.payload.length >= 8 &&
           new DataView(box.payload.buffer, box.payload.byteOffset, box.payload.byteLength).getUint32(4) > 1)))) return undefined;
     const raw = explicitFormat === "rawvideo" ? probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget) : undefined;
-    let probeResult = raw ? { ...raw, packets: Array.from(raw.packets ?? []), frames: Array.from(raw.frames ?? []) } : plugin!.probe(bytes, {
+    const probeOptions = {
       webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget),
       filename: inputTarget,
       budget,
       showPackets: showPackets || countPackets,
       showFrames: showFrames || countFrames,
-    });
-    if (plugin?.id === "image2" && frameRate !== undefined) probeResult = applyImageFrameRate(probeResult, frameRate);
+    };
+    const imagePipe = plugin?.id === "image2" && explicitFormat !== "image2";
+    let probeResult = raw ? { ...raw, packets: Array.from(raw.packets ?? []), frames: Array.from(raw.frames ?? []) }
+      : imagePipe ? probeImagePipe(bytes, plugin!, probeOptions, budget, frameRate) : plugin!.probe(bytes, probeOptions);
+    if (!imagePipe && plugin?.id === "image2" && frameRate !== undefined) probeResult = applyImageFrameRate(probeResult, frameRate);
     const codec = probeResult.streams[0]?.codec_name;
     if ((!explicitFormat || explicitFormat === "bmp_pipe") && plugin?.id === "image2" && isImagePipe(codec, bytes)) {
       const name = codec === "mjpeg" ? "jpeg" : codec;
-      probeResult = { ...probeResult, frames: probeResult.frames?.map(frame => ({ ...frame, pkt_pos: "0" })),
+      probeResult = { ...probeResult, frames: probeResult.frames?.map(frame => ({ ...frame, pkt_pos: frame.pkt_pos ?? "0" })),
         format: { ...probeResult.format, format_name: `${name}_pipe`, format_long_name: `piped ${name} sequence` } };
     }
     if ((showData || showDataHash) && !raw && !probeResult.packetData && !["wav", "w64", "mp3", "flac", "mp4", "mov", "caf", "voc", "ircam", "nistsphere", "amr"].includes(plugin!.id)) return undefined;

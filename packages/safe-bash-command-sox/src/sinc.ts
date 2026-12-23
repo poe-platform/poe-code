@@ -11,9 +11,10 @@ export function sincAudio(
   signal?: AbortSignal,
   memory = new AudioMemory()
 ): PcmAudio {
-  if (args.length !== 1 || !args[0]!.startsWith("-"))
-    throw new Error("sinc supports only -FREQUENCY low-pass with default settings");
-  const cutoff = frequency(args[0]!.slice(1)) / (pcm.sampleRate / 2);
+  if (args.length !== 1)
+    throw new Error("sinc requires FREQUENCY high-pass or -FREQUENCY low-pass with default settings");
+  const highpass = !args[0]!.startsWith("-");
+  const cutoff = frequency(highpass ? args[0]! : args[0]!.slice(1)) / (pcm.sampleRate / 2);
   if (cutoff <= 0 || cutoff >= 1)
     throw new Error("sinc frequency must be positive and below Nyquist");
   // SoX 14.4.2 sinc.c: default 120 dB attenuation, 5% Nyquist
@@ -40,6 +41,8 @@ export function sincAudio(
     const angle = Math.PI * distance;
     const window = bessel(beta * Math.sqrt(1 - (distance / radius) ** 2)) / normalization;
     taps[tap] = (angle === 0 ? cutoff : Math.sin(cutoff * angle) / angle) * window;
+    // Spectral inversion turns the low-pass kernel into its high-pass complement.
+    if (highpass) taps[tap] = (distance === 0 ? 1 : 0) - taps[tap]!;
     taps[count - 1 - tap] = taps[tap]!;
   }
   let work = 0;

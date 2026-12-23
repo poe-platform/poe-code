@@ -516,7 +516,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
             language: style.language, languageAsian: style.languageAsian, languageCs: style.languageCs, noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
             underline: style.underline ?? 0,
-            ...(style.strike ? {strike: style.strike} : {})});
+            ...(style.strike !== undefined ? {strike: style.strike} : {})});
         table.cell += value;
       }
     } else {

@@ -23,7 +23,7 @@ function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(parts.get("word/document.xml"))))];
   const characters = nodes.filter(n => n.name === "w:r").flatMap(run => {
     const props = run.children.find(n => n.name === "w:rPr");
-    assert.ok(props?.children.every(n => n.name === "w:u" || n.name === "w:i" || n.name === "w:b" || n.name === "w:lang") ?? true);
+    assert.ok(props?.children.every(n => n.name === "w:strike" && n.attributes.some(a => a.localName === "val" && a.value === "false") || n.name === "w:u" || n.name === "w:i" || n.name === "w:b" || n.name === "w:lang") ?? true);
     const underline = props?.children.some(n => n.name === "w:u" && n.attributes.some(a => a.localName === "val" && a.value === "single")) ?? false;
     return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, underline})));
   });

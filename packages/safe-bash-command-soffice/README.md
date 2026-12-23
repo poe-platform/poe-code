@@ -57,7 +57,7 @@ PDF paragraphs, headings, list text, and table cells preserve inline CSS `color:
 `cornflowerblue` (case-insensitive), including inherited colors and nested span overrides. Invalid
 color declarations leave inherited or default text paint unchanged. Embedded simple `.class` rules and matching `p.class`, `h1.class`, `h2.class`, `pre.class`, `blockquote.class`, `em.class`, and `strong.class` rules also set text colors; inline colors override them. Like Writer, class names are case-sensitive and match the complete `class` attribute (multiple class tokens do not match a single class rule), and the last valid stylesheet color wins, including after `!important`. External stylesheets are not fetched. Comma-separated `rgb()` colors follow Writer’s channel clamping and truncation, including percentage values. Single strikethrough
 from `<s>`, `<strike>`, and inline `text-decoration:line-through` stays on its authored
-text, including nested styles, spaces, and wrapped lines.
+text, including nested styles, spaces, and wrapped lines. HTML-to-DOCX also preserves single strikethrough in paragraphs and table cells, including inherited styles and explicit `text-decoration:none` resets.
 HTML PDF paragraphs honor inline CSS `line-height`: absolute lengths set a minimum
 height that grows for taller text, while numbers and percentages scale the font's
 line metrics. Paragraphs inherit line height through containing elements; explicit

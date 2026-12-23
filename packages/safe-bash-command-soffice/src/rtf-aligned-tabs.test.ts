@@ -10,6 +10,7 @@ import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCl
 import right from "./fixtures/rtf-right-tabs.json" with {type: "json"};
 import center from "./fixtures/rtf-center-tabs.json" with {type: "json"};
 import decimal from "./fixtures/rtf-decimal-tabs.json" with {type: "json"};
+import dotted from "./fixtures/rtf-dotted-tabs.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -27,10 +28,11 @@ function inspect(bytes: Uint8Array, target: string) {
     })};
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal]] as const) {
+for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal], ["left", "tldot", dotted]] as const) {
+  const feature = control === "tldot" ? "dotted" : alignment;
   for (const route of ["command", "sync", "async", "file"] as const)
   for (const sample of recorded.records.filter(r => route === "command" || route === "sync" || r.target === "docx"))
-  it(`preserves recorded ${alignment} stops in ${sample.target} (${route})`, async () => {
+  it(`preserves recorded ${feature} stops in ${sample.target} (${route})`, async () => {
     const input = encode(sample.rtf), original = input.slice(), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
     assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
     try {
@@ -53,8 +55,9 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
         const pdf = PdfDocument.load(output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim()), expected = sample.glyphs.filter(g => g.c.trim());
         assert.equal(pdf.pageCount, 1);
         assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.c).join(""));
+        // Dotted portions retain the separately owned 0.1pt PDF origin offset.
         for (const [i, glyph] of glyphs.entries()) {
-          assert.ok(Math.abs(glyph.matrix[4] - expected[i]!.x) < 0.06, `glyph ${i} x: ${glyph.matrix[4]} vs ${expected[i]!.x}`);
+          assert.ok(Math.abs(glyph.matrix[4] - expected[i]!.x) < (control === "tldot" ? 0.11 : 0.06), `glyph ${i} x: ${glyph.matrix[4]} vs ${expected[i]!.x}`);
           assert.ok(Math.abs(792 - glyph.baselineY - expected[i]!.y) < 0.06, `glyph ${i} y`);
         }
       } else assert.deepEqual(inspect(output, sample.target), {paragraphs: sample.paragraphs, stops: sample.stops, nativeTabs: sample.nativeTabs});
@@ -62,7 +65,7 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
   });
 
   for (const route of ["sync", "async"] as const)
-  it(`scopes ${alignment} stops to the authored position and restores paragraph defaults (${route})`, async () => {
+  it(`scopes ${feature} stops to the authored position and restores paragraph defaults (${route})`, async () => {
     const input = encode(String.raw`{\rtf1\ansi\tqr\tx2880\tx4320 A\tab B\tab C\par{\pard\tx1440 D\tab E\par}F\tab G\par\pard H\tab I\par\tqr\pard\tx2880 J\tab K\par\tqr\tx2880\tx2880 L\tab M\par}`.replaceAll("\\tqr", `\\${control}`));
     const files = new Map([["/input.rtf", input]]), args = ["--convert-to", "docx", "/input.rtf"];
     assert.equal((route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files)).exitCode, 0);
@@ -70,12 +73,15 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
     assert.deepEqual(actual.stops.map(stops => stops.map(s => [s.val, s.pos])), [
       [[alignment, "2880"], ["left", "4320"]], [["left", "1440"]], [[alignment, "2880"], ["left", "4320"]], [], [["left", "2880"]], [["left", "2880"]]
     ]);
+    assert.deepEqual(actual.stops.map(stops => stops.map(s => s.leader)), [
+      [control === "tldot" ? "dot" : "none", "none"], ["none"], [control === "tldot" ? "dot" : "none", "none"], [], ["none"], ["none"]
+    ]);
     assert.deepEqual(actual.paragraphs, ["A\tB\tC", "D\tE", "F\tG", "H\tI", "J\tK", "L\tM"]);
     assert.deepEqual(files.get("/input.rtf"), input);
   });
 
   for (const mode of ["success", "input limit", "output limit", "cancel", "publish", "tab limit"] as const)
-  it(`bounds ${alignment}-stop output and cleans up on ${mode}`, async t => {
+  it(`bounds ${feature}-stop output and cleans up on ${mode}`, async t => {
     const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), handles = new Set<unknown>();
     const stops = mode === "tab limit" ? Array.from({length: 65}, (_, i) => `\\tqr\\tx${(i + 1) * 20}`).join("") : String.raw`\tqr\tx2880`;
     const input = encode((String.raw`{\rtf1\ansi\pard` + stops + String.raw` A\tab B\par\pard C\par}`).replaceAll("\\tqr", `\\${control}`)), saved = encode("previous DOCX");
@@ -106,18 +112,23 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
   });
 
   for (const target of ["docx", "odt"] as const)
-  it(`keeps the recorded ${alignment}-aligned glyph offsets when reopening ${target} as PDF`, async () => {
+  for (const route of control === "tldot" ? ["sync", "async"] as const : ["async"] as const)
+  it(`keeps the recorded ${feature} glyph offsets when reopening ${target} as PDF (${route})`, async () => {
     const sample = recorded.records.find(r => r.target === target)!;
     const input = encode(sample.rtf), files = new Map([["/input.rtf", input]]);
     assert.equal((await runSofficeCli(["--convert-to", target, "/input.rtf"], files)).exitCode, 0);
     const editable = files.get(`/input.${target}`)!.slice();
-    assert.equal((await runSofficeCli(["--convert-to", "pdf", `/input.${target}`], files)).exitCode, 0);
+    const args = ["--convert-to", "pdf", `/input.${target}`];
+    assert.equal((route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files)).exitCode, 0);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim()), expected = sample.glyphs.filter(g => g.c.trim());
+    // Shaped text and generated leaders are separate PDF paint operations.
+    if (control === "tldot") glyphs.sort((a, b) => Math.round(b.baselineY * 10) - Math.round(a.baselineY * 10) || a.matrix[4] - b.matrix[4]);
     assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.c).join(""));
-    // Tab placement is relative to the body origin; ODT page-margin export is separate.
+    // Tab placement is relative to the body origin; ODT page-margin export and
+    // the dotted portion's 0.1pt PDF origin offset are separate.
     for (const [i, glyph] of glyphs.entries()) {
       const offset = glyph.matrix[4] - glyphs[0]!.matrix[4], reference = expected[i]!.x - expected[0]!.x;
-      assert.ok(Math.abs(offset - reference) < 0.06, `glyph ${i} offset: ${offset} vs ${reference}`);
+      assert.ok(Math.abs(offset - reference) < (control === "tldot" ? 0.11 : 0.06), `glyph ${i} offset: ${offset} vs ${reference}`);
     }
     assert.deepEqual(files.get(`/input.${target}`), editable); assert.deepEqual(files.get("/input.rtf"), input);
   });

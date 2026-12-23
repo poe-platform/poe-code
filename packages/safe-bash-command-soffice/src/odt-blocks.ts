@@ -183,9 +183,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         tabStops = [];
         for (const stop of tabs.children) if (stop.localName === "tab-stop") {
           if (tabStops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
-          const type = attribute(stop, "type");
+          const type = attribute(stop, "type"), leaderStyle = attribute(stop, "leader-style");
+          const leaderText = attribute(stop, "leader-text")?.[0] ?? (leaderStyle === "dotted" ? "." : "");
           tabStops.push({position: odtLength(attribute(stop, "position")),
-            alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
+            alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left",
+            ...(leaderStyle && leaderStyle !== "none" && leaderText === "." ? {leader: "dot" as const} : {})});
         }
       }
       if (!name) return {...spacing, lineSpacing, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};

@@ -3152,6 +3152,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, glyphOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
               continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection ? addBodyLink : undefined);
+            for (const tab of segment.line.tabs) {
+              const active = tab.style, x = segment.left + tab.x, next = x + tab.advance;
+              const leader = docxTabLeader(tabStops ?? [], lineIndent(lineIndex === 0) + x, lineIndent(lineIndex === 0) + next,
+                character => docxFitWidth(character, tab.size, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+              if (!leader) continue;
+              const font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, "", bodyPaint), paint = active?.color;
+              const rise = active?.baselineRise ?? docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
+              page.drawText(leader, {x: lineLeft + x + glyphOriginOffset, y: y + rise, size: tab.size, font,
+                color: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+              if (leader.length > 1) {
+                const spacing = docxTabLeaderSpacing(leader.length, tab.advance, tab.size, font.widthOfTextAtSize(leader[0]!, tab.size),
+                  docxFitWidth(leader[0]!, tab.size, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
+                const content = page.getContentAst(), drawing = content.pop()!;
+                content.push({kind: "graphics-group", ops: [{kind: "text-object", commands: [{kind: "char-spacing", charSpace: spacing}]}, drawing]});
+                page.setContentAst(content);
+              }
+            }
             for (const object of segment.line.equations) paintMath(object.math, lineLeft + segment.left + object.x);
             while (comments[commentIndex] && byteOffsets[comments[commentIndex]!.offset]! <= segment.end) {
               const offset = comments[commentIndex]!.offset;
@@ -3454,7 +3471,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const next = lineLeft + tabPositions.get(byteOffsets[offset - 1]!)!;
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset - 1) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset - 1 ? styles[styleIndex] : undefined;
-              const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito");
               // Tab portions use whole layout twips, not the preceding Tj endpoint.
               x = layoutTabs ? Math.round((x + layoutLoss) * 20) / 20 : x + layoutLoss;
               layoutLoss = 0;
@@ -6008,7 +6025,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const before = rtf ? b.spaceBefore : undefined, after = rtf ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;
       const widowControl = rtf && b.widowControl;
-      const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"/>`).join("") : "";
+      const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader === "dot" ? ' w:leader="dot"' : ""}/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark(b.styles[0]!) : "";
       bodyParts.push(`<w:p>${tabs || b.list || mark || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
     }

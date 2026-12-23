@@ -3456,7 +3456,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
           }
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-          const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+          const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito");
           // Tab portions use whole layout twips, not the preceding Tj endpoint.
           x = layoutTabs ? Math.round((x + layoutLoss) * 20) / 20 : x + layoutLoss;
           layoutLoss = 0;

@@ -1,0 +1,42 @@
+[
+  {
+    "name": "footnote-header-simple-matched",
+    "inputSHA256": "4854ce281a4ad3a4392e8d287cb6d217858aae756045ee65b067d86630e425b5",
+    "outputSHA256": "4b25346e25248172ff6fe97b4070ef9a4268c1815042b38192323681324b2a33",
+    "text": "See note 77 here.\nOriginal note1 follows.\nFinal body paragraph.\n1FOOTNOTE MARKER\n",
+    "storyOrigin": [
+      90.0999984741211,
+      47.25
+    ]
+  },
+  {
+    "name": "footnote-footer-complex-matched",
+    "inputSHA256": "af41adcd7c82379261a15187211bff83a2b28e247cd552eaf0acdc14bfa0cae5",
+    "outputSHA256": "8351fc23abf269582b5d21a706961e5f6da20c876fa08af9589c41ecc25036b1",
+    "text": "See note 77 here.\nOriginal note1 follows.\nFinal body paragraph.\n1FOOTNOTE MARKER\n",
+    "storyOrigin": [
+      90.0999984741211,
+      741.4000244140625
+    ]
+  },
+  {
+    "name": "endnote-header-simple-matched",
+    "inputSHA256": "1f371050993658cfb479c2f5832b206cd9f3ed4f6df04e479284c5387798faec",
+    "outputSHA256": "7342c8c3c55675f2456158a0b0700f227772c39c931788beee468c13bbb3acb1",
+    "text": "See note 77 here.\nOriginal notei follows.\nFinal body paragraph.\niENDNOTE MARKER\n",
+    "storyOrigin": [
+      90.0999984741211,
+      47.25
+    ]
+  },
+  {
+    "name": "endnote-footer-complex-matched",
+    "inputSHA256": "1f042be0cbea895fd3bce23ac4e944c4b33435564bc84e701566fcc7bd16d205",
+    "outputSHA256": "0dbc8acf23f4bb75537d2f5761f7edc1cd71dfd5d4c8df07b8a90a7b2ab87a27",
+    "text": "See note 77 here.\nOriginal notei follows.\nFinal body paragraph.\niENDNOTE MARKER\n",
+    "storyOrigin": [
+      90.0999984741211,
+      741.4000244140625
+    ]
+  }
+]

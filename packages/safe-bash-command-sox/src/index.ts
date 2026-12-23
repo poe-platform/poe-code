@@ -164,7 +164,7 @@ export async function audioInfo(
       try {
       const playlist = playlistType(file);
       if (playlist) {
-        for (const entry of playlistFiles(new TextDecoder().decode(data), file, playlist)) {
+        for (const entry of playlistFiles(new TextDecoder("utf-8", { ignoreBOM: true }).decode(data), file, playlist)) {
           const errors = await inspect(entry);
           // SoX stops this playlist on a failed audio callback, while nested
           // playlist failures do not stop its parent. Reading the list succeeded.
@@ -683,7 +683,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             context.inputBudget?.check(total);
             context.signal.throwIfAborted();
             activePlaylists.add(path);
-            for (const name of playlistFiles(new TextDecoder().decode(data), path, playlist)) {
+            for (const name of playlistFiles(new TextDecoder("utf-8", { ignoreBOM: true }).decode(data), path, playlist)) {
               if (++inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
               if (++effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
               if (name.includes("://")) throw new Error("Playlists require local virtual files");

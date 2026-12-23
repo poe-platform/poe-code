@@ -145,6 +145,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let width = 612, height = 792, landscape = false;
   // PAPERW/PAPERH update both lifetimes; PGWSXN/PGHSXN last until SECTD.
   let defaultWidth = width, defaultHeight = height;
+  const defaultMargins = {left: 72, right: 72, top: 72, bottom: 72};
   let defaultTabStop: number | undefined = 36;
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
   let instructionState: "keyword" | "space" | "target" | "switch" | "local-space" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
@@ -1073,8 +1074,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             fontSize = fontSizeCs = 24;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
           }
-          else if (["margl", "margr", "margt", "margb", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
-            const side = word === "footery" ? "footer" : word === "headery" ? "header" : word === "margl" ? "left" : word === "margr" ? "right" : word === "margt" ? "top" : "bottom";
+          else if (["margl", "margr", "margt", "margb", "marglsxn", "margrsxn", "margtsxn", "margbsxn", "headery", "footery"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
+            const side = word === "footery" ? "footer" : word === "headery" ? "header" : word.startsWith("margl") ? "left" : word.startsWith("margr") ? "right" : word.startsWith("margt") ? "top" : "bottom";
+            if (side !== "header" && side !== "footer" && !word.endsWith("sxn")) defaultMargins[side] = parameter / 20;
             yield {kind: "margin", side, value: parameter / 20};
           }
           else if (word === "trowd" || word === "cell" || word === "row") {
@@ -1241,7 +1243,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             yield {kind: "section-end"};
             pendingSection = true;
           }
-          else if (word === "sectd") { width = defaultWidth; height = defaultHeight; sectionType = "nextPage"; }
+          else if (word === "sectd") {
+            width = defaultWidth; height = defaultHeight; sectionType = "nextPage";
+            for (const side of ["left", "right", "top", "bottom"] as const)
+              yield {kind: "margin", side, value: defaultMargins[side]};
+          }
           else if (word === "sbkpage") sectionType = "nextPage";
           else if (word === "sbkodd") sectionType = "oddPage";
           else if (word === "sbkeven") sectionType = "evenPage";

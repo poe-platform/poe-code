@@ -1,0 +1,507 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "d4f46e7e0beef28c0590befdf687e3e7350541a18f4f58909f59e7ab9b192446",
+      "pdfSHA256": "ae7b5ae6e651ae235b3089c43d139b6d886a0427d0f2406e8d5d338d77518b3c",
+      "margins": [
+        {
+          "left": 72.0,
+          "right": 72.0,
+          "top": 72.0,
+          "bottom": 72.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 2
+        }
+      ]
+    },
+    {
+      "name": "docx-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\marglsxn2880\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "3afe87940d5df735a51bf0c2aee9cfaaba73baf071ff606c7d083f5a4c2a901d",
+      "pdfSHA256": "434904c36f854434dd0fb5e78e6dc4f0d62090817a9faaa7bdc641d6c4b81858",
+      "margins": [
+        {
+          "left": 144.0,
+          "right": 72.0,
+          "top": 72.0,
+          "bottom": 72.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi \nomicron pi rho sigma.\nClosing paragraph.\n",
+          "origin": [
+            144.1,
+            82.7
+          ],
+          "lines": 3
+        }
+      ]
+    },
+    {
+      "name": "docx-right",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\margrsxn2880\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "9c50a385d1ff1923f995b893e23a51edc579c17d4e191cc1b803e6b986d648dc",
+      "pdfSHA256": "96c7e9d46119b99bd6deb82c0681b6d8ef450ab81a54b6629cc82cd9dfb660e4",
+      "margins": [
+        {
+          "left": 72.0,
+          "right": 144.0,
+          "top": 72.0,
+          "bottom": 72.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi \nomicron pi rho sigma.\nClosing paragraph.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 3
+        }
+      ]
+    },
+    {
+      "name": "docx-top",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\margtsxn2880\\pard\\plain\\f0\\fs22\\kerning1 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs22\\kerning1 Closing paragraph.\\par}",
+      "inputSHA256": "d70b5f745a283d9f90a01437b5e34d8dc7a15e41381558abf99defa85a65ecf1",
+      "pdfSHA256": "ca6f2af7969fd0e1fff38c0e2d20998ea5746f2ecc78fbed2f4869cd4a23cc2a",
+      "margins": [
+        {
+          "left": 72.0,
+          "right": 72.0,
+          "top": 144.0,
+          "bottom": 72.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\nClosing paragraph.\n",
+          "origin": [
+            72.1,
+            154.7
+          ],
+          "lines": 2
+        }
+      ]
+    },
+    {
+      "name": "docx-plain-long",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Line 01. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 02. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 03. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 04. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 05. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 06. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 07. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 08. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 09. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 10. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 11. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 12. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 13. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 14. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 15. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 16. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 17. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 18. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 19. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 20. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 21. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 22. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 23. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 24. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 25. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 26. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 27. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 28. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 29. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 30. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 31. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 32. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 33. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 34. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 35. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 36. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 37. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 38. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 39. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 40. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 41. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 42. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 43. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 44. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 45. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 46. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 47. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 48. Alpha beta.\\par}",
+      "inputSHA256": "79e78ac7a41012b4df0704e26c0dc37b5b40d2fd7b4405631010fc7c366ec7c2",
+      "pdfSHA256": "f0a785c19c4d587e946dca08a4ca672fb6870353ad8d93402c489c2e2add72bf",
+      "margins": [
+        {
+          "left": 72.0,
+          "right": 72.0,
+          "top": 72.0,
+          "bottom": 72.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Line 01. Alpha beta.\nLine 02. Alpha beta.\nLine 03. Alpha beta.\nLine 04. Alpha beta.\nLine 05. Alpha beta.\nLine 06. Alpha beta.\nLine 07. Alpha beta.\nLine 08. Alpha beta.\nLine 09. Alpha beta.\nLine 10. Alpha beta.\nLine 11. Alpha beta.\nLine 12. Alpha beta.\nLine 13. Alpha beta.\nLine 14. Alpha beta.\nLine 15. Alpha beta.\nLine 16. Alpha beta.\nLine 17. Alpha beta.\nLine 18. Alpha beta.\nLine 19. Alpha beta.\nLine 20. Alpha beta.\nLine 21. Alpha beta.\nLine 22. Alpha beta.\nLine 23. Alpha beta.\nLine 24. Alpha beta.\nLine 25. Alpha beta.\nLine 26. Alpha beta.\nLine 27. Alpha beta.\nLine 28. Alpha beta.\nLine 29. Alpha beta.\nLine 30. Alpha beta.\nLine 31. Alpha beta.\nLine 32. Alpha beta.\nLine 33. Alpha beta.\nLine 34. Alpha beta.\nLine 35. Alpha beta.\nLine 36. Alpha beta.\nLine 37. Alpha beta.\nLine 38. Alpha beta.\nLine 39. Alpha beta.\nLine 40. Alpha beta.\nLine 41. Alpha beta.\nLine 42. Alpha beta.\nLine 43. Alpha beta.\nLine 44. Alpha beta.\nLine 45. Alpha beta.\nLine 46. Alpha beta.\nLine 47. Alpha beta.\nLine 48. Alpha beta.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 48
+        }
+      ]
+    },
+    {
+      "name": "docx-bottom-long",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\margbsxn2880\\pard\\plain\\f0\\fs22\\kerning1 Line 01. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 02. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 03. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 04. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 05. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 06. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 07. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 08. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 09. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 10. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 11. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 12. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 13. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 14. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 15. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 16. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 17. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 18. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 19. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 20. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 21. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 22. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 23. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 24. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 25. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 26. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 27. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 28. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 29. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 30. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 31. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 32. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 33. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 34. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 35. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 36. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 37. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 38. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 39. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 40. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 41. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 42. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 43. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 44. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 45. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 46. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 47. Alpha beta.\\par\\pard\\plain\\f0\\fs22\\kerning1 Line 48. Alpha beta.\\par}",
+      "inputSHA256": "1acc04ac15ff6b0360b724036d2d2c45d8005c6f8087047806d8cc070ae64a2a",
+      "pdfSHA256": "c14d6a99f3be4890b64eaebedd47230a761d774ccd38a9206b6506f0dd0696f3",
+      "margins": [
+        {
+          "left": 72.0,
+          "right": 72.0,
+          "top": 72.0,
+          "bottom": 144.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Line 01. Alpha beta.\nLine 02. Alpha beta.\nLine 03. Alpha beta.\nLine 04. Alpha beta.\nLine 05. Alpha beta.\nLine 06. Alpha beta.\nLine 07. Alpha beta.\nLine 08. Alpha beta.\nLine 09. Alpha beta.\nLine 10. Alpha beta.\nLine 11. Alpha beta.\nLine 12. Alpha beta.\nLine 13. Alpha beta.\nLine 14. Alpha beta.\nLine 15. Alpha beta.\nLine 16. Alpha beta.\nLine 17. Alpha beta.\nLine 18. Alpha beta.\nLine 19. Alpha beta.\nLine 20. Alpha beta.\nLine 21. Alpha beta.\nLine 22. Alpha beta.\nLine 23. Alpha beta.\nLine 24. Alpha beta.\nLine 25. Alpha beta.\nLine 26. Alpha beta.\nLine 27. Alpha beta.\nLine 28. Alpha beta.\nLine 29. Alpha beta.\nLine 30. Alpha beta.\nLine 31. Alpha beta.\nLine 32. Alpha beta.\nLine 33. Alpha beta.\nLine 34. Alpha beta.\nLine 35. Alpha beta.\nLine 36. Alpha beta.\nLine 37. Alpha beta.\nLine 38. Alpha beta.\nLine 39. Alpha beta.\nLine 40. Alpha beta.\nLine 41. Alpha beta.\nLine 42. Alpha beta.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 42
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Line 43. Alpha beta.\nLine 44. Alpha beta.\nLine 45. Alpha beta.\nLine 46. Alpha beta.\nLine 47. Alpha beta.\nLine 48. Alpha beta.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 6
+        }
+      ]
+    },
+    {
+      "name": "docx-sections-margins",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\par\\sect\\sectd\\sbkpage\\marglsxn2880\\margrsxn2880\\margtsxn2880\\margbsxn2880\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 Third section.\\par}",
+      "inputSHA256": "7f4f45548d5e3d873e0e67f609e5a458028085bf8139cc0321e259561586ff88",
+      "pdfSHA256": "d3f72b806d81c2dc2103c1a34ffc4004594393fd70f2f0bfb2fa1a94f77418bf",
+      "margins": [
+        {
+          "left": 72.0,
+          "right": 72.0,
+          "top": 72.0,
+          "bottom": 72.0
+        },
+        {
+          "left": 144.0,
+          "right": 144.0,
+          "top": 144.0,
+          "bottom": 144.0
+        },
+        {
+          "left": 72.0,
+          "right": 72.0,
+          "top": 72.0,
+          "bottom": 72.0
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "First section.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 1
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Second section.\n",
+          "origin": [
+            144.1,
+            154.7
+          ],
+          "lines": 1
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Third section.\n",
+          "origin": [
+            72.1,
+            82.7
+          ],
+          "lines": 1
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "5a9b013ddf6be3146ce758e8f3af3e6a5bcf768965f7432ba5c7400fc40b9227",
+      "pdfSHA256": "083d27f09335512566e8a3ec81dc1c547eb14a1558ce983c09a142148b709db9",
+      "margins": [
+        {
+          "left": 56.69,
+          "right": 56.69,
+          "top": 56.69,
+          "bottom": 56.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho \nsigma.\nClosing paragraph.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 3
+        }
+      ]
+    },
+    {
+      "name": "odt-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\marglsxn2574\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "7e014f8abccfeb6606551f367ee194f4df4dcfbf7c57863067eb1e7cc9d42bb0",
+      "pdfSHA256": "649e1f78001a9d9757010b7b9f3540fc8d22b2953a8753f9aa965ac4d6422fc8",
+      "margins": [
+        {
+          "left": 128.69,
+          "right": 56.69,
+          "top": 56.69,
+          "bottom": 56.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi \nomicron pi rho sigma.\nClosing paragraph.\n",
+          "origin": [
+            128.8,
+            67.9
+          ],
+          "lines": 3
+        }
+      ]
+    },
+    {
+      "name": "odt-right",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\margrsxn2574\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "434eb6dba23d37c3211a5ea61359edd0c3abdd27d5ab85d00190dfc26dfd9a8c",
+      "pdfSHA256": "9eab29436f70589abccb7cd094cf381fd9854b9cff2ee3d36a5d7bf9c338e5bf",
+      "margins": [
+        {
+          "left": 56.69,
+          "right": 128.69,
+          "top": 56.69,
+          "bottom": 56.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi \nomicron pi rho sigma.\nClosing paragraph.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 3
+        }
+      ]
+    },
+    {
+      "name": "odt-top",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\margtsxn2574\\pard\\plain\\f0\\fs24\\kerning0 Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.\\par\\pard\\plain\\f0\\fs24\\kerning0 Closing paragraph.\\par}",
+      "inputSHA256": "4aec482f43c53f67eacb6a6c173b4d6af032ce261199895ee5476fdc5d741ee4",
+      "pdfSHA256": "f8e9c68c09ab7cd76d1fbab724301b27de37aa0c4825b4a5781a2e6ecaf2f430",
+      "margins": [
+        {
+          "left": 56.69,
+          "right": 56.69,
+          "top": 128.69,
+          "bottom": 56.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Row01 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho \nsigma.\nClosing paragraph.\n",
+          "origin": [
+            56.8,
+            139.9
+          ],
+          "lines": 3
+        }
+      ]
+    },
+    {
+      "name": "odt-plain-long",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 Line 01. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 02. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 03. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 04. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 05. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 06. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 07. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 08. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 09. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 10. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 11. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 12. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 13. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 14. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 15. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 16. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 17. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 18. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 19. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 20. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 21. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 22. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 23. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 24. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 25. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 26. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 27. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 28. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 29. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 30. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 31. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 32. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 33. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 34. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 35. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 36. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 37. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 38. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 39. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 40. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 41. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 42. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 43. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 44. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 45. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 46. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 47. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 48. Alpha beta.\\par}",
+      "inputSHA256": "3985b821e37d9ab10f7dd6f6f8e1518b9a5209ead67e73a8f7a51d960bc12483",
+      "pdfSHA256": "831426d974a8b676ee5aa98d97cf44e3983d63d620d1a71a9f869ffd9baa6307",
+      "margins": [
+        {
+          "left": 56.69,
+          "right": 56.69,
+          "top": 56.69,
+          "bottom": 56.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Line 01. Alpha beta.\nLine 02. Alpha beta.\nLine 03. Alpha beta.\nLine 04. Alpha beta.\nLine 05. Alpha beta.\nLine 06. Alpha beta.\nLine 07. Alpha beta.\nLine 08. Alpha beta.\nLine 09. Alpha beta.\nLine 10. Alpha beta.\nLine 11. Alpha beta.\nLine 12. Alpha beta.\nLine 13. Alpha beta.\nLine 14. Alpha beta.\nLine 15. Alpha beta.\nLine 16. Alpha beta.\nLine 17. Alpha beta.\nLine 18. Alpha beta.\nLine 19. Alpha beta.\nLine 20. Alpha beta.\nLine 21. Alpha beta.\nLine 22. Alpha beta.\nLine 23. Alpha beta.\nLine 24. Alpha beta.\nLine 25. Alpha beta.\nLine 26. Alpha beta.\nLine 27. Alpha beta.\nLine 28. Alpha beta.\nLine 29. Alpha beta.\nLine 30. Alpha beta.\nLine 31. Alpha beta.\nLine 32. Alpha beta.\nLine 33. Alpha beta.\nLine 34. Alpha beta.\nLine 35. Alpha beta.\nLine 36. Alpha beta.\nLine 37. Alpha beta.\nLine 38. Alpha beta.\nLine 39. Alpha beta.\nLine 40. Alpha beta.\nLine 41. Alpha beta.\nLine 42. Alpha beta.\nLine 43. Alpha beta.\nLine 44. Alpha beta.\nLine 45. Alpha beta.\nLine 46. Alpha beta.\nLine 47. Alpha beta.\nLine 48. Alpha beta.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 48
+        }
+      ]
+    },
+    {
+      "name": "odt-bottom-long",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\margbsxn2574\\pard\\plain\\f0\\fs24\\kerning0 Line 01. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 02. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 03. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 04. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 05. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 06. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 07. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 08. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 09. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 10. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 11. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 12. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 13. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 14. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 15. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 16. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 17. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 18. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 19. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 20. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 21. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 22. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 23. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 24. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 25. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 26. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 27. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 28. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 29. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 30. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 31. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 32. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 33. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 34. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 35. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 36. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 37. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 38. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 39. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 40. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 41. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 42. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 43. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 44. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 45. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 46. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 47. Alpha beta.\\par\\pard\\plain\\f0\\fs24\\kerning0 Line 48. Alpha beta.\\par}",
+      "inputSHA256": "b2e997a51a02e9fc975bfd1172a375533b657f1b6bab4efddb0fe16cf185a76b",
+      "pdfSHA256": "efc5105334335b18b8553736d2a1afced85b12ad3d144acf7c0285c683235b40",
+      "margins": [
+        {
+          "left": 56.69,
+          "right": 56.69,
+          "top": 56.69,
+          "bottom": 128.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Line 01. Alpha beta.\nLine 02. Alpha beta.\nLine 03. Alpha beta.\nLine 04. Alpha beta.\nLine 05. Alpha beta.\nLine 06. Alpha beta.\nLine 07. Alpha beta.\nLine 08. Alpha beta.\nLine 09. Alpha beta.\nLine 10. Alpha beta.\nLine 11. Alpha beta.\nLine 12. Alpha beta.\nLine 13. Alpha beta.\nLine 14. Alpha beta.\nLine 15. Alpha beta.\nLine 16. Alpha beta.\nLine 17. Alpha beta.\nLine 18. Alpha beta.\nLine 19. Alpha beta.\nLine 20. Alpha beta.\nLine 21. Alpha beta.\nLine 22. Alpha beta.\nLine 23. Alpha beta.\nLine 24. Alpha beta.\nLine 25. Alpha beta.\nLine 26. Alpha beta.\nLine 27. Alpha beta.\nLine 28. Alpha beta.\nLine 29. Alpha beta.\nLine 30. Alpha beta.\nLine 31. Alpha beta.\nLine 32. Alpha beta.\nLine 33. Alpha beta.\nLine 34. Alpha beta.\nLine 35. Alpha beta.\nLine 36. Alpha beta.\nLine 37. Alpha beta.\nLine 38. Alpha beta.\nLine 39. Alpha beta.\nLine 40. Alpha beta.\nLine 41. Alpha beta.\nLine 42. Alpha beta.\nLine 43. Alpha beta.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 43
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Line 44. Alpha beta.\nLine 45. Alpha beta.\nLine 46. Alpha beta.\nLine 47. Alpha beta.\nLine 48. Alpha beta.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 5
+        }
+      ]
+    },
+    {
+      "name": "odt-sections-margins",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\par\\sect\\sectd\\sbkpage\\marglsxn2574\\margrsxn2574\\margtsxn2574\\margbsxn2574\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 Third section.\\par}",
+      "inputSHA256": "ba22352604948cb58afb57554a94a45d7d66a43e99a03bc6659355590ea43820",
+      "pdfSHA256": "b92b950302faa0fa4bcc234ece415844fbb090e2346fab11465939202154e912",
+      "margins": [
+        {
+          "left": 56.69,
+          "right": 56.69,
+          "top": 56.69,
+          "bottom": 56.69
+        },
+        {
+          "left": 128.69,
+          "right": 128.69,
+          "top": 128.69,
+          "bottom": 128.69
+        },
+        {
+          "left": 56.69,
+          "right": 56.69,
+          "top": 56.69,
+          "bottom": 56.69
+        }
+      ],
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "First section.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 1
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Second section.\n",
+          "origin": [
+            128.8,
+            139.9
+          ],
+          "lines": 1
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "text": "Third section.\n",
+          "origin": [
+            56.8,
+            67.9
+          ],
+          "lines": 1
+        }
+      ]
+    }
+  ]
+}

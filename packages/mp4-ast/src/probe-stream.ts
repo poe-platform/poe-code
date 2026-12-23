@@ -80,7 +80,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const totalBytes = stats.totalBytes;
   // APNG packet sizes and delays do not declare a stream bitrate.
   const bitRate = containerFormat === "apng" ? undefined :
-    containerFormat === "aiff" && codecName.startsWith("pcm_") && desc?.sampleRate && desc.channels && desc.bitsPerSample
+    (containerFormat === "aiff" || matroska) && codecName.startsWith("pcm_") && desc?.sampleRate && desc.channels && desc.bitsPerSample
       ? String(desc.sampleRate * desc.channels * desc.bitsPerSample)
       : (rawTag === 'tmcd' || rawTag === 'samr' || rawTag === 'sawb') && (containerFormat === 'mp4' || containerFormat === 'mov') && stats.ticks > 0
       // Edit lists trim presentation; timecode and AMR bitrate use original sample ticks.

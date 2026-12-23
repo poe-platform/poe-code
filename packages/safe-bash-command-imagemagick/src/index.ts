@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "endian") {
+                return { exitCode: 0, stdout: "LSB\nMSB\n", stderr: "" };
+            }
             if (listType === "dispose") {
                 return { exitCode: 0, stdout: "Undefined\nBackground\nNone\nPrevious\n0\n1\n2\n3\n", stderr: "" };
             }

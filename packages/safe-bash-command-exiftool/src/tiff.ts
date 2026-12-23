@@ -213,6 +213,7 @@ const protectedBytes = new Uint8Array(base.bytes.length);
 protectedBytes.fill(1, 0, 8);
 const widths: Readonly<Record<number, number>> = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8,13:4};
 const visited = new Set<number>();
+const protectedDirectories = new Set<number>();
 const pending: {offset:number; updates?:Map<number,Value | undefined>; names?:Readonly<Record<number,string>>}[] = [
   {offset:oldExifOffset,updates:exifChanges,names:jpegReadExifIfdTags},
   {offset:base.offset,updates:rootChanges,names:jpegReadIfd0Tags}
@@ -226,14 +227,16 @@ while (pending.length) {
     updates = thumbnailChanges;
     names = { 0x0201: "ThumbnailOffset", 0x0202: "ThumbnailLength" };
   }
-  if (!offset || visited.has(offset)) continue;
+  const seen = compact || updates ? visited : protectedDirectories;
+  if (!offset || seen.has(offset)) continue;
   resources.signal.throwIfAborted();
-  visited.add(offset);
+  seen.add(offset);
   if (offset < 8 || offset > base.bytes.length - 2) throw new Error("Invalid EXIF directory");
   const count = base.view.getUint16(offset, base.little), end = offset + 6 + count * 12;
   if (end > base.bytes.length) throw new Error("Truncated EXIF directory");
   resources.admit("work", count * 12);
   (updates ? reclaim : protectedBytes).fill(1, offset, end);
+  const imageFields = new Map<number, { start: number; count: number; width: number }>();
   for (let i = 0; i < count; i++) {
     const entry = offset + 2 + i * 12;
     const tag = base.view.getUint16(entry, base.little), type = base.view.getUint16(entry + 2, base.little);
@@ -253,6 +256,11 @@ while (pending.length) {
     const length = count * width, start = length <= 4 ? entry + 8 : base.view.getUint32(entry + 8, base.little);
     if (start > base.bytes.length || length > base.bytes.length - start) throw new Error("Truncated EXIF value");
     resources.admit("work", length);
+    if (!compact && [273, 279, 324, 325, 513, 514].includes(tag)) {
+      resources.admit("retained", 64);
+      if (type === 3 || type === 4) imageFields.set(tag, { start, count, width });
+      else { resources.admit("work", base.bytes.length); protectedBytes.fill(1); }
+    }
     if (updates && names && Object.hasOwn(names, tag)) {
       if (!updates.has(tag)) updates.set(tag, {type, count, bytes:base.bytes.subarray(start,start + length)});
       if (length > 4) {
@@ -271,6 +279,26 @@ while (pending.length) {
       }
     }
   }
+  // Pixel payloads can alias metadata. Keep their entire prefix fixed; only
+  // a metadata-only tail may be reclaimed, never a strip, tile or thumbnail.
+  for (const [offsetTag, countTag] of [[273, 279], [324, 325], [513, 514]] as const) {
+    const offsets = imageFields.get(offsetTag), lengths = imageFields.get(countTag);
+    if (!offsets && !lengths) continue;
+    if (!offsets || !lengths || offsets.count !== lengths.count) {
+      resources.admit("work", base.bytes.length);
+      protectedBytes.fill(1);
+      continue;
+    }
+    resources.admit("work", offsets.count * 8);
+    let pixelEnd = 0;
+    for (let i = 0; i < offsets.count; i++) {
+      const start = offsets.width === 2 ? base.view.getUint16(offsets.start + i * 2, base.little) : base.view.getUint32(offsets.start + i * 4, base.little);
+      const length = lengths.width === 2 ? base.view.getUint16(lengths.start + i * 2, base.little) : base.view.getUint32(lengths.start + i * 4, base.little);
+      pixelEnd = Math.max(pixelEnd, start + length);
+    }
+    resources.admit("work", Math.min(pixelEnd, base.bytes.length));
+    protectedBytes.fill(1, 0, pixelEnd);
+  }
   resources.admit("retained", 64);
   pending.push({offset:base.view.getUint32(end - 4, base.little)});
 }
@@ -283,7 +311,10 @@ if (thumbnailOffset !== undefined || thumbnailLength !== undefined) {
   reclaim.fill(1, thumbnailOffset, thumbnailOffset + thumbnailLength);
 }
 let retainedEnd = base.bytes.length;
-while (compact && retainedEnd > 8 && reclaim[retainedEnd - 1] && !protectedBytes[retainedEnd - 1]) retainedEnd--;
+while (retainedEnd > 8 && reclaim[retainedEnd - 1] && !protectedBytes[retainedEnd - 1]) retainedEnd--;
+// TIFF keeps its original layout until the root directory is wholly in the
+// reclaimable tail. Subsequent rewrites reuse that tail without moving pixels.
+if (!compact && retainedEnd > base.offset) retainedEnd = base.bytes.length;
 bytes = base.bytes.subarray(0, retainedEnd);
 if (deleteThumbnail) {
   resources.admit("retained", retainedEnd);
@@ -396,7 +427,7 @@ export function editTiff(input: Uint8Array, assignments: readonly TagAssignment[
     if (after === undefined) current.delete(tag); else current.set(tag, after);
   }
   if (!changes.size) return input;
-  // Append replacement directories, preserving all existing pixel/RAW data and offsets.
+  // Rebuild the metadata tail, preserving all existing pixel/RAW data and offsets.
   const result = rewriteExif(input, changes, resources, false);
   resources.admit("output", result.length);
   return result;

@@ -5784,23 +5784,47 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
       }
       return element.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
     };
-    const pending: Array<{element: XmlElement; depth: number; style: XmlElement | undefined; item: {labeled: boolean} | undefined}> = [{element: root, depth: 0, style: undefined, item: undefined}];
+    const listNumber = (value: string | undefined, fallback: number) => {
+      if (value === undefined) return fallback;
+      const number = Number(value);
+      if (value.length > 256 || !Number.isSafeInteger(number) || number < 0) throw new Error("Invalid ODT list number");
+      return number;
+    };
+    const pending: Array<{element: XmlElement; depth: number; style: XmlElement | undefined; item: {labeled: boolean} | undefined; numbering: {rule: XmlElement; counter: number} | undefined}> = [{element: root, depth: 0, style: undefined, item: undefined, numbering: undefined}];
     while (pending.length) {
       const current = pending.pop()!, {element} = current;
-      let {depth, style, item} = current;
+      let {depth, style, item, numbering} = current;
       if (element.namespace === textNamespace) {
         if (element.localName === "list") {
           depth++;
           if (depth > 64) throw new Error("Unsupported ODT list nesting: more than 64 levels");
           const name = element.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "style-name")?.value;
           if (name !== undefined) style = listStyles.get(name);
+          const rule = style?.children.find(level => level.namespace === textNamespace && level.localName === "list-level-style-number" &&
+            listNumber(level.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "level")?.value, 1) === depth);
+          numbering = rule ? {rule, counter: listNumber(rule.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "start-value")?.value, 1) - 1} : undefined;
           item = undefined;
         } else if (element.localName === "list-item" || element.localName === "list-header") {
           item = {labeled: element.localName === "list-header"};
+          if (numbering && !item.labeled) numbering.counter = listNumber(element.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "start-value")?.value, numbering.counter + 1);
         }
       }
       if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0" && (element.localName === "p" || element.localName === "h")) {
         let value = text(element);
+        if (item && !item.labeled && numbering) {
+          const {rule, counter} = numbering;
+          const attribute = (name: string) => {
+            const value = rule.attributes.find(attribute => attribute.namespace === styleNamespace && attribute.localName === name)?.value;
+            if (value !== undefined && value.length > 256) throw new Error("Invalid ODT list attribute");
+            return value;
+          };
+          const format = attribute("num-format");
+          if (format === "1" || format === "a" || format === "I") {
+            value = "    ".repeat(depth) + (attribute("num-prefix") ?? "") +
+              formatCounter(counter, format === "I" ? "upperRoman" : format === "a" ? "lowerLetter" : "decimal") + (attribute("num-suffix") ?? "") + " " + value;
+          }
+          item.labeled = true;
+        }
         if (item && depth && style?.children.some(level => level.namespace === textNamespace && level.localName === "list-level-style-bullet" &&
             Number(level.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "level")?.value) === depth)) {
           // Writer normalizes authored bullet glyphs and indents continuations.
@@ -5837,7 +5861,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
         }).filter(row => row.length);
         if (rows.length) blocks.push({kind: "table", rows});
       } else for (let index = element.children.length - 1; index >= 0; index--) {
-        pending.push({element: element.children[index]!, depth, style, item});
+        pending.push({element: element.children[index]!, depth, style, item, numbering});
       }
     }
     return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];

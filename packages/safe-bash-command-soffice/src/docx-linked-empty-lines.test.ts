@@ -10,8 +10,8 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-linked-empty-lines/reference.json" with {type: "json"};
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 selection rectangles.
-// Recorded pristine paint is independent of the reference selection geometry.
-// The five existing placement residuals below keep their original glyph origins.
+// Recorded paint includes the qualified command empty-break metrics.
+// Buffered placement and explicit-spacing selection residuals remain below.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
 it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-linked-empty-lines/${expected.input}`, import.meta.url)));
@@ -38,7 +38,7 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
       const current = pdf.getPage(page), display = current.evaluateDisplayList(), baseline = expected.pages[page]!;
       const before = baseline.before[route];
       assert.equal(createHash("sha256").update(current.getRawContentStream()).digest("hex"), before.contentSHA256,
-        "adding selection must not change any painted content operator");
+        "recorded content operators include qualified empty-break placement");
       assert.deepEqual(display.glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.color, g.matrix, g.bbox]), before.glyphs);
       const links = display.annotations.map(({uri, rect}) => ({uri, rect})).sort((a, b) => b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
       assert.equal(links.length, baseline.links.length, "reference annotation count, including empty selections");
@@ -62,24 +62,16 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
       } else if (["leading-double", "leading-exact30", "leading-atleast30"].includes(expected.id)) {
         assert.deepEqual(links[1], before.links[0]);
         assert.ok(Math.abs(links[0]!.rect[3] - baseline.links[0]!.rect[3]!) < 0.001);
-        // The existing initial auto line uses an 11pt fallback: its natural
-        // box and the next baseline are 1.15pt short. Keep that layout intact.
-        const residual = expected.id === "leading-double" ? 1.15 : 0;
+        // The buffered initial auto line retains its 11pt fallback.
+        const residual = expected.id === "leading-double" && route === "sync" ? 1.15 : 0;
         assert.ok(Math.abs(links[0]!.rect[1] - baseline.links[0]!.rect[1]! - residual) < 0.001,
           "first empty selection uses its natural or fixed-height line box");
-      } else if (expected.id === "leading-empty-owned") {
-        // The initial line is already 1.15pt short on both routes. Select its
-        // existing line box without moving the following painted line.
+      } else if (expected.id === "leading-empty-owned" && route === "sync") {
+        // The buffered initial line remains 1.15pt short. Preserve its
+        // existing line box and following painted line.
         assert.deepEqual(links[1], before.links[0]);
         assert.ok(Math.abs(links[0]!.rect[3] - baseline.links[0]!.rect[3]!) < 0.001);
         assert.equal(links[0]!.rect[1], before.links[0]!.rect[3]);
-      } else if (expected.id === "split-same-uri-empty-owned" && route === "command") {
-        // This route has the same existing shortened empty-line placement.
-        assert.deepEqual([links[0], links[2]], before.links);
-        assert.equal(links[1]!.rect[3], before.links[0]!.rect[1]);
-        assert.equal(links[1]!.rect[1], before.links[1]!.rect[3]);
-      } else if ((expected.id === "unlinked-blank-line" || expected.id === "unlinked-blank-line-tagged") && route === "command") {
-        assert.deepEqual(links, before.links, "unowned empty line must not acquire selection or move existing bands");
       } else for (const [index, link] of links.entries()) for (const edge of [1, 3]) {
         assert.ok(Math.abs(link.rect[edge]! - baseline.links[index]!.rect[edge]!) < 0.001,
           `page ${page}, annotation ${index}, vertical edge ${edge}`);

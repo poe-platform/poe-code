@@ -1888,7 +1888,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : await bidi?.fontAt(position);
         // Writer line bands use the resolved primary face, independently of glyph fallback.
         const metricFont = (!frame ? bidiFont?.primaryFont : undefined) ?? bidiFont?.font;
-        const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
+        const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? (character === "\n" && !frame ? paragraphFont?.size : undefined) ?? size;
         const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? runSize;
         const frameMetrics = frame && !frame.word && !frame.writer ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
@@ -2012,6 +2012,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await words.set(BigInt(count * 9), BigInt(position));
             await words.set(BigInt(count * 9 + 1), 0n);
             await words.set(BigInt(count * 9 + 2), 0n);
+            if (!frame) {
+              const above = docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading);
+              await words.set(BigInt(count * 9 + 3), BigInt(Math.ceil((above + ascentOffset) * 1000)));
+              await words.set(BigInt(count * 9 + 4), BigInt(Math.ceil((Math.round(runHeight * 20) / 20 - above) * 1000)));
+            }
             if (odtBodyPaint) await words.set(BigInt(count * 9 + 6), BigInt(gapPosition));
             await words.set(BigInt(count * 9 + 8), BigInt(Math.round(runHeight * 1_000_000)));
             await words.set(BigInt(count * 9 + 7), 0n); count++;
@@ -2282,7 +2287,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           space -= 2 * (border.width + border.space) * unitScale;
         }
         if (next === 0 && !Number(await words.get(BigInt(end * 9 + 1)))) {
-          if (!natural) natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
+          if (!natural) {
+            natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
+            if (!frame) {
+              ascent = Number(await words.get(BigInt(end * 9 + 3))) / 1000;
+              descent = Number(await words.get(BigInt(end * 9 + 4))) / 1000;
+            }
+          }
           break;
         }
         // Writer fits the text separately from ExtraBlankWidth. Only suppress

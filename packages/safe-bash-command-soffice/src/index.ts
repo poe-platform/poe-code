@@ -59,6 +59,7 @@ import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
+import {odtTextAlignment} from "./odt-text-alignment.js";
 import { docxCellParagraphs, DocxCellRows } from "./docx-cell.js";
 import { type DocxDocumentField, DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -5758,35 +5759,30 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
     }
     return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];
   }
-  const stripTags = (s: string) => unescapeXml(s.replace(/<[^>]+>/g, "").trim());
-  const tokenRegex = /<(text:h|text:p|table:table)\b[^>]*>([\s\S]*?)<\/\1>/g;
-  let m: RegExpExecArray | null;
-  while ((m = tokenRegex.exec(xml)) !== null) {
-    const tag = m[1]!;
-    const inner = m[2]!;
-    if (tag === "text:h") {
-      const t = stripTags(inner);
-      if (t) blocks.push({ kind: "heading", text: t });
-    } else if (tag === "text:p") {
-      const t = stripTags(inner);
-      if (t) blocks.push({ kind: "paragraph", text: t });
-    } else if (tag === "table:table") {
-      const rows: string[][] = [];
-      const rowRe = /<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/g;
-      let rm: RegExpExecArray | null;
-      while ((rm = rowRe.exec(inner)) !== null) {
-        const cells: string[] = [];
-        const cellRe = /<table:table-cell\b[^>]*>([\s\S]*?)<\/table:table-cell>/g;
-        let cm: RegExpExecArray | null;
-        while ((cm = cellRe.exec(rm[1]!)) !== null) {
-          cells.push(stripTags(cm[1]!));
-        }
-        if (cells.length > 0) rows.push(cells);
-      }
-      if (rows.length > 0) blocks.push({ kind: "table", rows });
+  // Accept legacy fragments as well as namespaced OpenDocument packages.
+  const root = parseXml(`<root xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:style="style">${xml.startsWith("<?xml") ? xml.slice(xml.indexOf("?>") + 2) : xml}</root>`);
+  const styles = new Map<string, XmlElement>();
+  const definitions = entries.get("styles.xml");
+  for (const owner of [...(definitions ? [parseXml(new TextDecoder().decode(definitions))] : []), root]) {
+    for (const style of [...pptxElements(owner, "style"), ...pptxElements(owner, "default-style")]) {
+      const family = style.attributes.find(a => a.localName === "family")?.value;
+      if (family === "paragraph") styles.set(`paragraph:${style.attributes.find(a => a.localName === "name")?.value ?? ""}`, style);
     }
   }
-  return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
+  const text = (node: XmlElement): string => node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
+  const pending = [...root.children].reverse();
+  while (pending.length) {
+    const element = pending.pop()!;
+    if (element.name === "text:p" || element.name === "text:h") {
+      const value = text(element).trim();
+      if (value) blocks.push({kind: element.name === "text:h" ? "heading" : "paragraph", text: value, textAlignment: odtTextAlignment(element, styles)});
+    } else if (element.name === "table:table") {
+      const rows = [...pptxElements(element, "table-row")].map(row =>
+        [...pptxElements(row, "table-cell")].map(cell => text(cell).trim())).filter(row => row.length);
+      if (rows.length) blocks.push({kind: "table", rows});
+    } else pending.push(...[...element.children].reverse());
+  }
+  return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];
 }
 
 function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {addParaTableSpacing: boolean; namedStyles: RtfStyle[]; trackRevisions: boolean; pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {

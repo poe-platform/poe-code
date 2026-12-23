@@ -1,0 +1,100 @@
+{
+  "oracle": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "plain",
+      "inputSHA256": "0f99387af751a9f841de545fd066a9c61f6330ee5a2fe3c9779c518ef0eefefa",
+      "outputSHA256": "081238c992560d0137c165527bb0fdcb5ef549052345a740a52300ef92d15726",
+      "paragraphs": [
+        {
+          "text": "Small LARGE tail.",
+          "textAlignment": null
+        },
+        {
+          "text": "Second paragraph.",
+          "textAlignment": null
+        }
+      ]
+    },
+    {
+      "variant": "top",
+      "inputSHA256": "61543abb53bb3f71cc1cf707317d12fd9d29a1f99e21d4e577258f5abc09306b",
+      "outputSHA256": "c7867abd6848cf79a2ed6799bd9f56af0c62db7f1e4858f1b5fb78f9a848e6b0",
+      "paragraphs": [
+        {
+          "text": "Small LARGE tail.",
+          "textAlignment": "top"
+        },
+        {
+          "text": "Second paragraph.",
+          "textAlignment": null
+        }
+      ]
+    },
+    {
+      "variant": "middle",
+      "inputSHA256": "fff4af3bb652999ee702e1752b5e7e130027b17b7602840301b7dbfa082adb05",
+      "outputSHA256": "e894ecd832376dbfaf84ed778f576f5bd0d0ddbe1f7aa9b9ee34cc208b89fc5b",
+      "paragraphs": [
+        {
+          "text": "Small LARGE tail.",
+          "textAlignment": "center"
+        },
+        {
+          "text": "Second paragraph.",
+          "textAlignment": null
+        }
+      ]
+    },
+    {
+      "variant": "baseline",
+      "inputSHA256": "0432b26ca86c0edf598e7f2f14e34f95944a165e45057c10174795e65067cd60",
+      "outputSHA256": "975808e544ca4be1dc4dfdb425f30864e0332610933ce0de4f350f787787b40f",
+      "paragraphs": [
+        {
+          "text": "Small LARGE tail.",
+          "textAlignment": "baseline"
+        },
+        {
+          "text": "Second paragraph.",
+          "textAlignment": null
+        }
+      ]
+    },
+    {
+      "variant": "bottom",
+      "inputSHA256": "70ed3b95a0e3a71c517eeb302dfab60a343611e4284bd9d5ddfce03f1af4f4b3",
+      "outputSHA256": "a4c33e778327b91ff5577159ba779f0e9e3332da333fcf0470b7b144f4e89ed5",
+      "paragraphs": [
+        {
+          "text": "Small LARGE tail.",
+          "textAlignment": "bottom"
+        },
+        {
+          "text": "Second paragraph.",
+          "textAlignment": null
+        }
+      ]
+    },
+    {
+      "variant": "uniform-top",
+      "inputSHA256": "005e831fb53f8f79e27818db07cb50abdec3b746ca2f5995576b748250f5393e",
+      "outputSHA256": "03782e16e14eded850451e80d1e748ad1afd46df86a80961f10c893c52208a81",
+      "paragraphs": [
+        {
+          "text": "Small LARGE tail.",
+          "textAlignment": "top"
+        },
+        {
+          "text": "Second paragraph.",
+          "textAlignment": null
+        }
+      ]
+    }
+  ]
+}

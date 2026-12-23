@@ -1,4 +1,4 @@
-import { docxTextAlignments } from "./docx-text-alignment.js";
+import {odtTextAlignment} from "./odt-text-alignment.js";
 import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import {odtSoftEdgeRadius, softEdgePicture} from "./odt-picture-soft-edge.js";
 import {odtPictureGlow} from "./odt-picture-glow.js";
@@ -127,7 +127,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
     let lineSpacing: DocBlock["lineSpacing"];
-    let textAlignment: DocBlock["textAlignment"];
+    const textAlignment = odtTextAlignment(element, styles);
     let alignment: "left" | "center" | "right" | "justify" | undefined;
     let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], left: number | undefined, right: number | undefined, firstLine: number | undefined;
     while (true) {
@@ -136,8 +136,6 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
       const align = properties && attribute(properties, "text-align");
       if (alignment === undefined && (align === "left" || align === "center" || align === "right" || align === "justify")) alignment = align;
-      const vertical = properties && attribute(properties, "vertical-align");
-      textAlignment ??= docxTextAlignments.find(value => value === (vertical === "middle" ? "center" : vertical));
       const top = properties && attribute(properties, "margin-top"), bottom = properties && attribute(properties, "margin-bottom");
       if (!spacing && (top !== undefined || bottom !== undefined || !name)) {
         // Writer imports vertical margins as a pair. A missing half uses

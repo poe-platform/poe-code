@@ -9822,6 +9822,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "datatype") {
                 return { exitCode: 0, stdout: "Byte\nLong\nShort\nString\n", stderr: "" };
             }
+            if (listType === "distort") {
+                return { exitCode: 0, stdout: "Affine\nRigidAffine\nAffineProjection\nScaleRotateTranslate\nSRT\nPerspective\nPerspectiveProjection\nBilinearForward\nBilinearReverse\nPolynomial\nArc\nPolar\nDePolar\nBarrel\nBarrelInverse\nShepards\nResize\n", stderr: "" };
+            }
             if (listType === "dither") {
                 return { exitCode: 0, stdout: "None\nFloydSteinberg\nRiemersma\n", stderr: "" };
             }

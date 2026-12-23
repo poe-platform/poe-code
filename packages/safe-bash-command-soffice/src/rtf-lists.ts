@@ -1,9 +1,13 @@
 import {escapeHtmlText as escape} from "./html-escape.js";
 
-export interface RtfList {id: number; start: number; number: number; format: number; bullet?: string | undefined}
+export interface RtfListLevel {start: number; format: number; text: string}
+export interface RtfList {id: number; level: number; number: number; levels: RtfListLevel[]}
 
 export function rtfListDefinition(list: RtfList): string {
-  return `<w:abstractNum w:abstractNumId="${list.id}"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="${list.start}"/><w:numFmt w:val="${list.format === 23 ? "bullet" : list.format === 1 ? "upperRoman" : list.format === 4 ? "lowerLetter" : "decimal"}"/><w:lvlText w:val="${escape(list.bullet ?? "%1.")}"/><w:lvlJc w:val="left"/></w:lvl></w:abstractNum>`;
+  return `<w:abstractNum w:abstractNumId="${list.id}"><w:multiLevelType w:val="${list.levels.length === 1 ? "singleLevel" : "multilevel"}"/>${list.levels.map((level, index) => {
+    const text = [...level.text].map(char => char.charCodeAt(0) < 9 ? `%${char.charCodeAt(0) + 1}` : char).join("");
+    return `<w:lvl w:ilvl="${index}"><w:start w:val="${level.start}"/><w:numFmt w:val="${level.format === 23 ? "bullet" : level.format === 1 ? "upperRoman" : level.format === 4 ? "lowerLetter" : "decimal"}"/><w:lvlText w:val="${escape(text)}"/><w:lvlJc w:val="left"/></w:lvl>`;
+  }).join("")}</w:abstractNum>`;
 }
 
 export function rtfListMetadata(metadata: Record<string, string>): void {

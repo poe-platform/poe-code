@@ -122,9 +122,16 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           if (block.list) {
             paragraphLists.set(node, block.list);
             if (!listStyles.has(block.list.id)) {
-              const tag = block.list.format === 23 ? "text:list-level-style-bullet" : "text:list-level-style-number";
-              const properties = block.list.format === 23 ? `text:bullet-char="${escape(block.list.bullet!)}"` : `style:num-format="${block.list.format === 1 ? "I" : block.list.format === 4 ? "a" : "1"}"${block.list.format === 4 ? ' style:num-letter-sync="true"' : ""} style:num-suffix="." text:start-value="${block.list.start}"`;
-              listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}"><${tag} text:level="1" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}></text:list-style>`);
+              const levels = block.list.levels.map((level, index) => {
+                const tag = level.format === 23 ? "text:list-level-style-bullet" : "text:list-level-style-number";
+                const placeholders = [...level.text].filter(char => char.charCodeAt(0) < 9);
+                const first = placeholders[0], last = placeholders.at(-1);
+                const prefix = first === undefined ? "" : level.text.slice(0, level.text.indexOf(first));
+                const suffix = last === undefined ? "" : level.text.slice(level.text.lastIndexOf(last) + 1);
+                const properties = level.format === 23 ? `text:bullet-char="${escape(level.text)}"` : `style:num-format="${level.format === 1 ? "I" : level.format === 4 ? "a" : "1"}"${level.format === 4 ? ' style:num-letter-sync="true"' : ""} style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}" text:start-value="${level.start}" text:display-levels="${placeholders.length}"`;
+                return `<${tag} text:level="${index + 1}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}>`;
+              }).join("");
+              listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}">${levels}</text:list-style>`);
             }
           }
           bodyParts.push(node);
@@ -490,21 +497,26 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
   if (!tables.next().done) throw new Error("RTF ODT table mismatch");
   if (bodyParts.length) {
-    let content = "", active = 0, serial = 0;
+    let content = "", active = 0, depth = 0, serial = 0;
     const previous = new Map<number, number>();
     for (const part of bodyParts) {
       signal.throwIfAborted();
       const list = typeof part === "boolean" ? undefined : paragraphLists.get(part);
-      if (active && active !== list?.id) {content += "</text:list>"; active = 0;}
-      if (list && !active) {
-        const last = previous.get(list.id);
-        content += `<text:list text:style-name="RtfList${list.id}" xml:id="rtf-list-${++serial}"${last ? ` text:continue-list="rtf-list-${last}"` : ""}>`;
-        previous.set(list.id, serial); active = list.id;
+      const targetDepth = list?.id === active ? list.level + 1 : 0;
+      while (depth > targetDepth) {content += "</text:list-item></text:list>"; depth--;}
+      if (list) {
+        if (depth === list.level + 1) content += "</text:list-item><text:list-item>";
+        while (depth <= list.level) {
+          const last = depth === 0 ? previous.get(list.id) : undefined;
+          content += `<text:list text:style-name="RtfList${list.id}" xml:id="rtf-list-${++serial}"${last ? ` text:continue-list="rtf-list-${last}"` : ""}><text:list-item${last ? ` text:start-value="${list.number}"` : ""}>`;
+          if (!depth) previous.set(list.id, serial);
+          depth++;
+        }
       }
-      const paragraph = typeof part === "boolean" ? part ? `<text:p text:style-name="${blankPageStyle}"/>` : "<text:p/>" : serialize(part);
-      content += list ? `<text:list-item>${paragraph}</text:list-item>` : paragraph;
+      active = list?.id ?? 0;
+      content += typeof part === "boolean" ? part ? `<text:p text:style-name="${blankPageStyle}"/>` : "<text:p/>" : serialize(part);
     }
-    if (active) content += "</text:list>";
+    while (depth--) content += "</text:list-item></text:list>";
     replacements.set(body, tag(body, content));
   }
   const width = pageSize && docxPageDimension(String(Math.round(pageSize.width * 20)), 612);

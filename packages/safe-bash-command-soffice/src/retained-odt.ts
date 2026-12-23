@@ -143,7 +143,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     }
     let chapters: Awaited<ReturnType<typeof retainOdtChapters>> | undefined;
     let wordCount = 0;
-    let section = "", sectionReferences = "", sectionColumns = "", documentPrefix = docxDocumentPrefix;
+    let section = "", sectionReferences = "", sectionColumns = "", sectionGrid = "", documentPrefix = docxDocumentPrefix;
     let bodySections: Awaited<ReturnType<typeof retainOdtDocxSections>> | undefined;
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
     let lists: IntegerTable | undefined;
@@ -335,6 +335,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         section += `<w:pgBorders w:display="allPages" w:offsetFrom="${fromPage ? "page" : "text"}">${edges.map(({edge, border, textDistance}) =>
           `<w:${edge} w:val="single" w:sz="${Math.round(border.width * 8)}" w:color="${border.color.toUpperCase()}" w:space="${Math.round(fromPage ? border.space : textDistance)}"/>`).join("")}</w:pgBorders>`;
       }
+      if (page.pageSize.lineGrid) sectionGrid = `<w:docGrid w:type="lines" w:linePitch="${Math.round(page.pageSize.lineGrid.pitch * 20)}"/>`;
       if (page.stories?.columnCount) sectionColumns = `<w:cols w:num="${page.stories.columnCount}" w:space="${Math.round((page.stories.columnGap ?? 0) * 20)}" w:equalWidth="true" w:sep="false"/>`;
     }
     let fieldValues: IntegerTable | undefined;
@@ -376,13 +377,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       } finally { await styleXml?.close(); }
     }
     const names = await retainOdtNames(xml, storage, context, options.plainText);
-    const result = await extract(xml, storage, signal, paragraphCount, names, options, resources, section, sectionReferences, sectionColumns, bodySections, documentPrefix, wordCount, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration, characterCount, fixedDates, fixedTimes, chapters);
+    const result = await extract(xml, storage, signal, paragraphCount, names, options, resources, section, sectionReferences, sectionColumns, sectionGrid, bodySections, documentPrefix, wordCount, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration, characterCount, fixedDates, fixedTimes, chapters);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, paragraphCount: number, names: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, sectionReferences: string, sectionColumns: string, bodySections: Awaited<ReturnType<typeof retainOdtDocxSections>> | undefined, documentPrefix: string, wordCount: number, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable, customFields?: SpanMap, customDates?: IntegerTable, durationFields?: IntegerTable, editingDuration = 0, characterCount = 0, fixedDates?: IntegerTable, fixedTimes?: IntegerTable, chapters?: Awaited<ReturnType<typeof retainOdtChapters>>): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, paragraphCount: number, names: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, sectionReferences: string, sectionColumns: string, sectionGrid: string, bodySections: Awaited<ReturnType<typeof retainOdtDocxSections>> | undefined, documentPrefix: string, wordCount: number, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable, customFields?: SpanMap, customDates?: IntegerTable, durationFields?: IntegerTable, editingDuration = 0, characterCount = 0, fixedDates?: IntegerTable, fixedTimes?: IntegerTable, chapters?: Awaited<ReturnType<typeof retainOdtChapters>>): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), decoder = new TextDecoder();
   let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
@@ -2167,7 +2168,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const columns = await bodySections?.counts.get(BigInt(next.value.range.start));
       if (columns !== undefined) {
         // sectPr describes the preceding text; the next section starts continuously.
-        await markup(`<w:p><w:pPr><w:sectPr>${sectionReferences}${continuousSection ? '<w:type w:val="continuous"/>' : ""}${section}${sectionColumns}</w:sectPr></w:pPr></w:p>`);
+        await markup(`<w:p><w:pPr><w:sectPr>${sectionReferences}${continuousSection ? '<w:type w:val="continuous"/>' : ""}${section}${sectionColumns}${sectionGrid}</w:sectPr></w:pPr></w:p>`);
         const gap = await bodySections!.gaps.get(BigInt(next.value.range.start));
         const separator = await bodySections!.separators.get(BigInt(next.value.range.start)) === 1n;
         sectionColumns = columns > 1n ? `<w:cols w:num="${columns}" w:space="${gap}" w:equalWidth="true" w:sep="${separator}"/>` : "";
@@ -2231,7 +2232,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     await markup(html ? "<p>" : "<w:p><w:r><w:t>"); await add(await escaped(fallback)); await markup(html ? "</p>\n" : "</w:t></w:r></w:p>");
   }
   if (html) await markup("</body></html>\n");
-  if (docx) await markup((section || sectionReferences || sectionColumns || continuousSection ? `<w:sectPr>${sectionReferences}${continuousSection ? '<w:type w:val="continuous"/>' : ""}${section}${sectionColumns}</w:sectPr>` : "") + docxDocumentSuffix);
+  if (docx) await markup((section || sectionReferences || sectionColumns || sectionGrid || continuousSection ? `<w:sectPr>${sectionReferences}${continuousSection ? '<w:type w:val="continuous"/>' : ""}${section}${sectionColumns}${sectionGrid}</w:sectPr>` : "") + docxDocumentSuffix);
   if (!pagePictureCount) return collect(0, size);
   // DOCX anchors belong to a paragraph on the assigned page. Relink the retained
   // drawing spans after all pages are known, including targets before the frame.

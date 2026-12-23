@@ -1,0 +1,186 @@
+{
+  "oracle": "LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "scope": "Recorded DOCX exports of the corrected reference ODT fixtures. Only active line grids are serialized; inactive grids remain omitted. Character-grid spacing and paragraph snapping are outside this regression.",
+  "cases": [
+    {
+      "name": "plain",
+      "inputSHA256": "a3e971d566d5283143f158e921a21a054dcaec1ef89fc5d2ed6df0c4b26df2f1",
+      "referenceSHA256": "030f21f3623289243062f44a3e796521b7634adcedbc9afa14e337fd77c3af05",
+      "grid": {
+        "type": "default",
+        "linePitch": "100"
+      }
+    },
+    {
+      "name": "lines18",
+      "inputSHA256": "3a0b9c976da0885b505da18b404983f20b71db2d9a0e35545c9953a21834ec8d",
+      "referenceSHA256": "dfc7e485e2264de4170aafe481abf650af9e903ea679312c139f2daff71e53e8",
+      "grid": {
+        "type": "lines",
+        "linePitch": "360"
+      }
+    },
+    {
+      "name": "lines24",
+      "inputSHA256": "1437c8e7e4621da3c2fd42801f985b87cd6a0341a95c1e1ee83daefef83a852e",
+      "referenceSHA256": "b12fa1617de38c91a34eb7800826fde6f2a4c6cc561f3504fb1fc686e973e995",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "lines36",
+      "inputSHA256": "6372e10ec996a0bf9685c19a0845eba8b7dd5e038d6e15bbe102b242311f052f",
+      "referenceSHA256": "0aab308b3c1a5268617e1a37995854e66a02aea2c89f3868e1b231bd017246c2",
+      "grid": {
+        "type": "lines",
+        "linePitch": "720"
+      }
+    },
+    {
+      "name": "disabled",
+      "inputSHA256": "45427e6e855382c5b93df8dd639625298c94f8f61630e70f26609a9f4b109119",
+      "referenceSHA256": "e5f3ec686d6871f02fe353079a5e9209fb632c1fa05fc9d8d286e0bf0d1e6b11",
+      "grid": {
+        "type": "default",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "off",
+      "inputSHA256": "073426a9b16bf5d69516d90ed01c4f18642400ad1e086bcdfa6deec893305b22",
+      "referenceSHA256": "f4affc69db2b8552f5a0fadd6f01d9ab08735a6dc4d2032541584ea224243a79",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "on",
+      "inputSHA256": "e0e419024ef43eec6003572c99a335cc0d042fd5fdcf73d4f235fa46f4aa9d46",
+      "referenceSHA256": "44759910b105444d55ace760fd92d9ad19e47631eedde8dcf5573045a75a429f",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "mixed",
+      "inputSHA256": "0304405838d0ba15a6f1c034859c4179372b4b1b6fc64ea1e7f13655b1597290",
+      "referenceSHA256": "ea4ab6d73118c8f01103c22e4ad8c40c1cfdb2d6b383456b2ecc8a8573acc0e9",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "style-off",
+      "inputSHA256": "74a31a757ead4037d6fb57c4ac9d784037746d58bb598028a32b735bb0e18e27",
+      "referenceSHA256": "0f20adb7990830184ef5e5ae9f354205bed8e92e13f0db7e958f48a06db7eed9",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "style-on",
+      "inputSHA256": "2760e5bfae4ff1f5febf5031c91b626e8105a006fb2b259e3cc619d8fbd8ec49",
+      "referenceSHA256": "e808c935b93e97aebf30452ce310c93bcf597f3f3bc191ce103ed2e59b471698",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "override-on",
+      "inputSHA256": "8573bcdb0e7b491926e4232f6a68e85ed42bf8efb1c0fbbb72973bd67987e1f3",
+      "referenceSHA256": "1502c1245f2f7d55844b2de80a3ca390941de8b446d2ec565efbe18805c04b34",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "override-off",
+      "inputSHA256": "01d4df9455bc51f7b5ba5458d59c46a176348a74e48ad4dfb688a13b5112b6ac",
+      "referenceSHA256": "d0e21310fc0766769a61fb4244718a85a7c1b57ffc810ef6afd48274b2b095f9",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "exact",
+      "inputSHA256": "4b41c96fe556a23193324506db417ef4b4ea1db836ced769699c85e7e15fb601",
+      "referenceSHA256": "822f4da59f0c8abe859f166b9a28c91f6cdae813192d00a0741b9a2c5ba0e739",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "exact-off",
+      "inputSHA256": "106905c765f370eab229e52f5ab7b5e4b7b376b811026478b6af30e41c0b6ee0",
+      "referenceSHA256": "4e3ec3f1022ecfbf3aa1dec29868cf2add480ec8d38e7828762998fdc02e7c73",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "paginate-plain",
+      "inputSHA256": "1e95ebee5078ba2667fbe9bcd080a615f03a4c5b5e89175011b6c73e04903dc7",
+      "referenceSHA256": "c0b1bc1dd740eca1abe340400a082f7bf22feabb3e85368f90291b8857ff5e66",
+      "grid": {
+        "type": "default",
+        "linePitch": "100"
+      }
+    },
+    {
+      "name": "paginate-lines18",
+      "inputSHA256": "120603f3ff2752755287016a29ae978afcb81d4be67d21b8b23bcc09f68a51fa",
+      "referenceSHA256": "0151bae58ef02cd1d5f4bfbbabfafb298f74a62494253ed814315320778e6997",
+      "grid": {
+        "type": "lines",
+        "linePitch": "360"
+      }
+    },
+    {
+      "name": "paginate-lines24",
+      "inputSHA256": "f541b6f766a41f11ecd915e0cc22c44b6c67ec7f3516bd8f2fe411cc4c1970b1",
+      "referenceSHA256": "10eebb7ff6cb6e02b3dd8e2cf2d369051f922f9ea037bc49b669ae9090be6b6f",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "paginate-lines36",
+      "inputSHA256": "c43860597c4eeb5b22351b4fb68aed2479abb22e158b81e0e75db1f48bf38da5",
+      "referenceSHA256": "85756693acbef95a475f9159362fa8c71c03d5a24f1150e05c7bbd26d6f69737",
+      "grid": {
+        "type": "lines",
+        "linePitch": "720"
+      }
+    },
+    {
+      "name": "paginate-off",
+      "inputSHA256": "a697b67d13300258a27bfaa3571074916ce8ce50d631f99b2e36b950e58fb68d",
+      "referenceSHA256": "868a78716b8f6c4a763ac05d774f04390d0429556d1b044f01a13edc37eca90f",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    },
+    {
+      "name": "paginate-mixed",
+      "inputSHA256": "ea5b3412b7ed89861b47785c3b0da9a4cc0010f0ce5d807ed909094269eeb7f8",
+      "referenceSHA256": "50ffd2b3c1299a77c5e74074282ec6b66fa666681b5967219b0e8a95d67ed087",
+      "grid": {
+        "type": "lines",
+        "linePitch": "480"
+      }
+    }
+  ]
+}

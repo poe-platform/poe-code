@@ -2341,7 +2341,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         attributes[key] = await value(story, item, key);
                       if (name === "xfrm" && (pdf || paragraphPictures === "all") && !pagePosition) {
                         if (++transforms > 1) throw new Error("Unsupported DOCX image rotation or reflection: multiple transforms");
-                        if (pdf) rotation = docxImageRotation(attributes.rot);
+                        if (pdf || documentBlocks.preserveTextCase) rotation = docxImageRotation(attributes.rot);
                         flipHorizontal = docxImageFlip(attributes.flipH);
                         flipVertical = docxImageFlip(attributes.flipV);
                         attributes.flipV = undefined;
@@ -2351,7 +2351,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                       // Inline PDF and editable ODT stories preserve source cropping.
                       if ((name !== "anchor" || !pagePosition) && (name !== "srcRect" || !pdf && !documentBlocks.preserveTextCase || pagePosition))
-                        validateDocxStoryImageElement(name, key => attributes[key], pdf && !pagePosition);
+                        validateDocxStoryImageElement(name, key => attributes[key], (pdf || documentBlocks.preserveTextCase && !flipHorizontal && !flipVertical) && !pagePosition);
                     }
                     if (inline !== (pagePosition ? 0 : 1) || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline or supported floating picture");
                     const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";

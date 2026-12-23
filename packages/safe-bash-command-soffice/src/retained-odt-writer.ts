@@ -927,7 +927,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (name) await append(masters, "</text:span>");
         if (part.characterStyle) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.shadow ? {shadow: part.shadow} : {}), ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.rotation ? {rotation: part.rotation} : {}), ...(part.shadow ? {shadow: part.shadow} : {}), ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;

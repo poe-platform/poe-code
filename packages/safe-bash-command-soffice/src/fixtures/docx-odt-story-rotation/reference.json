@@ -1,0 +1,297 @@
+{
+  "reference": {
+    "package": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embedded": "LibreOfficeDev 24.8.8.0.0 Emscripten",
+    "explanatorySource": "d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+    "exactSourceBuildAttested": false
+  },
+  "cases": [
+    {
+      "story": "header",
+      "mode": "plain",
+      "angle": 0,
+      "sha256": "c6cbcde421e4027d306000465d5e195e712c993b71570cb0f0e05f5aff2a40f6",
+      "frame": {
+        "width": "0.6665in",
+        "height": "0.3335in"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "b7127dcf097a0f6fda5c82e209676979c80c1691f141ebde72d78c5f65cc843a"
+    },
+    {
+      "story": "header",
+      "mode": "zero",
+      "angle": 0,
+      "sha256": "18d8392bd3700f7bcdbf815c99a6577ad316a6e2a3ab982c2d58d4898699ba9a",
+      "frame": {
+        "width": "0.6665in",
+        "height": "0.3335in"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "5a3fd5e25591a0e02e4aaf936d23799bc8cff3a07ba04c38d8dbe271ae2e888d"
+    },
+    {
+      "story": "header",
+      "mode": "cw90",
+      "angle": 90,
+      "sha256": "bb9a43fbe245637c3472ab0d3985ed08a456addfb6471d8c98c21245fee08486",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (-1.5707963267949) translate (0.333333333333333in -0.667361111111111in)"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "f7c21fb9dc1a17615b1b5993bba10d2dfe78761561c032f2e7140a5bcb7691d3"
+    },
+    {
+      "story": "header",
+      "mode": "ccw90",
+      "angle": -90,
+      "sha256": "be5c613506c4e3fcb68a26a98886466bcef0fb017e07ceb1a1c4f3bf17df1d62",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (1.5707963267949) translate (0in -0.000694444444444444in)"
+      },
+      "margins": {
+        "margin-left": "0.1665in",
+        "margin-right": "0.1665in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "b6a3b0c14dca9953a19f948c8096f2e3e78404a7b4442b8095415f92caa2b60c"
+    },
+    {
+      "story": "header",
+      "mode": "cw270",
+      "angle": 270,
+      "sha256": "be2af4a7b37cdf3b5ef3a25b7d868b88ace76fcfcad852b60d78da81e1883c09",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (1.5707963267949) translate (0in -0.000694444444444444in)"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "e8219ff3939c6a2b571da1c964add2a97c2e9fc052b9a745f67fd10c3434445b"
+    },
+    {
+      "story": "header",
+      "mode": "half",
+      "angle": 180,
+      "sha256": "e97412e71361f1ee8b55c38d88857a829f0e2a6b993dbae8cc54a3d8bc6d4e53",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (-3.14159265358979) translate (0.666666666666667in -0.000694444444444444in)"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "fe76234fa0d4137d222565f3b689022a41b25a2fe51839616fea407984ff8595"
+    },
+    {
+      "story": "header",
+      "mode": "oblique",
+      "angle": 30,
+      "sha256": "9ecb42c6808cd4764fd2d2f270d9f4cfad3e50122f3d3d2bd79efeff2c8b4678",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (-0.523598775598299) translate (0.166666666666667in -0.622916666666667in)"
+      },
+      "margins": {
+        "margin-left": "-0.039in",
+        "margin-right": "-0.0382in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "356a247ad2974dda07f0c1c8d07d4603f7aff2482862b61c6cd7c6653e5e3ef4"
+    },
+    {
+      "story": "header",
+      "mode": "full",
+      "angle": 0,
+      "sha256": "7ca04114bc01061b533f3b97d19b9759dd1ee046c00fb6467028bff5cbafbc7b",
+      "frame": {
+        "width": "0.6665in",
+        "height": "0.3335in"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "922d304a8ef5a14f56bb4588157c24f815e2efb6bba2b2b3e9a5e8bf3f39185c"
+    },
+    {
+      "story": "footer",
+      "mode": "plain",
+      "angle": 0,
+      "sha256": "f82ff8bd3cd2ef3a3423ef4af75424c9a2fcca0ad2658052a9c7775b158bbfb1",
+      "frame": {
+        "width": "0.6665in",
+        "height": "0.3335in"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "d7b1a1cfeeba69513431a4e7d12cd1a420e38bb2da4ae9386e7ad04713d0c133"
+    },
+    {
+      "story": "footer",
+      "mode": "zero",
+      "angle": 0,
+      "sha256": "79814658be714d67c7209e7f8d543e5f8b9b7413fb7e057d05cb85ecff57d04a",
+      "frame": {
+        "width": "0.6665in",
+        "height": "0.3335in"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "ea3835184f0e809b19f67a2892e317cdb4c6996298e438f247398d512c1696f3"
+    },
+    {
+      "story": "footer",
+      "mode": "cw90",
+      "angle": 90,
+      "sha256": "874e412d9eea187ba790263f18a6d3917df2fd90edafd39daf0c90febb7e18a6",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (-1.5707963267949) translate (0.333333333333333in -0.667361111111111in)"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "169e2405a351740efa7b0e3ebc679c894e7711746910f340e3c6a25cc93e0318"
+    },
+    {
+      "story": "footer",
+      "mode": "ccw90",
+      "angle": -90,
+      "sha256": "cb789f24d64a0536cc701be87a0a7c7153f548e6879017c90a6534db5f2d86f9",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (1.5707963267949) translate (0in -0.000694444444444444in)"
+      },
+      "margins": {
+        "margin-left": "0.1665in",
+        "margin-right": "0.1665in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "d72d20dbbdeead1c0dcaca4ca29a25f3803d597ab8afa02df13412ab6414ad43"
+    },
+    {
+      "story": "footer",
+      "mode": "cw270",
+      "angle": 270,
+      "sha256": "a24d3daca1d6382d0e72b2e3a0094270e1cd0374da2f72eb267197a585478e4b",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (1.5707963267949) translate (0in -0.000694444444444444in)"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "3863e225a16f825e479485b26ed6f5f1b3672a970b4b94763fccf4d69f1323bf"
+    },
+    {
+      "story": "footer",
+      "mode": "half",
+      "angle": 180,
+      "sha256": "2d942d91cab7152eb246a6db287a0c14d635810070d25a577604c62aa4f2ffc2",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (-3.14159265358979) translate (0.666666666666667in -0.000694444444444444in)"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "ba202fba50bee513d61a011567dca2f8e1bd7b0e92eedd2aa92c077dd23e303e"
+    },
+    {
+      "story": "footer",
+      "mode": "oblique",
+      "angle": 30,
+      "sha256": "7a701fc83d310343f70ba356381617b7fa9b4e7a25bbc88f669722fdf62328b8",
+      "frame": {
+        "width": "0.6669in",
+        "height": "0.3335in",
+        "transform": "rotate (-0.523598775598299) translate (0.166666666666667in -0.622916666666667in)"
+      },
+      "margins": {
+        "margin-left": "-0.039in",
+        "margin-right": "-0.0382in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "64a9036639c7ebe1d1a1709a22dde6aa8163b03cad64269c41490abe54d349bb"
+    },
+    {
+      "story": "footer",
+      "mode": "full",
+      "angle": 0,
+      "sha256": "acd69ec2849cf709951a82f212d377a93b72cb90a6612e401b85e28fdb7be497",
+      "frame": {
+        "width": "0.6665in",
+        "height": "0.3335in"
+      },
+      "margins": {
+        "margin-left": "0in",
+        "margin-right": "0in",
+        "margin-top": "0in",
+        "margin-bottom": "0in"
+      },
+      "originalSha256": "07370d7da2b4b6fd7c93347e04887c39b606da28d146c40413955ec45c2f56a1"
+    }
+  ],
+  "fixtureReduction": "Only unused named and latent styles were removed. Original document, story XML, media, settings, default styles and package parts are unchanged.",
+  "rasterQualification": "Recorded body-frame transplants into plain stories matched at 30 and 360 degrees. Positive 90/270/180 retained text geometry with 1 differing header pixel or 4 footer pixels per page at 144 DPI. Negative 90 matched after signed-margin correction. These regressions check editable metadata and original bitmap preservation, not new pixel-exact raster claims."
+}

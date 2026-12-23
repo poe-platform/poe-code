@@ -76,6 +76,15 @@ it(`imports native decimal lists: ${sample.target}/${sample.variant} (${route})`
       assert.equal([...elements(root)].filter(node => node.name === "text:list-item").length, plain ? 0 : 2);
       const flow = [...elements(root)].find(node => node.name === "office:text")!;
       assert.equal(flow.children.at(-1)!.name, "text:p");
+      if (!plain) {
+        const list = flow.children.find(node => node.name === "text:list")!;
+        const styleName = list.attributes.find(a => a.name === "text:style-name")!.value;
+        const styles = [...elements(root), ...elements(parseXml(decode(parts.get("styles.xml"))))];
+        const style = styles.find(node => node.name === "text:list-style" && node.attributes.some(a => a.name === "style:name" && a.value === styleName))!;
+        const level = style.children.find(node => node.name === "text:list-level-style-number")!;
+        assert.equal(level.attributes.find(a => a.name === "text:start-value")?.value, String(start));
+        assert.ok(!list.children[1]!.attributes.some(a => a.name === "text:start-value"), "second item continues without restarting");
+      }
       assert.ok(!body.includes("99."), body);
     }
   }
@@ -84,6 +93,12 @@ for (const route of ["async", "command"] as const) it(`ignores cached decimal la
   const sample = cases.find(c => c.target === "pdf" && c.variant === "decimal-stale")!;
   const output = await convert(sample.rtf, "txt", route);
   assert.equal(decode(output), "    1.  First item.\n    2.  Second item.\nAFTER.\n");
+});
+
+for (const route of ["sync", "file"] as const) it(`retains authored list starts and continuation in TXT (${route})`, async () => {
+  // Recorded WASM TXT output for the same Calibri source as docx/decimal7.
+  const sample = cases.find(c => c.target === "docx" && c.variant === "decimal7")!;
+  assert.equal(decode(await convert(sample.rtf, "txt", route)), "    7. First item.\n    8. Second item.\nAFTER.\n");
 });
 
 for (const route of ["sync", "file"] as const) it(`scopes list selection and resumes definition counters (${route})`, async () => {
@@ -153,5 +168,9 @@ for (const format of ["docx", "odt"] as const) it(`retains editable decimal meta
   } else {
     assert.equal([...elements(root)].filter(node => node.name === "text:list-item").length, 2);
     assert.ok(decode(parts.get("content.xml")).includes('text:start-value="7"'));
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode.trim()).join(""), "7.Firstitem.8.Seconditem.AFTER.", "native numbering survives rereading");
   }
 });

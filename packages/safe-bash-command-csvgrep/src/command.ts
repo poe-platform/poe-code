@@ -472,7 +472,10 @@ export async function csvgrep(
             "ARGUMENT",
             "One of -r, -m or -f must be specified, unless using the -n option."
           );
-      } else if (options.headerless) throw new CsvError("ARGUMENT", "Names requires a header row");
+      } else if (options.headerless) {
+        await write("RequiredHeaderError: You cannot use --no-header-row with the -n or --names options.\n", true);
+        return { exitCode: 1, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
+      }
       let headers: readonly string[] | undefined;
       if (!options.names && !options.regex && options.file === "-" &&
           (options.filePath ?? "-") === "-") {

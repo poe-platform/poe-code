@@ -1089,3 +1089,34 @@ test("Python Unicode and captures filter through CLI and SDK without filesystem 
     assert.equal(f.closed(), 1);
   }
 });
+
+// Recorded csvkit 2.2.0 behavior: this conflict is a runtime header error.
+test("names rejects headerless input before reading and after the optional BOM", async () => {
+  const diagnostic = "RequiredHeaderError: You cannot use --no-header-row with the -n or --names options.\n";
+  for (const [args, options] of [
+    [["-n", "-H"], undefined],
+    [["--names", "--no-header-row"], undefined],
+    [["-nHl"], undefined],
+    [["--names", "--no-header-row", "--linenumbers", "--add-bom"], undefined],
+    [[], { names: true, headerless: true, addBom: false }],
+    [[], { names: true, headerless: true, lineNumbers: true, addBom: true }]
+  ] as const) {
+    const f = await fixture(args, "name,city\nAda,York\n");
+    const writes: string[] = [];
+    const result = await csvgrep({
+      ...f.context,
+      stdin: { [Symbol.asyncIterator]() { throw new Error("input must remain unread"); } },
+      stdout: { async write(bytes) { f.out.push(...bytes); writes.push("stdout"); } },
+      stderr: { async write(bytes) { f.err.push(...bytes); writes.push("stderr"); } }
+    }, options);
+    const addBom = args.some(arg => arg === "--add-bom") || options?.addBom;
+    assert.equal(result.exitCode, 1);
+    assert.equal(f.error(), diagnostic);
+    assert.deepEqual(f.out, addBom ? [239, 187, 191] : []);
+    assert.deepEqual(writes, addBom ? ["stdout", "stderr"] : ["stderr"]);
+    assert.equal(f.reads(), 0);
+    assert.equal(result.accounting.inputBytes, 0);
+    assert.equal(result.accounting.outputBytes, encoder.encode(diagnostic).length + (addBom ? 3 : 0));
+    assert.equal(result.accounting.retainedBytes, 0);
+  }
+});

@@ -23,6 +23,7 @@ import { docxFontDescent, docxParagraphAscent, docxPosition, rtfSuperscript, rtf
 import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
+import {rtfParagraphBox} from "./rtf-paragraph-borders.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import {docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
 import {rtfHtmlNote} from "./rtf-html-notes.js";
@@ -51,6 +52,7 @@ export class RetainedRtfText {
   private readonly keptLines: IntegerTable;
   private readonly keptNext: IntegerTable;
   private readonly widows: IntegerTable;
+  private readonly paragraphBorders: IntegerTable;
   private readonly paragraphFills: IntegerTable;
   private readonly hiddenMarks: IntegerTable;
   private readonly outlines: IntegerTable;
@@ -99,6 +101,7 @@ export class RetainedRtfText {
     this.keptLines = new IntegerTable(storage);
     this.keptNext = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
+    this.paragraphBorders = new IntegerTable(storage);
     this.paragraphFills = new IntegerTable(storage);
     this.hiddenMarks = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
@@ -155,7 +158,7 @@ export class RetainedRtfText {
     let pageNumberStart: number | undefined;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
-    let paragraphFill = 0;
+    let paragraphFill = 0, paragraphBorders = 0;
     let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let outlineLevel = 0;
@@ -293,6 +296,7 @@ export class RetainedRtfText {
         if (paragraphTabHead) await this.paragraphTabs.set(BigInt(this.count), BigInt(paragraphTabHead));
         if (outlineLevel) await this.outlines.set(BigInt(this.count), BigInt(outlineLevel));
         if (paragraphMarkHidden) await this.hiddenMarks.set(BigInt(this.count), 1n);
+        if (paragraphBorders) await this.paragraphBorders.set(BigInt(this.count), BigInt(paragraphBorders));
         if (paragraphFill) await this.paragraphFills.set(BigInt(this.count), BigInt(paragraphFill));
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
@@ -675,6 +679,7 @@ export class RetainedRtfText {
       else if (step.kind === "text") {
         list = step.list; outlineLevel = step.outlineLevel;
         if ((pdf || docx) && !inRow) paragraphTabHead ??= tabHead;
+        paragraphBorders = step.paragraphBorders ?? 0;
         paragraphFill = step.paragraphFill ?? 0;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         direction = step.direction; alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
@@ -853,6 +858,9 @@ export class RetainedRtfText {
   }
   async paragraphMarkHidden(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.hiddenMarks.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async paragraphBox(snapshot: RetainedTextSnapshot, index: number) {
+    return rtfParagraphBox(Number(await this.paragraphBorders.get(BigInt(snapshot.firstBlock + index))) || 0);
   }
   async paragraphFill(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
     const value = Number(await this.paragraphFills.get(BigInt(snapshot.firstBlock + index)));

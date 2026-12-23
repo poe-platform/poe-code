@@ -53,6 +53,7 @@ export interface DocBlock {
   indent?: DocxIndent | undefined;
   tabStops?: DocxTabStop[] | undefined;
   defaultTabStop?: number;
+  paragraphBox?: import("./retained-blocks.js").RetainedParagraphBox | undefined;
   paragraphFill?: string | undefined;
   spaceBefore?: number;
   spacingContext?: {style: string; enabled: boolean};

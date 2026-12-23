@@ -62,6 +62,15 @@ it(`retains only qualified real ODT body PARs and marker styles: ${sample.id}`, 
     for (const c of paragraph.characters) assert.deepEqual(font(c.properties), edit.marker, "literal SP carries its qualified marker style");
   }
   for (const edit of [...sample.insertions].reverse()) remaining.splice(edit.index, 1);
+  // These older outputs predate explicit CTL defaults. Keep the original
+  // comparison for every other property and verify the added defaults here.
+  for (const paragraph of remaining) for (const properties of [paragraph.marker, ...paragraph.characters.map(c => c.properties)]) {
+    for (const [name, value] of [["style:font-family-complex", "Noto Sans"], ["style:font-size-complex", "12pt"], ["style:font-style-complex", "normal"]]) {
+      if (properties[name!] === undefined) continue;
+      assert.equal(properties[name!], value);
+      delete properties[name!];
+    }
+  }
   assert.deepEqual(remaining, before.paragraphs, "all prior visible/table paragraphs, styles and properties remain exact");
   assert.equal(actual.sections.length, 0, "paragraph metadata must not introduce section boundaries");
 });

@@ -1,0 +1,966 @@
+[
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "bc3940015f6ab547f2391d5df2f90d781606b5cffe45199d25a30ee997a40b88",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {}
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          709.3
+        ],
+        [
+          "S",
+          72.1,
+          695.85
+        ]
+      ],
+      "paths": []
+    }
+  },
+  {
+    "name": "docx-top",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "7f2085748c8fab91b19b075b2d94ed525e20625e19bc901f94365ae28ad4e2b4",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          708.3
+        ],
+        [
+          "S",
+          72.1,
+          694.85
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 72,
+              "y": 719.5
+            },
+            {
+              "kind": "line",
+              "x": 539.95,
+              "y": 719.5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "docx-bottom",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrb\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "4d1b76846e74bb01357308ee0469c5c594552c589843b3cd1f232d07e56a37e3",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "bottom": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          709.3
+        ],
+        [
+          "S",
+          72.1,
+          694.85
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 539.95,
+              "y": 706.05
+            },
+            {
+              "kind": "line",
+              "x": 72,
+              "y": 706.05
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "docx-left",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrl\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "71b4f8c255d1d974bcd78b226c49a73a93c9e755b9b60738a89fd015a070dd59",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "left": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          73.1,
+          709.3
+        ],
+        [
+          "S",
+          72.1,
+          695.85
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 72.5,
+              "y": 706.55
+            },
+            {
+              "kind": "line",
+              "x": 72.5,
+              "y": 720
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "docx-right",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrr\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "22a413ec32f96d2cb41a3b2e19d146cea09d7116fccf6c18fc8e1f3da7d93585",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "right": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          709.3
+        ],
+        [
+          "S",
+          72.1,
+          695.85
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 539.45,
+              "y": 720
+            },
+            {
+              "kind": "line",
+              "x": 539.45,
+              "y": 706.55
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "docx-box",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrl\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrb\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrr\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "4e4e444de21977e88c60cc80ab8f8173f218546b55d0fdc3989832c3e5ac807c",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          },
+          "left": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          },
+          "bottom": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          },
+          "right": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          73.1,
+          708.3
+        ],
+        [
+          "S",
+          72.1,
+          693.85
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 72,
+              "y": 719.5
+            },
+            {
+              "kind": "line",
+              "x": 539.95,
+              "y": 719.5
+            }
+          ]
+        },
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 539.45,
+              "y": 720
+            },
+            {
+              "kind": "line",
+              "x": 539.45,
+              "y": 704.55
+            }
+          ]
+        },
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 539.95,
+              "y": 705.05
+            },
+            {
+              "kind": "line",
+              "x": 72,
+              "y": 705.05
+            }
+          ]
+        },
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 72.5,
+              "y": 704.55
+            },
+            {
+              "kind": "line",
+              "x": 72.5,
+              "y": 720
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "docx-none",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrnone Border paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "83297bab75e38a95d42caa153f39e8ac197c9e0b57a0acac6e7b1e44156bebc4",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {}
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          709.3
+        ],
+        [
+          "S",
+          72.1,
+          695.85
+        ]
+      ],
+      "paths": []
+    }
+  },
+  {
+    "name": "docx-plain-keeps",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs22\\kerning1\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border \\plain\\f0\\fs22\\kerning1paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "64eeecbb5320453094bdaf12c5bdb4ce69598abdd1437c2d9d31566201cd6ac9",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "top": {
+            "val": "single",
+            "sz": "8",
+            "space": "0",
+            "color": "000000"
+          }
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          72.1,
+          708.3
+        ],
+        [
+          "S",
+          72.1,
+          694.85
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 72,
+              "y": 719.5
+            },
+            {
+              "kind": "line",
+              "x": 539.95,
+              "y": 719.5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "9627c6aae4226a612c95abdd1a49752bc0e75c1ebfcbdad31aacbd57df2913df",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {}
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          724.1
+        ],
+        [
+          "S",
+          56.8,
+          710.3
+        ]
+      ],
+      "paths": []
+    }
+  },
+  {
+    "name": "odt-top",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "b541b9db924b4826f68003e753a3c49eb5abf9c3b23b12301a50c5a6ed6b31fc",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "0.99pt solid #000000",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          723.1
+        ],
+        [
+          "S",
+          56.8,
+          709.3
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 56.7,
+              "y": 734.8
+            },
+            {
+              "kind": "line",
+              "x": 555.25,
+              "y": 734.8
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "odt-bottom",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrb\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "074e31767b8f9de142f554ec0fda41e10966844356750d64321490fabd70d3ae",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "none",
+          "border-bottom": "0.99pt solid #000000"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          724.1
+        ],
+        [
+          "S",
+          56.8,
+          709.3
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 555.25,
+              "y": 721.05
+            },
+            {
+              "kind": "line",
+              "x": 56.7,
+              "y": 721.05
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "odt-left",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrl\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "cdfcdca3e930e00f53af4536ba90396e0a2130a46e131805aebea56c534edcce",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "0.99pt solid #000000",
+          "border-right": "none",
+          "border-top": "none",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          57.8,
+          724.1
+        ],
+        [
+          "S",
+          56.8,
+          710.3
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 57.2,
+              "y": 721.55
+            },
+            {
+              "kind": "line",
+              "x": 57.2,
+              "y": 735.3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "odt-right",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrr\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "e80723f4947e26b55192c08ec06d382f190961bfa6b2e5d6cb9061a9a3065d5c",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "0.99pt solid #000000",
+          "border-top": "none",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          724.1
+        ],
+        [
+          "S",
+          56.8,
+          710.3
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 554.75,
+              "y": 735.3
+            },
+            {
+              "kind": "line",
+              "x": 554.75,
+              "y": 721.55
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "odt-box",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrl\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrb\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrr\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "eaab7c2b9d8072a25b6f97e00c169c60e3ac9cec346f2ec11547e0c00fe3c697",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border": "0.99pt solid #000000"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          57.8,
+          723.1
+        ],
+        [
+          "S",
+          56.8,
+          708.3
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 56.7,
+              "y": 734.8
+            },
+            {
+              "kind": "line",
+              "x": 555.25,
+              "y": 734.8
+            }
+          ]
+        },
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 554.75,
+              "y": 735.3
+            },
+            {
+              "kind": "line",
+              "x": 554.75,
+              "y": 719.55
+            }
+          ]
+        },
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 555.25,
+              "y": 720.05
+            },
+            {
+              "kind": "line",
+              "x": 56.7,
+              "y": 720.05
+            }
+          ]
+        },
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 57.2,
+              "y": 719.55
+            },
+            {
+              "kind": "line",
+              "x": 57.2,
+              "y": 735.3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "odt-none",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0\\brdrnone Border paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "60647b35a172a32bb43af739b9bab95c53e26e74cdaa2dcb77255e55dcec94c4",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          724.1
+        ],
+        [
+          "S",
+          56.8,
+          710.3
+        ]
+      ],
+      "paths": []
+    }
+  },
+  {
+    "name": "odt-plain-keeps",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red30\\green80\\blue180;}\\pard\\plain\\f0\\fs24\\kerning0\\brdrt\\brdrs\\brdrw20\\brsp0\\brdrcf0 Border \\plain\\f0\\fs24\\kerning0paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "c53b439454c3555d133d0d656d311e3248f3868748dd3d51f9f56a182d75aafd",
+    "paragraphs": [
+      {
+        "text": "Border paragraph.",
+        "properties": {
+          "padding": "0in",
+          "border-left": "none",
+          "border-right": "none",
+          "border-top": "0.99pt solid #000000",
+          "border-bottom": "none"
+        }
+      },
+      {
+        "text": "Second visible.",
+        "properties": {}
+      }
+    ],
+    "pdf": {
+      "glyphs": [
+        [
+          "B",
+          56.8,
+          723.1
+        ],
+        [
+          "S",
+          56.8,
+          709.3
+        ]
+      ],
+      "paths": [
+        {
+          "width": 1,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "segments": [
+            {
+              "kind": "move",
+              "x": 56.7,
+              "y": 734.8
+            },
+            {
+              "kind": "line",
+              "x": 555.25,
+              "y": 734.8
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

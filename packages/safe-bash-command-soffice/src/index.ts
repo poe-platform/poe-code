@@ -112,6 +112,7 @@ import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import {rtfLanguages} from "./rtf-languages.js";
+import {rtfParagraphBox, rtfParagraphBordersXml} from "./rtf-paragraph-borders.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
 import {rtfHtmlNote} from "./rtf-html-notes.js";
@@ -2468,8 +2469,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const hardBreakStyles = new Map<number, typeof styles[number]>();
       const discretionaryBreaks = new Set<number>();
       const forcedLineEnds = new Map<number, number>();
-      const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
-      const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0);
+      const paragraphBox = block.paragraphBox;
+      const inset = (edge: "top" | "bottom" | "left" | "right") => (paragraphBox?.borders[edge]?.width ?? 0) + (paragraphBox?.padding[edge] ?? 0);
+      const lineIndent = (first: boolean) => inset("left") + (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
+      const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0) - inset("right");
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
       const lineMaximum = (first: boolean) => Math.max(1, Math.floor(columns || sized ? lineWidth(first) * unitScale : maximum * lineWidth(first) / contentWidth()));
       let lines: string[] = [];
@@ -2941,16 +2944,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+        const topInset = lineIndex === 0 ? inset("top") : 0, bottomInset = lastLine ? inset("bottom") : 0;
         const border = lastLine ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
         // Measure below the default baseline: small fonts can end above it.
         // Exact spacing reserves the authored box as well as the painted descent.
-        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight;
+        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight + topInset + bottomInset;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if ((block.pageSize || spacingRule) && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
-        return {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
+        return {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
       };
       const bodyContinuation = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts && block.direction !== "rtl"
         && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
@@ -2967,7 +2971,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (next.done) break;
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
-        const {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        const {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset} = measureLine(line, lineIndex, offset, lastLine);
         // Ordinary DOCX selections use each visual line's logical box.
         // Other stories retain their existing geometry.
         const bodySelection = bodyContinuation && !hasTab;
@@ -3012,11 +3016,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (measuring) {
           if (stories?.balanceColumns) balanceLines.push({
-            height: advance + leadingChange + borderHeight + (lineIndex === 0 ? balanceBefore : 0) + (lastLine ? spacing.after ?? (heading ? 4 : 5) : 0),
+            height: advance + leadingChange + borderHeight + topInset + bottomInset + (lineIndex === 0 ? balanceBefore : 0) + (lastLine ? spacing.after ?? (heading ? 4 : 5) : 0),
             next: balanceLines.length + 1
           });
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + protectedNeed);
-          measuredHeight += advance + leadingChange + borderHeight;
+          measuredHeight += advance + leadingChange + borderHeight + topInset + bottomInset;
           previousLeading = leading;
           offset = end;
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
@@ -3043,6 +3047,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (lineIndex === 0 && block.endnoteSeparator)
           page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (spacing.before ?? 0), block.endnoteSeparator));
+        const boxTop = y + (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
+        const boxBottom = boxTop - topInset - advance - bottomInset;
+        y -= topInset;
+        if (paragraphBox) {
+          const x1 = left() + (block.indent?.left ?? 0), x2 = left() + contentWidth() - (block.indent?.right ?? 0);
+          for (const [edge, fromX, fromY, toX, toY] of [
+            ["top", x1, boxTop - inset("top") / 2, x2, boxTop - inset("top") / 2],
+            ["right", x2 - inset("right") / 2, boxTop, x2 - inset("right") / 2, boxBottom],
+            ["bottom", x1, boxBottom + inset("bottom") / 2, x2, boxBottom + inset("bottom") / 2],
+            ["left", x1 + inset("left") / 2, boxTop, x1 + inset("left") / 2, boxBottom]
+          ] as const) {
+            const edgeBorder = paragraphBox.borders[edge];
+            if (!edgeBorder || edge === "top" && lineIndex !== 0 || edge === "bottom" && !lastLine) continue;
+            page.drawLine({x1: fromX, y1: fromY, x2: toX, y2: toY, strokeWidth: edgeBorder.width,
+              stroke: rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255)});
+          }
+        }
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
           const x = Math.max(0, left() + (block.indent?.left ?? 0));
@@ -4407,7 +4428,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
         previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
-        y -= advance - extraAbove - baselineOffset + borderHeight;
+        y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset;
       }
       finishJoinedLink();
       if (measuring) {
@@ -5616,7 +5637,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");
-    const style = `${authoredFonts && b.paragraphFill ? ` data-rtf-paragraph-fill="#${b.paragraphFill}"` : ""}${authoredFonts && b.paragraphMarkHidden ? ' data-rtf-hidden-mark="true"' : ""}${authoredFonts && b.direction === "rtl" ? ' data-rtf-direction="rtl"' : ""}${authoredFonts && b.keepNext !== undefined ? ` data-rtf-keep-next="${b.keepNext}"` : ""}${authoredFonts && b.keepLines !== undefined ? ` data-rtf-keep-lines="${b.keepLines}"` : ""}${authoredFonts && b.widowControl ? ' data-rtf-widows="2"' : ""}${authoredFonts && b.lineSpacing?.rule === "atLeast" ? ` data-rtf-minimum-line-height="${b.lineSpacing.line / 20}pt"` : ""}${authoredFonts && b.lineSpacing?.rule === "auto" ? ` data-rtf-line-height="${b.lineSpacing.line / 240 * 100}%"` : authoredFonts && b.lineSpacing?.rule === "exact" ? ` data-rtf-line-height="${b.lineSpacing.line / 20}pt"` : ""}${spacedBefore && b.kind === "paragraph" ? ` data-rtf-space-before="${b.spaceBefore ?? 0}pt"` : ""}${spacedAfter && b.kind === "paragraph" ? ` data-rtf-space-after="${b.spaceAfter ?? 0}pt"` : ""}${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && (b.list || b.indent?.left) ? ` data-rtf-left-indent="${b.indent?.left ?? 0}pt"` : ""}${authoredFonts && (b.list || b.indent?.firstLine) ? ` data-rtf-first-line-indent="${b.indent?.firstLine ?? 0}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${authoredFonts && b.kind === "paragraph" && b.tabStops?.length ? ` data-rtf-tab-stops="${b.tabStops.map(stop => `${stop.position},${stop.alignment},${stop.leader ?? ""}`).join(";")}"` : ""}${css ? ` style="${css}"` : ""}`;
+    const style = `${authoredFonts && b.paragraphBox ? ` data-rtf-paragraph-borders="${Object.keys(b.paragraphBox.borders).join(",")}"` : ""}${authoredFonts && b.paragraphFill ? ` data-rtf-paragraph-fill="#${b.paragraphFill}"` : ""}${authoredFonts && b.paragraphMarkHidden ? ' data-rtf-hidden-mark="true"' : ""}${authoredFonts && b.direction === "rtl" ? ' data-rtf-direction="rtl"' : ""}${authoredFonts && b.keepNext !== undefined ? ` data-rtf-keep-next="${b.keepNext}"` : ""}${authoredFonts && b.keepLines !== undefined ? ` data-rtf-keep-lines="${b.keepLines}"` : ""}${authoredFonts && b.widowControl ? ' data-rtf-widows="2"' : ""}${authoredFonts && b.lineSpacing?.rule === "atLeast" ? ` data-rtf-minimum-line-height="${b.lineSpacing.line / 20}pt"` : ""}${authoredFonts && b.lineSpacing?.rule === "auto" ? ` data-rtf-line-height="${b.lineSpacing.line / 240 * 100}%"` : authoredFonts && b.lineSpacing?.rule === "exact" ? ` data-rtf-line-height="${b.lineSpacing.line / 20}pt"` : ""}${spacedBefore && b.kind === "paragraph" ? ` data-rtf-space-before="${b.spaceBefore ?? 0}pt"` : ""}${spacedAfter && b.kind === "paragraph" ? ` data-rtf-space-after="${b.spaceAfter ?? 0}pt"` : ""}${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && (b.list || b.indent?.left) ? ` data-rtf-left-indent="${b.indent?.left ?? 0}pt"` : ""}${authoredFonts && (b.list || b.indent?.firstLine) ? ` data-rtf-first-line-indent="${b.indent?.firstLine ?? 0}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${authoredFonts && b.kind === "paragraph" && b.tabStops?.length ? ` data-rtf-tab-stops="${b.tabStops.map(stop => `${stop.position},${stop.alignment},${stop.leader ?? ""}`).join(";")}"` : ""}${css ? ` style="${css}"` : ""}`;
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
@@ -5733,6 +5754,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let storyAlignment: "left" | "center" | "right" = "left";
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
   let keepLines = false, keepNext = false, widowControl = false, outlineLevel = 0;
+  let paragraphBox: DocBlock["paragraphBox"];
   let paragraphFill: string | undefined;
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
@@ -5771,7 +5793,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(paragraphMarkHidden ? {paragraphMarkHidden} : {}), ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, paragraphFill, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty || bookmarks.length || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(paragraphMarkHidden ? {paragraphMarkHidden} : {}), ...(bookmarks.length ? {bookmarks} : {}), ...(outlineLevel ? {outline: {level: outlineLevel, title: value.trim()}} : {}), ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, paragraphFill, paragraphBox, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, direction, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
@@ -5841,6 +5863,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     }
     if (step.kind === "text" && !story) { list = step.list;
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
+      paragraphBox = rtfParagraphBox(step.paragraphBorders ?? 0);
       paragraphFill = step.paragraphFill ? (step.paragraphFill - 1).toString(16).padStart(6, "0") : undefined;
       outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "sequence") {
@@ -6003,7 +6026,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "text" && !emptyParagraph && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
         table = undefined;
         if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
-          blocks.push({kind: "paragraph", text, ...(step.paragraphMarkHidden ? {paragraphMarkHidden: true} : {}), ...(bookmarks.length ? {bookmarks} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, paragraphFill,
+          blocks.push({kind: "paragraph", text, ...(step.paragraphMarkHidden ? {paragraphMarkHidden: true} : {}), ...(bookmarks.length ? {bookmarks} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, paragraphFill, paragraphBox,
             indent: {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20}, alignment, spaceBefore, spaceAfter,
             ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}),
             styles: [...styles, {languageCs: rtfLanguages[step.languageCsId], language: rtfLanguages[step.languageId], languageAsian: rtfLanguages[step.languageAsianId], start: text.length, end: text.length, ...(step.outline === undefined ? {} : {outline: step.outline}), bold: step.bold, italic: step.italic, ...(step.caps === undefined ? {} : {caps: step.caps}), size: step.size, sizeCs: step.sizeCs,
@@ -6221,10 +6244,11 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const before = rtf ? b.spaceBefore : undefined, after = rtf ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;
       const widowControl = rtf && b.widowControl;
+      const borders = rtf ? rtfParagraphBordersXml(b.paragraphBox) : "";
       const fill = rtf ? b.paragraphFill : undefined;
       const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark({...b.styles[0]!, hidden: b.paragraphMarkHidden}) : rtf && b.paragraphMarkHidden ? "<w:rPr><w:vanish/></w:rPr>" : "";
-      bodyParts.push(`<w:p>${fill || rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
+      bodyParts.push(`<w:p>${borders || fill || rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};

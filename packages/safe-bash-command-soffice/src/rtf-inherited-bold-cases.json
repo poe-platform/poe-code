@@ -1,0 +1,329 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-bold",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}}\\pard\\plain\\f0\\fs22\\kerning1\\s2 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "f1407a3bb5db8742aca1a98735ab7b27a0a9df28e4cab63fd0b770b75385d2d5",
+      "pdfSHA256": "dcb67ba84c0a2d3935b8ceceecf973228247d5320376659376d77d069b4567c0",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "odt-bold",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}}\\pard\\plain\\f0\\fs24\\kerning0\\s2 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "151f97d8a257297894d96a8db3f44c6218731aed6d5e1fe8f93814a46dc009da",
+      "pdfSHA256": "2fb18d33490fc9f7f3d677039ab0e5772b45b7da8288781bb6a3ef0088a67b59",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "docx-child-direct-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\s4\\b0 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "9e5e4f48583b05aab0d012fa42845a17d1b03e77d83075af9a263f6f5668e49c",
+      "pdfSHA256": "39f8ebbc7c077167c863e854229b2d22388b331dabe8eefc3bba190c98115c6c",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "odt-child-direct-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\s4\\b0 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "019a7d6d8e2189b3f9f40a4eb58b211e657415d3ffccaca8c08429be6941bf52",
+      "pdfSHA256": "1037ff80c76fa17a8b495d7618308359b45c6c952bbcb292aaad8e7526b75fe1",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-no-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\s2 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "514ece14f29616c3f4c6df00eed22947f59908045e84088993dff8e7f6bcd855",
+      "pdfSHA256": "a5d045ecebed3ef0b1785fa55ab4af03a57908991a7dcb44ed801fb54c359ca1",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-center-no-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\s3 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "63468144b75b9f241ccd122fe0d6f65e61026bee852ae74774af920c0dd9875a",
+      "pdfSHA256": "8e229a85e4694d885eb602cb4aef6b7738cf64405e108a71deda45d68899a802",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-pard",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\pard\\s2 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "140cf6e7841f27aba5a1ad7afbd082e4368e158af09033fe6034a16b82cef4b4",
+      "pdfSHA256": "0557234e065d262458c09500b96773772bf6bca53676588d1d1c729bae17298c",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-bold-explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\pard\\plain\\s2\\f0\\fs22\\kerning1\\b First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "757bd9999a2613228d5e7b974ab1226b2513027dc600aa9101006a0b8c3c32bd",
+      "pdfSHA256": "79cc90349e8c2a95e33fceb0e9ee1183e3f7a1e9ee61c101244add94ac7abaec",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito-Bold",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-center-explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\pard\\plain\\s3\\f0\\fs22\\kerning1\\qc First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "2b6e57e3e13f1c40eb542d97f0e585add8b615c1fc814ce5be378c66bae10d8b",
+      "pdfSHA256": "7b316a7ee1fc8e599327796d65bd6bcc0e80f8f6b48fee0d0db20fe2fadf8026",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-no-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\s2 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "1de03e789b9da6eda5384a8dc3993c0de0efe6e7699d9de4282d43e3960b9198",
+      "pdfSHA256": "81ce46db4fa5ed86a5c042fa14cb98711464800d5dcefedd81bf8b8eedb80bdf",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-center-no-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\s3 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "9d268f7c9c4e53a8df6d7c5e1f93c5cad5fc4e8ad9a97efa4e42111cb60aa558",
+      "pdfSHA256": "dd50aa6e89d5d3a4dfe7853070eca76315a58e693226c5b3358d2b1536bc92c0",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-pard",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\pard\\s2 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "8fa96adfccbee1faad66c1a8c7f97f9825a2e87929299f5d3585d3a1b73103e1",
+      "pdfSHA256": "42e395b287b10b918955f14e6c592df3dd307b0def4d1198b33380cc402c3ae5",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-bold-explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\pard\\plain\\s2\\f0\\fs24\\kerning0\\b First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "2a4d91189bd20d7786b6293ba00dc514445034f07d21829501b4a974dc1dd6fa",
+      "pdfSHA256": "ec4ef5f3cdd343764153a15b3d969e659a1e7df156873826e7dae7cebd20cee4",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif-Bold",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-center-explicit",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\pard\\plain\\s3\\f0\\fs24\\kerning0\\qc First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "fa0479be09a5bd41461a3efa5550be107a36df1b5c3a048a1407fc26e792f0a8",
+      "pdfSHA256": "03438c8ad9b9b2e38bb5655dfb6395769ce558d825bc26e86e174f4dd572d933",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "docx-child-font-fixed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\f0\\fs22\\kerning1\\s4 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "254f535617e3bd64bfa081aa863c2ac742d3b9add2c25a7ac3347c974a108135",
+      "pdfSHA256": "d71135ce435c4dffd7f4a95b07022b3acd5eb885b481c977105fdd31392420ab",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito-Bold",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "docx-child-base-normal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margr1440\\margb1440{\\stylesheet{\\s0\\ql\\f0\\fs22\\kerning1 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon0\\snext1 Audit Child;}}\\f0\\fs22\\kerning1\\s4 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "inputSHA256": "d95f41f37950a8957d5cc88cb6d4522403ce24c3f4a4ef9d2eb77cf20838d143",
+      "pdfSHA256": "f17f8cf3a413045480a365914346539bddd4102c3c3da572fdf9c20cf17346da",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "Carlito",
+          "size": 11.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "Carlito",
+          "size": 11.0
+        }
+      ]
+    },
+    {
+      "name": "odt-child-font-fixed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon2\\snext1 Audit Child;}}\\f0\\fs24\\kerning0\\s4 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "807a3d8e67bad4dbea7029df350b7097db56a58362f23644ccda04a06466bb8d",
+      "pdfSHA256": "2b6ffcdb02bd6d8b149338cf2defe0c04f893cf9fe39e24d71a789dadf3e8777",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif-Bold",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "odt-child-base-normal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margr1134\\margb1134{\\stylesheet{\\s0\\ql\\f0\\fs24\\kerning0 Normal;}{\\s1\\sbasedon0\\snext0 Audit Plain;}{\\s2\\sbasedon0\\snext0\\b Audit Bold;}{\\s3\\sbasedon0\\snext0\\qc Audit Center;}{\\s4\\sbasedon0\\snext1 Audit Child;}}\\f0\\fs24\\kerning0\\s4 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "inputSHA256": "4b6487aa13981ec8961f417709f0bad9db8f6d134e73e64f7a94fe62090911e6",
+      "pdfSHA256": "6c4e820ce1ad46fcc1ff2359beaf16b1e626a36a7898a8a5cf3d33e7f8d3baff",
+      "spans": [
+        {
+          "text": "First paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Second visible.",
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    }
+  ]
+}

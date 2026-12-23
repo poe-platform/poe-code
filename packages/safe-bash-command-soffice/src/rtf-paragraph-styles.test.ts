@@ -7,9 +7,73 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import reference from "./rtf-paragraph-styles-cases.json" with {type: "json"};
+import inheritedBold from "./rtf-inherited-bold-cases.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+for (const route of ["sync", "file"] as const) for (const sample of inheritedBold.cases)
+it(`matches recorded RTF inherited bold paint: ${sample.name} (${route})`, async () => {
+  assert.equal(createHash("sha256").update(sample.rtf).digest("hex"), sample.inputSHA256);
+  const pdf = PdfDocument.load(await convert(sample.rtf, "pdf", route));
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+  // The no-reset controls have a separate default-size difference; compare faces.
+  assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName.split("+").at(-1)!.replace("-Regular", "")]),
+    sample.spans.flatMap(s => [...s.text].filter(c => c.trim()).map(c => [c, s.font])));
+  if (sample.name.endsWith("child-font-fixed")) assert.ok(glyphs.every(g => g.fontSize === sample.spans[0]!.size));
+});
+for (const route of ["command", "async"] as const) it(`exposes inherited bold PDF paint through ${route}`, async () => {
+  const sample = inheritedBold.cases.find(c => c.name === "docx-child-font-fixed")!;
+  const glyphs = PdfDocument.load(await convert(sample.rtf, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.ok(glyphs.filter(g => g.unicode.trim()).slice(0, 15).every(g => g.fontName.endsWith("Carlito-Bold")));
+});
+for (const route of ["sync", "file"] as const) it(`bounds paragraph ancestry and scopes inherited bold (${route})`, async () => {
+  const sample = inheritedBold.cases.find(c => c.name === "docx-child-font-fixed")!;
+  for (const [replacement, expected] of [
+    [String.raw`A{\b0 B}C\b0 D\b E`, [true, false, true, false, true]],
+    [String.raw`A{\s0 B}C\pard D`, [true, false, true, false]],
+    [String.raw`A\plain B\b C`, [true, false, true]],
+  ] as const) {
+    const source = sample.rtf.replace("First paragraph.", replacement).replace("Second visible.", "Z");
+    const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+    assert.equal(glyphs.map(g => g.unicode).join(""), expected.length === 5 ? "ABCDEZ" : expected.length === 4 ? "ABCDZ" : "ABCZ");
+    assert.deepEqual(glyphs.map(g => g.fontName.endsWith("-Bold")), [...expected, false]);
+  }
+  for (const [parent, definitions, expected] of [
+    ["7", String.raw`{\s7\sbasedon2 Audit Grandchild;}`, true],
+    ["7", String.raw`{\s7\sbasedon2\b0 Audit Regular;}`, false],
+    ["2147483647", String.raw`{\s2147483647\b Audit Sparse;}`, true],
+    ["4", "", false],
+    ["7", String.raw`{\s7\sbasedon4 Audit Cycle;}`, false],
+    ["7", "", false],
+  ] as const) {
+    const source = sample.rtf.replace(String.raw`{\s4\sbasedon2`, `${definitions}{\\s4\\sbasedon${parent}`);
+    const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+    assert.deepEqual(glyphs.map(g => g.fontName.endsWith("-Bold")), [...Array<boolean>(15).fill(expected), ...Array<boolean>(14).fill(false)], `${parent}: ${definitions}`);
+  }
+});
+
+for (const route of ["sync", "file"] as const) it(`keeps body style inheritance out of header and footer defaults (${route})`, async () => {
+  const sample = inheritedBold.cases.find(c => c.name === "docx-child-font-fixed")!;
+  const source = sample.rtf.replace(String.raw`\s4 First`, String.raw`\s4{\header H\par}{\footer Z\par}First`);
+  const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.ok(glyphs.find(g => g.unicode === "F")!.fontName.endsWith("-Bold"));
+  assert.equal(glyphs.find(g => g.unicode === "H")!.fontName, "Times-Roman");
+  assert.equal(glyphs.find(g => g.unicode === "Z")!.fontName, "Times-Roman");
+});
+
+it("keeps inherited bold definitions local to each retained input", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const sample = inheritedBold.cases.find(c => c.name === "docx-child-font-fixed")!;
+  await writeFuseFile(fs, "/first.rtf", encode(sample.rtf));
+  await writeFuseFile(fs, "/second.rtf", encode(sample.rtf.replace(String.raw`\s2\sbasedon0\snext0\b`, String.raw`\s2\sbasedon0\snext0`)));
+  const result = await runSofficeFileCli(["--convert-to", "pdf", "/first.rtf", "/second.rtf"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
+  assert.equal(result.exitCode, 0);
+  for (const name of ["first", "second"]) {
+    const glyphs = PdfDocument.load(await readFuseFile(fs, `/${name}.pdf`)).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
+    assert.deepEqual(glyphs.map(g => g.fontName.endsWith("-Bold")), [...Array<boolean>(15).fill(name === "first"), ...Array<boolean>(14).fill(false)]);
+  }
+});
 async function convert(source: string, format: string, route: "sync" | "async" | "command" | "file") {
   const input = encode(source), original = input.slice(), args = ["--convert-to", format, "/input.rtf"];
   if (route === "sync" || route === "async") {

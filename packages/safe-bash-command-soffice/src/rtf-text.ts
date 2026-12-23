@@ -47,6 +47,7 @@ export type RtfTextStep =
   | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "tlul" | "tlth" | "tlhyph" | "tlmdot" | "pard" | "intbl"; readonly value?: number }
   | { readonly kind: "paragraph-style"; readonly index: number; readonly name?: string; readonly next?: number; readonly alignment?: "left" | "center" | "right" | "both"; readonly basedOn?: number; readonly font?: number; readonly size?: number; readonly color?: number; readonly bold?: boolean; readonly italic?: boolean; readonly autoKerning?: boolean }
   | { readonly kind: "paragraph-style-select"; readonly index: number }
+  | { readonly kind: "paragraph-style-read"; readonly index: number; readonly property: "bold" | "basedOn" }
   | { readonly kind: "dropdown-text"; readonly value: string }
   | { readonly kind: "dropdown-entry-end" }
   | { readonly kind: "dropdown-end"; readonly index: number; readonly selection: number; readonly valid: boolean }
@@ -75,6 +76,7 @@ const hex = (byte: number | undefined): number => byte === undefined ? -1 : "012
 
 export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false, html = false): Generator<RtfTextStep, void, number | undefined> {
   let boldReset = false, hasParagraphStyles = false;
+  let inheritedBold = false, paragraphStyleCount = 0;
   let referenceScanned = false;
   let referenceField = 0, referenceTarget = "";
   let revisionTableDepth = 0, revisionAuthorIndex = 0, revisionAuthorText = "";
@@ -436,7 +438,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield previous;
     }
     const border = characterBorder ? (yield {kind: "group-read", index: characterBorder}) ?? 0 : 0;
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...(editable && hasParagraphStyles && boldReset ? {boldReset: true} : {}), border, ...(revisionId && !storyDepth && !noteDepth ? {trackedChange: {kind: revisionId % 2 ? "deletion" : "insertion", id: revisionId, author: revisionAuthor, date: revisionDate}} : {}), languageId: editable ? languageId : 0, languageAsianId: editable ? languageAsianId : 0, languageCsId: editable ? languageCsId : 0, list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, paragraphBorders, paragraphBorderWidths: [...paragraphBorderWidths], paragraphBorderSpaces: [...paragraphBorderSpaces], paragraphBorderColors, paragraphFill, paragraphMarkHidden: paragraphEnd && !!runHidden, outlineLevel, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, sequenceField: resultDepth && resultField === "SEQ" ? sequenceField : undefined, pageReference: resultDepth && resultField === "PAGEREF" ? pageReference : undefined, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment: alignment === "left" && direction === "ltr" ? undefined : alignment, direction, color: color ? color - 1 : 0, autoColor: color === 0, highlight, shading, font, fontCs, autoKerning, characterSpacing, horizontalScale, hidden: paragraphEnd ? undefined : runHidden, smallCaps, caps, shadow, bold, boldCs, italicCs, italic, imprint, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), outline, underline, script, size: ruby?.size ?? fontSize / 2, sizeCs: fontSizeCs / 2, baselineRise: 0, position: textPosition || undefined, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...(editable && hasParagraphStyles && boldReset ? {boldReset: true} : {}), border, ...(revisionId && !storyDepth && !noteDepth ? {trackedChange: {kind: revisionId % 2 ? "deletion" : "insertion", id: revisionId, author: revisionAuthor, date: revisionDate}} : {}), languageId: editable ? languageId : 0, languageAsianId: editable ? languageAsianId : 0, languageCsId: editable ? languageCsId : 0, list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, paragraphBorders, paragraphBorderWidths: [...paragraphBorderWidths], paragraphBorderSpaces: [...paragraphBorderSpaces], paragraphBorderColors, paragraphFill, paragraphMarkHidden: paragraphEnd && !!runHidden, outlineLevel, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, sequenceField: resultDepth && resultField === "SEQ" ? sequenceField : undefined, pageReference: resultDepth && resultField === "PAGEREF" ? pageReference : undefined, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment: alignment === "left" && direction === "ltr" ? undefined : alignment, direction, color: color ? color - 1 : 0, autoColor: color === 0, highlight, shading, font, fontCs, autoKerning, characterSpacing, horizontalScale, hidden: paragraphEnd ? undefined : runHidden, smallCaps, caps, shadow, bold: bold || inheritedBold && !boldReset, boldCs, italicCs, italic, imprint, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), outline, underline, script, size: ruby?.size ?? fontSize / 2, sizeCs: fontSizeCs / 2, baselineRise: 0, position: textPosition || undefined, value } as const;
     if (label) yield {...step, listLabel: true, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, strike: paragraphList?.levels[listLevel]?.strike ?? step.strike, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, sequenceField: undefined, formField: undefined};
     if (!storyDepth && paragraphEnd) paragraphStart = true;
     // Retain one lookahead character; importers materialize legacy spaces after resolving the font.
@@ -473,7 +475,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * groupSize + 35, value: paragraphBorders | (borderEdge << 16)};
       yield {kind: "group-write", index: depth * groupSize + 31, value: paragraphFill};
       yield { kind: "group-write", index: depth * groupSize, value: hidden ? 1 : 0 };
-      yield { kind: "group-write", index: depth * groupSize + 1, value: (boldReset ? 33554432 : 0) | (runHidden === undefined ? 0 : runHidden ? 1024 : 512) | (italicCs ? 16777216 : 0) | (boldCs ? 8388608 : 0) | (complexRun ? 4194304 : 0) | (outline === undefined ? 0 : outline ? 256 : 128) | (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (imprint === true ? 4096 : imprint === false ? 8192 : 0) | (smallCaps === undefined ? 0 : smallCaps ? 64 : 32) | (caps === undefined ? 0 : caps ? 24 : 8) | (shadow === true ? 1048576 : shadow === false ? 2097152 : 0) };
+      yield { kind: "group-write", index: depth * groupSize + 1, value: (inheritedBold ? 67108864 : 0) | (boldReset ? 33554432 : 0) | (runHidden === undefined ? 0 : runHidden ? 1024 : 512) | (italicCs ? 16777216 : 0) | (boldCs ? 8388608 : 0) | (complexRun ? 4194304 : 0) | (outline === undefined ? 0 : outline ? 256 : 128) | (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (imprint === true ? 4096 : imprint === false ? 8192 : 0) | (smallCaps === undefined ? 0 : smallCaps ? 64 : 32) | (caps === undefined ? 0 : caps ? 24 : 8) | (shadow === true ? 1048576 : shadow === false ? 2097152 : 0) };
       yield { kind: "group-write", index: depth * groupSize + 2, value: fontSize };
       yield { kind: "group-write", index: depth * groupSize + 3, value: font + 1 };
       yield { kind: "group-write", index: depth * groupSize + 4, value: italic ? 1 : 0 };
@@ -607,6 +609,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         noteDepth = 0; noteStarted = false; endnote = false; noteParagraphs = 0;
       }
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
+        paragraphStyleCount++;
         yield {...paragraphStyle, ...(paragraphStyle.name === undefined ? {} : {name: paragraphStyle.name.trim()})}; paragraphStyle = undefined;
       }
       if (depth === stylesheetDepth) stylesheetDepth = 0;
@@ -687,6 +690,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         hidden = Boolean(yield { kind: "group-read", index: depth * groupSize });
         const characterFlags = (yield { kind: "group-read", index: depth * groupSize + 1 }) ?? 0;
         boldReset = !!(characterFlags & 33554432);
+        inheritedBold = !!(characterFlags & 67108864);
         runHidden = characterFlags & 1024 ? true : characterFlags & 512 ? false : undefined;
         outline = characterFlags & 256 ? true : characterFlags & 128 ? false : undefined;
         italicCs = !!(characterFlags & 16777216); boldCs = !!(characterFlags & 8388608); bold = !!(characterFlags & 1); autoKerning = !!(characterFlags & 2);
@@ -720,7 +724,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         rightIndent = Math.floor(right / 2) * (right % 2 ? -1 : 1);
         leftIndent = Math.floor(left / 2) * (left % 2 ? -1 : 1);
         firstLineIndent = Math.floor(first / 2) * (first % 2 ? -1 : 1);
-      } else { boldReset = false; paragraphBorderWidths.fill(8); paragraphBorderSpaces.fill(0); paragraphBorderColors = [0, 0, 0, 0]; paragraphBorders = borderEdge = 0; paragraphFill = 0; runHidden = undefined; languageCsId = 0; caps = undefined; smallCaps = undefined; shadow = undefined; autoKerning = true; characterSpacing = undefined; horizontalScale = undefined; outlineLevel = 0; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; outline = undefined; field = uri = 0; direction = "ltr"; alignment = undefined; hidden = false; boldCs = italicCs = false; bold = false; italic = false; strikeState = 0; imprint = undefined; underline = 0; script = 0; textPosition = 0; fontSize = fontSizeCs = 24; font = defaultFont; color = highlight = shading = 0; unicodeFallback = 1; }
+      } else { inheritedBold = false; boldReset = false; paragraphBorderWidths.fill(8); paragraphBorderSpaces.fill(0); paragraphBorderColors = [0, 0, 0, 0]; paragraphBorders = borderEdge = 0; paragraphFill = 0; runHidden = undefined; languageCsId = 0; caps = undefined; smallCaps = undefined; shadow = undefined; autoKerning = true; characterSpacing = undefined; horizontalScale = undefined; outlineLevel = 0; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; outline = undefined; field = uri = 0; direction = "ltr"; alignment = undefined; hidden = false; boldCs = italicCs = false; bold = false; italic = false; strikeState = 0; imprint = undefined; underline = 0; script = 0; textPosition = 0; fontSize = fontSizeCs = 24; font = defaultFont; color = highlight = shading = 0; unicodeFallback = 1; }
       if (completedNoteLabel !== undefined) yield* text(completedNoteLabel);
       if (completedRuby && txt && !hidden) {
         for (const character of completedRuby.base) yield* text(character);
@@ -1002,8 +1006,22 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           }
           if (word === "rtlch") complexRun = true;
           else if (word === "ltrch" || word === "loch" || word === "hich" || word === "dbch") complexRun = false;
-          if (word === "s" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0)
+          if (word === "s" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
             yield {kind: "paragraph-style-select", index: parameter};
+            inheritedBold = false;
+            // Writer compares flat input formatting with the selected style. A
+            // directly declared bold remains regular unless repeated in the body;
+            // an omitted property can inherit through the paragraph's parent.
+            if ((pdf || editable) && (yield {kind: "paragraph-style-read", index: parameter, property: "bold"}) === undefined) {
+              let parent = yield {kind: "paragraph-style-read", index: parameter, property: "basedOn"};
+              // Bound cyclic ancestry without retaining an input-sized visited set.
+              for (let remaining = paragraphStyleCount; parent !== undefined && remaining > 0; remaining--) {
+                const value = yield {kind: "paragraph-style-read", index: parent, property: "bold"};
+                if (value !== undefined) {inheritedBold = value === 1; break;}
+                parent = yield {kind: "paragraph-style-read", index: parent, property: "basedOn"};
+              }
+            }
+          }
           if (word === "paperw" || word === "paperh") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0 || parameter > 288000)
               throw new Error("Invalid RTF page dimension");
@@ -1023,6 +1041,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             imprint = undefined;
             italic = false;
             bold = false;
+            inheritedBold = false;
             underline = 0;
             fontSize = fontSizeCs = 24;
             storyDepth = depth; storyKind = word; yield { kind: storyKind, active: true };
@@ -1120,7 +1139,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "brdrdot") paragraphBorders = (paragraphBorders | borderEdge | (borderEdge << 8)) & ~((borderEdge << 4) | (borderEdge << 12));
           else if (word === "brdrdash") paragraphBorders = (paragraphBorders | borderEdge | (borderEdge << 12)) & ~((borderEdge << 4) | (borderEdge << 8));
           else if (word === "brdrnone" || word === "brdrnil") paragraphBorders &= ~(borderEdge | (borderEdge << 4) | (borderEdge << 8) | (borderEdge << 12));
-          else if (word === "pard") { paragraphBorderWidths.fill(8); paragraphBorderSpaces.fill(0); paragraphBorderColors = [0, 0, 0, 0]; paragraphBorders = borderEdge = 0; paragraphFill = 0; legacySelected = 0; listSelection = listLevel = 0; yield {kind: "tab-control", control: word}; outlineLevel = 0; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; direction = "ltr"; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
+          else if (word === "pard") { inheritedBold = false; paragraphBorderWidths.fill(8); paragraphBorderSpaces.fill(0); paragraphBorderColors = [0, 0, 0, 0]; paragraphBorders = borderEdge = 0; paragraphFill = 0; legacySelected = 0; listSelection = listLevel = 0; yield {kind: "tab-control", control: word}; outlineLevel = 0; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; direction = "ltr"; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
           else if (word === "qj") alignment = "both";
           else if (word === "ql") alignment = "left";
           else if (word === "li" || word === "fi" || word === "ri") {

@@ -275,6 +275,7 @@ export class RetainedRtfText {
     let labelOffset = 0;
     const tabGroups = new IntegerTable(storage);
     const styleDefinitions = new IntegerTable(storage), styleSpans = new RetainedSpans(storage, signal);
+    const styleProperties = new IntegerTable(storage);
     let selectedStyle = 0, paragraphStyle: number | undefined;
     let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = 0, paragraphTabHead: number | undefined;
     const paragraph = async (pageBreak = false, paragraphMarkHidden = false) => {
@@ -577,6 +578,11 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "paragraph-style") {
+        if (pdf || docx) {
+          const key = BigInt(step.index) * 2n;
+          await styleProperties.set(key, step.basedOn === undefined ? 0n : BigInt(step.basedOn) + 1n);
+          await styleProperties.set(key + 1n, step.bold === undefined ? 0n : step.bold ? 2n : 1n);
+        }
         if (docx) {
           const fontPosition = step.font === undefined ? 0 : Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n);
           const fontSize = step.font === undefined ? 0 : Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n);
@@ -590,6 +596,10 @@ export class RetainedRtfText {
           await styleSpans.add({position: await storage.append(xml), size: xml.length});
         }
         next = steps.next();
+      }
+      else if (step.kind === "paragraph-style-read") {
+        const value = await styleProperties.get(BigInt(step.index) * 2n + (step.property === "bold" ? 1n : 0n));
+        next = steps.next(value ? Number(value - 1n) : undefined);
       }
       else if (step.kind === "paragraph-style-select") {if (!story) selectedStyle = step.index; next = steps.next();}
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }

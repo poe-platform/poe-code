@@ -9,7 +9,7 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
   for (const font of ["", String.raw`\f0`, String.raw`\f1`])
   for (const distance of [undefined, 720, 360]) it(`repeats the RTF footer without moving body text (${mode}, ${distance}, ${font || "implicit font"})`, async () => {
     const footer = distance === undefined ? "" : String.raw`\footery${distance}{\footer\pard${font}\fs24 FOOTER {\b\i\cf1\ul\strike marker}\par}`;
-    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}}{\colortbl;\red255;}\margl1440\margr1440\margt1440\margb1440\f0\fs24${footer} First page\page Second page\par}`);
+    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Times New Roman;}}{\colortbl;\red255;}\margl1440\margr1440\margt1440\margb1440\f0\fs24${footer}${distance === undefined ? " " : ""}First page\page Second page\par}`);
     const original = input.slice(), args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
     let output: Uint8Array;
     if (mode === "command" || mode === "file") {

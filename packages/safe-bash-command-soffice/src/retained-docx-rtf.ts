@@ -618,9 +618,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         // Story display sizes are already reduced and can be fractional.
         let properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.highlight ? `\\highlight${await colors.get(0xffff00n)}` : ""}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.shadow ? "\\shad" : ""}${part.imprint ? "\\impr" : ""}${part.emboss ? "\\embo" : ""}${part.outline ? "\\outl" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}\\fs${(part.escapementSize ?? part.size ?? defaultSize) * 2}${part.escapementSize ? (part.baselineRise ?? 0) > 0 ? "\\super" : "\\sub" : ""}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
         if (part.position) properties += `{\\*\\updnprop10000}\\${part.position > 0 ? "up" : "dn"}${Math.abs(part.position)}`;
-        if ("text" in part && (part.bookmarkReference || part.styleReference || part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined)) {
+        if ("text" in part && (part.pageReference || part.bookmarkReference || part.styleReference || part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
           if (part.bookmarkReference) instruction = `REF ${part.bookmarkReference} \\h`;
+          if (part.pageReference) instruction = `PAGEREF ${part.pageReference} \\h`;
           if (part.styleReference) instruction = `STYLEREF "${part.styleReference.replaceAll('"', '\\"')}"`;
           if (part.sequence) instruction = part.formulaFromCache && part.numberFormat === undefined
             ? `SEQ ${part.sequence}` : sequenceInstruction(part.sequence, part.numberFormat);
@@ -636,7 +637,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         await append(`{${properties} `);
         await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.pageFieldFormat === "decimal" ? " \\\\* ARABIC" : part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : part.numberFormat === "alphabetic" ? "a" : part.numberFormat === "ALPHABETIC" ? "A" : "1"}}}` : part.formulaFromCache ? "" : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
-        await append("text" in part && (part.bookmarkReference || part.styleReference || part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined) ? "}}}" : "}");
+        await append("text" in part && (part.pageReference || part.bookmarkReference || part.styleReference || part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined) ? "}}}" : "}");
       }
     }
     if (storyHref) await append("}}");

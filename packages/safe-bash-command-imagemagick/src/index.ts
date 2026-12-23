@@ -23750,6 +23750,7 @@ export function runMogrifyCliSync(argv: readonly string[], files: Map<string, Ui
 function* parseCompositeArgumentsSteps(argv: readonly string[]): Generator<void, string[] | ImageMagickCliResult, void> {
     let cooperativeWork = 63;
     const options: string[] = [];
+    const limits: string[] = [];
     const swaps: number[][] = [];
     const operands: string[][] = [];
     const writes: string[][] = [];
@@ -23790,6 +23791,12 @@ function* parseCompositeArgumentsSteps(argv: readonly string[]): Generator<void,
         }
         else if (t === "-gravity" || t === "-geometry" || t === "-compose" || t === "-quality" || t === "-define" || t === "-resize" || t === "-fuzz" || t === "-depth" || t === "-endian" || t === "-interlace" || t === "-colorspace" || t === "-channel") {
             options.push(t, argv[++i] ?? "");
+        }
+        else if (t === "-limit") {
+            const resource = argv[++i], value = argv[++i];
+            if (resource === undefined || value === undefined)
+                return { exitCode: 1, stdout: "", stderr: "composite: missing argument '-limit'\n" };
+            limits.push(t, resource, value);
         }
         else if (t === "+channel") {
             options.push(t);
@@ -23898,7 +23905,8 @@ function* parseCompositeArgumentsSteps(argv: readonly string[]): Generator<void,
         ...operands.slice(0, -1).flatMap((operand, index) => [...(writes[index] ?? []), ...operand]),
         ...(writes[operands.length - 1] ?? []), "-swap", "0,1"
     ] : [...base, ...overlay, ...operands.slice(2, -1).flat()];
-    return [...inputs, ...options, ...trailingOperations, ...(stegano !== undefined ? ["-stegano", String(stegano)] : stereo !== undefined ? ["-stereo", stereo] : ["-composite"]), ...out];
+    // Admit resources before loading inputs or performing intermediate writes.
+    return [...limits, ...inputs, ...options, ...trailingOperations, ...(stegano !== undefined ? ["-stegano", String(stegano)] : stereo !== undefined ? ["-stereo", stereo] : ["-composite"]), ...out];
 }
 function* runCompositeCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal): Generator<void, ImageMagickCliResult, void> {
     const parsed = yield* parseCompositeArgumentsSteps(argv);

@@ -1,0 +1,538 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 (actual WASM), wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "scope": "Live page-count recognition; page text and editable field instructions only, not font or layout parity.",
+  "archives": {
+    "story": "575efa540cc6705b06cea208920fc0d5a45300127647e73767b16f1aee152e25",
+    "rtf": "09a80f1fa25bdcf206a9f2953a247fa78ca633bb5ac7971972b262d850d603c7"
+  },
+  "cases": [
+    {
+      "name": "count",
+      "inputSHA256": "e5f6d5f296a95b2afe3176fe36244c0d51c566ff1b458b503884319c36491dd3",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "pdf",
+      "docx": {
+        "word/header1.xml": [
+          "NUMPAGES"
+        ],
+        "word/footer1.xml": [
+          "NUMPAGES"
+        ]
+      }
+    },
+    {
+      "name": "count-cache7",
+      "inputSHA256": "8be6f11358af372f9ada1520bdb8e7f238a5b5056311fef97c6d07eee0c281a8",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "pdf"
+    },
+    {
+      "name": "header-count-only",
+      "inputSHA256": "fc4a8ebc090ea0d212fdb0eac4afb6da03edfb5a0a05be13eb1e9d4d02762ec9",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "pdf"
+    },
+    {
+      "name": "footer-count-only",
+      "inputSHA256": "0f1e2ce902e63986226e8055512e6193e9f766c8079cd9d1e921971c1be1efdb",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "pdf"
+    },
+    {
+      "name": "plain",
+      "inputSHA256": "1e08464173bebe1a4858180e397de0e2b1640e2298117311b2b5efef32c7062b",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR [99] literal 99",
+            "HDR [99] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR [99] literal 99",
+            "HDR [99] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR [99] literal 99",
+            "HDR [99] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "pdf"
+    },
+    {
+      "name": "page",
+      "inputSHA256": "25f27a8618eaa560624a552f9613cb0f4b0a38af26c4c7de99fcef4b52cfe421",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR [1] literal 99",
+            "HDR [1] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR [2] literal 99",
+            "HDR [2] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR [3] literal 99",
+            "HDR [3] literal 99"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "pdf",
+      "docx": {
+        "word/header1.xml": [
+          "PAGE"
+        ],
+        "word/footer1.xml": [
+          "PAGE"
+        ]
+      }
+    },
+    {
+      "name": "count-both-cache99",
+      "inputSHA256": "bdddd28aed65071fc96dfcd1c362acb2d1b0c592dae7ecb340bb101127d1b1c4",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "rtf",
+      "referenceRtfSHA256": "4198ba9038594199a821e7d12ceb02256acec0ab70d843d4618c55d1dc5e48b5",
+      "stories": {
+        "header": [
+          "NUMPAGES"
+        ],
+        "footer": [
+          "NUMPAGES"
+        ]
+      }
+    },
+    {
+      "name": "count-both-cache7",
+      "inputSHA256": "139ec7a7823b2d0555b2cabc431c33ec7ac1187fcd77d25d9274a2cc8cdee526",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "rtf",
+      "referenceRtfSHA256": "4198ba9038594199a821e7d12ceb02256acec0ab70d843d4618c55d1dc5e48b5",
+      "stories": {
+        "header": [
+          "NUMPAGES"
+        ],
+        "footer": [
+          "NUMPAGES"
+        ]
+      }
+    },
+    {
+      "name": "count-header-cache99",
+      "inputSHA256": "e73de3b18a33b2c10670b5e81e01df8bac11a5985a0d04c895fd1b59f8e3e6f0",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "rtf",
+      "referenceRtfSHA256": "3aeae60824d0b5e45a3cd7dd5d57a82a86067e32eb5479c3572d4768d8680687",
+      "stories": {
+        "header": [
+          "NUMPAGES"
+        ]
+      }
+    },
+    {
+      "name": "count-footer-cache99",
+      "inputSHA256": "52142b6974f2b6fed6c48bdcdc84e7ba5289da414d37575d9eee86eb25696516",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "rtf",
+      "referenceRtfSHA256": "86d910b9ac1dfae11f55e2a0bf534e4d3c6ddbc4ff17be92616fe870944ca8a4",
+      "stories": {
+        "footer": [
+          "NUMPAGES"
+        ]
+      }
+    },
+    {
+      "name": "literal99-both-cache99",
+      "inputSHA256": "b1dd6f714af731b81782ba8e9779b801503218004ccf41405f989fd0a4c49e82",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR[99]",
+            "HDR[99]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR[99]",
+            "HDR[99]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR[99]",
+            "HDR[99]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "rtf",
+      "referenceRtfSHA256": "71fcee4ffc1018888edfeae0b13da897554174cca3853680a55370daba2e62e0",
+      "stories": {
+        "header": [],
+        "footer": []
+      }
+    },
+    {
+      "name": "page-both-cache99",
+      "inputSHA256": "758b4d080c4d132cdd54787450a32ca1208fc0ba998520b50f809c6e025dd5b8",
+      "pages": [
+        {
+          "lines": [
+            "BODY 1",
+            "FTR[1]",
+            "HDR[1]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 2",
+            "FTR[2]",
+            "HDR[2]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "lines": [
+            "BODY 3",
+            "FTR[3]",
+            "HDR[3]"
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "format": "rtf",
+      "referenceRtfSHA256": "0a5714564a7dd3f9bc9b2f957c476019b9a22ef51853f5d6cd02c72a8f6b4e1e",
+      "stories": {
+        "header": [
+          "PAGE"
+        ],
+        "footer": [
+          "PAGE"
+        ]
+      }
+    }
+  ]
+}

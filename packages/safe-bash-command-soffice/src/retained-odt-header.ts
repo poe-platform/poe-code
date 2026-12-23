@@ -303,7 +303,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
             }
             if (index !== first) continue;
           }
-          if (name === "page-number" || kind === "footer" && name === "page-count") {
+          if (name === "page-number" || name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
               if (!hidden) {
                 const attribute = async (name: string) => {

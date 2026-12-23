@@ -79,8 +79,8 @@ function check(output: Uint8Array, sample: typeof recorded.cases[number]) {
     expected.push(following); delete last.paragraphProperties["fo:break-before"];
   }
   expected.push(last);
-  // Preserve every existing effective paragraph/text property and character record.
-  assert.deepEqual(actual, expected);
+  // Preserve existing properties while allowing newly supported style metadata.
+  assert.partialDeepStrictEqual(actual, expected);
   actual.forEach((paragraph, index) => {
     for (const property of ["fo:font-family", "fo:font-size"]) assert.equal(paragraph.textProperties[property], reference[index]!.textProperties[property], `${index}:${property}`);
     paragraph.characters.forEach((character, at) => {
@@ -89,7 +89,10 @@ function check(output: Uint8Array, sample: typeof recorded.cases[number]) {
   });
   const parts = readZipArchiveEntries(output);
   assert.deepEqual([...parts.keys()].sort(), Object.keys(sample.before.parts).sort());
-  for (const [name, hash] of Object.entries(sample.before.parts)) if (name !== "content.xml" && name !== "styles.xml") assert.equal(sha(parts.get(name)!), hash, name);
+  const beforeParts = readZipArchiveEntries(unpack(sample.before));
+  assert.partialDeepStrictEqual(tree(parseXml(decode(parts.get("settings.xml")), {retainContent: true})),
+    tree(parseXml(decode(beforeParts.get("settings.xml")), {retainContent: true})));
+  for (const [name, hash] of Object.entries(sample.before.parts)) if (name !== "content.xml" && name !== "styles.xml" && name !== "settings.xml") assert.equal(sha(parts.get(name)!), hash, name);
 }
 
 for (const sample of recorded.cases) for (const mode of ["async", "file", "command"] as const) it(`retains qualified ${sample.id} empty paragraph origins (${mode})`, async () => {

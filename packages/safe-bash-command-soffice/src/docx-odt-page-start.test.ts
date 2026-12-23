@@ -16,7 +16,7 @@ function input(start: number | undefined, complex = false, leading = "") {
   const paragraph = `<w:p><w:r><w:t>Page </w:t></w:r>${field}<w:r><w:t> end</w:t></w:r></w:p>`;
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${leading}${paragraph}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${paragraph}<w:sectPr>${start === undefined ? "" : `<w:pgNumType w:start="${start}"/>`}</w:sectPr></w:body></w:document>`)});
 }
-function inspect(output: Uint8Array, start: number | undefined, paragraphs = 2) {
+function inspect(output: Uint8Array, start: number | undefined, paragraphs = 3) {
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
   const offsets = nodes.filter(node => attr(node, "page-number") !== undefined);
   assert.deepEqual(offsets.map(node => attr(node, "page-number")), start === undefined ? [] : [String(start)]);
@@ -78,5 +78,5 @@ for (const [name, leading] of [
   const files = new Map([["/source.docx", input(5, false, leading)]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, 5, 3);
+  inspect(files.get("/source.odt")!, 5, 4);
 });

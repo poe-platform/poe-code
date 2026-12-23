@@ -547,7 +547,8 @@
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.2",
     "@poe-platform/safe-bash-node-libraries": "0.0.1",
     "pako": "3.0.1",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -585,7 +586,6 @@
     "packages/poe-oauth/dist",
     "packages/process-launcher/dist",
     "packages/ralph/dist",
-    "packages/terminal-png-mcp/dist",
     "packages/tiny-http-mcp-oauth-test-server/package.json",
     "packages/tiny-http-mcp-oauth-test-server/dist",
     "packages/tiny-http-mcp-server/package.json",
@@ -706,7 +706,6 @@
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.12",
     "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
-    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.14",
@@ -736,7 +735,6 @@
     "@poe-code/poe-acp-client",
     "auth-store",
     "tiny-mcp-client",
-    "terminal-png",
     "mcp-oauth",
     "mcp-protocol-rust",
     "@poe-code/remote-execution",

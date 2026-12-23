@@ -6,7 +6,7 @@ import path from "node:path";
 const tarball = path.resolve(process.argv[2]);
 const manifest = JSON.parse(execFileSync("tar", ["-xOf", tarball, "package/package.json"], { encoding: "utf8" }));
 assert.equal(manifest.name, "tiny-mcp-client");
-assert.deepEqual(Object.keys(manifest.dependencies), ["@poe-code/safe-fs"]);
+assert.deepEqual(Object.keys(manifest.dependencies ?? {}), []);
 assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org");
 mkdirSync("out", { recursive: true });
 const root = mkdtempSync(path.resolve("out/mcp-consumers-"));
@@ -30,7 +30,7 @@ try {
       ? ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", dependency]
       : ["add", "--ignore-scripts", dependency], { cwd: directory, env, stdio: "inherit" });
     const lock = readFileSync(path.join(directory, manager === "npm" ? "package-lock.json" : "bun.lock"), "utf8");
-    for (const forbidden of ["npm.pkg.github.com", 'node_modules/mcp-oauth', 'node_modules/auth-store', '"mcp-oauth":', '"auth-store":']) {
+    for (const forbidden of ["npm.pkg.github.com", "safe-fs", 'node_modules/mcp-oauth', 'node_modules/auth-store', '"mcp-oauth":', '"auth-store":']) {
       assert.ok(!lock.includes(forbidden), `Consumer lock includes ${forbidden}`);
     }
     writeFileSync(path.join(directory, "check.mjs"), `

@@ -17,7 +17,7 @@ it.each(["index", "index.browser"])("ships %s protocol types without a server de
   visit(source);
   expect(imports.filter(specifier => specifier === "tiny-stdio-mcp-server" || specifier.startsWith("tiny-stdio-mcp-server/"))).toEqual([]);
   const manifest = JSON.parse(readFileSync(new URL("../packages/tiny-mcp-client/package.json", import.meta.url), "utf8"));
-  expect(imports.filter(specifier => !specifier.startsWith("node:") && !Object.keys(manifest.dependencies)
+  expect(imports.filter(specifier => !specifier.startsWith("node:") && !Object.keys(manifest.dependencies ?? {})
     .some(name => specifier === name || specifier.startsWith(name + "/")))).toEqual([]);
 });
 

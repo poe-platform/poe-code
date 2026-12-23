@@ -70,7 +70,19 @@ export interface ZipEntry {
   growVersion?: number;
 }
 
+/** Validated directory layout from the input archive; offsets retain SFX displacement. */
+export interface ZipEndRecord {
+  offset: number;
+  expectedOffset: number;
+  disk: number;
+  diskEntries: number;
+  centralDisk: number;
+  centralSize: number;
+  centralOffset: number;
+}
+
 export interface ZipArchive {
+  endRecord?: ZipEndRecord;
   entries: readonly ZipEntry[];
   comment: Uint8Array;
   /** Inert SFX bytes, never interpreted or executed. */
@@ -384,7 +396,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     }
   }
   if (end === -1) fail("ZIP truncated or missing end of central directory");
-  const { members, centralStart, centralEnd, diskMembers, disk: finalDisk, zip64Disk, zip64DiskMembers } = await zip64RangeDirectory({ byteLength: bytes.length, getUint16: view.getUint16.bind(view), getUint32: view.getUint32.bind(view), getBigUint64: view.getBigUint64.bind(view) }, end, limits, profile.disks, displacement);
+  const { members, centralStart, centralEnd, centralDisk, diskMembers, disk: finalDisk, zip64Disk, zip64DiskMembers } = await zip64RangeDirectory({ byteLength: bytes.length, getUint16: view.getUint16.bind(view), getUint32: view.getUint32.bind(view), getBigUint64: view.getBigUint64.bind(view) }, end, limits, profile.disks, displacement);
   number(bytes.length - end - 22, limits.maxTextBytes, "archive comment");
   const readEntry = async (offset: number, validated = false) => {
     if (offset + 46 > centralEnd || (await view.getUint32(offset, true)) !== 0x02014b50) fail("ZIP truncated or invalid central header");
@@ -501,7 +513,16 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     }
     return { entry, next, central: offset, start: local, end: payloadEnd };
   };
-  return { bytes, chunkSize, members, centralStart, centralEnd, end, diskMembers, finalDisk, zip64Disk, zip64DiskMembers, readEntry };
+  const endRecord: ZipEndRecord = {
+    offset: centralEnd,
+    expectedOffset: centralEnd - displacement,
+    disk: finalDisk,
+    diskEntries: diskMembers,
+    centralDisk,
+    centralSize: centralEnd - centralStart,
+    centralOffset: centralStart - displacement - (profile.disks?.starts[centralDisk] ?? 0),
+  };
+  return { bytes, chunkSize, members, centralStart, centralEnd, end, diskMembers, finalDisk, zip64Disk, zip64DiskMembers, endRecord, readEntry };
 }
 
 export type ZipReadProfile = Readonly<{
@@ -558,7 +579,7 @@ export async function readZipArchive(input: Uint8Array | ZipReadSource, limits: 
       ? await reader.bytes.subarray(start, start + length)
       : { length, version: entry.growVersion!, source: () => reader.bytes.stream(start, length) });
   }
-  return { entries, comment: await reader.bytes.subarray(reader.end + 22), ...(profile.prefix ? input instanceof Uint8Array
+  return { entries, endRecord: reader.endRecord, comment: await reader.bytes.subarray(reader.end + 22), ...(profile.prefix ? input instanceof Uint8Array
     ? { prefix: await reader.bytes.subarray(0, prefix) }
     : { prefixSize: prefix, prefixSource: () => reader.bytes.stream(0, prefix) } : {}) };
 }
@@ -568,6 +589,7 @@ export interface ZipEntryCollection extends AsyncIterable<ZipEntry> {
   get(index: number): Promise<ZipEntry>;
 }
 export interface ZipIndexedArchive {
+  readonly endRecord?: ZipEndRecord;
   onEntry?: (index: number, entry: ZipEntry) => Promise<void> | void;
   onRetention?: ZipArchive["onRetention"];
   readonly entries: ZipEntryCollection;
@@ -599,7 +621,7 @@ export async function readZipIndexedArchive(input: ZipReadSource, limits: Archiv
         for (let position = 0; position < reader.members; position++) yield await this.get(position);
       },
     };
-    return { entries, comment: await reader.bytes.subarray(reader.end + 22), ...(profile.prefix ? { prefixSize: prefix, prefixSource: () => reader.bytes.stream(0, prefix) } : {}), close };
+    return { entries, endRecord: reader.endRecord, comment: await reader.bytes.subarray(reader.end + 22), ...(profile.prefix ? { prefixSize: prefix, prefixSource: () => reader.bytes.stream(0, prefix) } : {}), close };
   } catch (error) {
     await close(); throw error;
   }

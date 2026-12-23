@@ -26,7 +26,7 @@ export function zipDiskOffset(disks: ZipDisks | undefined, disk: number, offset:
   return disks.starts[disk]! + offset;
 }
 
-type Directory = { members: number; centralStart: number; centralSize: number; centralEnd: number; diskMembers: number; disk: number; zip64Disk: number; zip64DiskMembers: number };
+type Directory = { members: number; centralStart: number; centralSize: number; centralEnd: number; centralDisk: number; diskMembers: number; disk: number; zip64Disk: number; zip64DiskMembers: number };
 type DirectoryView = { readonly byteLength: number; getUint16(offset: number, little: boolean): number | Promise<number>; getUint32(offset: number, little: boolean): number | Promise<number>; getBigUint64(offset: number, little: boolean): bigint | Promise<bigint> };
 
 export function zip64Directory(view: DataView, end: number, limits: ArchiveLimits, disks?: ZipDisks, displacement = 0): Directory {
@@ -94,7 +94,7 @@ function* directoryFields(view: { byteLength: number }, end: number, limits: Arc
   else if (!disks && diskMembers !== members) fail("ZIP inconsistent member count");
   if (members > limits.maxMembers) fail("ZIP member limit exceeded");
   if (centralStart > limits.maxArchiveBytes || centralSize > limits.maxArchiveBytes || centralSize !== centralEnd - centralStart) fail("ZIP invalid central directory span");
-  return { members, centralStart, centralSize, centralEnd, diskMembers, disk, zip64Disk, zip64DiskMembers };
+  return { members, centralStart, centralSize, centralEnd, centralDisk, diskMembers, disk, zip64Disk, zip64DiskMembers };
 }
 
 export function zip64Fields(data: Uint8Array | undefined, values: readonly number[]): number[] {

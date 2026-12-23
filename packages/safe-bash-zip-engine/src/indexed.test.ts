@@ -225,3 +225,40 @@ for (const method of [0, 8]) for (const reader of ["buffered", "ranged", "indexe
   } finally { if ("close" in archive) await archive.close(); }
   assert.equal(storage.active.size, 0);
 });
+
+for (const prefix of [0, 7]) test(`ZIP readers retain directory coordinates with ${prefix} prefix bytes`, async () => {
+  const original = await fixture(2);
+  const view = new DataView(original.buffer, original.byteOffset, original.length);
+  const end = original.length - 22;
+  const bytes = new Uint8Array(prefix + original.length);
+  bytes.set(original, prefix);
+  const source = { size: bytes.length, read: async (offset: number, length: number) => bytes.slice(offset, offset + length) };
+  const expected = {
+    offset: end + prefix, expectedOffset: end, disk: 0, diskEntries: 2, centralDisk: 0,
+    centralSize: view.getUint32(end + 12, true), centralOffset: view.getUint32(end + 16, true),
+  };
+  const buffered = await readZipArchive(bytes, limits, signal, { prefix: true });
+  assert.deepEqual(buffered.endRecord, expected);
+  const storage = backing();
+  const indexed = await readZipIndexedArchive(source, limits, signal, storage.create, { prefix: true });
+  try { assert.deepEqual(indexed.endRecord, expected); }
+  finally { await indexed.close(); }
+  assert.equal(storage.active.size, 0);
+});
+
+test("ZIP64 readers retain the wide end-record coordinates", async () => {
+  const original = await readZipArchive(await fixture(2), limits, signal);
+  const bytes = await writeZipArchive(original, limits, signal, false, true);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const offset = bytes.length - 98;
+  const expected = {
+    offset, expectedOffset: offset, disk: 0, diskEntries: 2, centralDisk: 0,
+    centralSize: Number(view.getBigUint64(offset + 40, true)),
+    centralOffset: Number(view.getBigUint64(offset + 48, true)),
+  };
+  assert.deepEqual((await readZipArchive(bytes, limits, signal)).endRecord, expected);
+  const storage = backing();
+  const indexed = await readZipIndexedArchive({ size: bytes.length, read: async (start, length) => bytes.slice(start, start + length) }, limits, signal, storage.create);
+  try { assert.deepEqual(indexed.endRecord, expected); }
+  finally { await indexed.close(); }
+});

@@ -645,13 +645,16 @@ export function processAudio(
         // No modulation table or additional sample buffers are needed.
         charge(frames() * (pcm.channels.length + 1));
         const amplitude = depth / 200;
+        // SoX output startup reduces synth's gain before integer narrowing.
+        // Tremolo uses synth's amplitude modulation and inherits that headroom.
+        const gain = !floating && bits < 32 ? 1 - 2 ** (31 - bits) / (2 ** 31 - 1) : 1;
         for (let frame = 0; frame < frames(); frame++) {
           if (frame % 4096 === 0) charge(0);
           // SoX 14.4.2 tremolo is a sine with 25% phase and 100-depth/2 offset.
           const phase = (frame * (speed / pcm.sampleRate) + .25) % 1;
           const factor = 1 - amplitude + amplitude * Math.sin(2 * Math.PI * phase);
           for (const channel of pcm.channels)
-            channel[frame] = Math.round(channel[frame]! * factor * 2 ** 31) / 2 ** 31;
+            channel[frame] = Math.round(channel[frame]! * factor * 2 ** 31 * gain) / 2 ** 31;
         }
       } else if (effect === "contrast") {
         const values = effectArgs();

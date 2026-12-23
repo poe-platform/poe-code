@@ -1,0 +1,341 @@
+{
+  "reference": "SoX 14.4.2, repeated native recordings; first 256 frames of 1024-frame 8 kHz PCM32 sine input (0.2 amplitude, 440/550 Hz).",
+  "inputs": {
+    "1": "524946462404000057415645666d74201000000001000100401f0000007d000004002000646174610004000000000000edf3ab08ff6b51107ef508168a84251910ea4819a5f66e1633f9ed10838a6c0982dacd0084d316f899404ff0cd9c62ea5e3b04e7bc139ae61cb330e989c079ee6840d5f5fd7e64fe68652407041c0c0ff25a2c15e4b4cb18d0837c19e4df291752181a121d63e60a8dbf68029b2fa2f993549cf1b7064aeb8b9e6ae7005573e63e6781e897a156ed55ba60f4ba9dcafca19f95053098b70d225c3a140fd85818bf5d96191862cd178bed33138b38550c7b35010452fa33fb39f2f7f24a5d46ec03d8e9e7666666e603d8e9e74a5d46ec39f2f7f252fa33fb7b3501048b38550c8bed33131862cd17bf5d96190fd85818225c3a143098b70da19f9505ba9dcafc55ba60f497a156ed3e6781e8005573e68b9e6ae7b7064aeb93549cf19b2fa2f98dbf68021d63e60a52181a12e4df2917d0837c19e4b4cb18f25a2c15041c0c0f68652407fd7e64fe6840d5f589c079ee1cb330e9bc139ae65e3b04e7cd9c62ea99404ff084d316f882dacd00838a6c0933f9ed10a5f66e1610ea48198a8425197ef50816ff6b5110edf3ab0800000000130c54f70194aeef820af7e9767bdae6f015b7e65b0991e9cd0612ef7d7593f67e2532ff7c2ce90767bfb00f33639d15a2c4fb1844ec6519e44ccf16773f861198bf2a0a03819b01989adbf8fce3f3f00ea5d3ea1c4b34e7307c83e61c20d6e8aee7e5ede39c19f5734097fd65d05d066dab630e49f9b5147561951800ab8c19c2987e17695ea912ab459f0b466235035f606afad06748f2dea3c5ebf127a7e741a269e6e89d32e87512ccec75c7aaf385cafefbae05cc04c70d080db6a2b913fd2716189a999919fd271618b6a2b913c70d080dae05cc0485cafefb75c7aaf37512ccece89d32e841a269e6f127a7e7dea3c5ebd06748f25f606afa46623503ab459f0b695ea912c2987e1700ab8c197561951849f9b5146dab630e65d05d06734097fde39c19f5aee7e5ed1c20d6e8307c83e61c4b34e70ea5d3eafce3f3f0989adbf803819b0198bf2a0a773f8611e44ccf1644ec6519a2c4fb1833639d1567bfb00f7c2ce9077e2532ff7d7593f6cd0612ef5b0991e9f015b7e6767bdae6820af7e90194aeef130c54f700000000edf3ab08ff6b51107ef508168a84251910ea4819a5f66e1633f9ed10838a6c0982dacd0084d316f899404ff0cd9c62ea5e3b04e7bc139ae61cb330e989c079ee6840d5f5fd7e64fe68652407041c0c0ff25a2c15e4b4cb18d0837c19e4df291752181a121d63e60a8dbf68029b2fa2f993549cf1b7064aeb8b9e6ae7005573e63e6781e897a156ed55ba60f4ba9dcafca19f95053098b70d225c3a140fd85818bf5d96191862cd178bed33138b38550c7b35010452fa33fb39f2f7f24a5d46ec03d8e9e7666666e603d8e9e74a5d46ec39f2f7f252fa33fb7b350104",
+    "2": "524946462408000057415645666d74201000000001000200401f000000fa00000800200064617461000800000000000000000000edf3ab087cbab70aff6b5110836577137ef50816f08ba3188a84251910ea481910ea4819871e4915a5f66e16213f600d33f9ed10084b0203838a6c0984d316f882dacd0054699fee84d316f85a4359e899404ff0dd736be6cd9c62ea1cb330e95e3b04e7b5b426f0bc139ae6ac1706fa1cb330e93f8bfe0489c079ee041c0c0f6840d5f566fd5516fd7e64febf65851968652407df870418041c0c0f52181a12f25a2c151050dc08e4b4cb187bcffdfdd0837c1997c57df3e4df2917b7064aeb52181a125a53e4e61d63e60afb791be78dbf6802d258e5eb9b2fa2f955ba60f493549cf1f6b4fefeb7064aeb43f4cb098b9e6ae7bc74cc12005573e60fd858183e6781e8672c6c1997a156edd2dcd31555ba60f42efc380eba9dcafc7b350104a19f95057f160df93098b70dfbc65fef225c3a149564c0e80fd85818666666e6bf5d96199564c0e81862cd17fbc65fef8bed33137f160df98b38550c7b3501047b3501042efc380e52fa33fbd2dcd31539f2f7f2672c6c194a5d46ec0fd8581803d8e9e7bc74cc12666666e643f4cb0903d8e9e7f6b4fefe4a5d46ec55ba60f439f2f7f2d258e5eb52fa33fbfb791be77b3501045a53e4e68b38550cb7064aeb8bed331397c57df31862cd177bcffdfdbf5d96191050dc080fd8581852181a12225c3a14df8704183098b70dbf658519a19f950566fd5516ba9dcafc041c0c0f55ba60f43f8bfe0497a156edac1706fa3e6781e8b5b426f0005573e61cb330e98b9e6ae7dd736be6b7064aeb5a4359e893549cf154699fee9b2fa2f984d316f88dbf6802084b02031d63e60a213f600d52181a12871e4915e4df291710ea4819d0837c19f08ba318e4b4cb1883657713f25a2c157cbab70a041c0c0f0000000068652407844548f5fd7e64fe7d9a88ec6840d5f510745ce789c079eef015b7e61cb330e979e1b6eabc139ae6dfc09ff25e3b04e7f8b4fdfccd9c62ea7c2ce90799404ff0ac96601184d316f8a6bca61782dacd00238c9419838a6c09e44ccf1633f9ed104b4bd90fa5f66e1654e8f90510ea4819c17401fb8a842519fce3f3f07ef508169a02aae9ff6b5110419a7ae6edf3ab082178fbe700000000aee7e5ed130c54f7f0af23f70194aeef85300202820af7e9693a820c767bdae649f9b514f015b7e6a6ac1b195b0991e90586e418cd0612ef2ea71a147d7593f6ab459f0b7e2532ff0a4b01017c2ce907bd0b34f667bfb00f448b33ed33639d15f127a7e7a2c4fb1899d393e644ec65192e232ceae44ccf16d203c7f1773f861185cafefb98bf2a0a81e9f20603819b010539a010989adbf86b9b3f17fce3f3f09a9999190ea5d3ea6b9b3f171c4b34e70539a010307c83e681e9f2061c20d6e885cafefbaee7e5edd203c7f1e39c19f52e232cea734097fd99d393e665d05d06f127a7e76dab630e448b33ed49f9b514bd0b34f6756195180a4b010100ab8c19ab459f0bc2987e172ea71a14695ea9120586e418ab459f0ba6ac1b194662350349f9b5145f606afa693a820cd06748f285300202dea3c5ebf0af23f7f127a7e7aee7e5ed41a269e62178fbe7e89d32e8419a7ae67512ccec9a02aae975c7aaf3fce3f3f085cafefbc17401fbae05cc0454e8f905c70d080d4b4bd90fb6a2b913e44ccf16fd271618238c94199a999919a6bca617fd271618ac966011b6a2b9137c2ce907c70d080df8b4fdfcae05cc04dfc09ff285cafefb79e1b6ea75c7aaf3f015b7e67512ccec10745ce7e89d32e87d9a88ec41a269e6844548f5f127a7e700000000dea3c5eb7cbab70ad06748f2836577135f606afaf08ba3184662350310ea4819ab459f0b871e4915695ea912213f600dc2987e17084b020300ab8c1984d316f87561951854699fee49f9b5145a4359e86dab630edd736be665d05d061cb330e9734097fdb5b426f0e39c19f5ac1706faaee7e5ed3f8bfe041c20d6e8041c0c0f307c83e666fd55161c4b34e7bf6585190ea5d3eadf870418fce3f3f052181a12989adbf81050dc0803819b017bcffdfd98bf2a0a97c57df3773f8611b7064aebe44ccf165a53e4e644ec6519fb791be7a2c4fb18d258e5eb33639d1555ba60f467bfb00ff6b4fefe7c2ce90743f4cb097e2532ffbc74cc127d7593f60fd85818cd0612ef672c6c195b0991e9d2dcd315f015b7e62efc380e767bdae67b350104820af7e97f160df90194aeeffbc65fef130c54f79564c0e800000000666666e6edf3ab089564c0e8ff6b5110fbc65fef7ef508167f160df98a8425197b35010410ea48192efc380ea5f66e16d2dcd31533f9ed10672c6c19838a6c090fd8581882dacd00bc74cc1284d316f843f4cb0999404ff0f6b4fefecd9c62ea55ba60f45e3b04e7d258e5ebbc139ae6fb791be71cb330e95a53e4e689c079eeb7064aeb6840d5f597c57df3fd7e64fe7bcffdfd686524071050dc08041c0c0f52181a12f25a2c15df870418e4b4cb18bf658519d0837c1966fd5516e4df2917041c0c0f52181a123f8bfe041d63e60aac1706fa8dbf6802b5b426f09b2fa2f91cb330e993549cf1dd736be6b7064aeb5a4359e88b9e6ae754699fee005573e684d316f83e6781e8084b020397a156ed213f600d55ba60f4871e4915ba9dcafc10ea4819a19f9505f08ba3183098b70d83657713225c3a147cbab70a0fd8581800000000bf5d9619844548f51862cd177d9a88ec8bed331310745ce78b38550cf015b7e67b35010479e1b6ea52fa33fbdfc09ff239f2f7f2f8b4fdfc4a5d46ec7c2ce90703d8e9e7ac966011666666e6a6bca61703d8e9e7238c94194a5d46ece44ccf1639f2f7f24b4bd90f52fa33fb54e8f9057b350104c17401fb"
+  },
+  "cases": [
+    {
+      "name": "1ch/tremolo/default/16",
+      "channels": 1,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5"
+      ],
+      "sha256": "b750a91deaccc1ac03f23eb238f66fe8a43b348e569e322c36f132b1edad7f22"
+    },
+    {
+      "name": "1ch/tremolo/default/32",
+      "channels": 1,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5"
+      ],
+      "sha256": "81241cf8f60aeee56aad6605444a8e60c6449a1e7a019fe7a1f3ec47f3af1274"
+    },
+    {
+      "name": "1ch/tremolo/ordinary/16",
+      "channels": 1,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5",
+        "40"
+      ],
+      "sha256": "b750a91deaccc1ac03f23eb238f66fe8a43b348e569e322c36f132b1edad7f22"
+    },
+    {
+      "name": "1ch/tremolo/ordinary/32",
+      "channels": 1,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5",
+        "40"
+      ],
+      "sha256": "81241cf8f60aeee56aad6605444a8e60c6449a1e7a019fe7a1f3ec47f3af1274"
+    },
+    {
+      "name": "1ch/tremolo/fast/16",
+      "channels": 1,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "20",
+        "80"
+      ],
+      "sha256": "30e4f8462a716ed3ab0d3a38be0e234ef6976c271744abf3878ed23e9678c0e9"
+    },
+    {
+      "name": "1ch/tremolo/fast/32",
+      "channels": 1,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "20",
+        "80"
+      ],
+      "sha256": "b54c1af4aced226b30099c9134d0ed6b83693d72b1afd7e088d981f583200d54"
+    },
+    {
+      "name": "1ch/tremolo/shallow/16",
+      "channels": 1,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "2",
+        "10"
+      ],
+      "sha256": "e57d3fa964fdcaf19bab04fd0030dd2ef1fc2c3c646ff79c53a95b52dbcca30b"
+    },
+    {
+      "name": "1ch/tremolo/shallow/32",
+      "channels": 1,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "2",
+        "10"
+      ],
+      "sha256": "2f53e8a464b4615c9cea67a94d82f1dd8e8c4a2df3be86f025297ec818dd4981"
+    },
+    {
+      "name": "2ch/tremolo/default/16",
+      "channels": 2,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5"
+      ],
+      "sha256": "7e37bdbce1aea841c6f3c7c513927b1394771039ed24086e123735a54a73ac4e"
+    },
+    {
+      "name": "2ch/tremolo/default/32",
+      "channels": 2,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5"
+      ],
+      "sha256": "83bcc57ae9ae447e5040ec4f108d4e5eb558cdc056bd665198e028334affe41c"
+    },
+    {
+      "name": "2ch/tremolo/ordinary/16",
+      "channels": 2,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5",
+        "40"
+      ],
+      "sha256": "7e37bdbce1aea841c6f3c7c513927b1394771039ed24086e123735a54a73ac4e"
+    },
+    {
+      "name": "2ch/tremolo/ordinary/32",
+      "channels": 2,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "5",
+        "40"
+      ],
+      "sha256": "83bcc57ae9ae447e5040ec4f108d4e5eb558cdc056bd665198e028334affe41c"
+    },
+    {
+      "name": "2ch/tremolo/fast/16",
+      "channels": 2,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "20",
+        "80"
+      ],
+      "sha256": "a6b0dedc4494c4eb97948b07f38d2866e83cd7c641afb04789869c32b0cf195c"
+    },
+    {
+      "name": "2ch/tremolo/fast/32",
+      "channels": 2,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "20",
+        "80"
+      ],
+      "sha256": "245af32a0e0a03fc4e70a55b2f6a0e0c127335fe3f5aa3c402ff04aad1f81ee3"
+    },
+    {
+      "name": "2ch/tremolo/shallow/16",
+      "channels": 2,
+      "bits": 16,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "16",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "2",
+        "10"
+      ],
+      "sha256": "2bbc159106e81dd26b83e1be001f76765431c9ca918f0bd55eef2bd8561551f6"
+    },
+    {
+      "name": "2ch/tremolo/shallow/32",
+      "channels": 2,
+      "bits": 32,
+      "args": [
+        "-D",
+        "/in.wav",
+        "-t",
+        "raw",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "-L",
+        "/out.raw",
+        "tremolo",
+        "2",
+        "10"
+      ],
+      "sha256": "075b300be361795b8997537d45e28cbb33c1c85e86e310e0839efcc888eb8e3d"
+    }
+  ]
+}

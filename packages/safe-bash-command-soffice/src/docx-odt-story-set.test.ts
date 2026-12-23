@@ -197,10 +197,10 @@ for (const complex of [false, true]) it(`keeps story gets live across paragraphs
   }
 });
 
-it("does not treat bookmark or unsupported story REF instructions as string variables", async () => {
-  for (const instruction of ['REF Customer', 'REF Missing', 'REF Customer \\h', 'REF Customer extra', 'REF Customer'.padEnd(257)]) {
+it("rejects unsupported story REF instructions atomically", async () => {
+  for (const instruction of ['REF Customer \\h', 'REF Customer extra', 'REF Customer'.padEnd(257)]) {
     const input = source('<w:bookmarkStart w:id="0" w:name="Customer"/>' + run("Bookmark") + '<w:bookmarkEnd w:id="0"/>'
-      + (instruction === 'REF Customer' ? '' : field('SET Customer "Ada"', false)) + field(instruction, false));
+      + field('SET Customer "Ada"', false) + field(instruction, false));
     const saved = encode("previous ODT"), files = new Map([["/source.docx", input], ["/source.odt", saved]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
     assert.equal(result.exitCode, 1);

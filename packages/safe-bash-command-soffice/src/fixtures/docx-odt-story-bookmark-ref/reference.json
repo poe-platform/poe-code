@@ -1,0 +1,58 @@
+[
+  {
+    "name": "header-ref-simple-target-later",
+    "story": "header",
+    "inputSHA256": "3a8d43ae68fa68d791d7ba1dc7467a8e334c054d48eca753d3fda1aaae20bb74",
+    "outputSHA256": "b9a4b1e8b5f52e32068df19e2734d377a730861c10006749914eb610abf73f0b",
+    "text": "Reference: Old reference End.",
+    "fields": [
+      {
+        "target": "Topic",
+        "format": "text",
+        "cache": "Old reference"
+      }
+    ]
+  },
+  {
+    "name": "header-ref-complex-target-later",
+    "story": "header",
+    "inputSHA256": "7c262209be92eea9f59d22d7a173cfff8ed6b57904107f130ee9af1f7979d8a9",
+    "outputSHA256": "b8282dabb6099d159c2ba37aeedbfb7bf2770d77d091e930395d99a1f33d37d3",
+    "text": "Reference: Old reference End.",
+    "fields": [
+      {
+        "target": "Topic",
+        "format": "text",
+        "cache": "Old reference"
+      }
+    ]
+  },
+  {
+    "name": "footer-ref-simple-target-later",
+    "story": "footer",
+    "inputSHA256": "fafed375e103d8a5a343d24973ef06f5942b48d03fca973af58656485b430aae",
+    "outputSHA256": "c48d3f01dbdcc1e5430d796774b706a879f72a9edbd243dec8657fa7e0ccb2d8",
+    "text": "Reference: Old reference End.",
+    "fields": [
+      {
+        "target": "Topic",
+        "format": "text",
+        "cache": "Old reference"
+      }
+    ]
+  },
+  {
+    "name": "footer-ref-complex-target-later",
+    "story": "footer",
+    "inputSHA256": "31ec6856fe19fc509b5086cfe969a0563f251a6fc525cecacd6a72474c12b2e7",
+    "outputSHA256": "3ab99f90c62d1e42c6366e49aae1c4b8a6b5bb6fe98f29bc45b03bd5ff25b9a6",
+    "text": "Reference: Old reference End.",
+    "fields": [
+      {
+        "target": "Topic",
+        "format": "text",
+        "cache": "Old reference"
+      }
+    ]
+  }
+]

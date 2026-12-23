@@ -2290,11 +2290,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
                 const autoNum = content.autoNum;
-                const variable = type === "end" && storyVariables ? content.stringReference : undefined;
+                const variable = (type === "separate" || type === "end") && storyVariables ? content.stringReference : undefined;
                 const assigned = variable === undefined ? undefined : await storyVariables!.get(await literal(variable));
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
-                  content.stringInput);
+                  content.stringInput, documentBlocks.preserveTextCase && !assigned ? variable : undefined);
                 const part = content.parts.at(-1);
                 const assignment = part && "text" in part ? part.assignment ?? part.input : undefined;
                 if (type === "end" && storyVariables && assignment)

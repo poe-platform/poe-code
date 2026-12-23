@@ -202,6 +202,18 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
   const isZip = bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
   if (isZip || ["DOCX", "PPTX", "XLSX", "ODT", "ODS", "ODP", "EPUB"].includes(extension)) {
     if (!isZip) throw new Error(`Invalid or corrupted ${extension} archive`);
+    // Standard selection reports the first local member's compression. Reading
+    // this fixed header never decodes the member's document content.
+    if (bytes.byteLength >= 30) {
+      resources.admit("work", 30);
+      const header = new DataView(bytes.buffer, bytes.byteOffset, 30);
+      if (30 + header.getUint16(26, true) + header.getUint16(28, true) <= bytes.byteLength) {
+        const method = header.getUint16(8, true);
+        resources.admit("retained", 256);
+        tags.push({ ...makeTag("ZipCompression", String(method), "ZIP", idx++),
+          printValue: method === 0 ? "None" : method === 8 ? "Deflated" : `Unknown (${method})` });
+      }
+    }
     const entries = readZipEntries(bytes, resources);
     const mimeData = readZipMetadata(entries.get("mimetype"), resources);
     if (mimeData) {

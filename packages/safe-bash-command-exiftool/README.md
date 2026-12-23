@@ -123,7 +123,7 @@ CSV defaults to commas. `-csvDelim STR` (SDK: `csvDelimiter`) selects another se
 
 Extraction accepts the long aliases `-binary`, `-forcePrint`, `-duplicates`, `-short`, `-veryShort`, `-table`, `-xmlFormat`, and `--printConv` for `-b`, `-f`, `-a`, `-s`, `-S`, `-T`, `-X`, and `-n`. Long names are case-insensitive; repeated `-short` behaves like repeated `-s`. `-printFormat` and `-out` accept the same value as `-p` and `-o`. In literal `-p` templates, a missing tag normally warns and omits the line. Use `-m` or `-ignoreMinorErrors` (SDK: `ignoreMinorErrors: true`) to substitute an empty value, or `-f` to substitute `-`.
 
-WebP reads embedded EXIF, XMP and ICC chunks, including `-b -XMP` and `-b -ICC_Profile` extraction. Office ZIP documents expose custom properties alongside core and application metadata; select a custom property with `-XML:ProjectCode` (SDK: `tags: ["XML:ProjectCode"]`). ZIP metadata supports stored and deflated members and skips unrelated document content.
+WebP reads embedded EXIF, XMP and ICC chunks, including `-b -XMP` and `-b -ICC_Profile` extraction. Office ZIP documents expose custom properties alongside core and application metadata; select a custom property with `-XML:ProjectCode` (SDK: `tags: ["XML:ProjectCode"]`). ZIP metadata supports stored and deflated members and skips unrelated document content. Select `-ZipCompression` for the first member’s compression (`None` or `Deflated`), or add `-n` for its method number.
 
 WebP extended headers expose `WebP_Flags` (Animation, XMP, EXIF, Alpha, and ICC Profile) alongside image dimensions. Use `-n` or `-WebP_Flags#` for the unsigned bitmask; zero flags display as `(none)`.
 

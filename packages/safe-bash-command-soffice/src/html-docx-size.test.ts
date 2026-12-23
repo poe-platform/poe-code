@@ -21,7 +21,7 @@ function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(parts.get("word/document.xml"))))];
   const characters = nodes.filter(n => n.name === "w:r").flatMap(run => {
     const props = run.children.find(n => n.name === "w:rPr");
-    assert.ok(props?.children.every(n => ["w:sz", "w:b", "w:i", "w:u", "w:strike"].includes(n.name)) ?? true);
+    assert.ok(props?.children.every(n => ["w:rFonts", "w:sz", "w:b", "w:i", "w:u", "w:strike"].includes(n.name)) ?? true);
     const size = props?.children.find(n => n.name === "w:sz")?.attributes.find(a => a.localName === "val")?.value;
     return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, size: size === undefined ? 11 : Number(size) / 2})));
   });

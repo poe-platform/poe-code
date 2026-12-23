@@ -1,0 +1,122 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "family": "Liberation Serif"
+      }
+    ]
+  },
+  {
+    "name": "courier-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"font-family:Courier New\">Target</span> After.</p></body></html>",
+    "inputSHA256": "86dfb197de96be2c9ce0809d37454731ed50a09fa5f9528da2dfa0313ef05640",
+    "runs": [
+      {
+        "text": "Before ",
+        "family": "Liberation Serif"
+      },
+      {
+        "text": "Target",
+        "family": "Courier New"
+      },
+      {
+        "text": " After.",
+        "family": "Liberation Serif"
+      }
+    ]
+  },
+  {
+    "name": "arial-paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Arial\">Before Target After.</p></body></html>",
+    "inputSHA256": "9bbfbdcb4a92cd65e79504d97c4c4c984b478acb8edc528157d04a8644934abf",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "family": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "times-paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Times New Roman\">Before Target After.</p></body></html>",
+    "inputSHA256": "05095c2cac16ee58979e51763c96fe8d464f7ae70cc1644380ab11e6987fd49c",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "family": "Times New Roman"
+      }
+    ]
+  },
+  {
+    "name": "container",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"font-family:Courier New\"><p>Before Target After.</p></div></body></html>",
+    "inputSHA256": "55235a42dc207ef7b22a1c46b70357b607161e5855252b7f4f931d7991785e5d",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "family": "Courier New"
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Courier New\">Before <span style=\"font-family:Arial\">Target</span> After.</p></body></html>",
+    "inputSHA256": "91c5c354dbe62e555c8e9d834ebb7e92bf69b835d5497a33e9c4fda7460c6a1a",
+    "runs": [
+      {
+        "text": "Before ",
+        "family": "Courier New"
+      },
+      {
+        "text": "Target",
+        "family": "Arial"
+      },
+      {
+        "text": " After.",
+        "family": "Courier New"
+      }
+    ]
+  },
+  {
+    "name": "courier-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before <span style=\"font-family:Courier New\">Target</span> After.</td></tr></table></body></html>",
+    "inputSHA256": "dd42d838d552e2083dc4b43984942ceaa307fe554ee05704253dc3c416309d20",
+    "runs": [
+      {
+        "text": "Before ",
+        "family": "Liberation Serif"
+      },
+      {
+        "text": "Target",
+        "family": "Courier New"
+      },
+      {
+        "text": " After.",
+        "family": "Liberation Serif"
+      }
+    ]
+  },
+  {
+    "name": "calibri-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"font-family:Calibri\">Target</span> After.</p></body></html>",
+    "inputSHA256": "453306a338c4e10812902fd047697834afbec73ca597c22766c529af89e4224b",
+    "runs": [
+      {
+        "text": "Before ",
+        "family": "Liberation Serif"
+      },
+      {
+        "text": "Target",
+        "family": "Calibri"
+      },
+      {
+        "text": " After.",
+        "family": "Liberation Serif"
+      }
+    ]
+  }
+]

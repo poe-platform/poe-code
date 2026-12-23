@@ -23,7 +23,7 @@ function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(parts.get("word/document.xml"))))];
   const characters = nodes.filter(n => n.name === "w:r").flatMap(run => {
     const props = run.children.find(n => n.name === "w:rPr");
-    assert.ok(props?.children.every(n => n.name === "w:sz" && n.attributes.some(a => a.localName === "val" && a.value === "24") || n.name === "w:strike" && n.attributes.some(a => a.localName === "val" && a.value === "false") || n.name === "w:u" || n.name === "w:i" || n.name === "w:b" || n.name === "w:lang") ?? true);
+    assert.ok(props?.children.every(n => n.name === "w:rFonts" || n.name === "w:sz" && n.attributes.some(a => a.localName === "val" && a.value === "24") || n.name === "w:strike" && n.attributes.some(a => a.localName === "val" && a.value === "false") || n.name === "w:u" || n.name === "w:i" || n.name === "w:b" || n.name === "w:lang") ?? true);
     const underline = props?.children.some(n => n.name === "w:u" && n.attributes.some(a => a.localName === "val" && a.value === "single")) ?? false;
     return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, underline})));
   });
@@ -43,7 +43,7 @@ for (const sample of cases) it(`preserves recorded HTML DOCX underline ${sample.
   const result = runSofficeCliSync(["--headless", "--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   check(files.get("/input.docx")!, sample);
-  if (sample.name === "plain") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "ed6938c2eb02a2a2ad6f330f8da733e260ba79a221788f13f99b1c449b35d4bf", "plain document XML with resolved 12pt size");
+  if (sample.name === "plain") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "b9c018f14a82a2f1bbfb8677f2052f6e313acff48a72c98f3e34c19a8e5ff6f3", "plain document XML with resolved 12pt Times New Roman");
   assert.deepEqual(input, original);
 });
 

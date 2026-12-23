@@ -263,3 +263,5 @@ dimensions and depth when read by ImageMagick; BAYER input decoding is not suppo
 MATLAB output (`image.mat` or `mat:image`) writes MATLAB 5.0 arrays with
 8-bit column-major grayscale or RGB samples. Alpha is omitted. Retained
 conversions transpose bounded tiles in virtual scratch storage.
+
+Read SFW94A Seattle Film Works images with `magick photo.sfw output.png` or `magick SFW:photo.sfw output.png`. Embedded JPEG tables and SFW row orientation are preserved; PWP albums and other SFW versions are unsupported.

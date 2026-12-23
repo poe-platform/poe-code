@@ -137,7 +137,7 @@ it.each(["rgb", "bilevel", "indexed"] as const)("checks %s PCX pixel limits befo
   const controller = new AbortController(); controller.abort(new Error("cancelled"));
   await expect(decodeImageToStorage(source(bytes), storage, controller.signal)).rejects.toThrow("cancelled");
   const short = source(bytes);
-  short.read.mockImplementation(async (position, length) => bytes.subarray(position, position + length - Number(length > 128)));
+  short.read.mockImplementation(async (position, length) => bytes.subarray(position, position + length - Number(length === bytes.length)));
   await expect(decodeImageToStorage(short, storage, signal)).rejects.toThrow("Truncated PCX");
   const duringWrite = new AbortController(), reason = new Error("cancel PCX output");
   storage.write.mockImplementationOnce(async () => { duringWrite.abort(reason); });

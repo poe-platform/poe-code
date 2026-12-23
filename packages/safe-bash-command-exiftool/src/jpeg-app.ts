@@ -66,6 +66,20 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
       if (cursor + 4 > bytes.length) throw new Error("Truncated Photoshop resource");
       const size = view.getUint32(cursor); cursor += 4;
       if (size > bytes.length - cursor) throw new Error("Truncated Photoshop resource");
+      if (id === 0x03ed) {
+        if (size < 16) throw new Error("Truncated Photoshop resolution info");
+        resources.admit("work", 128);
+        resources.admit("retained", 1024);
+        resources.admit("decoded", 256);
+        for (let axis = 0; axis < 2; axis++) {
+          const offset = cursor + axis * 8, suffix = axis === 0 ? "X" : "Y";
+          add(suffix + "Resolution", String(view.getInt32(offset) / 65536), "Photoshop", part.start + 4 + offset);
+          const unit = view.getUint16(offset + 4);
+          add("DisplayedUnits" + suffix, String(unit), "Photoshop", part.start + 8 + offset, {
+            printValue: unit === 1 ? "inches" : unit === 2 ? "cm" : `Unknown (${unit})`,
+          });
+        }
+      }
       if (id === 0x0404) readIptc(bytes.subarray(cursor, cursor + size), part.start + 4 + cursor, resources, add);
       if (id === 0x040a) {
         if (size !== 1) throw new Error("Invalid Photoshop CopyrightFlag length");

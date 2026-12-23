@@ -78,7 +78,9 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
     }
     for (const instances of groups.values()) {
       if (duplicates || name.includes(":")) {
-        values.push(...instances);
+        // Photoshop resolution takes precedence, followed by the original duplicates.
+        for (const tag of instances) if (tag.group === "Photoshop") values.push(tag);
+        for (const tag of instances) if (tag.group !== "Photoshop") values.push(tag);
         continue;
       }
       let chosen = instances[instances.length - 1]!;

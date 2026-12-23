@@ -89,13 +89,13 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
     "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.32",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.773.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.24",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.65",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.106"
   },
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.773.tgz"
   }
 }

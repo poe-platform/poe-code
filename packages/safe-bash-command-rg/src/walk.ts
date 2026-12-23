@@ -1,5 +1,5 @@
 import { pathText, pathBytes, canonicalPath } from "./paths.js";
-import { readFuseTree, resolveFusePath, type FuseTreeNode } from "@poe-code/safe-fs/runtime-core";
+import { readFuseTree, resolveFusePath, isFsError, type FuseTreeNode, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { compareBytes, bytesFrom } from "safe-bash-byte-engine";
 import { BytePath, readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/core";
 import { assertCommandRequirements, dirname, FsError, isPathWithin, relativePath, resolvePath, type CommandContext, type DirectoryEntry } from "safe-bash-contracts";
@@ -440,5 +440,58 @@ export class Walker {
         if (!await this.walkDirectory(path, implicit ? "" : operand, 0, new Map(), inherited.rules, inherited.repository, onTarget)) return;
       } catch (error) { this.context.signal.throwIfAborted(); if (error instanceof SearchError || error instanceof RegexExecutionError) throw error; await this.report(error); }
     }
+  }
+
+  async indexedTargets(): Promise<{ targets: FileTarget[]; complete: boolean }> {
+    const args = this.args;
+    const text = args.patterns[0];
+    if (!text || text.includes("\n") || text.includes("\0") || args.patterns.length !== 1 || args.patternFiles.length ||
+        !args.fixed && [...text].some(character => ".^$[](){}*+?|\\".includes(character)) ||
+        args.paths.length !== 1 || args.paths[0] === "-" || args.ignore || args.ignorePaths.length || args.follow ||
+        args.invert || args.mode === "without" || args.mode === "files" || args.passthru || args.includeZero ||
+        args.pre || args.searchZip || args.encoding !== "auto" && args.encoding !== "none" ||
+        args.perl || args.multiline || args.nullData || args.globs.length || args.types.length ||
+        args.sort !== "none" || args.sortReverse || args.maxDepth !== Infinity || args.maxFileSize !== Infinity) {
+      throw new SearchError("--indexed requires --no-ignore, one nonempty literal and one directory; inversion, file filters, symlink following and input transformations are unsupported");
+    }
+    const fs: FuseFileSystem = this.context.fs;
+    if (!fs.searchCandidates) throw new SearchError("--indexed is not supported by this filesystem");
+    const operand = args.paths[0]!;
+    const path = pathFor(this.context, operand);
+    await assertPathRequirements(this.context, searchRequirements, ["metadata"], [operand]);
+    const root = await resolveFusePath(fs, new BytePath(pathBytes(path)), { signal: this.context.signal, maxSymlinks: 0 });
+    try {
+      if (root.attr.type !== "directory") throw new SearchError("--indexed requires one directory");
+      const limit = Math.min(100, this.limits.maxFiles);
+      const caseSensitive = args.case === "sensitive" || args.case === "smart" && /\p{Uppercase}/u.test(text);
+      const result = await fs.searchCandidates(root.ino, { text, caseSensitive, limit }, { signal: this.context.signal });
+      if (!result || typeof result.complete !== "boolean" || !Array.isArray(result.paths) || result.paths.length > limit) throw new SearchError("invalid indexed candidate response");
+      const names = new Set<string>();
+      const targets: FileTarget[] = [];
+      for (const bytes of result.paths) {
+        if (!(bytes instanceof Uint8Array)) throw new SearchError("invalid indexed candidate path");
+        const name = pathText(bytes);
+        if (name.includes("\0") || name.split("/").some(part => !part || part === "." || part === "..") || names.has(name)) throw new SearchError("invalid indexed candidate path");
+        names.add(name);
+      }
+      let complete = result.complete;
+      for (const name of names) {
+        if (!args.hidden && name.split("/").some(part => part.startsWith("."))) continue;
+        try {
+          const entry = await resolveFusePath(fs, new BytePath(pathBytes(name)), { root: root.ino, signal: this.context.signal, maxSymlinks: 0 });
+          try {
+            if (entry.attr.type !== "file") throw new SearchError("indexed candidate is not a regular file");
+            targets.push({ path: `${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`,
+              label: `${operand.endsWith("/") ? operand.slice(0, -1) : operand}/${name}`, explicit: false, recursive: true });
+          } finally { await entry.forget(); }
+        } catch (error) {
+          this.context.signal.throwIfAborted();
+          if (!isFsError(error, "ENOENT")) throw error;
+          complete = false;
+          await this.report(error);
+        }
+      }
+      return { targets, complete };
+    } finally { await root.forget(); }
   }
 }

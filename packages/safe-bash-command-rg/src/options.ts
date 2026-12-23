@@ -19,6 +19,7 @@ export interface SearchOptions {
 
 
 export interface Arguments {
+  indexed?: boolean;
   encoding: string;
   pre: string;
   preGlobs: string[];
@@ -111,6 +112,7 @@ const EMPTY_GLOB_RULES: { source: string; insensitive: boolean }[] = [];
 const EMPTY_TYPE_RULES: { name: string; include: boolean }[] = [];
 
 export class ParsedArguments implements Arguments {
+  declare indexed: boolean;
   declare encoding: string;
   declare pre: string;
   declare preGlobs: string[];
@@ -184,6 +186,7 @@ export class ParsedArguments implements Arguments {
   declare fileTypes: Record<string, readonly string[]> | undefined;
   declare types: { name: string; include: boolean }[];
   reset(): void {
+    this.indexed = false;
     this.sort = "none";
     this.sortReverse = false;
     this.encoding = "auto";
@@ -263,6 +266,7 @@ export class ParsedArguments implements Arguments {
   }
   static {
     Object.assign(ParsedArguments.prototype, {
+      indexed: false,
       sort: "none",
       sortReverse: false,
       encoding: "auto",
@@ -458,6 +462,7 @@ export function parse(args: readonly string[], target?: ParsedArguments, configP
         case "i": case "ignore-case": result.case = "insensitive"; break;
         case "s": case "case-sensitive": result.case = "sensitive"; break;
         case "S": case "smart-case": result.case = "smart"; break;
+        case "indexed": result.indexed = true; break;
         case "F": case "fixed-strings": result.fixed = true; break;
         case "no-fixed-strings": result.fixed = false; break;
         case "v": case "invert-match": result.invert = true; break;

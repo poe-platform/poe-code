@@ -13,7 +13,7 @@ import { unlimitedRegexProviders, trustedInputRows, type GrepDescriptor } from "
 import { prepareErgonomicRegex, type ErgonomicRegexConfig, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
 import { SearchError } from "safe-bash-search-engine/options";
 import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/commands/search/requirements";
-import { grepFiles } from "./grep-files.js";
+import { grepFiles, indexedGrepFiles } from "./grep-files.js";
 
 
 export interface GrepLimits {
@@ -74,7 +74,7 @@ export const GREP_LONG_OPTIONS: Readonly<Record<string, string | false>> = Objec
   "before-context": "B", context: "C", "byte-offset": "b", null: "Z", recursive: "r",
   "dereference-recursive": "R", directories: "d", devices: "D", "line-buffered": false,
   "no-group-separator": false, "no-ignore-case": false, include: "include:", exclude: "exclude:",
-  "exclude-from": "exclude-from:", "exclude-dir": "exclude-dir:",
+  "exclude-from": "exclude-from:", "exclude-dir": "exclude-dir:", indexed: false,
 });
 
 // Preserve argument positions so compressed wrappers can select original operands.
@@ -467,6 +467,9 @@ Print lines matching PATTERN. With no FILE, or FILE -, read standard input.
   -G, --basic-regexp       Use basic regular expressions (default)
   -E, --extended-regexp    Use extended regular expressions
   -F, --fixed-strings      Use fixed strings
+      --indexed           Query up to 100 provider candidates in one directory
+                          Requires one literal; no traversal fallback
+                          Incomplete index results print a warning and exit 2
   -e, --regexp=PATTERN     Add a pattern (repeatable)
   -f, --file=FILE          Read patterns from FILE
   -i, --ignore-case        Ignore case distinctions
@@ -548,6 +551,19 @@ inspect the resulting state before repeating the action.
         if (!parsed.operands.length) throw new UsageError("missing pattern");
         positionalPattern = parsed.operands.shift()!;
       }
+      const indexedText = positionalPattern ?? parsed.values.get("e")?.[0];
+      if (parsed.flags.has("indexed") && (
+        !indexedText || indexedText.includes("\n") || indexedText.includes("\0") ||
+        (parsed.values.get("e")?.length ?? 1) !== 1 || parsed.flags.has("f") ||
+        !parsed.flags.has("F") && [...indexedText].some(character => ".^$[](){}*+?|\\".includes(character)) ||
+        parsed.operands.length !== 1 || parsed.operands[0] === "-" ||
+        ["v", "L", "c", "R", "P", "z", "include", "exclude", "exclude-from", "exclude-dir", "d", "D"].some(flag => parsed.flags.has(flag))
+      )) throw new UsageError("--indexed requires one nonempty literal and one directory; pattern files, inversion, symlink following and file filters are unsupported");
+      if (parsed.flags.has("indexed")) context = Object.create(context, { fs: { value: Object.create(context.fs, {
+        // Keep the normal input/cleanup/budget path, but never expand a symlink
+        // if a candidate or its ancestor changes between validation and open.
+        readlink: { value() { throw new FsError("ELOOP", { message: "indexed search does not follow symlinks" }); } },
+      }) } });
       const multipleFiles = parsed.operands.length > 1;
       const patternFiles = parsed.values.get("f") ?? [];
       const patterns: string[] = [];
@@ -607,6 +623,8 @@ inspect the resulting state before repeating the action.
         for await (const line of lines(admitted(source))) patterns.push(latin1Text(line.bytes));
       }
       if (positionalPattern !== undefined) addArgument(positionalPattern);
+      const indexed = parsed.flags.has("indexed") ? await indexedGrepFiles(context, parsed.operands[0]!, indexedText!, !ignoreCase) : undefined;
+      if (indexed && !indexed.complete) await diagnostic(context, new UsageError("indexed search is incomplete; missing matches do not prove absence"));
       const maxCountArgument = value(parsed, "m");
       let maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
       // GNU grep skips input for a sole inverted empty pattern, except with -L.
@@ -942,7 +960,7 @@ inspect the resulting state before repeating the action.
             }
             return true;
           });
-          if (earlyExitZero) return { exitCode: 0 };
+          if (earlyExitZero) return { exitCode: indexed && (!indexed.complete || failed) ? 2 : 0 };
           const finalFlush = flushOutSyncOrAsync();
           if (finalFlush) await finalFlush;
           if (parsed.flags.has("q")) return;
@@ -955,7 +973,7 @@ inspect the resulting state before repeating the action.
           context.signal.throwIfAborted();
           if (error instanceof RegexExecutionError) throw error;
           failed = true;
-          if (!parsed.flags.has("s")) await diagnostic(context, error, name);
+          if (indexed || !parsed.flags.has("s")) await diagnostic(context, error, name);
         }
       };
       const readContext: typeof context = Object.create(context, { signal: { value: AbortSignal.any([context.signal, controller.signal]) } });
@@ -984,9 +1002,9 @@ inspect the resulting state before repeating the action.
         }
       };
       const drain = async () => { while (pending.length) await drainOne(); };
-      const targets = (parsed.operands.length === 0 && directoriesAction === undefined && !parsed.flags.has("r") && !parsed.flags.has("R") && !parsed.values.has("d") && !parsed.values.has("D") && filters.length === 0)
+      const targets = indexed?.targets ?? ((parsed.operands.length === 0 && directoriesAction === undefined && !parsed.flags.has("r") && !parsed.flags.has("R") && !parsed.values.has("d") && !parsed.values.has("D") && filters.length === 0)
         ? SINGLE_STDIN_FILE
-        : grepFiles(readContext, parsed, filters, async () => { await drain(); failed = true; }, directoriesAction);
+        : grepFiles(readContext, parsed, filters, async () => { await drain(); failed = true; }, directoriesAction));
       try {
         for await (const target of targets) {
           if (target.nested && target.size !== undefined && !parsed.flags.has("q") && maxCount > 0) {
@@ -1025,7 +1043,7 @@ inspect the resulting state before repeating the action.
           finally { await current.cleanup(); }
         }));
       }
-      return { exitCode: failed ? 2 : anySelected ? 0 : 1 };
+      return { exitCode: failed || indexed && !indexed.complete ? 2 : anySelected ? 0 : 1 };
 
     } catch (error) {
       context.signal.throwIfAborted();

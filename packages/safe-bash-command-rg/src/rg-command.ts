@@ -1,6 +1,6 @@
 import { pathBytes } from "./paths.js";
 import { utf8ByteLength, bytesFrom } from "safe-bash-byte-engine";
-import { readFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFile, scopeFuseFileSystem, FsError } from "@poe-code/safe-fs/core";
 import { collectBytes, createCommandArguments, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { isDefaultCommandOptions } from "safe-bash-contracts/command";
@@ -386,6 +386,9 @@ Default input depends on shell configuration.
   -r, --replace=TEXT       Replace matches with text and capture references
       --trim              Trim leading ASCII whitespace
   -F, --fixed-strings      Use fixed strings
+      --indexed           Query up to 100 provider candidates in one directory
+                          Requires --no-ignore and one literal; no traversal fallback
+                          Incomplete index results print a warning and exit 2
       --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)
       --ignore-file=FILE   Read an explicit virtual ignore file
       --no-ignore-files   Disable explicit ignore files
@@ -477,10 +480,14 @@ Unicode case selection and extended regex syntax require a configured executor.
             throw new SearchError("cannot search stdin while also reading patterns from stdin");
           }
           const selection = selectInput(context, args, options);
+          if (args.indexed) context = Object.create(context, { fs: { value: Object.create(context.fs, {
+            // Candidate validation must remain true when normal input opens later.
+            readlink: { value() { throw new FsError("ELOOP", { message: "indexed search does not follow symlinks" }); } },
+          }) } });
           const report = async (error: unknown) => {
             context.signal.throwIfAborted(); failed = true;
             await limits!.flush();
-            if (args!.messages) await diagnostic(context, error);
+            if (args!.indexed || args!.messages) await diagnostic(context, error);
           };
           let drainReads: (() => Promise<void>) | undefined;
           let readFailure: { reason: unknown } | undefined;
@@ -489,7 +496,9 @@ Unicode case selection and extended regex syntax require a configured executor.
             await drainReads?.();
             await report(error);
           }, session);
-          if (walker.needsValidation()) await walker.validate();
+          const indexed = args.indexed ? await walker.indexedTargets() : undefined;
+          if (indexed && !indexed.complete) await diagnostic(context, new SearchError("indexed search is incomplete; missing matches do not prove absence"));
+          if (!indexed && walker.needsValidation()) await walker.validate();
           let activePatterns: readonly string[];
           if (args.mode === "files") {
             activePatterns = [];
@@ -508,7 +517,7 @@ Unicode case selection and extended regex syntax require a configured executor.
             const initBatch = matcher.batchSync(EMPTY_RG_LINES);
             if (initBatch instanceof Promise) await initBatch;
           }
-          if (args.mode !== "files" && args.maxCount === 0) return { exitCode: 1 };
+          if (args.mode !== "files" && args.maxCount === 0) return { exitCode: indexed && !indexed.complete ? 2 : 1 };
           const printer = new Printer(args, limits);
           const totals = stats();
           if (args.mode === "files") {
@@ -562,7 +571,7 @@ Unicode case selection and extended regex syntax require a configured executor.
             };
             drainReads = async () => { while (pendingReads.length) await runFirstRead(); };
             try {
-              await walker.walkTargets(selection.paths, selection.implicit, async target => {
+              const onTarget = async (target: FileTarget) => {
                 const showFilename = args!.filename ?? (target.recursive || multiPaths);
                 if (sequential || target.explicit) {
                   await drainReads!();
@@ -576,7 +585,10 @@ Unicode case selection and extended regex syntax require a configured executor.
                 pendingReads.push({ target: snapshot, showFilename, input, first });
                 if (pendingReads.length >= READ_WINDOW) await runFirstRead();
                 return true;
-              });
+              };
+              if (indexed) {
+                for (const target of indexed.targets) if (!await onTarget(target)) break;
+              } else await walker.walkTargets(selection.paths, selection.implicit, onTarget);
               await drainReads();
             } finally {
               prefetchAbort.abort();
@@ -592,12 +604,12 @@ Unicode case selection and extended regex syntax require a configured executor.
           if (args.mode === "json") await printer.event("summary", { elapsed_total: totalElapsed, stats: totals });
           else if (args.stats) await limits.output(`\n${totals.matches} matches\n${totals.matched_lines} matched lines\n${totals.searches_with_match} files contained matches\n${totals.searches} files searched\n${totals.bytes_printed} bytes printed\n${totals.bytes_searched} bytes searched\n${totals.elapsed.human.slice(0, -1)} seconds spent searching\n${totalElapsed.human.slice(0, -1)} seconds total\n`);
           await limits.flush();
-          return { exitCode: args.quiet && found ? 0 : failed ? 2 : found ? 0 : 1 };
+          return { exitCode: indexed && (!indexed.complete || failed) ? 2 : args.quiet && found ? 0 : failed ? 2 : found ? 0 : 1 };
         } catch (error) {
           context.signal.throwIfAborted();
           if (error instanceof OutputClosed) return { exitCode: 0 };
           try { await limits?.flush(); } catch (flushErr) { if (flushErr instanceof OutputClosed) return { exitCode: 0 }; }
-          if (args?.messages !== false) await diagnostic(context, error);
+          if (args?.indexed || args?.messages !== false) await diagnostic(context, error);
           return { exitCode: 2 };
         }
         })();

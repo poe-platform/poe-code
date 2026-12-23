@@ -1,5 +1,5 @@
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
-import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { realpathFusePath, resolveFusePath, statFusePath, isFsError, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { assertCommandRequirements, type CommandContext } from "safe-bash-contracts";
 import { diagnostic, lines, pathOf, UsageError, value, type ParsedOptions } from "safe-bash-io-engine/internal";
 import { matchesPattern } from "safe-bash-io-engine/shell/pattern";
@@ -8,6 +8,45 @@ import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/command
 const bufferLimit = Infinity;
 
 interface GrepFile { name: string; nested: boolean; size?: bigint }
+
+export async function indexedGrepFiles(context: CommandContext, directory: string, text: string, caseSensitive: boolean): Promise<{ targets: GrepFile[]; complete: boolean }> {
+  const fs: FuseFileSystem = context.fs;
+  if (!fs.searchCandidates) throw new UsageError("--indexed is not supported by this filesystem");
+  assertCommandRequirements(context, grepRequirements, ["metadata"]);
+  const root = await resolveFusePath(fs, pathOf(context, directory), { signal: context.signal, maxSymlinks: 0 });
+  try {
+    if (root.attr.type !== "directory") throw new UsageError("--indexed requires one directory");
+    const result = await fs.searchCandidates(root.ino, { text, caseSensitive, limit: 100 }, { signal: context.signal });
+    if (!result || typeof result.complete !== "boolean" || !Array.isArray(result.paths) || result.paths.length > 100) throw new UsageError("invalid indexed candidate response");
+    const names = new Set<string>();
+    const targets: GrepFile[] = [];
+    for (const bytes of result.paths) {
+      if (!(bytes instanceof Uint8Array)) throw new UsageError("invalid indexed candidate path");
+      // grep's file interface uses UTF-8 strings; reject unrepresentable names.
+      const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      if (name.includes("\0") || name.split("/").some(part => !part || part === "." || part === "..") || names.has(name)) throw new UsageError("invalid indexed candidate path");
+      names.add(name);
+    }
+    let complete = result.complete;
+    const base = trimTrailingSlashes(directory);
+    for (const name of names) {
+      const label = `${base === "/" ? "" : base}/${name}`;
+      try {
+        const entry = await resolveFusePath(fs, name, { root: root.ino, signal: context.signal, maxSymlinks: 0 });
+        try {
+          if (entry.attr.type !== "file") throw new UsageError("indexed candidate is not a regular file");
+          targets.push({ name: label, nested: true, size: entry.attr.size });
+        } finally { await entry.forget(); }
+      } catch (error) {
+        context.signal.throwIfAborted();
+        if (!isFsError(error, "ENOENT")) throw error;
+        complete = false;
+        await diagnostic(context, error, label);
+      }
+    }
+    return { targets, complete };
+  } finally { await root.forget(); }
+}
 
 function trimTrailingSlashes(name: string): string {
   let end = name.length;

@@ -144,13 +144,17 @@ export function rateAudio(
       );
     }));
     const { coefficients, peak } = phaseFilter(filter, phase, check, charge, memory);
+    // SoX's power-of-two FFT upsampler drops the fractional preload. Other
+    // phase counts retain it when inserting zeros, so align directly on peak.
+    const offset = (peak + ((phases & (phases - 1)) === 0
+      ? (coefficients.length - 1 - peak) % phases : 0)) / phases;
     charge(length * Math.ceil(coefficients.length / phases) * (pcm.channels.length + 4));
     return {
       sampleRate: rate,
       channels: pcm.channels.map((channel) =>
         memory.allocate(length * 8, () => Float64Array.from({ length }, (_, i) => {
           if (i % 256 === 0) charge(0);
-          const at = i * step + (peak + ((coefficients.length - 1 - peak) % phases)) / phases;
+          const at = i * step + offset;
           let sum = 0;
           for (
             let j = Math.max(0, Math.ceil(at - (coefficients.length - 1) / phases));

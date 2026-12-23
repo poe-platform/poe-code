@@ -234,6 +234,29 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       let printValue = exifPrintConversions[name]?.[Number(value)];
       if (group === "Nikon" && name === "ColorMode" && value === "COLOR") printValue = "Color";
       if (group === "FujiFilm" && name === "Sharpness" && value === "3") printValue = "0 (normal)";
+      if (group === "Nikon" && name === "Quality" && type === 2) {
+        // Nikon.pm FormatString trims padding and title-cases words with vowels,
+        // preserving RAW and non-words. Keep the stored value for -n and #.
+        resources.admit("work", value.length * 4);
+        resources.admit("retained", value.length * 64 + 128);
+        resources.admit("decoded", value.length * 2);
+        const text = value.trimEnd();
+        const characters = text.split("");
+        for (let start = 0; start < text.length;) {
+          let end = start, vowel = false;
+          while (end < text.length && text[end]! >= "A" && text[end]! <= "Z") {
+            if ("AEIOUY".includes(text[end]!)) vowel = true;
+            end++;
+          }
+          const previous = text[start - 1] ?? "";
+          const boundary = !previous || !(previous >= "a" && previous <= "z" || previous >= "0" && previous <= "9" || previous === "_");
+          if (boundary && vowel && text.slice(start, end) !== "RAW" && text.slice(start, end) !== "AF") {
+            for (let index = start + 1; index < end; index++) characters[index] = text[index]!.toLowerCase();
+          }
+          start = end > start ? end : start + 1;
+        }
+        printValue = characters.join("");
+      }
       if (name === "ISO") printValue = value.replaceAll(" ", ", ");
       if (names === exifTags && exifPrintConversions[name] && printValue === undefined) {
         printValue = `Unknown (${name === "Flash" ? "0x" + Number(value).toString(16) : value})`;

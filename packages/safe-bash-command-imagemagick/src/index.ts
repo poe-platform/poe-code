@@ -9828,6 +9828,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stderr: ""
                 };
             }
+            if (listType === "clippath") {
+                return { exitCode: 0, stdout: "ObjectBoundingBox\nUserSpace\nUserSpaceOnUse\n", stderr: "" };
+            }
             if (listType === "intensity") {
                 return {
                     exitCode: 0,

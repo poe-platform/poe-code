@@ -18560,6 +18560,19 @@ function* runConvertCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     return combineConvertOutput(result, analysis);
 }
 function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal, analysis = createConvertAnalysis()): Generator<void, ImageMagickCliResult, void> {
+    if (argv.length === 1 && argv[0] === "-usage") {
+        return {
+            exitCode: 0,
+            stdout: "Usage: magick tool [ {option} | {image} ... ] {output_image}\n"
+                + "Usage: magick [ {option} | {image} ... ] {output_image}\n"
+                + "       magick -help | -version | -usage | -list {option}\n\n"
+                + "All options are performed in a strict 'as you see them' order\n"
+                + "You must read-in images before you can operate on them.\n\n"
+                + "For more information on usage, options, examples, and techniques\n"
+                + "see the ImageMagick website at    https://imagemagick.org\n",
+            stderr: ""
+        };
+    }
     const listRes = argv.length <= 2 && argv[0] === "-list" ? tryHandleMagickListOption(argv) : undefined;
     if (listRes) return listRes;
     const optionArgs = argv.slice(0, argv.indexOf("--") < 0 ? argv.length : argv.indexOf("--"));
@@ -19185,6 +19198,9 @@ async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput,
     }
 }
 async function tryConvertFilesResult(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, analysis: ReturnType<typeof createConvertAnalysis>): Promise<ImageMagickCliResult | undefined> {
+    if (argv.length === 1 && argv[0] === "-usage") {
+        return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite), signal);
+    }
     const outSpec = argv.at(-1) ?? "";
     const optionArgs = argv.slice(0, argv.indexOf("--") < 0 ? argv.length : argv.indexOf("--"));
     if (!outSpec || argv.length <= 2 && argv[0] === "-list" || optionArgs.some(token => ["--help", "-help", "-h", "--version", "-version"].includes(token))) {

@@ -14080,12 +14080,14 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
     let fw = 0, fh = 0;
     for (const frame of stack) { fw = Math.max(fw, frame.width); fh = Math.max(fh, frame.height); }
     const first = stack[0]!;
-    const coalesce = format === "webp" && stack.some(frame => frame.width !== first.width || frame.height !== first.height);
+    const coalesce = format === "apng" && stack.some(frame => frame.format === "gif")
+        || format === "webp" && stack.some(frame => frame.width !== first.width || frame.height !== first.height);
     if (coalesce) {
         fw = first.virtualCanvas?.width || first.width;
         fh = first.virtualCanvas?.height || first.height;
     }
-    // Like ImageMagick, coalesce differently sized inputs; equal-sized frames retain their own alpha.
+    // APNG SOURCE frames need displayed GIF canvases, including offsets and disposal.
+    // WebP coalesces differently sized inputs; equal-sized frames retain their own alpha.
     let canvas = coalesce ? { ...yield* createSolidRgbaImageSteps(fw, fh,
         { ...(first.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: first.hasAlpha ? 0 : 255 }), hasAlpha: first.hasAlpha } : undefined;
     let hasAlpha = first.hasAlpha;
@@ -14148,7 +14150,7 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         height: fh * pages,
         pages,
         pageHeight: fh,
-        ...(format === "webp" ? { hasAlpha } : {}),
+        ...(format === "webp" || format === "apng" ? { hasAlpha } : {}),
         delay: delays,
         disposal: disposals,
         gifFrames: stack.map(frame => ({ icc: frame.icc, gifApplications: frame.gifApplications, comment: getImageProperty(frame.properties, "comment"), gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 })),
@@ -14161,12 +14163,13 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
     const first = await prepareStoredMagickOutput((await stack.get(0))!, format, backend, signal, dither, diffusionAmount);
     let hasAlpha = first.hasAlpha;
     let width = first.width, height = first.height;
-    let coalesce = false;
+    let coalesce = format === "apng" && first.format === "gif";
     let highDepth = format === "apng" && !!first.storedData16;
     for (let index = 1; index < stack.length; index++) {
         const frame = (await stack.get(index))!;
         width = Math.max(width, frame.width); height = Math.max(height, frame.height);
-        coalesce ||= format === "webp" && (frame.width !== first.width || frame.height !== first.height);
+        coalesce ||= format === "apng" && frame.format === "gif"
+            || format === "webp" && (frame.width !== first.width || frame.height !== first.height);
         hasAlpha ||= frame.hasAlpha;
         highDepth ||= format === "apng" && !!frame.storedData16;
     }

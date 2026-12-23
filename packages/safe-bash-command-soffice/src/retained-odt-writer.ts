@@ -35,7 +35,7 @@ const namespaces = 'xmlns:field="urn:openoffice:names:experimental:ooo-ms-intero
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
 
-function odtSectionStart(instruction: string, fieldId = 65): string {
+function odtUnhandledFieldStart(instruction: string, fieldId = 65): string {
   return '<field:fieldmark-start field:type="vnd.oasis.opendocument.field.UNHANDLED"><field:param field:name="vnd.oasis.opendocument.field.code" field:value="' + escape(instruction).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;") + '"/><field:param field:name="vnd.oasis.opendocument.field.id" field:value="' + fieldId + '"/></field:fieldmark-start><field:fieldmark-separator/>';
 }
 
@@ -613,12 +613,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
         }
         if (documentField?.id !== active?.documentField?.id) {
-          if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
+          if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "noteref" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
           documentField = active?.documentField;
           if (documentField?.name === "section-pages") {
-            await append(output, odtSectionStart(documentField.instruction, 66));
-          } else if (documentField?.name === "section") {
-            await append(output, odtSectionStart(documentField.instruction));
+            await append(output, odtUnhandledFieldStart(documentField.instruction, 66));
+          } else if (documentField?.name === "section" || documentField?.name === "noteref") {
+            await append(output, odtUnhandledFieldStart(documentField.instruction, documentField.name === "noteref" ? 72 : 65));
           } else if (documentField?.name === "form-text") {
             await append(output, '<field:fieldmark-start field:type="vnd.oasis.opendocument.field.FORMTEXT"');
             const attribute = async (value: SofficeSnapshot) => {
@@ -848,7 +848,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(output, `<text:alphabetical-index-mark text:string-value=" " text:key1="${key}"/>`);
         }
         // Empty citations and field caches still own a semantic anchor, including at paragraph end.
-        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "section-pages" || run.value.documentField?.name === "section" || run.value.documentField?.name === "word-count" || run.value.documentField?.name === "character-count" || run.value.documentField?.name === "bibliography-mark" || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get" || run.value.documentField?.name === "bookmark-ref" || run.value.documentField?.name === "bookmark-page" || run.value.documentField?.name === "style-ref")) {
+        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "section-pages" || run.value.documentField?.name === "section" || run.value.documentField?.name === "noteref" || run.value.documentField?.name === "word-count" || run.value.documentField?.name === "character-count" || run.value.documentField?.name === "bibliography-mark" || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get" || run.value.documentField?.name === "bookmark-ref" || run.value.documentField?.name === "bookmark-page" || run.value.documentField?.name === "style-ref")) {
           // At a shared text offset, XML position orders empty anchors and pictures.
           if (run.value.endnote) await insertPictures(run.value.endnote.source);
           await activate(run.value);
@@ -908,7 +908,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await insertPictures();
       await close();
       await finishRuby();
-      if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
+      if (documentField) await append(output, (documentField.name === "form-text" || documentField.name === "section" || documentField.name === "noteref" || documentField.name === "section-pages") ? "<field:fieldmark-end/>" : `</${documentField.name === "style-ref" ? "loext" : "text"}:${documentField.name === "bookmark-page" ? "bookmark-ref" : documentField.name}>`);
       if (odtControl) await append(output, "</loext:content-control>");
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
@@ -970,11 +970,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         // The paragraph container already represents this retained terminator.
         if (part.paragraphEnd) continue;
         if (part.sectionPages) {
-          await append(masters, part.sectionPages.end ? "<field:fieldmark-end/>" : odtSectionStart(part.sectionPages.instruction, 66));
+          await append(masters, part.sectionPages.end ? "<field:fieldmark-end/>" : odtUnhandledFieldStart(part.sectionPages.instruction, 66));
           continue;
         }
         if (part.section) {
-          await append(masters, part.section.end ? "<field:fieldmark-end/>" : odtSectionStart(part.section.instruction));
+          await append(masters, part.section.end ? "<field:fieldmark-end/>" : odtUnhandledFieldStart(part.section.instruction));
           continue;
         }
         if (part.bookmarks) {

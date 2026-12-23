@@ -7,6 +7,7 @@ export interface DocxConditionalInstruction {
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "section-pages"; instruction: string} |
   {name: "section"; instruction: string} |
+  {name: "noteref"; instruction: string} |
   {name: "bookmark-page"; target: string} |
   {name: "form-checkbox"; checked?: boolean} |
   {name: "form-dropdown"; entries: import("./retained-input.js").SofficeSnapshot; selected: number; form: Partial<Record<"name" | "Help" | "Hint", import("./retained-input.js").SofficeSnapshot>>} |
@@ -35,6 +36,11 @@ export function docxSectionPagesInstruction(instruction: string): string | undef
 /** SECTION is an unhandled Word field: preserve its instruction and cached text. */
 export function docxSectionInstruction(instruction: string): string | undefined {
   if (instruction.length <= 256 && docxFieldWords(instruction)[0]?.toUpperCase() === "SECTION") return instruction.trim();
+}
+
+/** NOTEREF remains opaque even when its bookmark points to a real note. */
+export function docxNoteRefInstruction(instruction: string): string | undefined {
+  if (instruction.length <= 256 && !instruction.includes("\0") && docxFieldWords(instruction)[0]?.toUpperCase() === "NOTEREF") return instruction;
 }
 
 /** Writer imports the complete XE operand as one primary key, not a hierarchy. */
@@ -532,6 +538,8 @@ export class DocxBodyFields {
       if (sectionPages !== undefined) { this.document = {name: "section-pages", id: this.id, fixed: false, instruction: sectionPages}; return false; }
       const assignment = this.stringAssignment;
       if (assignment) { this.document = assignment; this.suppress = true; return false; }
+      const noteref = docxNoteRefInstruction(this.instruction);
+      if (noteref !== undefined) { this.document = {name: "noteref", instruction: noteref, id: this.id, fixed: false}; return false; }
       const section = docxSectionInstruction(this.instruction);
       if (section !== undefined) { this.document = {name: "section", instruction: section, id: this.id, fixed: false}; return false; }
       // Keep the current result separate from the form's default and prompts.

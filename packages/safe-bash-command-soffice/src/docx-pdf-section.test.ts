@@ -101,5 +101,5 @@ it(`renders the recorded ${kind} SECTIONPAGES ${encoding} fixture`, async () => 
   const pdf = await convert(input, "command");
   assert.equal(pdf.pageCount, 1);
   assert.deepEqual(pdf.getPage(0).extractText().trim().split("\n").filter(Boolean).sort(),
-    ["Before SECTIONPAGES: 77 After.", ...(kind === "body" ? [] : ["Body"])].sort());
+    ["Before SECTIONPAGES: 77 After.", ...(kind === "body" ? [] : ["Body text."])].sort());
 });

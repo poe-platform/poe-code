@@ -10474,7 +10474,9 @@ function inputDisplayFilter(track: MediaTrack): string {
   const scaleX = Math.hypot(matrix[0]!, matrix[3]!);
   const scaleY = Math.hypot(matrix[1]!, matrix[4]!);
   if (!scaleX || !scaleY) return "";
-  const angle = (Math.atan2(matrix[1]! / scaleY, matrix[0]! / scaleX) * 180 / Math.PI + 360) % 360;
+  const rotation = Math.atan2(matrix[1]! / scaleY, matrix[0]! / scaleX) * 180 / Math.PI;
+  // FFmpeg rounds display angles to whole degrees before choosing a filter.
+  const angle = (Math.sign(rotation) * Math.round(Math.abs(rotation)) + 360) % 360;
   if (Math.abs(angle - 90) < 1) return `transpose=${matrix[3]! > 0 ? "cclock_flip" : "clock"}`;
   if (Math.abs(angle - 180) < 1) return [matrix[0]! < 0 ? "hflip" : "", matrix[4]! < 0 ? "vflip" : ""].filter(Boolean).join(",");
   if (Math.abs(angle - 270) < 1) return `transpose=${matrix[3]! < 0 ? "clock_flip" : "cclock"}`;

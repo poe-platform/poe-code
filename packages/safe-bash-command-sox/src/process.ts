@@ -117,9 +117,9 @@ export function processAudio(
         if (frame % 4096 === 0) charge(0);
         let value = channel[frame]!;
         if (!Number.isFinite(value)) throw new Error("Non-finite audio sample");
-        if (effect === "gain" || effect === "norm") {
-          // SoX gain.c rounds each output to signed 32-bit precision, including
-          // half samples away from zero, before the next effect consumes it.
+        if (effect === "gain" || effect === "norm" || effect === "rate") {
+          // SoX gain and rate emissions round to signed 32-bit precision, with
+          // half samples away from zero. Resampler stages retain full precision.
           const sample = value * 2 ** 31;
           value = Math.trunc(sample + Math.sign(sample) * .5) / 2 ** 31;
           channel[frame] = value;

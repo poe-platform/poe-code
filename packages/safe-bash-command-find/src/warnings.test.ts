@@ -81,7 +81,7 @@ for (const terminal of [false, true]) for (const posix of [undefined, "", "1"]) 
 test("nowarn leaves format warnings and syntax failures intact", async () => {
   const result = await run(["-nowarn", "-printf", "%q\\q"]);
   assert.equal(result.exitCode, 0);
-  assert.equal(result.stdout, "q\\q");
+  assert.equal(result.stdout, "%q\\q");
   assert.equal(result.stderr, "find: warning: unrecognized format directive `%q'\nfind: warning: unrecognized escape `\\q'\n");
   assert.notEqual((await run(["-nowarn", "-maxdepth", "bad"])).exitCode, 0);
 });

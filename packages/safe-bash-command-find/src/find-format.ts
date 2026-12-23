@@ -262,6 +262,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     const byte = source[index]!;
     if (byte !== 37 && byte !== 92) { index++; continue; }
     flush();
+    const start = index;
     const next = source[++index];
     budget.reserve(160);
     if (byte === 37) {
@@ -306,7 +307,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           if (source[index] === undefined || "({[".includes(directive)) {
             throw new UsageError("unsupported printf format directive or modifier");
           }
-          parts.push({ byte: source[index]! });
+          parts.push({ start, end: index + 1 });
           await writeBytes(budget.context.stderr,
             encodeBytes(`find: warning: unrecognized format directive \`%${directive}'\n`), budget.context.signal);
           literal = ++index;

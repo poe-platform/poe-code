@@ -36,7 +36,7 @@ async function convert(source: Uint8Array, route: "command" | "file" | "async" =
   } finally {await fs.destroy();}
 }
 
-async function inspect(output: Uint8Array, asian: string | string[] = "ja-JP", complex = "hi-IN") {
+async function inspect(output: Uint8Array, asian: string | string[] = "ja-JP", complex: string | string[] = "ar-SA") {
   const files = new Map([["/output.rtf", output]]);
   const result = await runSofficeCli(["--convert-to", "docx", "/output.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -47,7 +47,7 @@ async function inspect(output: Uint8Array, asian: string | string[] = "ja-JP", c
       const properties = run.children.find(node => node.localName === "rPr");
       const language = properties?.children.find(node => node.localName === "lang");
       assert.equal(attr(language, "eastAsia") ?? "zh-CN", Array.isArray(asian) ? asian[index] : asian);
-      assert.equal(attr(language, "bidi") ?? "hi-IN", complex);
+      assert.equal(attr(language, "bidi") ?? "hi-IN", Array.isArray(complex) ? complex[index] : complex);
       const tag = attr(language, "val") ?? "en-US";
       for (const text of run.children.filter(node => node.localName === "t")) {
         if (runs.at(-1)?.[1] === tag) runs.at(-1)![0] += text.text;
@@ -62,14 +62,14 @@ for (const sample of reference.cases) it(`preserves recorded Western RTF languag
   const source = fixture(sample.name);
   assert.equal(createHash("sha256").update(source).digest("hex"), sample.sha256);
   const output = await convert(source);
-  assert.deepEqual(await inspect(output, sample.name === "combined" ? ["ja-JP", "zh-CN"] : "zh-CN"), sample.runs);
+  assert.deepEqual(await inspect(output, sample.name === "combined" ? ["ja-JP", "zh-CN"] : "zh-CN", sample.name === "combined" ? ["ar-SA", "hi-IN"] : "hi-IN"), sample.runs);
   assert.ok(decode(output).includes("Arial;"), "retain the source font, including named language styles");
   assert.ok(!decode(output).includes("Liberation Serif;"));
 });
 
 for (const route of ["file", "async"] as const) it(`exposes scoped Western language through ${route}`, async () => {
   const sample = reference.cases.find(row => row.name === "western-fr-FR-nested")!;
-  assert.deepEqual(await inspect(await convert(fixture(sample.name), route), "zh-CN"), sample.runs);
+  assert.deepEqual(await inspect(await convert(fixture(sample.name), route), "zh-CN", "hi-IN"), sample.runs);
 });
 
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -99,7 +99,7 @@ it("keeps Western locale across paged Unicode text without changing fonts or for
   assert.deepEqual(await inspect(output), [[["é".repeat(8200) + "&<中Z", "fr-FR"], [" reset ", "en-US"], ["after", "fr-FR"]]]);
   assert.equal(decode(output).replaceAll("\\lang1036 ", "\\lang1033 "), english);
   assert.ok(decode(output).includes("\\langfe1041 "));
-  assert.ok(!decode(output).includes("\\alang"));
+  assert.ok(decode(output).includes("\\rtlch\\alang1025\\ltrch\\loch "));
 });
 
 for (const attributes of ['fo:language="fr"', 'fo:language="fr" fo:country="none"']) it(`maps an authored regionless Western language: ${attributes}`, async () => {

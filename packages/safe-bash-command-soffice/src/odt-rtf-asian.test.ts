@@ -36,17 +36,17 @@ async function convert(source: Uint8Array, route: "command" | "file" | "async" =
   } finally {await fs.destroy();}
 }
 
-async function inspect(output: Uint8Array) {
+async function inspect(output: Uint8Array, complex: string | string[] = "ar-SA") {
   const files = new Map([["/output.rtf", output]]);
   const result = await runSofficeCli(["--convert-to", "docx", "/output.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const root = parseXml(decode(readZipArchiveEntries(files.get("/output.docx")!).get("word/document.xml")));
-  return [...elements(root)].filter(node => node.localName === "p").map(paragraph => {
+  return [...elements(root)].filter(node => node.localName === "p").map((paragraph, index) => {
     const runs: string[][] = [];
     for (const run of paragraph.children.filter(node => node.localName === "r")) {
       const properties = run.children.find(node => node.localName === "rPr");
       const language = properties?.children.find(node => node.localName === "lang");
-      assert.equal(attr(language, "bidi") ?? "hi-IN", "hi-IN");
+      assert.equal(attr(language, "bidi") ?? "hi-IN", Array.isArray(complex) ? complex[index] : complex);
       const asian = attr(language, "eastAsia") ?? "zh-CN";
       const tag = attr(language, "val") ?? "en-US";
       for (const text of run.children.filter(node => node.localName === "t")) {
@@ -62,14 +62,14 @@ for (const sample of reference.cases) it(`preserves recorded East Asian RTF lang
   const source = fixture(sample.name);
   assert.equal(createHash("sha256").update(source).digest("hex"), sample.sha256);
   const output = await convert(source);
-  assert.deepEqual(await inspect(output), sample.runs);
+  assert.deepEqual(await inspect(output, sample.name === "combined" ? ["ar-SA", "hi-IN"] : "hi-IN"), sample.runs);
   assert.ok(decode(output).includes("Arial;"), "retain the source font, including named language styles");
   assert.ok(!decode(output).includes("Liberation Serif;"));
 });
 
 for (const route of ["file", "async"] as const) it(`exposes scoped East Asian language through ${route}`, async () => {
   const sample = reference.cases.find(row => row.name === "asian-ja-JP-nested")!;
-  assert.deepEqual(await inspect(await convert(fixture(sample.name), route)), sample.runs);
+  assert.deepEqual(await inspect(await convert(fixture(sample.name), route), "hi-IN"), sample.runs);
 });
 
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -99,7 +99,7 @@ it("keeps East Asian locale across paged Unicode text without changing fonts or 
   assert.deepEqual(await inspect(output), [[["é".repeat(8200) + "&<中Z", "fr-FR", "ja-JP"], [" reset ", "fr-FR", "zh-CN"], ["after", "fr-FR", "ja-JP"]]]);
   assert.equal(decode(output).replaceAll("\\langfe1041 ", "\\langfe2052 "), chinese);
   assert.ok(decode(output).includes("\\lang1036 "));
-  assert.ok(!decode(output).includes("\\alang"));
+  assert.ok(decode(output).includes("\\rtlch\\alang1025\\ltrch\\loch "));
 });
 
 for (const attributes of ['style:language-asian="ja"', 'style:language-asian="ja" style:country-asian="none"']) it(`maps an authored regionless East Asian language: ${attributes}`, async () => {
@@ -138,7 +138,7 @@ it("retains an East Asian language on otherwise unformatted Latin text", async (
   const source = createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Japanese" style:family="text"><style:text-properties style:language-asian="ja" style:country-asian="JP"/></style:style></office:automatic-styles><office:body><office:text><text:p>Before <text:span text:style-name="Japanese">Latin</text:span> after</text:p></office:text></office:body></office:document-content>`)
   });
-  assert.deepEqual(await inspect(await convert(source)), [[["Before ", "en-US", "zh-CN"], ["Latin", "en-US", "ja-JP"], [" after", "en-US", "zh-CN"]]]);
+  assert.deepEqual(await inspect(await convert(source), "hi-IN"), [[["Before ", "en-US", "zh-CN"], ["Latin", "en-US", "ja-JP"], [" after", "en-US", "zh-CN"]]]);
 });
 
 it("uses the resolved full East Asian tag without adding an inherited country", async () => {

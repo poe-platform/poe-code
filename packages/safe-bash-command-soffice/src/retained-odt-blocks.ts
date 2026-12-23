@@ -425,7 +425,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const alignments = cell ? new RetainedSpans(storage, signal) : undefined;
     const notes: FootnoteLine[] = [];
     const paragraphFont = await font(element, "paragraph");
-    let {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry} = paragraphFont;
+    let {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry} = paragraphFont;
     // Named paragraph styles own their weight; only unnamed headings use the fallback.
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
@@ -485,10 +485,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let contentControl: RetainedContentControl | undefined, contentControlEnd = -1;
     let formText = false;
     let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
-    let resume: {at: number; first: number; end: number; face: typeof face; size: typeof size; bold: typeof bold; italic: typeof italic; strikeWords: boolean | undefined; underlineWords: boolean | undefined; overlineWords: boolean | undefined; combine: typeof combine; rotation: typeof rotation; emphasis: typeof emphasis; overline: typeof overline; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden; outline: typeof outline; shadow: typeof shadow; relief: typeof relief; autoKerning: typeof autoKerning; characterSpacing: typeof characterSpacing; horizontalScale: typeof horizontalScale; smallCaps: typeof smallCaps; textTransform: typeof textTransform; turkishCase: typeof turkishCase; westernLanguage: typeof westernLanguage; westernCountry: typeof westernCountry; asianLanguage: typeof asianLanguage; asianCountry: typeof asianCountry} | undefined;
+    let resume: {at: number; first: number; end: number; face: typeof face; size: typeof size; bold: typeof bold; italic: typeof italic; strikeWords: boolean | undefined; underlineWords: boolean | undefined; overlineWords: boolean | undefined; combine: typeof combine; rotation: typeof rotation; emphasis: typeof emphasis; overline: typeof overline; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden; outline: typeof outline; shadow: typeof shadow; relief: typeof relief; autoKerning: typeof autoKerning; characterSpacing: typeof characterSpacing; horizontalScale: typeof horizontalScale; smallCaps: typeof smallCaps; textTransform: typeof textTransform; turkishCase: typeof turkishCase; westernLanguage: typeof westernLanguage; westernCountry: typeof westernCountry; asianLanguage: typeof asianLanguage; asianCountry: typeof asianCountry; complexLanguage: typeof complexLanguage; complexCountry: typeof complexCountry} | undefined;
     for (let at = first; at < end || resume; at++) {
       if (at >= end && resume) {
-        ({at, end, face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry} = resume);
+        ({at, end, face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry} = resume);
         resume = undefined;
         if (at >= end) break;
       }
@@ -723,7 +723,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const deletion = name && await deletions.get(name);
           if (deletion?.size) {
             await deletions.set(name!, {position: 0, size: 0});
-            resume = {at: anchor.end + 1, first: deletion.position, end, face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry};
+            resume = {at: anchor.end + 1, first: deletion.position, end, face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry};
             at = deletion.position - 1; end = deletion.position + deletion.size;
           }
           break;
@@ -959,7 +959,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             await alignments.add({position: await storage.append(bytes), size: bytes.length});
           }
           wordStart = true; rawSpace = false;
-          ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry} = await font(paragraph, "paragraph"));
+          ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           if (cell && !presentation) emptyParagraph = {start: length, size, bold, italic,
             family: await families.get(BigInt(paragraph.open)) ?? 0n};
@@ -989,7 +989,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         uri = undefined;
       } else if (token.kind === "start-name" && (await index.name(token.range) === "span" || ruby?.annotation && await index.name(token.range) === "ruby-text")) {
         for await (const span of index.elements(at, end, ["span", "ruby-text"], true, true)) {
-          const resolved = await font(span, "text", {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry});
+          const resolved = await font(span, "text", {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry});
           if (ruby?.annotation && !resolved.hasFontSize && await index.name(span.name) === "ruby-text") resolved.size = (size ?? bodyFontSize) / 2;
           if (emptyParagraph && length === emptyParagraph.start) emptyParagraph = {start: length,
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
@@ -999,7 +999,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if ((await index.token(span.open)).empty) {
             if (hintStart >= 0) portionStart = length;
           } else {
-            const bytes = new Uint8Array(168), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(200), view = new DataView(bytes.buffer);
             view.setFloat64(80, hintStart);
             view.setFloat64(88, hintStart >= 0 ? resolved.namedStyle : 0);
             view.setFloat64(96, namedHint);
@@ -1021,7 +1021,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(120, westernCountry?.position ?? 0); view.setFloat64(128, westernCountry?.size ?? 0);
             view.setFloat64(136, asianLanguage?.position ?? 0); view.setFloat64(144, asianLanguage?.size ?? 0);
             view.setFloat64(152, asianCountry?.position ?? 0); view.setFloat64(160, asianCountry?.size ?? 0);
-            stack = storage.allocate(168); await storage.write(stack, bytes);
+            view.setFloat64(168, complexLanguage?.position ?? 0); view.setFloat64(176, complexLanguage?.size ?? 0);
+            view.setFloat64(184, complexCountry?.position ?? 0); view.setFloat64(192, complexCountry?.size ?? 0);
+            stack = storage.allocate(200); await storage.write(stack, bytes);
             if (view.getFloat64(88)) namedHint = stack;
             automaticFamily ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontFamily;
             // Size is positive; its saved sign retains declaration presence in
@@ -1029,16 +1031,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             sizeHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontSize;
             underlineHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasUnderline;
             strikeHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasStrike;
-            ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry} = resolved);
+            ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase, westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry} = resolved);
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && (await index.name(token.range) === "span" || ruby?.annotation && await index.name(token.range) === "ruby-text") && stack) {
-        const bytes = await storage.read(stack, 168), view = new DataView(bytes.buffer, bytes.byteOffset, 168);
+        const bytes = await storage.read(stack, 200), view = new DataView(bytes.buffer, bytes.byteOffset, 200);
         westernLanguage = view.getFloat64(112) ? {position: view.getFloat64(104), size: view.getFloat64(112)} : undefined;
         westernCountry = view.getFloat64(128) ? {position: view.getFloat64(120), size: view.getFloat64(128)} : undefined;
         asianLanguage = view.getFloat64(144) ? {position: view.getFloat64(136), size: view.getFloat64(144)} : undefined;
         asianCountry = view.getFloat64(160) ? {position: view.getFloat64(152), size: view.getFloat64(160)} : undefined;
+        complexLanguage = view.getFloat64(176) ? {position: view.getFloat64(168), size: view.getFloat64(176)} : undefined;
+        complexCountry = view.getFloat64(192) ? {position: view.getFloat64(184), size: view.getFloat64(192)} : undefined;
         namedHint = view.getFloat64(96);
         // Compare effective byte offsets, after ordinary whitespace collapse.
         // Empty hints carry a boundary, never the discarded font's metrics.
@@ -1241,7 +1245,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = placeholder ? undefined : runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        const formatted = westernLanguage || asianLanguage || endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        const formatted = westernLanguage || asianLanguage || complexLanguage || endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
         if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -1306,14 +1310,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (westernLanguage || pageAdjustment || endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (westernLanguage || asianLanguage || complexLanguage || pageAdjustment || endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const language = westernLanguage ? new TextDecoder().decode(await storage.read(westernLanguage.position, westernLanguage.size)) : undefined;
             const country = westernCountry ? new TextDecoder().decode(await storage.read(westernCountry.position, westernCountry.size)) : undefined;
             const languageAsian = asianLanguage ? new TextDecoder().decode(await storage.read(asianLanguage.position, asianLanguage.size)) : undefined;
             const countryAsian = asianCountry ? new TextDecoder().decode(await storage.read(asianCountry.position, asianCountry.size)) : undefined;
+            const languageComplex = complexLanguage ? new TextDecoder().decode(await storage.read(complexLanguage.position, complexLanguage.size)) : undefined;
+            const countryComplex = complexCountry ? new TextDecoder().decode(await storage.read(complexCountry.position, complexCountry.size)) : undefined;
             const payload = new TextEncoder().encode(JSON.stringify({
               language: language && language !== "none" ? language + (country && country !== "none" ? `-${country}` : "") : undefined,
               languageAsian: languageAsian && languageAsian !== "none" ? languageAsian + (countryAsian && countryAsian !== "none" ? `-${countryAsian}` : "") : undefined,
+              languageComplex: languageComplex && languageComplex !== "none" ? languageComplex + (countryComplex && countryComplex !== "none" ? `-${countryComplex}` : "") : undefined,
               odtPageField: pageAdjustment,
               ruby,
               endnote: endnoteContent,

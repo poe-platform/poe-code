@@ -1,3 +1,4 @@
+import { ashlarLayout, ashlarOutput } from "./ashlar.js";
 import { magickHelp } from "./help.js";
 import { fourierPixelSteps } from "./fourier.js";
 import { MagickDebug } from "./debug.js";
@@ -16406,7 +16407,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 i++;
                 continue;
             }
-            if (ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
+            if (ashlarOutput(writePath) || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
                 const result = yield* writeConvertOutputSteps([...stack], state, writeTemplate, files, signal, analysis);
                 analysis.text += result.stdout;
                 if (result.stdoutBytes) analysis.bytes.push(result.stdoutBytes);
@@ -18823,6 +18824,20 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         const outputTemplate = outSpec;
         if (!state.filenameLiteral) outSpec = expandFilenameProperties(outSpec, stack[0]!.properties, state.optionProperties);
         const filenameExpanded = outSpec !== outputTemplate;
+        const ashlar = ashlarOutput(outSpec);
+        if (ashlar) {
+            const layout = yield* ashlarLayout(stack, ashlar.geometry === undefined ? undefined : parseMagickGeometry(ashlar.geometry), state.resources, false,
+                ["true", "1", "yes", "on"].includes(state.optionProperties?.["ashlar:best-fit"]?.toLowerCase() ?? ""));
+            let canvas: RgbaImage = { ...yield* createSolidRgbaImageSteps(layout.width, layout.height, state.background, true),
+                hasAlpha: state.background.a < 255, bitsPerSample: 16 };
+            for (const tile of layout.tiles) {
+                const image = yield* applyMagickResizeSteps(stack[tile.index]!, `${tile.width}x${tile.height}!`, state.kernel, false, false, false, state.resizeFilter, undefined, true);
+                canvas = yield* applyMagickCompositeLayerSteps(canvas, image, state.composeRaw, tile.x, tile.y, state.composeArgs, signal, 0, true);
+            }
+            stack = [canvas];
+            outSpec = ashlar.path;
+            if (!outSpec.includes(":") && inferOutputFormat(outSpec, "miff").format === "miff") outSpec = `miff:${outSpec}`;
+        }
         const histogramInfo = outSpec.toLowerCase().startsWith("histogram:info:");
         const histogramComment = histogramInfo && state.formatStr === "%c";
         if (histogramInfo) outSpec = outSpec.slice(10);
@@ -21588,7 +21603,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     analysis.debug.coder("Write", path);
                     return stack;
                 }
-                if (ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
+                if (ashlarOutput(path) || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
                     const images = new StoredImageStack(backend.storage, signal, stack);
                     for (let index = 0; index < stack.length; index++) await images.push((await stack.get(index))!);
                     const result = await writeStoredConvertOutput(images, writeState, writeTemplate, input, backend, signal, analysis, true);
@@ -23164,6 +23179,29 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         const outputTemplate = outSpec;
         if (!state.filenameLiteral) outSpec = expandFilenameProperties(outSpec, (await stack.get(0))!.properties, state.optionProperties);
         const filenameExpanded = outSpec !== outputTemplate;
+        const ashlar = ashlarOutput(outSpec);
+        if (ashlar) {
+            const dimensions: { width: number; height: number }[] = [];
+            for (let index = 0; index < stack.length; index++) {
+                const frame = (await stack.get(index))!;
+                dimensions.push({ width: frame.width, height: frame.height });
+            }
+            const layout = await drainIdentifySteps(ashlarLayout(dimensions, ashlar.geometry === undefined ? undefined : parseMagickGeometry(ashlar.geometry), state.resources, true,
+                ["true", "1", "yes", "on"].includes(state.optionProperties?.["ashlar:best-fit"]?.toLowerCase() ?? "")), signal);
+            let canvas: StoredRgbaImage = { ...await createStoredCanvas(layout.width, layout.height, state.background, backend, signal, true),
+                hasAlpha: state.background.a < 255, bitsPerSample: 16 };
+            for (const tile of layout.tiles) {
+                const frame = (await stack.get(tile.index))!;
+                const resized = await resizeStoredMagickImage(frame, backend, magickResizeOptions(frame, `${tile.width}x${tile.height}!`, state.kernel), signal, false, false, false, state.resizeFilter, undefined, true);
+                canvas = await compositeStoredMagick(canvas, resized, backend, signal, tile.x, tile.y, state.composeRaw, state.composeArgs, false, true, false, false, 0, true);
+            }
+            const pages = new StoredImageStack(backend.storage, signal, stack);
+            await pages.push(canvas);
+            stack = pages;
+            image = canvas;
+            outSpec = ashlar.path;
+            if (!outSpec.includes(":") && inferOutputFormat(outSpec, "miff").format === "miff") outSpec = `miff:${outSpec}`;
+        }
         if (outSpec.toLowerCase() === "html:-") {
             image = (await stack.get(0))!;
             const first = new StoredImageStack(backend.storage, signal, stack);

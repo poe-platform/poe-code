@@ -22,6 +22,7 @@ flowchart LR
 | Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
 | Read numbered inputs      | `convert '/frame-%02d.png[0-2]' -depth 8 RGB:/frames.raw`               |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
+| Pack images into a canvas | `magick /first.png /second.png 'ASHLAR:/collage.png[640x480+4+4]'` (canvas size and tile borders) |
 | Read literal text as grayscale pixels | `magick 'STRIMG:Hello' -depth 8 RGBA:/text.raw` (one pixel per UTF-8 byte) |
 | Write a monochrome Sun raster | `magick /input.png -type Bilevel /output.sun` (packed 1-bit pixels) |
 | Write an indexed color Sun raster | `magick /input.png -type Palette /output.sun` (8-bit indices and RGB palette) |

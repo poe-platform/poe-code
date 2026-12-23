@@ -751,7 +751,6 @@ export function encodeImage(
       return { data, format: "bmp", channels: data[options.bmpFormat === "dib" ? 14 : data[14] === 12 ? 24 : 28] === 32 ? 4 : 3 };
     }
     case "tiff": {
-      const orientation = options.orientation ?? img.orientation;
       const data = encodeTiffImage(img, {
         ...(options.tiffBig === undefined ? {} : {tiffBig: options.tiffBig}),
         ...(options.tiffScene === undefined ? {} : {tiffScene: options.tiffScene}),
@@ -768,7 +767,7 @@ export function encodeImage(
         ...(options.tiffCompression === undefined ? {} : {tiffCompression: options.tiffCompression}),
         ...(options.quality === undefined ? {} : {quality: options.quality}),
         ...(options.density === undefined ? {} : {density: options.density}),
-        ...(orientation !== undefined ? { orientation } : {})
+        ...(options.orientation !== undefined ? { orientation: options.orientation } : {})
       });
       return { data, format: "tiff", channels: tiffChannels(options.tiffCompression === "jpeg" ? {...img, hasAlpha: false} : img) };
     }

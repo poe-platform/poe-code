@@ -376,7 +376,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const asianFontPosition = asianFont.length ? await storage.append(asianFont) : 0;
         const bytes = new Uint8Array(102), view = new DataView(bytes.buffer);
         const authoredStrike = await child(definitions, properties, "strike");
-        bytes[101] = authoredStrike ? await enabled(definitions, authoredStrike) ? 2 : 1 : 0;
+        const authoredDoubleStrike = await doubleStrike(definitions, properties);
+        // 0 omitted, 1 off, 2 single, 3 double; dstrike owns the shared item.
+        bytes[101] = authoredDoubleStrike !== undefined ? authoredDoubleStrike ? 3 : 1
+          : authoredStrike ? await enabled(definitions, authoredStrike) ? 2 : 1 : 0;
         bytes[96] = Number(await verticalAlign(definitions, properties) ?? 0n);
         // Zero is omission; one is transparent; higher values retain RGB + 2.
         view.setUint32(97, Number((await runShading(definitions, properties) ?? -1n) + 1n));
@@ -801,7 +804,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           await characterStyles.set(BigInt(content.name.start), BigInt(namedStyle));
           // Keep provenance, even when a direct override equals the style value.
           // Paragraph toggles and double-strike overrides keep their resolved paint.
-          if (body && inheritedSingleStrike !== undefined && !directStrike && directDoubleStrike === undefined && !activeDoubleStrike && !!(active & (1n << 42n)) === inheritedSingleStrike) await characterStyleStrikes.set(BigInt(content.name.start), 1n);
+          if (body && !directStrike && directDoubleStrike === undefined &&
+            (inheritedSingleStrike === undefined ? inheritedDoubleStrike !== undefined
+              : !activeDoubleStrike && !!(active & (1n << 42n)) === inheritedSingleStrike))
+            await characterStyleStrikes.set(BigInt(content.name.start), 1n);
           // A bold paragraph toggles the character value; retain that resolved override.
           if (boldDefined && !paragraphBold && !directBold) await characterStyleBolds.set(BigInt(content.name.start), 1n);
           if (body && (inheritedSpacing !== undefined || directSpacing !== undefined)) await characterStyleSpacings.set(BigInt(content.name.start), directSpacing === undefined ? 1n : 2n);

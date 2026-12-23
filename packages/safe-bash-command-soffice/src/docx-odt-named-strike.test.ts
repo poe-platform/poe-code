@@ -138,8 +138,8 @@ for (const [name, paragraph, named, direct, expected, inherited] of [
   ["paragraph double", "<w:dstrike/>", "<w:strike/>", "", "single", true],
   ["direct double", "", "<w:strike/>", "<w:dstrike/>", "double", false],
   ["direct double off", "", "<w:strike/>", '<w:dstrike w:val="off"/>', "none", false],
-  ["named double", "", "<w:strike/><w:dstrike/>", "", "double", false],
-  ["named double off", "", '<w:strike/><w:dstrike w:val="off"/>', "", "none", false],
+  ["named double", "", "<w:strike/><w:dstrike/>", "", "double", true],
+  ["named double off", "", '<w:strike/><w:dstrike w:val="off"/>', "", "none", true],
   ["direct single replaces double", "", "<w:strike/><w:dstrike/>", "<w:strike/>", "single", false],
   ["direct single off replaces double", "", "<w:strike/><w:dstrike/>", '<w:strike w:val="off"/>', "none", false]
 ] as const) it(`preserves named strike precedence and word underline: ${name}`, async () => {
@@ -157,7 +157,7 @@ for (const [name, paragraph, named, direct, expected, inherited] of [
   assert.equal(result.exitCode, 0, result.stderr);
   const {effect, child, automatic, body} = inspect(files.get("/source.odt")!);
   const common = effect.children[0]!, run = automatic.children[0]!;
-  assert.equal(attr(common, "text-line-through-style"), named.includes('w:val="off"') && !named.includes("dstrike") ? "none" : "solid");
+  assert.equal(attr(common, "text-line-through-style"), named.includes('w:val="off"') ? "none" : "solid");
   assert.equal(attr(run, "text-line-through-type"), inherited ? undefined : expected);
   assert.equal(attr(run, "text-line-through-type") ?? attr(common, "text-line-through-type"), expected);
   assert.equal(child!.children.length, 0);

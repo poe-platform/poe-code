@@ -530,6 +530,16 @@
         "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
       ]
     },
+    "safe-bash-command-sox-wasm#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!**/*.schema-test.ts",
+        "!src/fixtures/**",
+        "$TURBO_ROOT$/packages/safe-bash-media-wasm/scripts/native-build.mjs"
+      ]
+    },
     "safe-bash-command-ffmpeg-wasm#build": {
       "inputs": [
         "$TURBO_DEFAULT$",

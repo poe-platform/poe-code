@@ -165,10 +165,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await yieldTurn(signal);
     if (!("text" in part || "field" in part)) continue;
     if (part.color) await addColor(part.color);
-    if (part.ruby) {
-      if (part.underlineColor) await addColor(part.underlineColor);
-      if (part.highlight) await addColor("FFFF00");
-    }
+    if (part.ruby && part.underlineColor) await addColor(part.underlineColor);
+    if (part.highlight) await addColor("FFFF00");
   }
   await append("}\n");
   // Writer derives paragraph-end and picture-line metrics from the paragraph
@@ -458,7 +456,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}\\fs${(part.size ?? defaultSize) * 2}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
+        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.highlight ? `\\highlight${await colors.get(0xffff00n)}` : ""}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.caps ? "\\caps" : ""}${part.smallCaps ? "\\scaps" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}\\fs${(part.size ?? defaultSize) * 2}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
         if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
           if (part.sequence) instruction = part.formulaFromCache && part.numberFormat === undefined

@@ -443,6 +443,16 @@ function mp3Metadata<T extends ProbeSourceRows>(probe: T, audioInput?: AudioProb
 }
 
 export function* formatFfprobeResultChunks(probe: SyncProbeRows, opts: FfprobeFormatOptions, audioInput?: AudioProbeInput): Generator<string> {
+  const validation = parseWriterOptions(opts.printFormat).format === "xml" ? new StringValidation(opts.printFormat) : undefined;
+  function replaceXmlTags(tags: Record<string, string | MediaProbeText>) {
+    if (!validation) return;
+    const entries = Object.entries(tags);
+    for (const key of Object.keys(tags)) delete tags[key];
+    for (const [key, value] of entries) Object.defineProperty(tags, validation.replace(key), {
+      value: typeof value === "string" ? validation.replace(value) : value,
+      enumerable: true, configurable: true, writable: true
+    });
+  }
   if (opts.findStreamInfo === false) audioInput = undefined;
   probe = mp3Metadata(probe, audioInput);
   const audio = formatQualifiedAudio(probe, opts, audioInput);
@@ -454,11 +464,11 @@ export function* formatFfprobeResultChunks(probe: SyncProbeRows, opts: FfprobeFo
   }
   for (const step of formatProbeSteps(probe, opts)) {
     if (typeof step === "string") { yield step; continue; }
-    if ("tags" in step) continue;
+    if ("tags" in step) { replaceXmlTags(step.tags); continue; }
     if ("text" in step) throw new TypeError("Source text requires asynchronous formatting");
     let index = 0;
     for (const row of step.rows as Iterable<unknown>) for (const part of step.render(row, index++)) {
-      if (typeof part !== "string" && "tags" in part) continue;
+      if (typeof part !== "string" && "tags" in part) { replaceXmlTags(part.tags); continue; }
       if (typeof part !== "string") throw new TypeError("Source text requires asynchronous formatting");
       yield part;
     }

@@ -77,20 +77,27 @@ export class StringValidation {
   readonly mode: string;
   readonly requested: boolean;
   readonly replacement: string;
+  private readonly xml: boolean;
   failed = false;
   constructor(writer: string, private readonly budget?: MediaBudgetTracker) {
-    const { settings } = parseWriterOptions(writer);
+    const { format, settings } = parseWriterOptions(writer);
+    this.xml = format === "xml";
     for (const [key, value] of settings) stringValidationOption(key, value);
     this.requested = settings.has("string_validation") || settings.has("string_validation_replacement");
     this.mode = settings.get("string_validation") ?? "replace";
     this.replacement = settings.get("string_validation_replacement") ?? "�";
+  }
+  private invalid(code: number): boolean {
+    return code >= 0xdc80 && code <= 0xdcff || this.xml && (
+      code < 32 && code !== 9 && code !== 10 && code !== 13 ||
+      code === 0xfffe || code === 0xffff);
   }
   async accepts(...values: Text[]): Promise<boolean> {
     if (this.mode !== "fail") return true;
     for (const value of values) for await (const part of this.text(value)) {
       for (const character of part) {
         const code = character.codePointAt(0)!;
-        if (code >= 0xdc80 && code <= 0xdcff) { this.failed = true; return false; }
+        if (this.invalid(code)) { this.failed = true; return false; }
       }
     }
     return true;
@@ -100,7 +107,7 @@ export class StringValidation {
     let output = "";
     for (const character of text) {
       const code = character.codePointAt(0)!;
-      output += code >= 0xdc80 && code <= 0xdcff ? this.replacement : character;
+      output += this.invalid(code) ? this.replacement : character;
     }
     return output;
   }
@@ -129,7 +136,7 @@ export class StringValidation {
         let start = 0, offset = 0;
         if (this.mode === "replace") for (const character of text) {
           const code = character.codePointAt(0)!;
-          if (code >= 0xdc80 && code <= 0xdcff) {
+          if (this.invalid(code)) {
             yield* this.chunks(text, start, offset);
             for (const part of this.chunks(this.replacement)) {
               yield part;

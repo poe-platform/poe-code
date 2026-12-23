@@ -1,0 +1,58 @@
+[
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "declare BASH_SOURCE=other; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "( declare BASH_SOURCE=other; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\" ); echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { declare BASH_SOURCE=other; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; f; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: declare: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { declare BASH_SOURCE=other; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; g() { f; }; g; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin /dev/stdin>:3:0 1 2\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: declare: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": ":; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "BASH_SOURCE=ignored; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "export BASH_SOURCE=other; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin",
+    "stdin": "declare before=ok BASH_SOURCE=other after=ok; echo \"$?:$before:$after:$BASH_SOURCE\"\n",
+    "status": 0,
+    "stdout": "1:ok:ok:/dev/stdin\n",
+    "stderr": ""
+  }
+]

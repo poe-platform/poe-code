@@ -12053,6 +12053,7 @@ export class Runtime {
                 ? concatShellValues([`(${state.variables[target] || "0"})+(`, shellValueByteLength(value) ? value : "0", ")"], context[valueScope])
                 : concatShellValues([stateMonitor(state)?.values.get(target, state.variables[target] ?? "") ?? state.variables[target] ?? "", value], context[valueScope]);
               await this.assignVariable(state, name, value, context);
+              if (command === "declare" && element.name === "BASH_SOURCE") status = 1;
             }
           }
         } else if (command === "local" || command === "declare") {

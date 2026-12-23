@@ -108,6 +108,15 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
   throw new Error(`Unsupported DOCX ${kind} content: ${name}`);
 }
 
+/** Admit plain inline pictures; effects must never disappear silently. */
+export function validateNotePictureElement(name: string, attributes: Record<string, string | undefined>): void {
+  if (!["drawing", "inline", "extent", "effectExtent", "docPr", "cNvGraphicFramePr", "graphicFrameLocks", "graphic", "graphicData", "pic", "nvPicPr", "cNvPr", "cNvPicPr", "picLocks", "blipFill", "blip", "stretch", "fillRect", "spPr", "xfrm", "off", "ext", "prstGeom", "avLst"].includes(name)
+    || name === "xfrm" && ["rot", "flipH", "flipV"].some(key => ![undefined, "0", "false", "off"].includes(attributes[key]))
+    || ["effectExtent", "fillRect"].includes(name) && ["l", "t", "r", "b"].some(key => ![undefined, "0"].includes(attributes[key]))
+    || name === "prstGeom" && attributes.prst !== "rect")
+    throw new Error(`Unsupported DOCX note picture: ${name}`);
+}
+
 export function validateNoteSetting(name: string, value: string | undefined, kind: "footnote" | "endnote"): void {
   if (name === "numFmt" && ["decimal", "decimalZero", "decimalEnclosedCircle", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter", "chicago"].includes(value ?? "")) return;
   if (kind === "endnote" && name === "numFmt" && value === "none") return;

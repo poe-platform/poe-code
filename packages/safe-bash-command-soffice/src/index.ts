@@ -103,7 +103,7 @@ import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size
 import { docxImageRotation, docxImageRotationMatrix, docxInlineImageMargins } from "./docx-image-rotation.js";
 import { pictureOpacity } from "./pdf-image-opacity.js";
 import { docxImageOpacity } from "./docx-image-opacity.js";
-import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
+import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement, validateNotePictureElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxPdfPageGeometry, sameDocxPageSize, docxPageSizeStartsPage, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
@@ -520,8 +520,31 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       };
       visible(note);
       let markers = 0;
+      const pictures = new Map<XmlElement, {image: Uint8Array; width: number; height: number; margins: {left: number; right: number}}>();
       const visit = (element: XmlElement, parent?: XmlElement) => {
         if (element.localName === "bookmarkStart" || element.localName === "bookmarkEnd") return;
+        if (element.localName === "drawing" && pdf && kind === "endnote") {
+          const validate = (element: XmlElement) => {
+            validateNotePictureElement(element.localName, Object.fromEntries(element.attributes.map(attr => [attr.localName, attr.value])));
+            for (const child of element.children) validate(child);
+          };
+          validate(element);
+          const inline = [...pptxElements(element, "inline")], blips = [...pptxElements(element, "blip")];
+          if (inline.length !== 1 || blips.length !== 1) throw new Error(`Unsupported DOCX ${kind} picture: expected one inline picture`);
+          const id = attribute(blips[0]!, "embed");
+          const relPath = path.slice(0, path.lastIndexOf("/") + 1) + "_rels/" + path.slice(path.lastIndexOf("/") + 1) + ".rels";
+          const relBytes = entries.get(relPath);
+          const relationships = relBytes ? [...pptxElements(parseXml(new TextDecoder().decode(relBytes)), "Relationship")].filter(rel => attribute(rel, "Id") === id) : [];
+          if (!id || relationships.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} image relationship`);
+          const rel = relationships[0]!, target = docxStoryTarget("image", attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"), path);
+          const image = entries.get(target);
+          if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
+          if (![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => image[index] === byte)) throw new Error(`Unsupported DOCX ${kind} picture: expected PNG`);
+          const extent = pptxElements(element, "extent").next().value;
+          pictures.set(element, {image, width: docxImageDimension(extent && attribute(extent, "cx"), 432), height: docxImageDimension(extent && attribute(extent, "cy"), 226.8),
+            margins: {left: attribute(inline[0]!, "distL") === undefined ? docxDefaultInlineDistance : 0, right: attribute(inline[0]!, "distR") === undefined ? docxDefaultInlineDistance : 0}});
+          return;
+        }
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
         if (kind === "footnote" && element.localName === "spacing") for (const attr of element.attributes)
           if (!(parent?.localName === "rPr" ? ["val"] : ["before", "after", "line", "lineRule"]).includes(attr.localName) && attr.namespace !== "http://www.w3.org/2000/xmlns/") validateNoteElement(`spacing:${attr.localName}`, kind);
@@ -617,8 +640,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             const underline = inherited.underline;
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
+              const picture = pictures.get(node);
+              if (picture) {
+                styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, image: {bytes: picture.image, width: picture.width, height: picture.height, margins: picture.margins}});
+                text += "\ufffc";
+                continue;
+              }
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                labelStyle = {noteLabel: true, start: 0, end: marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, size: direct ? size : inherited.noteLabelFonts[kind].size ?? size, ...runMetrics};
+                labelStyle = {noteLabel: true, start: 0, end: marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, size: direct ? size : inherited.noteLabelFonts[kind].size ?? size, ...runMetrics,
+                  ...(inherited.verticalAlign === "superscript" && inherited.noteLabelFonts[kind].size === undefined ? {size: paragraphFont?.size, verticalAlign: undefined} : {})};
                 continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }

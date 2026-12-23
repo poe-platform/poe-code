@@ -2807,7 +2807,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await noteRanges.endpoint(noteXml, element, length, noteMarks, noteStarts);
                   index = element.end; break;
                 }
-                if (name === "drawing" && !pdf && documentBlocks.preserveTextCase) {
+                if (name === "drawing" && (pdf ? kind === "endnote" : documentBlocks.preserveTextCase)) {
                   let inline = 0, blips = 0, width = 432, height = 226.8, id: string | undefined;
                   const margins = {left: docxDefaultInlineDistance, right: docxDefaultInlineDistance};
                   for await (const item of noteXml.elements(element.open + 1, element.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
@@ -2911,6 +2911,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) {
                   markers++; labelRun = properties; labelFamily = Number(await noteFonts?.noteLabels.get(BigInt(element.first)) ?? family); labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(element.name.start)));
+                  // An automatic superscript placeholder uses the note paragraph's label size.
+                  if (kind === "endnote" && !dedicatedSize && (properties >> 48n & 3n) === 1n)
+                    labelRun = (labelRun & ~(2047n << 5n)) | ((await noteRuns?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n) & (2047n << 5n));
                   if (dedicatedColor && !directColor) labelRun = (labelRun & ~(33554431n << 17n)) | dedicatedColor;
                   if (dedicatedSize && !directSize) labelRun = (labelRun & ~(2047n << 5n)) | dedicatedSize;
                   labelComplex = {fontFamilyCs, sizeCs: Number(await noteRuns?.sizesCs.get(BigInt(element.name.start)) ?? 0n) / 2 || undefined,

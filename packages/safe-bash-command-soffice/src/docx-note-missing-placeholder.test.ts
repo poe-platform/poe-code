@@ -76,7 +76,7 @@ for (const kind of ["footnote", "endnote"] as const) for (const mode of ["comman
     ['<w:p><w:r><w:t>Text</w:t></w:r></w:p>', false, "1", false, `DOCX ${kind}s`],
     ['<w:p><w:r><w:t>Text</w:t></w:r></w:p>', true, "2", false, `Missing referenced DOCX ${kind}`],
     ['<w:p><w:r><w:t>Text</w:t></w:r></w:p>', true, "1", true, `Unsupported DOCX ${kind} reference`],
-    ['<w:p><w:r><w:drawing/></w:r></w:p>', true, "1", false, `Unsupported DOCX ${kind} content`],
+    ['<w:p><w:r><w:drawing/></w:r></w:p>', true, "1", false, `Unsupported DOCX ${kind}`],
     ["", true, "1", false, `Invalid DOCX ${kind} marker`]
   ] as const) test(`DOCX ${kind} still rejects ${error} atomically (${mode})`, async () => {
     await convert(fixture(kind, content, relationship, id, custom), mode, error);

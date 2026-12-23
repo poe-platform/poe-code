@@ -6545,13 +6545,13 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const bookmarkIds = new Map<string, number>();
   let relationships = "", linkCount = 0, imageCount = 0;
   const media: Record<string, Uint8Array> = {};
-  const boldRuns = (text: string, styles: DocBlock["styles"]): string | undefined => {
-    if (rtf || !styles?.some(style => style.bold && style.end > style.start)) return undefined;
+  const styledRuns = (text: string, styles: DocBlock["styles"]): string | undefined => {
+    if (rtf || !styles?.some(style => (style.bold || style.italic) && style.end > style.start)) return undefined;
     let runs = "", offset = 0;
     for (const style of styles) {
-      if (!style.bold || style.end <= style.start) continue;
+      if ((!style.bold && !style.italic) || style.end <= style.start) continue;
       if (style.start > offset) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset, style.start))}</w:t></w:r>`;
-      runs += `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
+      runs += `<w:r><w:rPr>${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
       offset = style.end;
     }
     if (offset < text.length) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset))}</w:t></w:r>`;
@@ -6599,7 +6599,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
           offset = style.end;
         }
         content += text(cell.slice(offset));
-        const runs = boldRuns(cell, b.cellStyles?.[rowIndex]?.[column]) ?? `<w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r>`;
+        const runs = styledRuns(cell, b.cellStyles?.[rowIndex]?.[column]) ?? `<w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r>`;
         return `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p>${runs}</w:p></w:tc>`;
       }).join("")}</w:tr>`).join("");
       const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";
@@ -6714,7 +6714,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         if (uri) runs += "</w:hyperlink>";
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
         if (trackedChange) runs += `</w:${trackedChange.kind === "deletion" ? "del" : "ins"}>`;
-      } else runs = boldRuns(text, b.styles) ?? `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
+      } else runs = styledRuns(text, b.styles) ?? `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
       if (rtf && (blocks[block + 1]?.kind === "pageBreak" || blocks[block + 1]?.kind === "columnBreak")) {
         runs += `<w:r><w:br w:type="${blocks[block + 1]!.kind === "columnBreak" ? "column" : "page"}"/></w:r>`;
         block++;

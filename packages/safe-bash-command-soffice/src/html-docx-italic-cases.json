@@ -1,0 +1,158 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "referenceSHA256": "8f6deaefeda152172d83d3ddec33cd613a39fa452180c4d90dbf0d1ff24b2ff3",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "i",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <i>Target</i> After.</p></body></html>",
+    "inputSHA256": "96d691e75a533b3b0a88dc3c7ed6fa040a91b39ccc82201b96ad5ff8eb47f569",
+    "referenceSHA256": "05ee0da51da12ec1de77aec3edcb4946bbd14d63c2c949a130b27e3fd8541a3b",
+    "runs": [
+      {
+        "text": "Before ",
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "italic": true
+      },
+      {
+        "text": " After.",
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "em",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <em>Target</em> After.</p></body></html>",
+    "inputSHA256": "437888ee95822ba423d0236ce68211e777e809b7e0cd52f416c6b9d6a7ffb4b8",
+    "referenceSHA256": "85fe857673d18f599dcb9cee42cd25041e25fe0436cf5c646bd1b6f96eb64e71",
+    "runs": [
+      {
+        "text": "Before ",
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "italic": true
+      },
+      {
+        "text": " After.",
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "css-inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"font-style:italic\">Target</span> After.</p></body></html>",
+    "inputSHA256": "251fe2abead45910865932e3f81093bbea7e339bfe1787e82e629de5743e09cd",
+    "referenceSHA256": "fde04730b5142e3dc0963784aef665b2565deac4490a7527858b060f27a95327",
+    "runs": [
+      {
+        "text": "Before ",
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "italic": true
+      },
+      {
+        "text": " After.",
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "css-paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-style:italic\">Before Target After.</p></body></html>",
+    "inputSHA256": "7184ed7a0dfb7f3d9879a1c70b1896985089a3e4d998eb1e0c9176a4f8958bd2",
+    "referenceSHA256": "9f07305b0bde63163436080118af62300d1e975aa39f7608a52b4737d1578bbd",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "italic": true
+      }
+    ]
+  },
+  {
+    "name": "css-container",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"font-style:italic\"><p>Before Target After.</p></div></body></html>",
+    "inputSHA256": "087c5f3fca46f6617a4300898884ffc72e49ca46d2ff32ef4d15dd98e9123ef9",
+    "referenceSHA256": "9f07305b0bde63163436080118af62300d1e975aa39f7608a52b4737d1578bbd",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "italic": true
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-style:italic\">Before <span style=\"font-style:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "58e2bb3ff28edf4e21d80d3595b5b65f5b7fb0ef57425bd08eee2f02802ab8d8",
+    "referenceSHA256": "4cf584c2d7d05cc6dc92f5509e60294b33814ed191272d56736a9030f062ad5e",
+    "runs": [
+      {
+        "text": "Before ",
+        "italic": true
+      },
+      {
+        "text": "Target",
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "italic": true
+      }
+    ]
+  },
+  {
+    "name": "i-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <i style=\"font-style:normal\">Target</i> After.</p></body></html>",
+    "inputSHA256": "1a68e7094b0494bc0a3ed8bb7e671cd498f9da5b6fb7021cd39caa0ac9a30f16",
+    "referenceSHA256": "2f8c6d5a3cf7f8774e5658ce36751805f84747682db8249f94e6bd13557985c5",
+    "runs": [
+      {
+        "text": "Before ",
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "italic": false
+      },
+      {
+        "text": " After.",
+        "italic": false
+      }
+    ]
+  },
+  {
+    "name": "cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table><tr><td>Before <i>Target</i> After.</td></tr></table></body></html>",
+    "inputSHA256": "23688cdf869a99857d0fe6e252947d1ed76daee84e3cbfa078a2ec8369f3f091",
+    "referenceSHA256": "1978928456ad6a669de20643193c3ebd34f12a882946b942c3873308d2f8eece",
+    "runs": [
+      {
+        "text": "Before ",
+        "italic": false
+      },
+      {
+        "text": "Target",
+        "italic": true
+      },
+      {
+        "text": " After.",
+        "italic": false
+      }
+    ]
+  }
+]

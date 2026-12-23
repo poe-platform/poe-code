@@ -1,3 +1,4 @@
+import { readMagickMetadata as readImageMetadata, readMagickMetadataFromSource as readImageMetadataFromSource } from "./image-raster.js";
 import { createPsdReader } from "@poe-code/image-ast/portable";
 import { createTxtMetadataReader } from "@poe-code/image-ast/portable";
 import { createFloatmapMetadataReader } from "@poe-code/image-ast/portable";
@@ -16,7 +17,7 @@ import { identifyStoredFeatures } from "./identify-features.js";
 import { identifyStoredMoments } from "./identify-moments.js";
 import { decodeFileImage, jpegPalette, pngInputMetadata } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
-import { createNetpbmMetadataReader, createTiffMetadataReader, readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
+import { createNetpbmMetadataReader, createTiffMetadataReader, tryPdfMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";

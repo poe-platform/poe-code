@@ -1,3 +1,4 @@
+import { readMagickMetadata as readImageMetadata, readMagickMetadataFromSource as readImageMetadataFromSource } from "./image-raster.js";
 import { identifyDisplayMetadata } from "./identify-file.js";
 import { PixelStorage } from "./pixel-storage.js";
 import {resolveFusePublicationTarget,statFusePath,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
@@ -8,7 +9,7 @@ import { magickInput, type StoredMagickImage } from "./stored-stack.js";
 import { encodeStoredImage, heifOutputOptions, heifOutputProperties, isRawCoder, pngSourceOptions, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
 import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
-import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
+import { tryPdfMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
 import { PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";

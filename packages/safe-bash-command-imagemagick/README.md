@@ -254,6 +254,11 @@ DJVU input reads local single-page files with a full-size JPEG background (BGjp)
 
 Scitex CT RGB and grayscale inputs accept `SCT:path` or `.sct` filenames, including padded odd-width rows. CMYK and other Scitex record types are unsupported.
 
+Utah RLE input accepts `RLE:path` or files recognized by their signature. The supported
+profile has three 8-bit color planes, no background or colormap, and full rows encoded
+with SetColor, ByteData and SkipLines. Rows are assembled in native bottom-to-top order.
+Other opcodes, alpha, colormaps and RLE output are unsupported.
+
 AVS input and output (`image.avs` or `avs:image`) use big-endian dimensions followed by
 8-bit alpha, red, green and blue samples, preserving transparent pixel colors.
 Conversion and identification read concatenated frames with bounded retained reads.

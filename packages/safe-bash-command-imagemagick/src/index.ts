@@ -1,3 +1,4 @@
+import { readMagickMetadata as readImageMetadata, readMagickMetadataFromSource as readImageMetadataFromSource } from "./image-raster.js";
 import { inlinePngInput } from "./inline-input.js";
 import { ashlarLayout, ashlarOutput } from "./ashlar.js";
 import { magickHelp } from "./help.js";
@@ -183,7 +184,7 @@ import {
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { getImageProperty, resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type RetainedImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
+import { getImageProperty, resolveMagickPageGeometry, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type RetainedImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
 
 import { combineMetaPixelSteps, type MetaChannels } from "./combine-meta.js";
 import { negateMetaPixelSteps } from "./negate-meta.js";
@@ -9037,7 +9038,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
 
 const singleImageOutputFormats = new Set<ImageFormat>(["jbig", "sf3", "cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
-const unavailableOutputFormats = new Set(["dxt5", "jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl", "jng"]);
+const unavailableOutputFormats = new Set(["rle", "dxt5", "jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl", "jng"]);
 
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; inline?: boolean; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);
@@ -9077,7 +9078,7 @@ function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFor
 const unavailableInputFormats = new Set(["cal", "cals", "jp2", "j2k", "j2c", "jpc", "jpm", "jxl", "jng"]);
 
 function isInputCoder(coder: string): boolean {
-    return coder.toLowerCase() === "mask" || unavailableInputFormats.has(coder.toLowerCase()) || extToImageFormat(coder) !== undefined;
+    return coder.toLowerCase() === "rle" || coder.toLowerCase() === "mask" || unavailableInputFormats.has(coder.toLowerCase()) || extToImageFormat(coder) !== undefined;
 }
 
 function extToImageFormat(ext: string): ImageFormat | undefined {
@@ -9281,6 +9282,9 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
 }
 
 function validateInputFilenameFormat(token: string, metadata: ImageMetadata | undefined): void {
+    if (token.toLowerCase().startsWith("rle:") && (metadata as MagickImage | undefined)?.[magickInput]?.inputFormat !== "RLE") {
+        throw new Error("improper image header for RLE input");
+    }
     // MASK reads MIFF pixels; it does not auto-detect arbitrary image formats.
     if (token.toLowerCase().startsWith("mask:") && metadata?.format !== "miff") {
         throw new Error("improper image header for MIFF input");
@@ -10563,12 +10567,16 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             yield* flush();
             continue;
         }
-        const requestedCoder = prefix === "mask" ? "miff" : colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
+        const requestedCoder = prefix === "rle" ? "rle" : prefix === "mask" ? "miff" : colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
         const dxt5InputFormat = baseInPath.toLowerCase().startsWith("dxt5:") || (!requestedCoder && baseInPath.toLowerCase().endsWith(".dxt5")) ? "DXT5" : undefined;
         const sunInputFormat = baseInPath.toLowerCase().startsWith("ras:") || (!requestedCoder && baseInPath.toLowerCase().endsWith(".ras")) ? "RAS" : undefined;
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra", "rgb565", "yuv", "uyvy", "pal", "mono", "map", "r", "g", "b", "a", "o", "c", "m", "y", "k"] as const)
             .find(coder => baseInPath.toLowerCase().startsWith(`${coder}:`) || (coder.length > 1 && colon < 0 && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const validateCoder = (metadata: ImageMetadata) => {
+            if (requestedCoder === "rle") {
+                validateInputFilenameFormat(parsed.baseToken, metadata);
+                return;
+            }
             if (!requestedCoder || rawCoder && readState.hasSize) return;
             if (isRawCoder(requestedCoder) || requestedCoder === "mono" || requestedCoder === "map") {
                 if (metadata.format === "raw") return;

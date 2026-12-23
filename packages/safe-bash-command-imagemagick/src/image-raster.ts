@@ -1,7 +1,20 @@
-import { decodeWebpToStorage, decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
+import { rleMetadata, rlePixelSteps } from "./rle-input.js";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { readImageMetadata, readImageMetadataFromSource, decodeWebpToStorage, decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
 import { magickInput } from "./stored-stack.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HueMetadata } from "./colorspace-hue.js";
+
+export function readMagickMetadata(bytes: Uint8Array, options?: SharpInputOptions): ImageMetadata {
+    return rleMetadata(bytes, bytes.length, options) ?? readImageMetadata(bytes, options);
+}
+
+export async function readMagickMetadataFromSource(...args: Parameters<typeof readImageMetadataFromSource>): ReturnType<typeof readImageMetadataFromSource> {
+    const [source, signal, options] = args;
+    signal.throwIfAborted();
+    return rleMetadata(await source.read(0, Math.min(16, source.size), { signal }), source.size, options)
+        ?? readImageMetadataFromSource(...args);
+}
 
 /** Native JPEG reads retain all 256 gray entries, including unused shades. */
 export function jpegPalette<T extends Pick<ImageMetadata, "format" | "channels">>(image: T): T {
@@ -28,6 +41,23 @@ export function pngInputMetadata<T extends ImageMetadata & Pick<HueMetadata, "ma
 
 /** Raster file adapters keep PDF indexes and pixels in the caller's storage. */
 export async function decodeFileImage(source: ImageByteSource, storage: ImageByteStorage, filesystem: FuseFileSystem, cwd: string, signal: AbortSignal, options: SharpInputOptions, webpMetadata?: ImageMetadata): Promise<StoredRgbaImage> {
+    const metadata = rleMetadata(await source.read(0, Math.min(16, source.size), { signal }), source.size, options);
+    if (metadata) {
+        const position = storage.allocate(metadata.width * metadata.height * 4);
+        const steps = rlePixelSteps(metadata.width, metadata.height, source.size);
+        let next = steps.next();
+        while (!next.done) {
+            await yieldTurn(signal);
+            const step = next.value;
+            if ("samples" in step) {
+                const bytes = await storage.read(position + step.position, step.samples.length * 4, { signal });
+                for (let i = 0; i < step.samples.length; i++) { bytes[i * 4 + step.channel] = step.samples[i]!; bytes[i * 4 + 3] = 255; }
+                await storage.write(position + step.position, bytes, { signal });
+                next = steps.next(new Uint8Array());
+            } else next = steps.next(await source.read(step.position, step.length, { signal }));
+        }
+        return { ...metadata, position };
+    }
     try {
         const image = pngInputMetadata(jpegPalette(webpMetadata && !options.raw && !options.text && !options.create
             ? await decodeWebpToStorage(source, storage, signal, options, webpMetadata)
@@ -76,6 +106,20 @@ function roundExrSamples(samples: Float32Array, data: Uint8Array, data16?: Uint1
 }
 
 export function decodeMagickImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
+    const metadata = rleMetadata(bytes, bytes.length, options);
+    if (metadata) {
+        const data = new Uint8Array(metadata.width * metadata.height * 4);
+        const steps = rlePixelSteps(metadata.width, metadata.height, bytes.length);
+        let next = steps.next();
+        while (!next.done) {
+            const step = next.value;
+            if ("samples" in step) {
+                for (let i = 0; i < step.samples.length; i++) { data[step.position + i * 4 + step.channel] = step.samples[i]!; data[step.position + i * 4 + 3] = 255; }
+                next = steps.next(new Uint8Array());
+            } else next = steps.next(bytes.subarray(step.position, step.position + step.length));
+        }
+        return { ...metadata, data };
+    }
     const image = pngInputMetadata(jpegPalette(decodeImage(bytes, options)));
     // Native WBMP/OTB admission compares each dimension with the entire file size.
     if ((image.format === "wbmp" || image.format === "otb") && (image.width > bytes.length || image.height > bytes.length)) throw new Error("insufficient image data in file");

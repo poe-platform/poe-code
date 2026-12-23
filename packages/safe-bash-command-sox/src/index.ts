@@ -684,21 +684,28 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           await readInput(input);
         }
         for (let position = 0; position < effectArgs.length; position++) {
-          if (effectArgs[position] !== "noisered") continue;
+          const effect = effectArgs[position];
+          if (effect !== "noisered" && effect !== "fir") continue;
+          if (effect === "fir") {
+            let end = position + 1;
+            while (end < effectArgs.length && !effects.has(effectArgs[end]!) &&
+              ![":", "newfile", "restart"].includes(effectArgs[end]!)) end++;
+            if (end - position !== 2) continue;
+            if (effectArgs[position + 1] === "-") throw new Error("fir stdin coefficients are unsupported");
+          }
           const next = effectArgs[position + 1];
           const name = next && !effects.has(next) && ![":", "newfile", "restart"].includes(next)
             ? effectArgs[++position]! : "-";
           if (name === "-" && files.some((file) => file.name === "-"))
             throw new Error("stdin already in use by audio input");
-          processing.noiseProfiles ??= new Map();
-          if (processing.noiseProfiles.has(name)) continue;
-          if (inputFiles + processing.noiseProfiles.size >= limits.maxFiles)
-            throw new Error("Input file limit exceeded");
+          const sources = effect === "fir" ? processing.firFiles ??= new Map() : processing.noiseProfiles ??= new Map();
+          if (sources.has(name)) continue;
+          if (++inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
           const data = await readAudio(context, name, limits.maxInputBytes - total, memory);
           total += data.length;
           context.inputBudget?.check(total);
           // Keep the original bytes; processing charges parsing before decoding.
-          processing.noiseProfiles.set(name, data);
+          sources.set(name, data);
         }
         if (output.name === "-n") output.options.type = "null";
         const nullOptions = files[0]?.name === "-n" ? files[0].options : {};
@@ -714,6 +721,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         );
         inputs.length = 0;
         processing.noiseProfiles?.clear();
+        processing.firFiles?.clear();
         memory.release();
         if (output.name === "-" && result.profiles.some((profile) => profile.name === "-"))
           throw new Error("stdout already in use by audio output");

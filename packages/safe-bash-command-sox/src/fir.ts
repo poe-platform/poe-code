@@ -4,14 +4,42 @@ import { numeric } from "./parameters.js";
 
 export function firAudio(
   pcm: PcmAudio,
-  args: readonly string[],
+  args: readonly string[] | Uint8Array,
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
   signal?: AbortSignal,
   memory = new AudioMemory()
 ): PcmAudio {
+  if (args instanceof Uint8Array) {
+    // Count before allocating taps; scan again to fill the admitted tap buffer
+    // without retaining a second array of coefficients or token strings.
+    charge(args.length * 2);
+    const releaseText = memory.reserve(args.length * 4);
+    try {
+      const text = new TextDecoder().decode(args);
+      let offset = 0;
+      const next = () => {
+        let start = -1;
+        while (offset < text.length) {
+          if (offset % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
+          const code = text.charCodeAt(offset++);
+          if (code === 32 || (code >= 9 && code <= 13)) {
+            if (start >= 0) return text.slice(start, offset - 1);
+          } else if (start < 0) start = offset - 1;
+        }
+        return start < 0 ? undefined : text.slice(start);
+      };
+      let count = 0;
+      while (next() !== undefined) count++;
+      if (!count) throw new Error("Missing fir coefficients");
+      offset = 0;
+      return convolve(pcm, count, () => numeric(next(), "fir coefficient"), check, charge, signal, memory);
+    } finally {
+      releaseText();
+    }
+  }
   // SoX treats zero/one operand as stdin/a coefficient file, not inline taps.
-  if (args.length < 2) throw new Error("fir requires at least two inline coefficients; coefficient files and stdin are unsupported");
+  if (args.length < 2) throw new Error("fir requires inline coefficients or a coefficient file; stdin is unsupported");
   return convolve(pcm, args.length, (tap) => numeric(args[tap], "fir coefficient"), check, charge, signal, memory);
 }
 

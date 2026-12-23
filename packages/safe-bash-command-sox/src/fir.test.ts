@@ -58,8 +58,8 @@ it.each([
   expect(decodePcm(result.bytes).channels.map((channel) => Array.from(channel))).toEqual(expected);
 });
 
-it.each([[], [".5"], ["coefficients.txt"], ["0", "NaN"], ["0", "Infinity"], ["0", ""]])(
-  "rejects unsupported file/stdin forms and invalid coefficients: %j", async (...args) => {
+it.each([[], ["-"], ["0", "NaN"], ["0", "Infinity"], ["0", ""]])(
+  "rejects unsupported stdin forms and invalid coefficients: %j", async (...args) => {
     const result = await run(["fir", ...args]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("fir");

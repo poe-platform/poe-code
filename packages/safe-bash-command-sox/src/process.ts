@@ -52,6 +52,7 @@ export interface ProcessingOptions {
   memory?: AudioMemory;
   progress?: boolean;
   noiseProfiles?: Map<string, Uint8Array>;
+  firFiles?: Map<string, Uint8Array>;
   signal?: AbortSignal;
   checkBudget?: () => void;
   combine?: CombineMode;
@@ -337,7 +338,9 @@ export function processAudio(
         pcm = sincAudio(pcm, effectArgs(), bound, charge, options.signal, memory);
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
-        pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal, memory);
+        const values = effectArgs();
+        pcm = firAudio(pcm, values.length === 1 ? options.firFiles?.get(values[0]!) ?? values : values,
+          bound, charge, options.signal, memory);
       } else if (effect === "noisered") {
         const values = effectArgs();
         if (values.length > 2) throw new Error("Invalid noisered arguments");

@@ -574,8 +574,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           await append(escape(decoder.decode(), true) + '"}{\\fldrslt ');
         }
       }
-      if ("text" in part && (part.section || part.sectionPages)) {
-        const field = (part.section ?? part.sectionPages)!;
+      if ("text" in part && (part.noteref || part.section || part.sectionPages)) {
+        const field = (part.noteref ?? part.section ?? part.sectionPages)!;
         await append(field.end ? "}}" : `{\\field{\\*\\fldinst ${escape(field.instruction)}}{\\fldrslt `);
         continue;
       }

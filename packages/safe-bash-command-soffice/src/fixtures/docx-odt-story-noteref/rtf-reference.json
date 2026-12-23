@@ -1,0 +1,46 @@
+[
+  {
+    "name": "footnote-header-simple-matched",
+    "kind": "footnote",
+    "story": "header",
+    "inputSHA256": "4854ce281a4ad3a4392e8d287cb6d217858aae756045ee65b067d86630e425b5",
+    "outputSHA256": "5b5e8362d9e2bfeb482cdb37a9f01e2c20d56f9814d6312c7a86ba4e702afbfb",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}",
+    "rereadSHA256": "1309e8a22d41dd13b7e2c37429c7c8c0bbdfa7ecb34d794b170c09d74a1897e9",
+    "rereadInstruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  },
+  {
+    "name": "footnote-footer-complex-matched",
+    "kind": "footnote",
+    "story": "footer",
+    "inputSHA256": "af41adcd7c82379261a15187211bff83a2b28e247cd552eaf0acdc14bfa0cae5",
+    "outputSHA256": "d7993cf5768c80a6c555a223c66e42826f2245b4865633b9e4af2cb97c0c4430",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}",
+    "rereadSHA256": "5a8a7a6f2d3255db1d2c26df0b098d9b4b7c14decba4645b4e7bcb1487c4ced3",
+    "rereadInstruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  },
+  {
+    "name": "endnote-header-simple-matched",
+    "kind": "endnote",
+    "story": "header",
+    "inputSHA256": "1f371050993658cfb479c2f5832b206cd9f3ed4f6df04e479284c5387798faec",
+    "outputSHA256": "d8f9c1a7b59d80c7b73636be65195c411adecc2ee7134835b8fcd61532e5493b",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}",
+    "rereadSHA256": "63e8049016824bf75cb8982fc798c3506fa3ef5ec88d890bf2f3da371e3d1472",
+    "rereadInstruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  },
+  {
+    "name": "endnote-footer-complex-matched",
+    "kind": "endnote",
+    "story": "footer",
+    "inputSHA256": "1f042be0cbea895fd3bce23ac4e944c4b33435564bc84e701566fcc7bd16d205",
+    "outputSHA256": "73e302d9a75101a4d485b3481884d3d35c3e8b93844895bca12168b806b98a01",
+    "field": "{\\field{\\*\\fldinst {NOTEREF NoteOne \\\\h}{\\loch\\fs24\\loch\n}}{\\fldrslt\\plain {77}{\\loch\\fs24\\loch\n}}}",
+    "rereadSHA256": "2500eb82c96abdacb5e4d843ef24b6e8489eec2f66afa15d7fe480a89aeccdc4",
+    "rereadInstruction": "NOTEREF NoteOne \\h",
+    "text": "See note 77 here."
+  }
+]

@@ -1,5 +1,6 @@
 import { decodePixToStorage } from "./pix-input.js";
 import { isSf3Bytes, decodeSf3ToStorage } from "./sf3-input.js";
+import { decodeSctToStorage } from "./sct-input.js";
 import { decodeCutToStorage } from "./cut-input.js";
 import { decodeTimToStorage } from "./tim-input.js";
 import { isMatBytes, decodeMatToStorage } from "./mat-input.js";
@@ -71,6 +72,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(options?.format === "rgf")return decodeRgfToStorage;
  if(options?.format === "mat")return decodeMatToStorage;
  if(options?.format === "avs")return decodeAvsToStorage;
+ if(options?.format === "sct")return decodeSctToStorage;
  if(options?.format === "cut")return decodeCutToStorage;
  if(options?.format === "tim")return decodeTimToStorage;
  if(options?.format === "hrz")return decodeHrzToStorage;

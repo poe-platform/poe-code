@@ -1,5 +1,6 @@
 import { readPixMetadata, decodePixImage } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata, decodeSf3Image } from "./sf3-input.js";
+import { readSctHeader, decodeSctImage } from "./sct-input.js";
 import { readCutHeader, decodeCutImage } from "./cut-input.js";
 import { readTimHeader, decodeTimImage } from "./tim-input.js";
 import { isMatBytes, readMatEntry, decodeMatImage } from "./mat-input.js";
@@ -290,6 +291,7 @@ export function readImageMetadata(
     case "rgf": meta = readRgfHeader(bytes); break;
     case "mat": meta = readMatEntry(bytes, options).metadata; break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
+    case "sct": meta = readSctHeader(bytes, bytes.length, options); break;
     case "cut": meta = readCutHeader(bytes, bytes.length, options); break;
     case "tim": meta = readTimHeader(bytes, bytes.length, options).metadata; break;
     case "hrz": meta = readHrzMetadata(bytes.length, options); break;
@@ -566,6 +568,7 @@ export function decodeImage(
     case "rgf": decoded = decodeRgfImage(bytes, options); break;
     case "mat": decoded = decodeMatImage(bytes, options); break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
+    case "sct": decoded = decodeSctImage(bytes, options); break;
     case "cut": decoded = decodeCutImage(bytes, options); break;
     case "tim": decoded = decodeTimImage(bytes, options); break;
     case "hrz": decoded = decodeHrzImage(bytes, options); break;

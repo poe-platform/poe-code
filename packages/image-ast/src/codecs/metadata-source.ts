@@ -1,5 +1,6 @@
 import { readPixMetadata } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata } from "./sf3-input.js";
+import { readSctHeader } from "./sct-input.js";
 import { readCutHeader } from "./cut-input.js";
 import { readTimHeader } from "./tim-input.js";
 import { isMatBytes, readMatFromSource } from "./mat-input.js";
@@ -91,6 +92,10 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(options?.format === "avs") {
   const {metadata}=await readAvsFromSource(source,signal,options);
   checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;
+ }
+ if(options?.format === "sct") {
+  const header=await source.read(0,Math.min(1080,source.size),{signal});signal.throwIfAborted();
+  return readSctHeader(header,source.size,options);
  }
  if(options?.format === "cut") {
   const header=await source.read(0,Math.min(6,source.size),{signal});signal.throwIfAborted();

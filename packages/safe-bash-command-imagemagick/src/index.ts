@@ -9903,6 +9903,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "clippath") {
                 return { exitCode: 0, stdout: "ObjectBoundingBox\nUserSpace\nUserSpaceOnUse\n", stderr: "" };
             }
+            if (listType === "illuminant") {
+                return { exitCode: 0, stdout: "A\nB\nC\nD50\nD55\nD65\nD75\nE\nF2\nF7\nF11\n", stderr: "" };
+            }
             if (listType === "intensity") {
                 return {
                     exitCode: 0,

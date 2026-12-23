@@ -8,5 +8,9 @@ export function encodedText(bytes: Uint8Array, options: string | undefined): Uin
   if (!encoding || !["LF", "CRLF", "CR"].includes(newline)) throw new Error("Unsupported Text (encoded) charset or line ending");
   let text = new TextDecoder().decode(bytes).replaceAll("\r\n", "\n").replaceAll("\r", "\n");
   if (newline !== "LF") text = text.replaceAll("\n", newline === "CRLF" ? "\r\n" : "\r");
+  // Writer substitutes only punctuation unavailable in the selected encoding.
+  if (encoding === "1" || encoding === "12") text = text.replaceAll("‐", "-").replaceAll("‑", "-");
+  if (encoding === "12") text = text.replaceAll("–", "-").replaceAll("—", "-")
+    .replaceAll("‘", "'").replaceAll("’", "'").replaceAll("“", '"').replaceAll("”", '"');
   return starCalcCsvEncoder(encoding).encode(encoding === "76" ? "\uFEFF" + text : text);
 }

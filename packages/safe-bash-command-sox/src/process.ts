@@ -413,7 +413,7 @@ export function processAudio(
           pcm, effectArgs(), check, charge, options.signal, memory);
       } else if (effect === "vad") {
         checkWavOutput(0, pcm.channels.length, 0);
-        pcm = vadAudio(pcm, effectArgs(), bound, charge, options.signal);
+        pcm = vadAudio(pcm, effectArgs(), bound, charge, options.signal, memory);
       } else if (effect === "silence") {
         const result = silenceAudio(pcm, effectArgs(), check, charge, options.signal, memory);
         pcm = result.pcm;

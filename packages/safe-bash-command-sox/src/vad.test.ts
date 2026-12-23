@@ -63,11 +63,10 @@ it("drops digital silence after measurement and boot boundaries without a tail",
   expect(decodePcm(result.bytes)).toEqual({ sampleRate: 16000, channels: [new Float64Array(0)] });
 });
 
-it("rejects unimplemented voice detection at the first measurement instead of dropping audio", async () => {
+it("drops a constant stereo signal during noise boot", async () => {
   const result = await run(["vad"], {}, [new Float64Array(1600), new Float64Array(1600).fill(.25)]);
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("vad supports only digital silence or audio shorter than the first measurement");
-  expect(encodeWav).not.toHaveBeenCalled();
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(decodePcm(result.bytes)).toEqual({ sampleRate: 16000, channels: [new Float64Array(0), new Float64Array(0)] });
 });
 
 it.each([["-t", "0"], ["-m", ".01"], ["-p", "1"], ["7"]])("rejects unsupported VAD options: %j", async (...args) => {

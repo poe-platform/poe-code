@@ -6,7 +6,7 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
-import recorded from "./fixtures/rtf-odd-sections.json" with {type: "json"};
+import recorded from "./fixtures/rtf-section-parity.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const filter = (skip?: boolean) => skip === undefined ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify({IsSkipEmptyPages: {type: "boolean", value: skip}})}`;
@@ -39,7 +39,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
 for (const route of ["command", "sync"] as const)
 for (const sample of recorded.cases)
 for (const [option, expected] of Object.entries(sample.pdf))
-it(`matches recorded RTF odd-section pagination: ${sample.name}, ${option} (${route})`, async () => {
+it(`matches recorded RTF section pagination: ${sample.name}, ${option} (${route})`, async () => {
   const input = encode(sample.rtf);
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const pdf = PdfDocument.load(await convert(input, route, filter(option === "default" ? undefined : option === "-skip-empty")));
@@ -60,14 +60,15 @@ it(`matches recorded RTF odd-section pagination: ${sample.name}, ${option} (${ro
   }
 });
 
-for (const route of ["file", "async"] as const) it(`honors odd starts through the ${route} PDF wrapper`, async () => {
-  const pdf = PdfDocument.load(await convert(encode(recorded.cases[0]!.rtf), route, filter(false)));
-  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText().trim()), ["First section.", "", "Second section."]);
+for (const route of ["file", "async"] as const) it(`honors even starts through the ${route} PDF wrapper`, async () => {
+  const sample = recorded.cases.find(c => c.name === "docx-even-after-two")!;
+  const pdf = PdfDocument.load(await convert(encode(sample.rtf), route, filter(false)));
+  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText().trim()), sample.pdf["-keep-empty"]!.map(page => page.text));
 });
 
 for (const route of ["command", "async"] as const)
-for (const name of ["odt-odd", "odt-odd-after-two"])
-it(`preserves odd-page ODT masters and editable PDF rereads: ${name} (${route})`, async () => {
+for (const name of ["odt-odd", "odt-odd-after-two", "odt-even", "odt-even-after-two"])
+it(`preserves parity-specific ODT masters and editable PDF rereads: ${name} (${route})`, async () => {
   const sample = recorded.cases.find(c => c.name === name)!;
   const output = await convert(encode(sample.rtf), route, "odt");
   const parts = readZipArchiveEntries(output);
@@ -79,9 +80,9 @@ it(`preserves odd-page ODT masters and editable PDF rereads: ${name} (${route})`
   const master = styles.find(n => n.name === "style:master-page" && attr(n, "style:name") === attr(paragraphStyle, "style:master-page-name"))!;
   assert.ok(master, "incoming paragraph must select its own master");
   const layout = styles.find(n => n.name === "style:page-layout" && attr(n, "style:name") === attr(master, "style:page-layout-name"))!;
-  assert.equal(attr(layout, "style:page-usage"), "right");
+  assert.equal(attr(layout, "style:page-usage"), name.includes("even") ? "left" : "right");
   const follow = styles.find(n => n.name === "style:master-page" && attr(n, "style:name") === attr(master, "style:next-style-name"))!;
-  assert.ok(follow, "odd first page must return to an ordinary master");
+  assert.ok(follow, "parity-specific first page must return to an ordinary master");
   const followLayout = styles.find(n => n.name === "style:page-layout" && attr(n, "style:name") === attr(follow, "style:page-layout-name"))!;
   assert.equal(attr(followLayout, "style:page-usage"), undefined);
   for (const skip of [false, true]) {
@@ -98,11 +99,20 @@ it(`keeps repeated odd starts and SECTD resets independent (${route}, ${control}
   assert.deepEqual(Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText().trim()), expected);
 });
 
+for (const route of ["command", "sync"] as const)
+for (const [control, expected] of [["\\sbkeven", ["First", "Second", "", "Third"]], ["\\sbkodd", ["First", "Second", "Third"]], ["", ["First", "Second", "Third"]], ["\\sbknone", ["First", "Second\nThird"]]] as const)
+it(`keeps repeated even starts and SECTD resets independent (${route}, ${control})`, async () => {
+  const input = encode(String.raw`{\rtf1 First\par\sect\sectd\sbkeven Second\par\sect\sectd${control} Third\par}`);
+  const pdf = PdfDocument.load(await convert(input, route, filter(false)));
+  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText().trim()), expected);
+});
+
+for (const parity of ["odd", "even"] as const)
 for (const failure of ["output limit", "cancel", "publish"] as const)
-it(`keeps odd-section PDF output atomic and releases scratch storage on ${failure}`, async t => {
+it(`keeps ${parity}-section PDF output atomic and releases scratch storage on ${failure}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(failure);
   t.after(() => backing.destroy());
-  const input = encode(recorded.cases[0]!.rtf), saved = encode("previous PDF"), scratch = new Set<unknown>();
+  const input = encode(recorded.cases.find(c => c.name === `docx-${parity}-after-two`)!.rtf), saved = encode("previous PDF"), scratch = new Set<unknown>();
   await writeFuseFile(backing, "/input.rtf", input); await writeFuseFile(backing, "/input.pdf", saved);
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},

@@ -619,6 +619,464 @@
           }
         ]
       }
+    },
+    {
+      "name": "docx-even",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\sect\\sectd\\sbkeven\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "6542eed37983a50ce93be70e9a5b48b0526b7c59a2e27aceb353d63cdadb85aa",
+      "pdf": {
+        "default": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          }
+        ],
+        "-keep-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          }
+        ],
+        "-skip-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "docx-even-after-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\page First continuation.\\sect\\sectd\\sbkeven\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "6c2048946fd2d1c25a880cdcbc1d1805694d036d65ba18f84f52effaecd0a1c9",
+      "pdf": {
+        "default": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First continuation.",
+            "lines": [
+              {
+                "text": "First continuation.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          }
+        ],
+        "-keep-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First continuation.",
+            "lines": [
+              {
+                "text": "First continuation.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "",
+            "lines": []
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          }
+        ],
+        "-skip-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First continuation.",
+            "lines": [
+              {
+                "text": "First continuation.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 82.70001220703125
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "odt-even",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\sect\\sectd\\sbkeven\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "eb8171d6ec55c2d642b942f53c3aecfbecd65bb586932f8f204bdccb3ad8499e",
+      "pdf": {
+        "default": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          }
+        ],
+        "-keep-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          }
+        ],
+        "-skip-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "odt-even-after-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\page First continuation.\\sect\\sectd\\sbkeven\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "0c18034034c6a47c06df6b9bba48358492ee9afb461af02ae945a2d6e792db73",
+      "pdf": {
+        "default": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First continuation.",
+            "lines": [
+              {
+                "text": "First continuation.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          }
+        ],
+        "-keep-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First continuation.",
+            "lines": [
+              {
+                "text": "First continuation.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "",
+            "lines": []
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          }
+        ],
+        "-skip-empty": [
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First section.",
+            "lines": [
+              {
+                "text": "First section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "First continuation.",
+            "lines": [
+              {
+                "text": "First continuation.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          },
+          {
+            "size": [
+              612.0,
+              792.0
+            ],
+            "text": "Second section.",
+            "lines": [
+              {
+                "text": "Second section.",
+                "baseline": 67.9000244140625
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

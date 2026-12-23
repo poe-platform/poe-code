@@ -37,6 +37,7 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
         let value = "";
         for await (const bytes of styles.xml.value(usage, true)) value += new TextDecoder().decode(bytes);
         if (value === "right") size.sectionType = "oddPage";
+        else if (value === "left") size.sectionType = "evenPage";
       }
       break;
     }

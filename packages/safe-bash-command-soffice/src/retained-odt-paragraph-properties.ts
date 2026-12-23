@@ -142,7 +142,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
           const master = await key(owner, style, "master-page-name");
           if (master?.size) {
             const layout = await pageLayout?.(master);
-            masterBreak = layout ? layout.size.sectionType === "oddPage" ? 2n : 1n : 0n;
+            masterBreak = layout ? layout.size.sectionType === "oddPage" ? 2n : layout.size.sectionType === "evenPage" ? 3n : 1n : 0n;
           }
         }
         background ??= direct.background;
@@ -184,6 +184,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {box, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
+    return {box, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
   };
 }

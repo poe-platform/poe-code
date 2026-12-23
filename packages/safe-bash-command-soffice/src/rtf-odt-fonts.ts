@@ -120,7 +120,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       if (block.kind === "pageBreakBefore" && block.pageSize) {
         pendingSection = `RtfSection${sectionPages.size + 1}`;
         sectionPages.set(pendingSection, block.pageSize);
-        if (block.pageSize.sectionType === "oddPage") pendingSection += "First";
+        if (block.pageSize.sectionType === "oddPage" || block.pageSize.sectionType === "evenPage") pendingSection += "First";
       } else if (block.kind === "pageBreak") {
         if (!bodyParts.length || pendingBreak) bodyParts.push(pendingBreak);
         pendingBreak = true;
@@ -747,9 +747,9 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     const footerHeight = footer ? Math.max(minimumStoryHeight, pageMargins!.bottom - pageMargins!.footer) : 0;
     const footerLayout = footer ? `<style:footer-style><style:header-footer-properties fo:min-height="${footerHeight}pt" fo:margin-top="${footerHeight - minimumStoryHeight}pt" style:dynamic-spacing="true"/></style:footer-style>` : "";
     let sectionLayouts = "", sectionMasters = "";
-    for (const [name, page] of sectionPages) for (const first of page.sectionType === "oddPage" ? [true, false] : [false]) {
+    for (const [name, page] of sectionPages) for (const first of page.sectionType === "oddPage" || page.sectionType === "evenPage" ? [true, false] : [false]) {
       const selected = first ? `${name}First` : name;
-      sectionLayouts += `<style:page-layout style:name="${selected}"${first ? ' style:page-usage="right"' : ""}><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt"${page.margins ? ` fo:margin-left="${page.margins.left}pt" fo:margin-right="${page.margins.right}pt" fo:margin-top="${page.margins.top}pt" fo:margin-bottom="${page.margins.bottom}pt"` : ""}/></style:page-layout>`;
+      sectionLayouts += `<style:page-layout style:name="${selected}"${first ? ` style:page-usage="${page.sectionType === "evenPage" ? "left" : "right"}"` : ""}><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt"${page.margins ? ` fo:margin-left="${page.margins.left}pt" fo:margin-right="${page.margins.right}pt" fo:margin-top="${page.margins.top}pt" fo:margin-bottom="${page.margins.bottom}pt"` : ""}/></style:page-layout>`;
       sectionMasters += `<style:master-page style:name="${selected}" style:page-layout-name="${selected}"${first ? ` style:next-style-name="${name}"` : ""}>${header ? `<style:header>${header}</style:header>` : ""}${footer ? `<style:footer>${footer}</style:footer>` : ""}</style:master-page>`;
     }
     const layout = sectionPages.size || sized || margined || header || footer ? `<office:automatic-styles>${[...storyStyles].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("")}<style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width ?? 612}pt" fo:page-height="${height ?? 792}pt" ${margin}/>${headerLayout}${footerLayout}</style:page-layout>${sectionLayouts}</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"${header || footer ? `>${header ? `<style:header>${header}</style:header>` : ""}${footer ? `<style:footer>${footer}</style:footer>` : ""}</style:master-page>` : "/>"}${sectionMasters}</office:master-styles>` : "";

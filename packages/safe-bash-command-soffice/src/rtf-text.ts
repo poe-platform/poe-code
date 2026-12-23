@@ -56,7 +56,7 @@ export type RtfTextStep =
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
   | { readonly kind: "section-end" }
-  | { readonly kind: "section-start"; readonly type: "oddPage" | undefined }
+  | { readonly kind: "section-start"; readonly type: "oddPage" | "evenPage" | undefined }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "default-tab-stop"; readonly value: number }
@@ -260,12 +260,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", listText = "";
   let pendingSection = false;
-  let sectionType: "nextPage" | "oddPage" | "continuous" = "nextPage";
+  let sectionType: "nextPage" | "oddPage" | "evenPage" | "continuous" = "nextPage";
   function* startSection(): Generator<RtfTextStep, void, number | undefined> {
     // The incoming section controls follow SECT; apply them when its body starts.
     if (!storyDepth && !noteDepth && pendingSection) {
       pendingSection = false;
-      if (sectionType !== "continuous" && (pdf || editable)) yield {kind: "section-start", type: sectionType === "oddPage" ? "oddPage" : undefined};
+      if (sectionType !== "continuous" && (pdf || editable)) yield {kind: "section-start", type: sectionType === "nextPage" ? undefined : sectionType};
     }
   }
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
@@ -1238,7 +1238,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           }
           else if (word === "sectd" || word === "sbkpage") sectionType = "nextPage";
           else if (word === "sbkodd") sectionType = "oddPage";
-          else if (word === "sbknone" || word === "sbkeven") sectionType = "continuous";
+          else if (word === "sbkeven") sectionType = "evenPage";
+          else if (word === "sbknone") sectionType = "continuous";
           else if (word === "par" || word === "line") yield* text("\n", undefined, word === "par");
           else if (word === "tab") yield* text("\t");
         }

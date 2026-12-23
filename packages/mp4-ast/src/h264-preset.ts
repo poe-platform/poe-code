@@ -1,6 +1,6 @@
 import { encodeH264Preset } from "@poe-code/media-codecs";
 import { rgbaToYuv420p } from "./binary.js";
-import { annexBToAvcc, buildAvcC, parseAvcC, parseH264Sps } from "./codecs.js";
+import { annexBToAvcc, buildAvcC, COLOR_PRIMARIES, COLOR_TRANSFERS, H264_COLOR_SPACES, parseAvcC, parseH264Sps } from "./codecs.js";
 import { MediaBudgetTracker, type MediaTrack, type MediaSample } from "./types.js";
 import { resampleChroma } from "./h264-chroma.js";
 
@@ -52,6 +52,14 @@ export function encodeH264PresetTrack(
       yield { ...planes, pts, keyframe };
     }
   }
+  const codec = track.codecDescriptions[0];
+  const color = {
+    primaries: Number(Object.entries(COLOR_PRIMARIES).find(([, name]) => name === codec?.colorPrimaries)?.[0] ?? 2),
+    transfer: Number(Object.entries(COLOR_TRANSFERS).find(([, name]) => name === codec?.colorTransfer)?.[0] ?? 2),
+    matrix: Number(Object.entries(H264_COLOR_SPACES).find(([, name]) => name === codec?.colorSpace)?.[0] ?? 2),
+    range: codec?.colorRange === "pc" ? 2 : codec?.colorRange === "tv" ? 1 : frames[0]?.native?.fullRange === 1 ? 2 : 0,
+    ...codec?.colorMetadata
+  };
   const samples: MediaSample[] = [];
   const frameBytes = width * height * sampleBytes * (1 + 2 / (1 << (horizontalShift + verticalShift)));
   const workingBytes = frameBytes * Math.min(frames.length, 250) * 2 + width * height * 64 + 65536;
@@ -59,7 +67,7 @@ export function encodeH264PresetTrack(
   let avcC;
   let bytes = 0;
   try {
-    for (const packet of encodeH264Preset(pictures(), width, height, timescale, frameDuration, preset, maxBFrames, qp, bitrate, zeroLatency, crf, pixelFormat, refs, level)) {
+    for (const packet of encodeH264Preset(pictures(), width, height, timescale, frameDuration, preset, maxBFrames, qp, bitrate, zeroLatency, crf, pixelFormat, refs, level, color)) {
       budget.checkCpu();
       const converted = annexBToAvcc(packet.data);
       if (converted.sps.length && converted.pps.length) avcC ??= parseAvcC(buildAvcC(converted.sps, converted.pps));
@@ -77,5 +85,7 @@ export function encodeH264PresetTrack(
   return { ...track, width, height, timescale, samples, decodedVideoFrames: undefined,
     editList: undefined, codecDescriptions: [{ formatFourCC: "avc1", codecName: "h264", width, height,
       profile: sps.profileName, level: sps.levelIdc, pixFmt: sps.pixFmt, avcC,
+      colorRange: sps.colorRange, colorPrimaries: sps.colorPrimaries, colorTransfer: sps.colorTransfer, colorSpace: sps.colorSpace,
+      colorMetadata: codec?.colorMetadata,
       sarWidth: track.codecDescriptions[0]?.sarWidth, sarHeight: track.codecDescriptions[0]?.sarHeight }] };
 }

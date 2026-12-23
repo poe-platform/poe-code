@@ -134,7 +134,7 @@ export async function* formatProbeText(step: ProbeTextStep, signal?: AbortSignal
       for (const character of chunk) {
         if (character === '\n') escaped += '\\n';
         else if (character === '\r') escaped += '\\r';
-        else if (character === '\\' || (step.mode === 'flat' ? character === '"' : character === separator)) escaped += '\\' + character;
+        else if (character === '\\' || (step.mode === 'flat' ? character === '"' || character === '$' || character === '`' : character === separator)) escaped += '\\' + character;
         else escaped += character;
       }
       yield escaped;

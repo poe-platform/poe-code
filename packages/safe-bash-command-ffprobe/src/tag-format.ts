@@ -194,11 +194,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
         } else yield* parts(field.key);
         yield "=";
         if (typeof field.value === "number") yield String(field.value);
-        else {
-          yield '"';
-          yield* replace(replace(replace(replace(parts(field.value), "\\", "\\\\"), '"', '\\"'), "\n", "\\n"), "\r", "\\r");
-          yield '"';
-        }
+        else yield* formatProbeText({ mode: "flat", text: { kind: "text", chunks: () => parts(field.value) } }, undefined, budget);
         yield "\n";
       }
     } else {

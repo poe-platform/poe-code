@@ -1,3 +1,4 @@
+import {htmlLanguageChannel, htmlLocale, type HtmlLanguageChannel} from "./html-language.js";
 import {htmlNoteElements} from "./html-note-import.js";
 export { escapeHtmlText } from "./html-escape.js";
 import type {drawDocxBidiLine} from "./docx-bidi-pdf.js";
@@ -130,7 +131,7 @@ const headings = new Map([
   ["h6", {size: 7, before: 3, after: 3}],
 ]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "noteId" | "noteKind" | "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number };
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "language" | "languageAsian" | "languageCs" | "noteId" | "noteKind" | "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number; locale?: string | undefined };
 
 function cssColor(value: CssNode | undefined): string | undefined {
   if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
@@ -367,6 +368,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   const document = typeof source === "string" ? parse(source) : source, classColors = htmlClassColors(document);
   const notes = noteBodies ? htmlNoteElements(document, noteKinds) : undefined;
   const blocks: DocBlock[] = [];
+  let script: HtmlLanguageChannel = "language";
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   const lists: { next: number | undefined; format: string }[] = [];
@@ -398,7 +400,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
       if (active && active.start <= index) {
-        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
+        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.language === active.language && previous.languageAsian === active.languageAsian && previous.languageCs === active.languageCs && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
         else styles.push({...active, start: text.length, end: text.length + 1});
       }
       text += space ? " " : character;
@@ -442,7 +444,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
+            if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.language === active.language && previous?.languageAsian === active.languageAsian && previous?.languageCs === active.languageCs && previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -472,15 +474,16 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     }
     text = "";
     styles = [];
+    script = "language";
   };
-  const append = (value: string, style: InlineStyle = {}) => {
+  const appendRun = (value: string, style: InlineStyle = {}) => {
     const table = tables.at(-1);
     if (table && !table.caption) {
       if (table.cell !== undefined) {
         // Writer's HTML default is 12pt serif in cells as well as body paragraphs.
         if (value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
-            noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
+            language: style.language, languageAsian: style.languageAsian, languageCs: style.languageCs, noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
             underline: style.underline ?? 0,
             ...(style.strike ? {strike: style.strike} : {})});
         table.cell += value;
@@ -488,7 +491,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     } else {
       if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
       if (kind === "heading") style = { bold: true, fontFamily: "Times New Roman", ...style };
-      if ((style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
+      if ((style.language || style.languageAsian || style.languageCs || style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
         const { verticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
         const size = style.size ?? (kind === "heading" ? 18 : 11);
         // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
@@ -498,6 +501,20 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       }
       text += value;
     }
+  };
+  const append = (value: string, inherited: InlineStyle = {}) => {
+    const {locale, ...style} = inherited;
+    let start = 0, offset = 0, channel = script;
+    for (const character of value) {
+      const next = htmlLanguageChannel(character, channel);
+      if (next !== channel) {
+        appendRun(value.slice(start, offset), locale ? {...style, [channel]: locale} : style);
+        start = offset; channel = next;
+      }
+      offset += character.length;
+    }
+    appendRun(value.slice(start), locale ? {...style, [channel]: locale} : style);
+    script = channel;
   };
   const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number }[] = [{ node: document, style: {}, left: 0 }];
   while (stack.length) {
@@ -540,6 +557,17 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (color !== undefined) style = {...style, color};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
+    if (!exit && tag !== "html" && "attrs" in node) {
+      const locale = htmlLocale(node.attrs.find(attr => attr.name === "lang")?.value ?? "");
+      if (locale) {
+        if (tag === "body") {
+          const script = new Intl.Locale(locale).maximize().script;
+          const channel = ["Hans", "Hant", "Jpan", "Kore"].includes(script ?? "") ? "languageAsian" :
+            ["Arab", "Hebr", "Syrc", "Thaa", "Deva", "Beng", "Guru", "Gujr", "Orya", "Taml", "Telu", "Knda", "Mlym", "Sinh", "Thai", "Laoo", "Tibt", "Mymr", "Khmr"].includes(script ?? "") ? "languageCs" : "language";
+          style = {...style, [channel]: locale};
+        } else style = {...style, locale};
+      }
+    }
     if ((tag === "sup" || tag === "sub") && !exit) style = { ...style, verticalAlign: tag === "sup" ? "superscript" : "subscript" };
     const valign = !exit && ["table", "tr", "td", "th"].includes(tag) && "attrs" in node
       ? node.attrs.find(attr => attr.name === "valign")?.value.toLowerCase() : undefined;
@@ -607,6 +635,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           table.cellStyles.at(-1)!.push(content.styles);
           table.cell = undefined;
         } else {
+          script = "language";
           table.cell = ""; table.styles = []; table.offset = 0; table.styleOffset = 0; table.top = 0; table.lineSpacing = style.lineSpacing;
           table.paragraphs.at(-1)!.push([]);
           const alignment = vertical ?? table.rowVertical;

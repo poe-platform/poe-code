@@ -1,0 +1,763 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>Before idi istanbul after.</p><p>Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "body-fr",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body lang=\"fr-FR\"><p>Before idi istanbul after.</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "paragraph-fr",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "span-fr",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"en-US\">Before <span lang=\"fr-FR\">idi <span lang=\"en-US\">istanbul</span> after.</span></p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before ",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "idi ",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "mixed",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"en-US\">English <span lang=\"ja-JP\">日本語</span> <span lang=\"ar-SA\">العربية</span> English.</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "English ",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            " ",
+            "en-US",
+            "en-US",
+            "hi-IN"
+          ],
+          [
+            "العربية",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            " ",
+            "en-US",
+            "zh-CN",
+            "en-US"
+          ],
+          [
+            "English.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-plain",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>idi idi idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-html",
+      "html": "<!DOCTYPE html><html lang=\"fr-FR\"><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>idi idi idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-body",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body lang=\"fr-FR\"><p>idi idi idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-div",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><div lang=\"fr-FR\"><p>idi idi idi</p></div><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-paragraph",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"fr-FR\">idi idi idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-span",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"en-US\">idi <span lang=\"fr-FR\">idi</span> idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi ",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " idi",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-nested",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"fr-FR\">idi <span lang=\"en-US\">idi</span> idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi ",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "idi",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-alternative",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"de-DE\">idi idi idi</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "de-DE",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-plain",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>日本語 日本語 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-html",
+      "html": "<!DOCTYPE html><html lang=\"ja-JP\"><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>日本語 日本語 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-body",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body lang=\"ja-JP\"><p>日本語 日本語 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-div",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><div lang=\"ja-JP\"><p>日本語 日本語 日本語</p></div><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-paragraph",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"ja-JP\">日本語 日本語 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-span",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"en-US\">日本語 <span lang=\"ja-JP\">日本語</span> 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 ",
+            "en-US",
+            "en-US",
+            "hi-IN"
+          ],
+          [
+            "日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            " 日本語",
+            "en-US",
+            "en-US",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-nested",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"ja-JP\">日本語 <span lang=\"en-US\">日本語</span> 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 ",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            "日本語",
+            "en-US",
+            "en-US",
+            "hi-IN"
+          ],
+          [
+            " 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-alternative",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"ko-KR\">日本語 日本語 日本語</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ko-KR",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-plain",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>مرحبا مرحبا مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-html",
+      "html": "<!DOCTYPE html><html lang=\"ar-SA\"><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p>مرحبا مرحبا مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-body",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body lang=\"ar-SA\"><p>مرحبا مرحبا مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-div",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><div lang=\"ar-SA\"><p>مرحبا مرحبا مرحبا</p></div><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-paragraph",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"ar-SA\">مرحبا مرحبا مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-span",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"en-US\">مرحبا <span lang=\"ar-SA\">مرحبا</span> مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا ",
+            "en-US",
+            "zh-CN",
+            "en-US"
+          ],
+          [
+            "مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            " مرحبا",
+            "en-US",
+            "zh-CN",
+            "en-US"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-nested",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"ar-SA\">مرحبا <span lang=\"en-US\">مرحبا</span> مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا ",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            "مرحبا",
+            "en-US",
+            "zh-CN",
+            "en-US"
+          ],
+          [
+            " مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-alternative",
+      "html": "<!DOCTYPE html><html ><head><meta charset=\"utf-8\"><style>body { font-family: Arial; font-size: 12pt; } p { margin: 0; }</style></head><body ><p lang=\"he-IL\">مرحبا مرحبا مرحبا</p><p lang=\"en-US\">Second reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "he-IL"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

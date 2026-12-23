@@ -1,3 +1,4 @@
+import {htmlLanguagePackage} from "./html-language.js";
 import {docxStyleReferences} from "./docx-style-references.js";
 import {resolveDocxLinkSync} from "./retained-docx-link.js";
 import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
@@ -6913,6 +6914,7 @@ function* runSofficeSteps(
 
       let outBytes: Uint8Array;
       let odtHtml: ReturnType<typeof htmlOdtNotes>;
+      let htmlLanguageBlocks: DocBlock[] | undefined;
 
       if (targetExt === "csv" && starCalcCsvOptions(filterOpts).sheet !== 0 && [".xlsx", ".ods"].some(extension => lowerIn.endsWith(extension))) {
         const outputs: { name: string; chunks: Uint8Array[] }[] = [];
@@ -7125,6 +7127,7 @@ function* runSofficeSteps(
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }
         );
+        if (isHtml && (targetExt === "docx" || targetExt === "odt")) htmlLanguageBlocks = odtHtml ? parseHtmlBlocks(rawText, false, new Map()) : blocks;
         if (targetExt === "pdf") {
           if (isHtml) for (const block of blocks) {
             if (block.imageBytes) block.imageBytes = yield* renderHtmlSvg(block.imageBytes);
@@ -7190,6 +7193,7 @@ function* runSofficeSteps(
           return result.bytes;
         })!;
       }
+      if (htmlLanguageBlocks && (targetExt === "docx" || targetExt === "odt")) outBytes = htmlLanguagePackage(outBytes, htmlLanguageBlocks, targetExt, signal);
       if (targetExt === "txt" && filterNameRaw === "Text (encoded)") outBytes = encodedTextEncoder(filterOpts)(outBytes, false);
       if (targetExt === "txt" && filterNameRaw === "Text") {
         const charset = filterOpts?.split(",")[0] ?? "", encoding = textEncodings[charset.toUpperCase()];

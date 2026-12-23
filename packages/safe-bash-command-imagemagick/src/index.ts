@@ -10143,7 +10143,20 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             }
             return {
                 exitCode: 0,
-                stdout: "color\nconfigure\ndelegate\nfont\nformat\nlocale\nlog\nmagic\nmodule\nresource\nthreshold\ntype\n",
+                stdout: [
+                    "Alpha", "AutoThreshold", "Boolean", "Channel", "Class", "ClipPath",
+                    "Color", "Colorspace", "Compliance", "Complex", "Compose", "Compress",
+                    "Configure", "DataType", "Decoration", "Direction", "Dispose", "Distort",
+                    "Dither", "Endian", "Evaluate", "FillRule", "Filter", "Font",
+                    "Format", "Function", "Gradient", "Gravity", "Illuminant", "Intensity",
+                    "Intent", "Interlace", "Interpolate", "Kernel", "Layers", "LineCap",
+                    "LineJoin", "List", "Method", "Metric", "Mode", "Morphology",
+                    "Noise", "Orientation", "Pagesize", "PixelChannel", "PixelIntensity", "PixelMask",
+                    "PixelTrait", "Preview", "Primitive", "QuantumFormat", "Shuffle", "SparseColor",
+                    "Statistic", "Storage", "Stretch", "Style", "Threshold", "Tool", "Type",
+                    "Units", "VirtualPixel", "Weight", "WordBreak",
+                    ""
+                ].join("\n"),
                 stderr: ""
             };
         }
@@ -19204,12 +19217,12 @@ async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput,
     }
 }
 async function tryConvertFilesResult(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, analysis: ReturnType<typeof createConvertAnalysis>): Promise<ImageMagickCliResult | undefined> {
-    if (argv.length === 1 && argv[0] === "-usage") {
+    if (argv.length === 1 && argv[0] === "-usage" || argv.length <= 2 && argv[0] === "-list") {
         return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite), signal);
     }
     const outSpec = argv.at(-1) ?? "";
     const optionArgs = argv.slice(0, argv.indexOf("--") < 0 ? argv.length : argv.indexOf("--"));
-    if (!outSpec || argv.length <= 2 && argv[0] === "-list" || optionArgs.some(token => ["--help", "-help", "-h", "--version", "-version"].includes(token))) {
+    if (!outSpec || optionArgs.some(token => ["--help", "-help", "-h", "--version", "-version"].includes(token))) {
         await probeImageArguments(argv, input, stdinBytes, signal);
         return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite), signal);
     }

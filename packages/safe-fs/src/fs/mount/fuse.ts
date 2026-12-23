@@ -1,4 +1,5 @@
 import { copyFuseStat } from "../fuse-stat.js";
+import { validateSearchCandidates, validateSearchQuery } from "../fuse-search.js";
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
 import { FsError, isFsError, toFsError } from "../../contracts/errors.js";
@@ -1035,6 +1036,21 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node);
       });
     },
+    searchCandidates(ino, query, options = {}) {
+      query = { ...query }; options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const node = inode(ino);
+        validateSearchQuery(query);
+        if (node.type !== "directory") fail("ENOTDIR");
+        return invoke(async () => {
+          if (node.route?.children.size || node.backing === undefined || !node.mount.core.searchCandidates) fail("ENOTSUP");
+          const result = await dispatch(node.mount, node.mount.core.searchCandidates, options, node.backing, query, options);
+          validateSearchCandidates(result, query.limit, options);
+          return result;
+        }, node);
+      });
+    },
     writeChild(parent, input, bytes, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1393,6 +1409,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   if (!mounts.some(mount => mount.core.statChildren)) delete core.statChildren;
   if (!mounts.some(mount => mount.core.readdirChild)) delete core.readdirChild;
   if (!mounts.some(mount => mount.core.scanTree)) delete core.scanTree;
+  if (!mounts.some(mount => mount.core.searchCandidates)) delete core.searchCandidates;
   if (!mounts.some(mount => mount.core.readChild)) delete core.readChild;
   if (!mounts.some(mount => mount.core.writeChild)) delete core.writeChild;
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

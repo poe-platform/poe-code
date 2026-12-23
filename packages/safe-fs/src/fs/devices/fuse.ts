@@ -1,4 +1,5 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
+import { validateSearchCandidates, validateSearchQuery } from "../fuse-search.js";
 import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from "../../contracts/errors.js";
@@ -895,6 +896,16 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
       if (node.backing === undefined || syntheticNames(node).length || !backing!.scanTree) fail("ENOTSUP");
       return dispatch(backing!.scanTree, options, node.backing, maxEntries, maxDepth, options);
     },
+    async searchCandidates(ino, query, options = {}) {
+      query = { ...query }; options = { ...options };
+      options.signal?.throwIfAborted();
+      const node = inode(ino);
+      validateSearchQuery(query);
+      if (node.backing === undefined || syntheticNames(node).length || !backing!.searchCandidates) fail("ENOTSUP");
+      const result = await dispatch(backing!.searchCandidates, options, node.backing, query, options);
+      validateSearchCandidates(result, query.limit, options);
+      return result;
+    },
     async readdirChild(parent, input, maxEntries, options = {}) {
       options = { ...options };
       options.signal?.throwIfAborted();
@@ -1261,6 +1272,7 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
     statChild: (parent, name, options) => invoke(() => operations.statChild!(parent, name, options), parent),
     statChildren: (parent, names, options) => invoke(() => operations.statChildren!(parent, names, options), parent),
     scanTree: (ino, maxEntries, maxDepth, options) => invoke(() => operations.scanTree!(ino, maxEntries, maxDepth, options), ino),
+    searchCandidates: (ino, query, options) => invoke(() => operations.searchCandidates!(ino, query, options), ino),
     readdirChild: (parent, name, maxEntries, options) => invoke(() => operations.readdirChild!(parent, name, maxEntries, options), parent),
     readChild: (parent, name, maxBytes, options) => invoke(() => operations.readChild!(parent, name, maxBytes, options), parent),
     writeChild: (parent, name, bytes, options) => invoke(() => operations.writeChild!(parent, name, bytes, options), parent),
@@ -1369,7 +1381,7 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
       return destruction;
     },
   };
-  for (const method of ["getlk", "setlk", "releaseLocks", "getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getlk", "setlk", "releaseLocks", "getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "searchCandidates", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   const inspection = backing && fuseAtomicInspections.get(backing);

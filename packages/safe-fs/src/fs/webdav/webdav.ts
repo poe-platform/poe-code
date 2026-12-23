@@ -12,7 +12,7 @@ import type { FsOptions } from "../../contracts/filesystem.js";
 import { davChild, davChildren, parseXmlSteps, scalar, XmlResponseLimitError, XmlResourceLimitError } from "./xml.js";
 import { admitDirectoryEntries } from "../directory-admission.js";
 import type { XmlElement, XmlLimits } from "./xml.js";
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseMutationOptions, FuseOpenOptions } from "../../contracts/fuse.js";
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseMutationOptions, FuseOpenOptions, FuseSearchQuery, FuseSearchCandidates } from "../../contracts/fuse.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { traversalScopeKey, type TraversalOptions } from "../../platform/transport-budget.js";
@@ -66,6 +66,11 @@ export interface WebDavFuseOptions {
   readonly timeoutMs?: number;
   readonly overwritePolicy?: "lock" | "etag";
   readonly atomicEmptyDirectory?: WebDavAtomicEmptyDirectoryBinding;
+  /** Trusted provider search within this base URL's namespace. path is the
+   * canonical absolute directory path relative to baseUrl. Enforce the same
+   * authorization as fetch, bound work/results and honor options.signal.
+   * Return only directory-relative candidates; ordinary reads verify content. */
+  readonly searchCandidates?: (path: string, query: FuseSearchQuery, options: FsOptions) => Promise<FuseSearchCandidates>;
 }
 
 const timestampNamespace = "urn:virtual-bash:metadata";
@@ -244,6 +249,7 @@ class WebDavTransport {
   private readonly timeoutMs: number | undefined;
   private readonly overwritePolicy: "lock" | "etag";
   private readonly atomicEmptyDirectory: WebDavAtomicEmptyDirectoryBinding | undefined;
+  private readonly searchCandidates: WebDavFuseOptions["searchCandidates"];
   private readonly etags = new WeakMap<DavStat, string>();
   // These belong to one mount with its copied credentials, never to a URL globally.
   private readonly attributes = new Map<string, { stat: DavStat; expires: number }>();
@@ -753,6 +759,21 @@ class WebDavTransport {
         }
       },
     };
+    if (host.searchCandidates) core.searchCandidates = async (ino, query, options = {}) => {
+      const node = inode(ino);
+      if (!node.linked) return error("ENOENT");
+      update(node, await inspect(node.path, options));
+      options.signal?.throwIfAborted();
+      if (node.stat!.type !== "directory") return error("ENOTDIR");
+      const timeout = createRequestTimeout(host.timeoutMs);
+      const cancellation = composeAbortSignals(options.signal ? [options.signal, timeout.signal] : [timeout.signal]);
+      try {
+        cancellation.signal.throwIfAborted();
+        const result = await host.searchCandidates!(node.path, query, { ...options, signal: cancellation.signal });
+        cancellation.signal.throwIfAborted();
+        return result;
+      } finally { cancellation.dispose(); timeout.dispose(); }
+    };
     registerFuseIdentity(core, async (ino, options) => {
       const node = inode(ino);
       if (!node.linked) return undefined;
@@ -809,6 +830,8 @@ class WebDavTransport {
       this.atomicEmptyDirectory = Object.freeze({ namespaceUrl: this.base.href, removeEmptyDirectory: binding.removeEmptyDirectory });
     }
     this.transport = options.fetch === globalThis.fetch ? options.fetch.bind(globalThis) : options.fetch;
+    if (options.searchCandidates !== undefined && typeof options.searchCandidates !== "function") throw new FsError("EINVAL");
+    this.searchCandidates = options.searchCandidates;
     this.requestStreamSupport = options.requestStreamSupport ?? (options.fetch === globalThis.fetch ? "native" : false);
     this.maxResponseBytes = options.maxResponseBytes === undefined ? Infinity : positive(options.maxResponseBytes, "maxResponseBytes", false, true);
     this.maxTimestampPropertyBytes = positive(options.maxTimestampPropertyBytes ?? Infinity, "maxTimestampPropertyBytes", true, true);

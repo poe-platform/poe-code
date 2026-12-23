@@ -316,6 +316,22 @@ export interface FuseFollowConfirmation {
   readonly absolutePrefix?: Uint8Array;
 }
 
+export interface FuseSearchQuery {
+  /** Literal content text. Providers may reject unsupported matching with ENOTSUP. */
+  readonly text: string;
+  readonly caseSensitive: boolean;
+  /** Nonnegative safe-integer candidate cap, including zero. */
+  readonly limit: number;
+}
+
+export interface FuseSearchCandidates {
+  /** Unique, normalized, nonempty directory-relative byte paths; no dot components or links. */
+  readonly paths: readonly Uint8Array[];
+  /** True only for an exhaustive candidate superset for this exact query and scope.
+   * Indexed, stale or truncated results must report false. */
+  readonly complete: boolean;
+}
+
 export interface FuseFileSystem {
   /** Equal non-undefined tokens certify unchanged pathname resolution, search
    * authority and stat metadata across the entire filesystem, including external
@@ -420,6 +436,14 @@ export interface FuseFileSystem {
    */
   scanTree?(ino: FuseInode, maxEntries: number, maxDepth: number,
     options?: FsOptions & { readonly exclude?: readonly Uint8Array[]; readonly stat?: boolean }): Promise<readonly FuseTreeEntry[]>;
+  /** Provider-native regular-file candidates below a retained directory, without
+   * following links, acquiring references or returning content. Enforce ordinary
+   * traversal and read authorization before disclosing candidates. Bound provider
+   * work/results and honor cancellation; unsupported scopes reject ENOTSUP without
+   * walking. Candidates convey no read authority: callers resolve and read through
+   * the current filesystem, then verify matches. Never use incomplete results to
+   * replace exhaustive traversal unless the caller explicitly requests indexed search. */
+  searchCandidates?(ino: FuseInode, query: FuseSearchQuery, options?: FsOptions): Promise<FuseSearchCandidates>;
   /** Read one complete regular-file child of a retained directory without
    * acquiring a leaf inode or handle. Enforce parent search and child read
    * authority and the readAll byte bounds before fetching content. Never follow symlinks;

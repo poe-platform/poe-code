@@ -36,6 +36,7 @@ it(`fits the painted paragraph border at the page boundary: ${sample.id} (${rout
       sample.reference.map(p => p.glyphs.map(g => g.unicode).join("")));
     if (sample.preserve) {
       assert.equal(createHash("sha256").update(output).digest("hex"),
+        "qualifiedRightOutputSHA256" in sample ? sample.qualifiedRightOutputSHA256![route] :
         "qualifiedOrdinateOutputSHA256" in sample ? sample.qualifiedOrdinateOutputSHA256![route] : before.outputSHA256);
       return;
     }
@@ -60,12 +61,14 @@ it(`fits the painted paragraph border at the page boundary: ${sample.id} (${rout
     assert.deepEqual([painted.strokeColor, painted.strokeWidth, painted.strokeAlpha],
       [pathBefore.strokeColor, pathBefore.strokeWidth, pathBefore.strokeAlpha]);
     const referenceOrdinate = sample.reference[0]!.paths[0]!.segments.find(s => s.kind === "line")!.y!;
+    const referenceRight = Math.max(...sample.reference[0]!.paths[0]!.segments.map(segment => segment.x!));
+    const previousRight = Math.max(...pathBefore.segments.map(segment => segment.x!));
     for (const [i,segment] of painted.segments.entries()) {
       const previous = pathBefore.segments[i]!;
       assert.ok((segment.kind === "move" || segment.kind === "line") && (previous.kind === "move" || previous.kind === "line"));
       if (!(segment.kind === "move" || segment.kind === "line") || !(previous.kind === "move" || previous.kind === "line")) continue;
       assert.equal(segment.kind, previous.kind);
-      assert.equal(segment.x, previous.x);
+      assert.equal(segment.x, previous.x === previousRight ? referenceRight : previous.x);
       // Qualify the border center from the retained reference after page fitting.
       assert.equal(Math.round(segment.y * 20), Math.round(referenceOrdinate * 20));
     }

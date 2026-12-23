@@ -4493,7 +4493,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const center = alignedBottom - border.width * 10;
           const borderY = !Number.isInteger(border.width * 20) || bottom === alignedBottom && Number.isInteger(center)
             ? y - descent - border.space - border.width / 2 : height - Math.round(center) / 20;
-          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: left() + contentWidth(), y1: borderY, y2: borderY, strokeWidth: border.width,
+          // Align the paragraph's inclusive right edge inward on Writer's
+          // two-twip device grid, after applying its signed right indent.
+          const right = Math.round((left() + contentWidth() - (block.indent?.right ?? 0)) * 20);
+          const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
+          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
         previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;

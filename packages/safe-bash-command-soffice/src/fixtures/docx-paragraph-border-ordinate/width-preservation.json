@@ -934,7 +934,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedRightOutputSHA256": {
+      "command": "5612a70dac7ed9c6d234010233589f3a187f1c52481bb6c7606f06313ae48e06",
+      "sync": "d6abf1748ba0c7ae6e0094fc62eab5ca275bfb55626ab5bedd31caaa4ee1eccc"
+    }
   },
   {
     "id": "width13",
@@ -1871,6 +1875,10 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedRightOutputSHA256": {
+      "command": "d6d5024d01277d7230308259b181b3aa4edffb4265f76752cc03de7cda946022",
+      "sync": "fe06fbbbd7124991c0f6966bfeedd84c18bbf748b76918d3ef03ffbaa5edae65"
+    }
   }
 ]

@@ -7245,7 +7245,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedRightOutputSHA256": {
+      "command": "eb510414a36f25afb1e23a8571c9dea2e46c060a9d83f2af8af460e19a994af9",
+      "sync": "32d7624a2fcb77a999dbdffb897e3558e03990effa7298807c670ef8f0d30ca1"
+    }
   },
   {
     "id": "last-line-border",
@@ -8182,6 +8186,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "81d6c5d0cc1daecd33eb2dcddbf78a2217f08a48138f1aee8df578ecbd531205",
       "sync": "923cc32cac717a21b6cebd4e73734b9007e48902da489e5ee60b04f30777778f"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "91cf33ebcb0a10019d68f6759c1f14d9c8e8905e17f6452b409efa87b7d71102",
+      "sync": "02f174b87649736a42c4e389e0e436efa42c769b263ec8d1b31d10410a1fa507"
     }
   },
   {
@@ -9119,6 +9127,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "eb0d89f53d1e0f1bbabcf51ed0dffd25417c0afe056f51b6f57dfe8e6ea22665",
       "sync": "2fc7a7b0f4e1836c5f42c7c183278147ff23fc103be304609ea954783ee23c7c"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "cb8981f650aaa45d000906d289c7021cf283230937d2b449cf510375fc235911",
+      "sync": "ca47507963839a346c0f49f5ee66e48732f2508a401455307b0df83b7f12a43f"
     }
   },
   {
@@ -10056,6 +10068,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "4fc808494a60b5da74071dfa50d27e3fad22e3cf74281ee822af58298ea75b50",
       "sync": "a19160ac8db01c4617e984c8b4eab4ed06e7f9aa6fe0e19532f33fc89c83e438"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "c3d1a7a11f0b3812c36a6db7db93f3ad19c13d8d24b854402b0e1e554e57c252",
+      "sync": "fb2a2555f6301c5da91600cfcec806c166c34a352e9be2f4740caea99cfd925c"
     }
   },
   {
@@ -11053,6 +11069,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "eae07765278eca474ae2d55377357e75211de6d4e66a6b0a5afe3426ea2ce536",
       "sync": "892cc83ef8c336aa14dff8806515f4806003b6a2f998f6badaff79a783d3f3d7"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "9670dc841f7abcdfc48ec01c5e91f42268963aeda3b2aea7817450e0754ccda2",
+      "sync": "c368a4b0a5eb3f7f07efdf74d63768d5b9baaf02132b3c86785242278e8c63f9"
     }
   },
   {
@@ -11990,6 +12010,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "c685fd69231dc83bb11f2b2edc68652d30d3ee3bd9609d2bec3c888a212a69bc",
       "sync": "064f8998150dd0dbe7a46a23b21e8ff396b6a10a687fe8cd55e2f2d665f0f113"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "55d67817b41d4f0dac155b6df32118d72ef074d71102305d52a43175411e4e55",
+      "sync": "a0b57f518a2a34ad2658f5978a81df814ffe15180245ef301683bd41592b73b5"
     }
   },
   {
@@ -12927,6 +12951,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "81d6c5d0cc1daecd33eb2dcddbf78a2217f08a48138f1aee8df578ecbd531205",
       "sync": "4c4c1e202d20457239c934b32b018d2fff6b4d50edce40b269496fadbfee3e48"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "76199982604b1fb033750a77c4b4c96de2043090668a183e06283dc7e544dd46",
+      "sync": "b90fe8148568dc22646b8241f803df0baa041859863009a8dc143df269749227"
     }
   },
   {
@@ -13864,6 +13892,10 @@
     "qualifiedOrdinateOutputSHA256": {
       "command": "b1ac3dbecf719d6f66f6158c40151aea05a18e3f9798cdf6c9d8dd6f6d826d89",
       "sync": "abe14c13097efe7d9e9034074c4cae874986b87969544e9d06a996af4173c7f6"
+    },
+    "qualifiedRightOutputSHA256": {
+      "command": "cadc17d5e9fa49cac86ff0387f0e9b44c612934396a3cf292d6cebb0f411ca22",
+      "sync": "5bbf11429969f37dda835d4e569e4c211e6b7613219db22a1695a51ce3b7461f"
     }
   },
   {
@@ -15727,7 +15759,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedRightOutputSHA256": {
+      "command": "548a78b29312538896ac1ee1025d85ba5a4edd2b8f9f2aee636cfd9525acc3d6",
+      "sync": "a2e1a7eac0b82dd546984973e0453573383b5e2157e130f9603c0fc4ee89555b"
+    }
   },
   {
     "id": "page4095-border",
@@ -17590,7 +17626,11 @@
         ]
       }
     ],
-    "preserve": true
+    "preserve": true,
+    "qualifiedRightOutputSHA256": {
+      "command": "57302769bcac9cdf3dbaf9a9229975aedf4ebf66b60723e1e550399ad0b7bd37",
+      "sync": "212afd471e562543190f78ebce7d27f611156115a48ead9213e4ebee428a0094"
+    }
   },
   {
     "id": "page4096-border",

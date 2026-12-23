@@ -50,24 +50,27 @@ it(`aligns the paragraph bottom border without moving its text: ${sample.id} (${
           [old.strokeWidth,old.strokeColor,old.strokeAlpha]);
         assert.equal(painted.segments.length, old.segments.length);
         // The reference repeats its opaque border. Retain both recorded paths;
-        // only the vertical coordinate is qualified here, on the existing twip grid.
+        // qualify its geometric right endpoint independently of path direction.
         const ordinate = reference.paths[0]!.segments.find(s => s.kind === "line")!.y!;
+        const right = Math.max(...reference.paths[0]!.segments.map(segment => segment.x!));
+        const previousRight = Math.max(...old.segments.map(segment => segment.x!));
         for (const [k, segment] of painted.segments.entries()) {
           const prior = old.segments[k]!;
           assert.ok(segment.kind === "move" || segment.kind === "line");
           if (segment.kind !== "move" && segment.kind !== "line") continue;
-          assert.deepEqual([segment.kind,segment.x], [prior.kind,prior.x]);
+          assert.deepEqual([segment.kind,segment.x], [prior.kind,prior.x === previousRight ? right : prior.x]);
           if (sample.cohort === "integer-width3") assert.equal(segment.y, ordinate);
           else assert.equal(Math.round(segment.y * 20), Math.round(ordinate * 20));
         }
       }
     }
-    if (sample.preserve) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+    if (sample.preserve) assert.equal(createHash("sha256").update(output).digest("hex"),
+      cases.find(record => record.id === sample.id)?.qualifiedRightOutputSHA256?.[route] ?? before.outputSHA256);
   } finally {await fs.destroy();}
 });
 
 for (const sample of widthCases) for (const route of ["command", "sync"] as const)
-it(`preserves fractional-twip paragraph borders pending width qualification: ${sample.id} (${route})`, async () => {
+it(`preserves fractional-twip border width and ordinate with qualified right edge: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-paragraph-border-ordinate/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const original = input.slice(), path = `/${sample.id}.docx`, outputPath = `/output/${sample.id}.pdf`;
@@ -87,6 +90,6 @@ it(`preserves fractional-twip paragraph borders pending width qualification: ${s
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+    assert.equal(createHash("sha256").update(output).digest("hex"), sample.qualifiedRightOutputSHA256[route]);
   } finally {await fs.destroy();}
 });

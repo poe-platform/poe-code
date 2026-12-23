@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import ordinates from "./fixtures/docx-paragraph-border-ordinate/cases.json" with {type: "json"};
+import nativeRight from "./fixtures/paragraph-bottom-border/right-edge-reference.json" with {type: "json"};
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -56,7 +58,10 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b], [1, 0, 0]);
         const [start, end] = path.segments.slice(-2);
         assert.ok(start?.kind === "move" && end?.kind === "line");
-        assert.equal(start.x, 72); assert.equal(end.x, 540);
+        assert.equal(createHash("sha256").update(input).digest("hex"), nativeRight.inputSHA256);
+        // The exact native input has a separately recorded actual-WASM right edge.
+        const right = Math.max(...nativeRight.reference[0]!.paths[0]!.segments.map(segment => segment.x!));
+        assert.equal(start.x, 72); assert.equal(end.x, right);
         assert.equal(start.y, end.y);
         assert.ok(Math.abs(start.y - 691.5) <= 2);
       }
@@ -77,10 +82,14 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       assert.ok(Math.abs(path.strokeColor!.g - 128 / 255) < 0.00001);
       // The recorded valid OPC companion resolves to Carlito 11pt. Its actual
       // Writer border is at 683.4pt; keep the historical width/absence checks.
-      const y = ordinates.find(sample => sample.id === "last-line-border")!.reference[0]!.paths[0]!.segments.find(segment => segment.kind === "line")!.y!;
+      // This single-member synthetic has current page-array equivalence to that
+      // valid OPC companion; it is not itself claimed to be oracle-admitted.
+      const reference = ordinates.find(sample => sample.id === "last-line-border")!.reference[0]!.paths[0]!.segments;
+      const y = reference.find(segment => segment.kind === "line")!.y!;
+      const right = Math.max(...reference.map(segment => segment.x!));
       assert.deepEqual(path.segments.slice(-2), [
         {kind: "move", x: 108, y},
-        {kind: "line", x: 540, y}
+        {kind: "line", x: right, y}
       ]);
     }
   });

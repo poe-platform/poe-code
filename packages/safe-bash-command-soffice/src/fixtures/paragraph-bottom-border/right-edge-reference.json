@@ -1,0 +1,57 @@
+{
+  "inputSHA256": "c3580cb09ead39c85ed1a900ae3db60c51c48b5d9dc4cce27e8ac0fba51a2776",
+  "referenceSHA256": "919afd5dd2fbf67fdf4d18e67ee949e22c5a92d11497cdce3456cf1ca14286a4",
+  "reference": [
+    {
+      "size": [
+        612,
+        792
+      ],
+      "paths": [
+        {
+          "strokeWidth": 3,
+          "strokeColor": {
+            "r": 1,
+            "g": 0,
+            "b": 0
+          },
+          "strokeAlpha": 1,
+          "segments": [
+            {
+              "kind": "move",
+              "x": 539.95,
+              "y": 690.15
+            },
+            {
+              "kind": "line",
+              "x": 72,
+              "y": 690.15
+            }
+          ]
+        },
+        {
+          "strokeWidth": 3,
+          "strokeColor": {
+            "r": 1,
+            "g": 0,
+            "b": 0
+          },
+          "strokeAlpha": 1,
+          "segments": [
+            {
+              "kind": "move",
+              "x": 539.95,
+              "y": 690.15
+            },
+            {
+              "kind": "line",
+              "x": 72,
+              "y": 690.15
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "qualification": "Recorded actual-WASM reference for the exact native valid OPC input. Only the geometric right endpoint is newly qualified; historical text, y, width, color, left and page checks remain unchanged."
+}

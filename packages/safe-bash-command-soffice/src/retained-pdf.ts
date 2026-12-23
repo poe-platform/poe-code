@@ -4645,7 +4645,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const center = alignedBottom - border.width * 10;
         const borderY = !Number.isInteger(border.width * 20) || bottom === alignedBottom && Number.isInteger(center)
           ? y - descent - border.space - border.width / 2 : height - Math.round(center) / 20;
-        await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
+        // Align the paragraph's inclusive right edge inward on Writer's
+        // two-twip device grid, after applying its signed right indent.
+        const right = Math.round((columnLeft() + contentWidth - (indent?.right ?? 0)) * 20);
+        const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
+        await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${borderRight} ${borderY} l\nS\nQ\n`);
       }
       previousLeading = spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;

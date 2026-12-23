@@ -1,0 +1,733 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded RTF exports, character visibility only",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before draft after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-group",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-on-one",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v1 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-off-zero",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v0 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": false
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-inline-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before \\v draft\\v0 after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            },
+            {
+              "text": "after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-nested-visible",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v draft {\\v0 visible} more} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft ",
+              "hidden": true
+            },
+            {
+              "text": "visible",
+              "hidden": false
+            },
+            {
+              "text": " more",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-plain-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v draft {\\plain\\f0\\fs22\\kerning1 visible} more} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft ",
+              "hidden": true
+            },
+            {
+              "text": "visible",
+              "hidden": false
+            },
+            {
+              "text": " more",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-paragraph-hidden",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\v Draft paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Visible paragraph.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Draft paragraph.",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Visible paragraph.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-across-paragraphs",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v draft\\par more} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "more",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-pard-keeps",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\v Draft paragraph.\\par\\pard Still hidden.\\par\\v0 Visible paragraph.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Draft paragraph.",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Still hidden.",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Visible paragraph.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before draft after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-group",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-on-one",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v1 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-off-zero",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v0 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": false
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-inline-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before \\v draft\\v0 after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            },
+            {
+              "text": "after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-nested-visible",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v draft {\\v0 visible} more} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft ",
+              "hidden": true
+            },
+            {
+              "text": "visible",
+              "hidden": false
+            },
+            {
+              "text": " more",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-plain-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v draft {\\plain\\f0\\fs24\\kerning0 visible} more} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft ",
+              "hidden": true
+            },
+            {
+              "text": "visible",
+              "hidden": false
+            },
+            {
+              "text": " more",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-paragraph-hidden",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\v Draft paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Visible paragraph.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Draft paragraph.",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Visible paragraph.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-across-paragraphs",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v draft\\par more} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Before ",
+              "hidden": false
+            },
+            {
+              "text": "draft",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "more",
+              "hidden": true
+            },
+            {
+              "text": " after.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-pard-keeps",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\v Draft paragraph.\\par\\pard Still hidden.\\par\\v0 Visible paragraph.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "Draft paragraph.",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Still hidden.",
+              "hidden": true
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Visible paragraph.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-mark-only",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First visible.\\v\\par\\v0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "First visible.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-mark-off",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First visible.\\v\\v0\\par\\v0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "First visible.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-mark-only",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First visible.\\v\\par\\v0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "First visible.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-mark-off",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First visible.\\v\\v0\\par\\v0 Second visible.\\par}",
+      "paragraphs": [
+        {
+          "runs": [
+            {
+              "text": "First visible.",
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "runs": [
+            {
+              "text": "Second visible.",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

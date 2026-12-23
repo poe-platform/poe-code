@@ -84,7 +84,7 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps Asian
 });
 
 it("keeps unrelated run formatting when splitting mixed scripts", async () => {
-  const output = await convert(document('<text:p text:style-name="P">中文AB中文12</text:p>', style("P", "paragraph", 'fo:font-size="12pt" style:font-size-asian="24pt" fo:font-weight="bold" style:font-weight-asian="bold" fo:font-style="italic" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single" style:letter-kerning="false" fo:letter-spacing="1pt"')));
+  const output = await convert(document('<text:p text:style-name="P">中文AB中文12</text:p>', style("P", "paragraph", 'fo:font-size="12pt" style:font-size-asian="24pt" fo:font-weight="bold" style:font-weight-asian="bold" fo:font-style="italic" style:font-style-asian="italic" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single" style:letter-kerning="false" fo:letter-spacing="1pt"')));
   inspect(output, [["中文", 48], ["AB", 24], ["中文", 48], ["12", 24]]);
   const runs = [...elements(parseXml(decode(readZipArchiveEntries(output).get("word/document.xml"))))].filter(node => node.localName === "r");
   const properties = runs.map(run => run.children.find(node => node.localName === "rPr")!.children.filter(node => node.localName !== "sz").map(node => [node.localName, node.attributes.map(attribute => [attribute.localName, attribute.value])]));

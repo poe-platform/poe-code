@@ -84,7 +84,7 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps Asian
   await convert(document('<text:p text:style-name="P">中文AB</text:p>', style("P", "paragraph", 'style:font-weight-asian="bold"')), failure);
 });
 it("keeps unrelated formatting and independent sizes when splitting mixed scripts", async () => {
-  const output = await convert(document('<text:p text:style-name="P">中文AB中文12</text:p>', style("P", "paragraph", 'fo:font-weight="bold" style:font-weight-asian="normal" fo:font-size="12pt" style:font-size-asian="24pt" fo:font-style="italic" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single" style:letter-kerning="false" fo:letter-spacing="1pt"')));
+  const output = await convert(document('<text:p text:style-name="P">中文AB中文12</text:p>', style("P", "paragraph", 'fo:font-weight="bold" style:font-weight-asian="normal" fo:font-size="12pt" style:font-size-asian="24pt" fo:font-style="italic" style:font-style-asian="italic" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single" style:letter-kerning="false" fo:letter-spacing="1pt"')));
   inspect(output, [["中文", false], ["AB", true], ["中文", false], ["12", true]]);
   const runs = [...elements(parseXml(decode(readZipArchiveEntries(output).get("word/document.xml"))))].filter(node => node.localName === "r");
   assert.equal(runs.length, 4);

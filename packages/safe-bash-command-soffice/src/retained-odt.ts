@@ -1768,11 +1768,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         collapseSpace = false;
         const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;
         const asianFormat = await runs?.asianFonts.get(BigInt(token.range.start)) ?? 0n;
-        const asianSize = Number(asianFormat >> 2n) || 24, asianBold = Boolean(asianFormat & 1n);
-        const parts = asianSize === (Number(format >> 23n) || 24) && asianBold === Boolean(format & 1n) ? [{...span, asian: false}] : odtScriptSpans(storage, span, signal);
+        const asianSize = Number(asianFormat >> 4n) || 24, asianBold = Boolean(asianFormat & 1n), asianItalic = Boolean(asianFormat & 4n);
+        const parts = asianSize === (Number(format >> 23n) || 24) && asianBold === Boolean(format & 1n) && asianItalic === Boolean(format & 2n) ? [{...span, asian: false}] : odtScriptSpans(storage, span, signal);
         for await (const part of parts) {
           await markup("<w:r>");
-          await runProperties(token.range.start, part.asian ? asianSize : undefined, part.asian ? asianBold : undefined);
+          await runProperties(token.range.start, part.asian ? asianSize : undefined, part.asian ? asianBold : undefined, part.asian ? asianItalic : undefined);
           await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
           await add(await escaped(part, false, (format & 49152n) === 49152n));
           await markup(`</w:${deleted ? "delText" : "t"}></w:r>`);
@@ -1780,7 +1780,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
   };
-  const runProperties = async (offset: number, asianSize?: number, asianBold?: boolean) => {
+  const runProperties = async (offset: number, asianSize?: number, asianBold?: boolean, asianItalic?: boolean) => {
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
     const background = await runs?.backgrounds.get(BigInt(offset));
@@ -1795,7 +1795,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const size = asianSize ?? (Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0));
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     if (inRuby) rubySize ??= halfPoints || 24;
-    const properties = (asianBold === false ? '<w:b w:val="0"/>' : (asianBold ?? Boolean(format & 1n)) ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
+    const italic = asianItalic ?? (format & 2n ? true : format & 4n ? false : undefined);
+    const properties = (asianBold === false ? '<w:b w:val="0"/>' : (asianBold ?? Boolean(format & 1n)) ? "<w:b/>" : "") + (italic === undefined ? "" : italic ? "<w:i/>" : '<w:i w:val="0"/>') +
       ((format & 49152n) === 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
       (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +
       (format & 131072n ? "<w:outline/>" : format & 262144n ? '<w:outline w:val="0"/>' : "") +

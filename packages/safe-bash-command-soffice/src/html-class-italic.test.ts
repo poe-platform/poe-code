@@ -86,6 +86,6 @@ test("class posture keeps existing selector and property boundaries", () => {
   }
   const blocks = parseHtmlBlocks('<link rel="stylesheet" href="https://example.com/style.css">' +
     '<style>@import "https://example.com/style.css"; @media all {.heavy {font-style:italic}} ' +
-    '.heavy {font-weight:700;font-style:oblique;font-size:99pt}</style><p class="heavy">Plain</p>');
+    '.heavy {font-weight:700;font-style:oblique 10deg;font-size:99pt}</style><p class="heavy">Plain</p>');
   assert.deepEqual(blocks[0]!.styles!.map(style => [style.bold, style.italic, style.size]), [[false, false, 12]]);
 });

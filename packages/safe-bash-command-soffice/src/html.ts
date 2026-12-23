@@ -234,8 +234,8 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       if (value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();
       const enabled = property === "font-weight" ? "bold" : "italic";
-      if (name !== enabled && name !== "normal") return;
-      result[enabled] = name === enabled;
+      if (name !== enabled && name !== "normal" && !(enabled === "italic" && name === "oblique")) return;
+      result[enabled] = name !== "normal";
     } else if (property === "font-size") {
       if (value?.type !== "Dimension") return;
       const unit = ident.decode(value.unit).toLowerCase();
@@ -377,7 +377,7 @@ function htmlStyles(document: Node) {
             if (color !== undefined) styles.set(key, {...style, color});
           } else if ((property === "font-weight" || property === "font-style") && !id && !body && value.type === "Identifier") {
             const name = ident.decode(value.name).toLowerCase(), enabled = property === "font-weight" ? "bold" : "italic";
-            if (name === enabled || name === "normal") styles.set(key, {...style, [enabled]: name === enabled});
+            if (name === enabled || name === "normal" || enabled === "italic" && name === "oblique") styles.set(key, {...style, [enabled]: name !== "normal"});
           } else if (property === "so-language") {
             const locale = cssLocale(value);
             if (locale) styles.set(key, {...style, ...(body || tag === "p"

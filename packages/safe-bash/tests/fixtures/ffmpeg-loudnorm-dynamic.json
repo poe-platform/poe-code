@@ -1,0 +1,152 @@
+{
+  "inputs": {
+    "step": "H4sIAAAAAAACA+3OPy8kcQCA4d/OkAtxgoj/Y+8DKIhGIWqVaBQ6jYjKlragoFjlqkQ0OoVGVGpRaITCB1hGVjYiIhIRmdk9n+KKy9O+xZsnhMGoGmfxbFwprLTW8uksySby3tZsoTP+iM/j5WgxTDYPspAdZJPNxbAcnf/0zni20NuayJNsOlvLV1qVwuzPoxoPRiE08lLWll1l5eZxOIxu4jS+j97CVfMz+50tZCf5WeuusB6HtvX4rnDWOskXfvpndtV8C/dRGt/Eh9FxKDevfh6lrJEHPj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj6+f+i76NkdqxfT4bmu1vfMy/5DWltp7H2lHUtDR8Vqctu3E5XfL55C7eKp/L4T3fZVk6Pi0lDasfe10khr+w8zL63vua50uF7cHbvoCWH+bSsdqSX1y49C+3X/xnhSPB7Y/JV8nj6v1kqPU6/beaV7fjT8mR+tdG/nU6+lx9Xa6XPyufnreCApboxf9xfaLz+S+khtK51/4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj+/98fwFNiarMgAYBAA==",
+    "alternating": "H4sIAAAAAAACA+3bsSv0cRzA8e9XSXrkkSSOc8/2GCy2W5hvMFjsurJY2JAYSNhYLOqyWww3mFlusxg823E6JEkilO/vub/C9Fo/ffr0+gM+7xBOezaHm4XG4GRX9lV83L9u1Gcfdj4anTMDh4W9/EXvRtvKy+ltqJ/errxstF307uUPCzMDjc6dj9mHRn3/uviYfU12NQabhc3h054QSs9rjVw93zx7je21voWRfOGof7kj/358N1dfvBl/Wv/e7i4NhT+loe3u9e/xp8WbufrxXf59ueOoP19YGKn1xfaz13wzV19rlJ4DHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx/fj/h+xVpMsRLPw0lWTbn0Ox2k3awStuJn/BfH4mgYyKZSSFNpIBsNY63ZZ9yKlbCbHbR2c6maTrLzUGndqMVfMYS3VExtqZwmsukwFZvxJc7HpVDOVlNH+psu01V2H6oxtFXjfbjKLluzjrSaytlSmG/tNuNUnA4TWbl1o5jeEh8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8f38/4/B/w8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fH5P+Dj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj49Of8/Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx6c/5+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj053x8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fPpzPj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+/TkfHx8fHx8fHx8f38/7/gOjWz0ngAYBAA==",
+    "short": "H4sIAAAAAAACA+3OoY0CQQBA0dkZFMkJFIoOECTYrYFgcTiCw1IBFkdwOCyhBiwJgg5QKMQlqJnd2ypOPfvFzwthGPcppzrtqmW7KtM8yuMyaOuqn37TNS3iPEyaQw75kCfNPCzitev9VFeDdlxGeZpXZdnuqrp77NMwhvAum9zLt7xtTuEY7+mVnvETbs03/+RZPpdL+6jWKfTW6VFd2nOZdf2bb80nPOMr3dMxnsK2uXWPTX6XwMfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fH92++P3dK65YAfQAA",
+    "rising": "H4sIAAAAAAACA+3HMQ3AIAAAsBDeWUALDtDCiQROtOBgVmaBl5AJof3aw4wz9tBO2WW3093d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d/ernZ6SR8vOu+tXvXe7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7rf/B0oFYgZAlgEA",
+    "falling": "H4sIAAAAAAACA+3HMQ3AIAAAsBDeWUALDtCyEwmcaMEBVrDAS8iErP2an556ys/c73rX3Nnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3X/9FkYcsYV6yymnXnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d397//A/iB/g1AlgEA",
+    "middle": "H4sIAAAAAAACA+3dIQHAIAAAMG6Qr4CkAoL4CCogH+ESA5cPweRSrIVxjauFuvPKq+7GzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMc6xX73O8Vnlre8z2RmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmbmc+2DZ2ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmb+/QHTVlunQJYBAA=="
+  },
+  "cases": [
+    {
+      "input": "step",
+      "filter": "loudnorm=LRA=1",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "0511f40cd67f60a7a7c1c9902ea522079cd45d3318f6b1684abc3cba4a57e980"
+    },
+    {
+      "input": "step",
+      "filter": "loudnorm=LRA=20",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "b43eff81aa84d551098a0dab517eaa59ff92fc65f9f30a9b4e4fdd0549b3f0b1"
+    },
+    {
+      "input": "step",
+      "filter": "loudnorm=lra=1",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "0511f40cd67f60a7a7c1c9902ea522079cd45d3318f6b1684abc3cba4a57e980"
+    },
+    {
+      "input": "step",
+      "filter": "loudnorm=lra=20",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "b43eff81aa84d551098a0dab517eaa59ff92fc65f9f30a9b4e4fdd0549b3f0b1"
+    },
+    {
+      "input": "alternating",
+      "filter": "loudnorm=LRA=1",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "ec1d501e21606d9a8b0b8fb4436e451049bcacb675d0b04057c570abd93b36cd"
+    },
+    {
+      "input": "alternating",
+      "filter": "loudnorm=LRA=20",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "7f0f762fb5d7e1511941e996d27528c74b6b9244a0aba334ad09cc08c46b51df"
+    },
+    {
+      "input": "alternating",
+      "filter": "loudnorm=lra=1",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "ec1d501e21606d9a8b0b8fb4436e451049bcacb675d0b04057c570abd93b36cd"
+    },
+    {
+      "input": "alternating",
+      "filter": "loudnorm=lra=20",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "7f0f762fb5d7e1511941e996d27528c74b6b9244a0aba334ad09cc08c46b51df"
+    },
+    {
+      "input": "step",
+      "filter": "anull",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "2592788bec8d6ad70343d8fc0d71d4aa232e46f5ae07ee4b1230e6e186d7a124"
+    },
+    {
+      "input": "step",
+      "filter": "aformat=sample_fmts=dbl,aresample=192000,aresample=8000",
+      "format": "s16le",
+      "bytes": 67200,
+      "sha256": "61ef9a3c99589660c9ec89ec736abbe3a1ad0c738bb478060edbc2abc037962e"
+    },
+    {
+      "input": "short",
+      "filter": "loudnorm=LRA=1",
+      "format": "s16le",
+      "bytes": 32000,
+      "sha256": "33dea83eb19388a1619ef056f5dd6bd57960e45c966fc5c15e228c9f9c4f4e41"
+    },
+    {
+      "input": "rising",
+      "filter": "loudnorm=LRA=1",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "8b99df1d603d37cf8dafbf4c6f5d60d03bfbf1f7db17734b382a6adcc18bb6ba"
+    },
+    {
+      "input": "rising",
+      "filter": "loudnorm=LRA=20",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "da9f0e791878dfa0096e6f211eb0850c8dcbb4b1bc1352c9fba1f2f32e783ac3"
+    },
+    {
+      "input": "falling",
+      "filter": "loudnorm=LRA=1",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "b6dc29e292c83ef37607f9a85fd5ca0c806333a82791b75ccda7c213bbe183b9"
+    },
+    {
+      "input": "falling",
+      "filter": "loudnorm=LRA=20",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "f728a07449d2229a44cd0f886c409b60cc1920aafc50144381074b349c6b0906"
+    },
+    {
+      "input": "middle",
+      "filter": "loudnorm=LRA=1",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "52f3eaa429d1f2ebb96a5e2abf4f0913b5bbf5676437062205d0bd4d5b308b25"
+    },
+    {
+      "input": "middle",
+      "filter": "loudnorm=LRA=20",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "8e7cdd99f2b21697707770d5b67f1b7c1c62085c6688df2b834ea0ec24c40005"
+    },
+    {
+      "input": "falling",
+      "filter": "loudnorm=LRA=2",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "00addfe25375e4fa0b116d1ef83786664e49112e7e808fafa9b5ef7b3f8291a5"
+    },
+    {
+      "input": "falling",
+      "filter": "loudnorm=LRA=3",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "a3c3e8af3e14011a37c5d696839bdda7e4ac977988f7aea2f2dd8a4ef49c657e"
+    },
+    {
+      "input": "falling",
+      "filter": "loudnorm=LRA=4",
+      "format": "u8",
+      "bytes": 52000,
+      "sha256": "eb2191039b680a7f7c18f4e6b79a6f5a5dedc6da2f4d2b8e7027de56d4f2f593"
+    }
+  ]
+}

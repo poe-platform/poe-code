@@ -56,6 +56,48 @@ async function fixture(args: readonly string[], input: string, files: Record<str
   };
 }
 const base = "x,y,id\na,a,1\na,b,2\nb,a,3\nb,b,4\n";
+// Recorded csvkit 2.2.0 output: verbosity leaves successful CSV and names unchanged.
+test("verbose flags preserve filtering, names, grouped options, and BOM bytes", async () => {
+  for (const [args, output] of [
+    [["-v", "-c", "city", "-m", "York"], "name,city\nAda,York\n"],
+    [["--verbose", "-c", "city", "-m", "York"], "name,city\nAda,York\n"],
+    [["--verb", "-ccity", "-mYork"], "name,city\nAda,York\n"],
+    [["-viccity", "-mYork"], "name,city\nJoe,Paris\n"],
+    [["-v", "-n"], "  1: name\n  2: city\n"],
+    [["--verbose", "-n"], "  1: name\n  2: city\n"],
+    [["-nv", "--add-bom"], "\ufeff  1: name\n  2: city\n"],
+    [["--verbose", "--add-bom", "-ccity", "-mYork"], "\ufeffname,city\nAda,York\n"]
+  ] as const) {
+    const f = await fixture(args, "\ufeffname,city\nAda,York\nJoe,Paris\n");
+    const result = await csvgrep(f.context);
+    assert.equal(result.exitCode, 0, `${args.join(" ")}: ${f.error()}`);
+    assert.deepEqual(Uint8Array.from(f.out), encoder.encode(output));
+    assert.equal(f.error(), "");
+    assert.equal(result.accounting.retainedBytes, 0);
+    assert.equal(f.closed(), 1);
+  }
+});
+
+test("verbose SDK option preserves success and virtual diagnostics", async () => {
+  for (const sdk of [false, true]) for (const invalid of [false, true]) {
+    const f = await fixture(["--verbose", "-ccity", ...(invalid ? ["-r("] : ["-mYork"])],
+      "name,city\nAda,York\nJoe,Paris\n");
+    const result = await csvgrep(f.context, sdk ? {
+      verbose: true, columns: "city", ...(invalid ? { regex: "(" } : { match: "York" })
+    } : undefined);
+    assert.equal(result.exitCode, invalid ? 1 : 0);
+    assert.equal(f.text(), invalid ? "" : "name,city\nAda,York\n");
+    assert.equal(f.error(), invalid ? "error: missing ), unterminated subpattern at position 0\n" : "");
+  }
+});
+
+test("help documents both verbose spellings and virtual diagnostics", async () => {
+  const f = await fixture(["--help"], "");
+  assert.equal((await csvgrep(f.context)).exitCode, 0);
+  assert.ok(f.text().includes("-v, --verbose"));
+  assert.ok(f.text().includes("virtual diagnostics"));
+});
+
 test("CLI and SDK use the shared parser for incomplete repetition braces", async () => {
   for (const sdk of [false, true]) {
     const valid = await fixture(["-cx", "-ra{1"], "x\na{1\na\n");

@@ -56,6 +56,21 @@ test("prefix resolution preserves exact options, value text, and literal operand
   assert.equal(parseCsvgrepArguments(["--", "--no"], budget).filePath, "--no");
 });
 
+test("verbose and version prefixes reject ambiguity and boolean values before input", async () => {
+  for (const flag of ["--v", "--ve", "--ver", "--verbose=yes", "--verb=yes"]) {
+    const result = await invoke([flag, "-n"]);
+    assert.equal(result.exitCode, 2, flag);
+    assert.equal(result.output, "");
+    assert.equal(result.error, flag.includes("=")
+      ? "error: --verbose does not accept a value\n" : `error: Ambiguous option ${flag}\n`);
+    assert.equal(result.reads, 0);
+  }
+  const version = await invoke(["--vers"]);
+  assert.equal(version.exitCode, 0);
+  assert.equal(version.output, "csvgrep 2.2.0\n");
+  assert.equal(version.reads, 0);
+});
+
 test("long option matching retains argument admission and charges bounded work", async () => {
   const result = await invoke(["--col=x", "--mat=a"], { argumentBytes: 4 });
   assert.equal(result.exitCode, 1);

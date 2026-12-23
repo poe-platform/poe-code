@@ -88,7 +88,9 @@ for (const route of ["command", "sync"] as const) {
     const options = {size: 24, height: 100, text: "Alpha beta gamma delta"};
     const display = await convert(document("tbRl", border("top", 4), options), route);
     const explicit = await convert(document("tbRl", border("top", 4), {...options, text: "Alpha\nbeta\ngamma\ndelta"}), route);
-    assert.deepEqual(display.glyphs.filter(g => g.unicode.trim()), explicit.glyphs);
+    // Soft-wrap spaces add text operators; compare glyphs, not operator indices.
+    assert.deepEqual(display.glyphs.filter(g => g.unicode.trim()).map(({textShow: _textShow, ...glyph}) => glyph),
+      explicit.glyphs.map(({textShow: _textShow, ...glyph}) => glyph));
     assert.deepEqual(display.glyphs[0]!.clipRect, [90, 625, 210, 711]);
     const padded = await convert(document("tbRl", "", {height: 40, text: "Ab12"}), route);
     const bordered = await convert(document("tbRl", border("top", 4), {height: 40, text: "Ab12"}), route);

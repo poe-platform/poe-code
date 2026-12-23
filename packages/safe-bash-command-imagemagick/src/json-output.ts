@@ -5,7 +5,7 @@ import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 import { formatSignificantMetric } from "./compare-kernel.js";
 
-type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "disposal" | "ticksPerSecond" | "delayTicks" | "orientation" | "gamma" | "chromaticity" | "renderingIntent"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "endian" | "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "disposal" | "ticksPerSecond" | "delayTicks" | "orientation" | "gamma" | "chromaticity" | "renderingIntent"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -74,6 +74,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             units: unit === "inch" ? "PixelsPerInch" : unit === "cm" || unit === "meter" ? "PixelsPerCentimeter" : "Undefined",
             colorspace: image.magickColorspace ?? (image.space === "cmyk" ? "CMYK" : image.space === "b-w" || image.space === "grey16" ? "Gray" : "sRGB"),
             type: properties.type,
+            endianness: image.endian?.toUpperCase() ?? "Undefined",
             orientation: ["Undefined", "TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"][image.orientation ?? 0] ?? "Undefined",
             depth: Number(properties["bit-depth"]),
             gamma: Number((image.gamma ?? 1 / 2.2).toPrecision(6)),

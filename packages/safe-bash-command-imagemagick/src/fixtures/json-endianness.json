@@ -1,0 +1,100 @@
+[
+  {
+    "args": [
+      "-size",
+      "3x2",
+      "xc:red"
+    ],
+    "images": [
+      {
+        "endianness": "LSB",
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "red": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "/in.ppm"
+    ],
+    "images": [
+      {
+        "endianness": "Undefined",
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "channelStatistics": {
+          "red": {
+            "min": 0,
+            "max": 150,
+            "mean": 75,
+            "median": 60,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "green": {
+            "min": 10,
+            "max": 160,
+            "mean": 85,
+            "median": 70,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "blue": {
+            "min": 20,
+            "max": 170,
+            "mean": 95,
+            "median": 80,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          }
+        }
+      }
+    ]
+  }
+]

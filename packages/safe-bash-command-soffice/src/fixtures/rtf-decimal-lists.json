@@ -1,0 +1,292 @@
+[
+  {
+    "target": "docx",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "4c5e920d29d3862982e0390fc0d212c718d592e00191ba6e5905ba49c1f24407",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "a171613b49ebb2b12e34913fbf74bdadc3f55a30547a394e3cd54cae6b9ac456",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "decimal7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat7{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "500ad2ef9a14d26a8e0330402a621260b785c7e0880d3e3c4c1e9961a2d2d4b3",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "decimal-cache",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 1.\\tab} First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 2.\\tab} Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "d86377c47d0b61fac8cf955f083cbce7390cc59b69602703e959d91de3b2a5ec",
+    "paragraphs": [
+      " First item.",
+      " Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "decimal-stale",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 99.\\tab} First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 99.\\tab} Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "52e33d6063baea2ca93adaef39e9a9cf3781485f8ba42cd0345d2011dd8996aa",
+    "paragraphs": [
+      " First item.",
+      " Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "110c1a62526bdcb99455ac5c1c4ecf66283961ac852d7d74785bd71ae51fe3d1",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "75cbedc9cc64eca7be672ae7e15f83be3b5e7cf22189478c4ac71ee7b45765da",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "decimal7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat7{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "6ddbb6939b53d8b141470385b72b5b74ce221d64a4b10a4dd101f8f61df43f42",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "decimal-cache",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 1.\\tab} First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 2.\\tab} Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "ff4843eff88600791ac076e45f1a5bb2ac756d6fada648e1fb9b98a777fd841e",
+    "paragraphs": [
+      " First item.",
+      " Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "decimal-stale",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 99.\\tab} First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 99.\\tab} Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "677a0edc5156062a2e434183d90a0c2ee0923bf469468be7ba1b58cce7fb3aab",
+    "paragraphs": [
+      " First item.",
+      " Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "a95c71e1f541afd519d08c015e96643ca339c775622406f8b013be1958985eda",
+    "origins": [
+      {
+        "c": "F",
+        "x": 72.1,
+        "y": 83.2
+      },
+      {
+        "c": "S",
+        "x": 72.1,
+        "y": 97.0
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.8
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.8
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "40e3140324386fcfbca0817038bd27948734200b97b8766621c6046c769eec69",
+    "origins": [
+      {
+        "c": "1",
+        "x": 90.1,
+        "y": 83.2
+      },
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 83.2
+      },
+      {
+        "c": "2",
+        "x": 90.1,
+        "y": 97.0
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 97.0
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.8
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.8
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "decimal7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat7{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "b17efc4a7dff34b66841a7917e9b078de77b1c40062a75f918a2b474a83f7adb",
+    "origins": [
+      {
+        "c": "7",
+        "x": 90.1,
+        "y": 83.2
+      },
+      {
+        "c": "F",
+        "x": 108.1,
+        "y": 83.2
+      },
+      {
+        "c": "8",
+        "x": 90.1,
+        "y": 97.0
+      },
+      {
+        "c": "S",
+        "x": 108.1,
+        "y": 97.0
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.8
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.8
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "decimal-cache",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 1.\\tab} First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 2.\\tab} Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "7dd69669b48c60881ec07df8ecdf4d1123e455426af96acd30953a20c0cf1cee",
+    "origins": [
+      {
+        "c": "1",
+        "x": 90.1,
+        "y": 83.2
+      },
+      {
+        "c": "F",
+        "x": 111.1,
+        "y": 83.2
+      },
+      {
+        "c": "2",
+        "x": 90.1,
+        "y": 97.0
+      },
+      {
+        "c": "S",
+        "x": 111.1,
+        "y": 97.0
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.8
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.8
+      }
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "decimal-stale",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 99.\\tab} First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720{\\listtext 99.\\tab} Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "905892c3ffea18c93d69927297848c7779605113a5d93c4280f28bd3dfeee506",
+    "origins": [
+      {
+        "c": "1",
+        "x": 90.1,
+        "y": 83.2
+      },
+      {
+        "c": "F",
+        "x": 111.1,
+        "y": 83.2
+      },
+      {
+        "c": "2",
+        "x": 90.1,
+        "y": 97.0
+      },
+      {
+        "c": "S",
+        "x": 111.1,
+        "y": 97.0
+      },
+      {
+        "c": "A",
+        "x": 72.1,
+        "y": 110.8
+      },
+      {
+        "c": "F",
+        "x": 80.764,
+        "y": 110.8
+      }
+    ]
+  }
+]

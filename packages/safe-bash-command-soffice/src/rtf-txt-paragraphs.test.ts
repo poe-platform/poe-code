@@ -8,7 +8,7 @@ import whitespace from "./fixtures/rtf-txt-whitespace.json" with {type: "json"};
 
 const cases = [...reference.cases, ...whitespace.cases, {
   name: "literal whitespace",
-  source: String.raw`{\rtf1 Alpha  one\tab two\line three\par Beta  four\par}`,
+  source: String.raw`{\rtf1\dntblnsbdb Alpha  one\tab two\line three\par Beta  four\par}`,
   text: "Alpha  one\ttwo\nthree\nBeta  four\n"
 }, {
   name: "whitespace-only paragraphs",
@@ -24,7 +24,7 @@ const cases = [...reference.cases, ...whitespace.cases, {
   text: "AlphaBeta\n"
 }, {
   name: "paged edge whitespace",
-  source: "{\\rtf1 " + " ".repeat(4097) + "Alpha\\tab\\tab\\par}",
+  source: "{\\rtf1\\dntblnsbdb " + " ".repeat(4097) + "Alpha\\tab\\tab\\par}",
   text: " ".repeat(4097) + "Alpha\t\t\n"
 }];
 

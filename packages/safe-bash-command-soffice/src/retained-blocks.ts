@@ -61,6 +61,7 @@ export interface RetainedLine {
 }
 
 export interface RetainedTextBlocks {
+  list?(snapshot: RetainedTextSnapshot, index: number): Promise<import("./rtf-lists.js").RtfList | undefined>;
   commentMarks?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-comments.js").RetainedCommentMark>;
   notePart?(snapshot: RetainedTextSnapshot, kind: "footnote" | "endnote"): Promise<SofficeSnapshot | undefined>;
   readonly writerPageGeometry?: boolean;

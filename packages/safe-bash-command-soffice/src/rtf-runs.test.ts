@@ -13,7 +13,7 @@ const cases = [
   { name: "plain control", source: String.raw`{\rtf1 Plain\par Second}`,
     runs: [["PlainSecond", 12, false]] },
   { name: "hidden formatting and UTF-8 offsets", source: String.raw`{\rtf1{\fonttbl{\f0\b\fs80 Hidden;}}  \'e9{\b B}\fs36 C{\*\unknown\fs99\b Hidden}D\plain E  \par End}`,
-    runs: [["é", 12, false], ["B", 12, true], ["CD", 18, false], ["EEnd", 12, false]] }
+    runs: [["  é", 12, false], ["B", 12, true], ["CD", 18, false], ["EEnd", 12, false]] }
 ] as const;
 
 for (const convert of [runSofficeCliSync, runSofficeCli]) for (const { name, source, runs } of cases) {

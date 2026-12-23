@@ -1,3 +1,4 @@
+import type {RtfList} from "./rtf-lists.js";
 import {RetainedDocxComments, type RetainedComment} from "./retained-docx-comments.js";
 import {RetainedRtfComments} from "./retained-rtf-comment-import.js";
 import {RtfPdfEndnote} from "./rtf-pdf-endnote.js";
@@ -39,6 +40,7 @@ export class RetainedRtfText {
   hasKeepNext = false;
   hasKeepLines = false;
   private readonly groups: IntegerTable;
+  private readonly lists: IntegerTable;
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly indents: IntegerTable;
@@ -90,6 +92,7 @@ export class RetainedRtfText {
     this.noteReferences = new IntegerTable(storage);
     this.noteParts = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
+    this.lists = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
   async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false): Promise<RetainedTextSnapshot> {
@@ -166,6 +169,8 @@ export class RetainedRtfText {
       await pages.set(BigInt(this.page++), BigInt(at)); used = 0;
     };
     let inRow = false, tableBlock: number | undefined, rowFirst = 0, columnCount = 0, edge = 0;
+    const listState = new IntegerTable(storage);
+    let list: RtfList | undefined;
     const tabGroups = new IntegerTable(storage);
     let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = false, paragraphTabHead: number | undefined;
     const paragraph = async (pageBreak = false) => {
@@ -183,6 +188,11 @@ export class RetainedRtfText {
         paragraphNotes = [];
       }
       if (!inRow && !pageBreak) {
+        if (list) {
+          await this.lists.set(BigInt(this.count * 3), BigInt(list.id));
+          await this.lists.set(BigInt(this.count * 3 + 1), BigInt(list.start));
+          await this.lists.set(BigInt(this.count * 3 + 2), BigInt(list.number));
+        }
         if (paragraphTabHead) await this.paragraphTabs.set(BigInt(this.count), BigInt(paragraphTabHead));
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
@@ -322,6 +332,10 @@ export class RetainedRtfText {
           await links.set(BigInt(step.index), BigInt(id));
         }
         firstUriSpan = uriSpans.count; next = steps.next();
+      } else if (step.kind === "list-read") {
+        const value = await listState.get(BigInt(step.index));
+        next = steps.next(value === undefined ? undefined : Number(value));
+      } else if (step.kind === "list-write") {await listState.set(BigInt(step.index), BigInt(step.value)); next = steps.next();
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "page-number-start") { pageNumberStart = step.value; next = steps.next(); }
@@ -499,6 +513,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
+        list = step.list;
         if ((pdf || docx) && !inRow) paragraphTabHead ??= tabHead;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
@@ -584,6 +599,10 @@ export class RetainedRtfText {
       head = Number(await this.tabDefinitions.get(row) ?? 0n);
     }
     return [...stops.values()].sort((a, b) => a.position - b.position);
+  }
+  async list(snapshot: RetainedTextSnapshot, index: number): Promise<RtfList | undefined> {
+    const row = BigInt((snapshot.firstBlock + index) * 3), id = await this.lists.get(row);
+    return id === undefined ? undefined : {id: Number(id), start: Number(await this.lists.get(row + 1n)), number: Number(await this.lists.get(row + 2n))};
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
     const position = Number(await this.storySections.get(BigInt(index * 2)));

@@ -1,3 +1,4 @@
+import {rtfListDefinition, rtfListMetadata} from "./rtf-lists.js";
 import {docxCommentMark} from "./rtf-docx-comments.js";
 import {retainDocxCommentPart} from "./retained-docx-comment-part.js";
 import type {DocxRuby} from "./docx-ruby.js";
@@ -33,6 +34,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>')
       .replace("</Relationships>", '<Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>');
   }
+  const lists = new IntegerTable(storage);
+  let hasLists = false;
+  if (text.list) for (let block = 0; block < snapshot.count && !hasLists; block++) {
+    signal.throwIfAborted(); hasLists = !!(await text.list(snapshot, block));
+  }
+  if (hasLists) rtfListMetadata(metadata);
   const relationships = metadata["word/_rels/document.xml.rels"];
   delete metadata["word/_rels/document.xml.rels"];
   let linkCount = 0, imageCount = 0;
@@ -99,6 +106,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield encoder.encode("</w:tbl>");
         continue;
       }
+      const list = await text.list?.(snapshot, block);
       const widowControl = await text.widowControl?.(snapshot, block);
       const keepNext = await text.keepNext?.(snapshot, block);
       const keepLines = await text.keepLines?.(snapshot, block);
@@ -110,7 +118,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const line = await text.lineSpacing?.(snapshot, block);
       const pageSize = await text.pageSizeAt?.(snapshot, block);
       const width = (pageSize?.width ?? 612) - (pageSize?.margins?.left ?? 72) - (pageSize?.margins?.right ?? 72);
-      const tabs = (text.defaultTabStop === 36 ? await text.tabStops?.(snapshot, block, width) ?? [] : []).filter(stop => stop.alignment === "left").map(stop => `<w:tab w:val="left" w:pos="${Math.round(stop.position * 20)}"/>`).join("");
+      const tabs = (text.defaultTabStop === 36 ? await text.tabStops?.(snapshot, block, width) ?? [] : []).filter(stop => stop.alignment === "left" || stop.alignment === "right").map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"/>`).join("");
 
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       const marks = text.commentMarks?.(snapshot, block)[Symbol.asyncIterator]();
@@ -132,7 +140,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         if (run.length === 0 && !run.documentField && !run.pageField) mark = docxParagraphMark(run);
         if (run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
-      yield encoder.encode(`<w:p>${tabs || mark || heading || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${mark}</w:pPr>` : ""}`);
+      yield encoder.encode(`<w:p>${tabs || list || mark || heading || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${list ? `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${list.id}"/></w:numPr>` : ""}${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${mark}</w:pPr>` : ""}`);
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
       let documentField: DocxDocumentField | undefined;
@@ -239,6 +247,24 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
+    if (hasLists) yield {name: "word/numbering.xml", source: (async function* () {
+      yield encoder.encode('<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">');
+      for (let block = 0; block < snapshot.count; block++) {
+        signal.throwIfAborted();
+        const list = await text.list!(snapshot, block);
+        if (!list || await lists.get(BigInt(list.id))) continue;
+        await lists.set(BigInt(list.id), 1n);
+        yield encoder.encode(rtfListDefinition(list));
+      }
+      for (let block = 0; block < snapshot.count; block++) {
+        signal.throwIfAborted();
+        const list = await text.list!(snapshot, block);
+        if (!list || await lists.get(BigInt(list.id)) !== 1n) continue;
+        await lists.set(BigInt(list.id), 2n);
+        yield encoder.encode(`<w:num w:numId="${list.id}"><w:abstractNumId w:val="${list.id}"/></w:num>`);
+      }
+      yield encoder.encode('</w:numbering>');
+    })()};
     for (const [name, part] of [["footnotes", notes.footnote], ["endnotes", notes.endnote], ["comments", comments]] as const) {
       if (part) yield {name: `word/${name}.xml`, source: (async function* () {
         for (let offset = 0; offset < part.size; offset += 16384) {

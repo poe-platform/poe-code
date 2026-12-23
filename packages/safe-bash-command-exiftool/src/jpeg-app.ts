@@ -30,6 +30,16 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
           const value = String(view.getUint32(cursor));
           add("Quality", value, "Ducky", part.start + 4 + cursor, { printValue: value + "%" });
         }
+        if (id === 2 || id === 3) {
+          if (size < 4 || size % 2) throw new Error("Invalid Ducky text length");
+          // ExifTool ignores the character count; the record bounds the UTF-16BE text.
+          const length = size - 4;
+          resources.admit("work", length);
+          resources.admit("decoded", length);
+          resources.admit("retained", length);
+          const value = new TextDecoder("utf-16be").decode(bytes.subarray(cursor + 4, cursor + size));
+          add(id === 2 ? "Comment" : "Copyright", value, "Ducky", part.start + 4 + cursor);
+        }
         cursor += size;
       }
     }

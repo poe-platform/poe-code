@@ -52,6 +52,7 @@ export interface FormatOptions {
 export interface ProcessingOptions {
   memory?: AudioMemory;
   progress?: boolean;
+  warnings?: boolean;
   noiseProfiles?: Map<string, Uint8Array>;
   firFiles?: Map<string, Uint8Array>;
   signal?: AbortSignal;
@@ -75,6 +76,7 @@ export function processAudio(
   options: ProcessingOptions = {}
 ): { outputs: Uint8Array[]; outputClips: number[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string; exitCode: number } {
   const memory = options.memory ?? new AudioMemory();
+  const warnings = options.warnings !== false;
   const keep: ArrayBufferView[] = [];
   const bound = (frames: number, channels: number) => {
     if (
@@ -131,7 +133,7 @@ export function processAudio(
         if (outputIndex !== undefined && channel[frame]! >= outputClipThreshold)
           outputClips[outputIndex] = outputClips[outputIndex]! + 1;
       }
-    if (clipped && effect) {
+    if (clipped && effect && warnings) {
       memory.reserve(512);
       stderr += `sox WARN ${effect}: ${effect} clipped ${clipped} samples; decrease volume?\n`;
     }
@@ -166,7 +168,7 @@ export function processAudio(
           channel[frame] = Math.trunc(sample + Math.sign(sample) * .5) / 2 ** 31;
         }
       const clipped = clip(pcm);
-      if (clipped) {
+      if (clipped && warnings) {
         const name = inputOptions[index]?.name ?? "-";
         memory.reserve(512 + name.length * 2);
         balancingWarnings += `sox WARN sox: \`${name}' balancing clipped ${clipped} samples; decrease volume?\n`;
@@ -180,6 +182,7 @@ export function processAudio(
   if (rateMismatch)
     stderr += "sox FAIL sox: Input files must have the same sample-rate\n";
   if (
+    warnings &&
     ["mix", "mix-power", "multiply"].includes(mode) &&
     buffers.some((input) => input.channels.length !== buffers[0]!.channels.length)
   )
@@ -194,7 +197,7 @@ export function processAudio(
         }],
         clipped: 0
       };
-  if (clipped) {
+  if (clipped && warnings) {
     memory.reserve(512);
     stderr += `sox WARN sox: mix-combining clipped ${clipped} samples; decrease volume?\n`;
   }
@@ -355,7 +358,7 @@ export function processAudio(
             }));
           }) };
           precision = bits;
-          if (clipped) {
+          if (clipped && warnings) {
             memory.reserve(512);
             stderr += `sox WARN dither: dither clipped ${clipped} samples; decrease volume?\n`;
           }
@@ -408,7 +411,7 @@ export function processAudio(
         pcm = earwaxAudio(pcm, bound, charge, options.signal, memory);
       } else if (effect === "bend") {
         const unapplied = bendAudio(pcm, effectArgs(), check, charge, memory);
-        if (unapplied) stderr += `sox WARN bend: Input audio too short; bends not applied: ${unapplied}\n`;
+        if (unapplied && warnings) stderr += `sox WARN bend: Input audio too short; bends not applied: ${unapplied}\n`;
       } else if (effect === "stretch") {
         const values = effectArgs();
         const factor = numeric(values[0] ?? "1", "stretch factor");
@@ -453,7 +456,7 @@ export function processAudio(
         charge(result.consumed * pcm.channels.length);
         pcm = result.pcm;
         if (firstEffect) consumed = result.consumed;
-        if (result.unreached)
+        if (result.unreached && warnings)
           stderr += `sox WARN trim: Last ${result.unreached} position(s) not reached (audio shorter than expected).\n`;
       } else if (effect === "pad") {
         pcm = padAudio(pcm, effectArgs(), check, charge, memory);
@@ -499,14 +502,14 @@ export function processAudio(
             return echoed;
           })
         };
-        if (clipped) stderr += `sox WARN echo: echo clipped ${clipped} samples; decrease volume?\n`;
+        if (clipped && warnings) stderr += `sox WARN echo: echo clipped ${clipped} samples; decrease volume?\n`;
       } else if (effect === "chorus") {
         const result = chorusAudio(pcm, effectArgs(), bound, charge, (samples) => {
           bound(outputSamples + samples, 1);
           checkWavOutput(samples, pcm.channels.length, 0);
         }, options.signal, memory);
         pcm = result.pcm;
-        if (result.clipped)
+        if (result.clipped && warnings)
           stderr += `sox WARN chorus: chorus clipped ${result.clipped} samples; decrease volume?\n`;
       } else if (effect === "echos") {
         const result = echosAudio(pcm, effectArgs(), (length, count) => {
@@ -515,7 +518,7 @@ export function processAudio(
           checkWavOutput(length * count, count, 0);
         }, charge, options.signal, memory);
         pcm = result.pcm;
-        if (result.clipped)
+        if (result.clipped && warnings)
           stderr += `sox WARN echos: echos clipped ${result.clipped} samples; decrease volume?\n`;
       } else if (effect === "repeat") {
         const text = optional() ? next()! : "1";
@@ -604,7 +607,7 @@ export function processAudio(
             return Math.trunc(value) / 2 ** 31;
           })))
         };
-        if (limited) {
+        if (limited && warnings) {
           memory.reserve(512);
           stderr += `sox WARN dcshift: DCSHIFT limited ${limited} values (${Math.trunc(limited * 100 / (frames() * pcm.channels.length))} percent).\n`;
         }
@@ -705,7 +708,7 @@ export function processAudio(
             return Math.abs(value) < 1 ? Math.trunc(value * 2 ** 31) / 2 ** 31 : value;
           })))
         };
-        if (limited) {
+        if (limited && warnings) {
           memory.reserve(512);
           stderr += `sox WARN vol: limited ${limited} values (${Math.trunc(limited * 100 / (frames() * pcm.channels.length))} percent).\n`;
         }
@@ -794,7 +797,7 @@ export function processAudio(
         // Admit both the resize copy and the fade traversal before either allocates.
         charge(Math.max(1, length * pcm.channels.length * (stop > 0 ? 2 : 1)));
         if (firstEffect && hasStop && stop > 0 && frames() > 0 && stop <= duration) stopped = true;
-        if (stop > duration)
+        if (stop > duration && warnings)
           stderr += "sox WARN fade: End time past end of audio. Padding with silence\n";
         if (stop > 0) {
           pcm = memory.allocate(length * pcm.channels.length * 8, () => stop < duration ? trim(pcm, 0, stop) : pad(pcm, 0, stop - duration));
@@ -846,6 +849,7 @@ export function processAudio(
           ? statAudio(pcm, options, firstInput?.bits === 8, charge, memory)
           : [statsAudio(pcm, options, charge)];
         for (const report of reports) {
+          if (!warnings && report.startsWith("sox WARN ")) continue;
           // Statistics and spectrum rows are ASCII; admit before retaining text.
           charge(report.length);
           outputBytes += report.length;

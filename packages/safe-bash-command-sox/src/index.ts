@@ -364,7 +364,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             noGlob = true;
             continue;
           }
-          if (arg === "-V1") continue; // Successful processing is already silent; retain errors.
+          if (arg === "-V1") {
+            processing.warnings = false;
+            continue;
+          }
           // Thread hints preserve the same bounded processing without starting workers.
           if (arg === "--single-threaded" || arg === "--multi-threaded") continue;
           if (
@@ -740,7 +743,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           checkBudget();
           const name = multiple ? outputFilename(output.name, index + 1) : output.name;
           const clipped = result.outputClips[index]!;
-          if (clipped) {
+          if (clipped && processing.warnings !== false) {
             processingMemory.reserve(512 + name.length * 2);
             result.stderr += `sox WARN sox: \`${name}' output clipped ${clipped} samples; decrease volume?\n`;
           }

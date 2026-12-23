@@ -35,6 +35,7 @@ export interface Invocation {
   fast?: 1 | 2;
   scanForXMP?: boolean;
   verbose?: 0 | 1;
+  unknown?: boolean;
   quiet: number;
   progress?: boolean;
   listFormats?: true | "writable";
@@ -119,6 +120,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       continue;
     }
     if (option === "-diff") { result.diff = value(); continue; }
+    if (option === "-u" || option === "-unknown") { result.unknown = true; continue; }
     if (option === "-progress") { result.progress = true; continue; }
     if (option === "-scanforxmp") { result.scanForXMP = true; continue; }
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }

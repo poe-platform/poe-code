@@ -55,7 +55,7 @@ const interopIndexes: Readonly<Record<string, string>> = {
 const decimal = (value: number): string => String(Number(value.toPrecision(15)));
 
 export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0, verbose?: (line: string) => void,
-  layout?: (start: number, length: number, label: string, entry?: boolean) => void): void {
+  layout?: (start: number, length: number, label: string, entry?: boolean) => void, unknown = false): void {
   const header = (data: Uint8Array) => {
     if (data.length < 8) throw new Error("Truncated EXIF header");
     const little = data[0] === 73 && data[1] === 73;
@@ -122,8 +122,14 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         }
         continue;
       }
-      const name = names[id];
-      if (!name) continue;
+      let name = names[id];
+      if (!name) {
+        if (!unknown || names !== exifTags || type !== 2) continue;
+        resources.admit("work", 32);
+        resources.admit("retained", 64);
+        resources.admit("decoded", 22);
+        name = "Exif_0x" + id.toString(16).padStart(4, "0");
+      }
       resources.admit("retained", length * 32 + 128);
       resources.admit("decoded", length * 2);
       let value: string;

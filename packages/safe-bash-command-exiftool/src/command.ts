@@ -190,10 +190,10 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       ...(tag.listValues ? { listValues: tag.listValues.map(value => escapeValue(value, invocation.escape!, resources)) } : {}) };
   });
 }
-function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast?: 1 | 2): readonly MetadataTag[] {
+function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast?: 1 | 2, unknown = false): readonly MetadataTag[] {
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast === 2).tags;
-  if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite).tags;
+  if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite, undefined, unknown).tags;
   if (fast) throw new Error("Fast extraction is currently supported only for PNG and JPEG");
   if (extension === "JP2" || extension === "JPEG2000" || (bytes[4] === 106 && bytes[5] === 80 && bytes[6] === 32 && bytes[7] === 32)) return inspectJpeg2000(bytes, resources, composite);
   if (bytes[0] === 80 && (bytes[1] === 52 || bytes[1] === 53 || bytes[1] === 54)) return inspectNetpbm(bytes, resources, composite);
@@ -287,6 +287,7 @@ Formats:
 Options:
   -j, -json       JSON extraction; -csv for CSV extraction
   -TAG           Select an admitted tag; -TAG=VALUE writes, -TAG= deletes
+  -u / -U        Include unregistered JPEG EXIF ASCII tags
   -sort          Sort descriptions (tag names with -s); --sort disables sorting
   -n, -s3        Numeric conversion, values-only output
   -overwrite_original  Replace without creating the default FILE_original backup
@@ -432,7 +433,7 @@ Limits:
             await yieldTurn(context.signal);
             try {
               const { bytes } = await acquire(file);
-              const tags = inspectMetadata(bytes, file, resources, invocation.composite);
+              const tags = inspectMetadata(bytes, file, resources, invocation.composite, undefined, invocation.unknown);
               resources.admit("work", tags.length);
               isoOrder.push(Number(tags.find(tag => tag.name === "ISO")?.value));
             } catch (error) {
@@ -492,7 +493,7 @@ Limits:
               const other = await acquire(comparisonFile);
               const compared: (readonly MetadataTag[])[] = [];
               for (const [name, input] of [[file, bytes], [comparisonFile, other.bytes]] as const) {
-                let metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast);
+                let metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast, invocation.unknown);
                 if (invocation.scanForXMP) metadata = scanXmp(input, metadata, resources);
                 resources.admit("work", metadata.length);
                 resources.admit("retained", metadata.length * 32 + 256);
@@ -559,7 +560,7 @@ Limits:
                     if (invocation.quiet < 2) await output("Warning: File is empty - " + sourceFile + "\nWarning: No writable tags set from " + sourceFile + "\n", true);
                     continue;
                   }
-                  const srcTags = inspectMetadata(sourceBytes, sourceFile, resources, invocation.composite);
+                  const srcTags = inspectMetadata(sourceBytes, sourceFile, resources, invocation.composite, undefined, invocation.unknown);
                   if (source.tags.length || !source.mappings.length) {
                     const values = selected(srcTags, source.tags, invocation.excludedTags, false, resources, invocation.listItem);
                     resources.admit("work", values.length * exiftoolRegistry.tags.length * 16);
@@ -622,10 +623,10 @@ Limits:
             }
             if (invocation.verbose) {
               if (!jpeg) throw new Error("Verbose output currently requires JPEG text extraction");
-              const inspected = inspectJpeg(bytes, resources, invocation.composite, file);
+              const inspected = inspectJpeg(bytes, resources, invocation.composite, file, invocation.unknown);
               tags = inspected.tags;
               await output(inspected.verbose);
-            } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast);
+            } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast, invocation.unknown);
             if (invocation.scanForXMP) tags = scanXmp(bytes, tags, resources);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
@@ -638,7 +639,7 @@ Limits:
                 if (error instanceof FsError && error.code === "ENOENT") continue;
                 throw error;
               }
-              let metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast);
+              let metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast, invocation.unknown);
               if (invocation.scanForXMP) metadata = scanXmp(alternate.bytes, metadata, resources);
               const system = systemTags(alternateFile, alternate.bytes.length, metadata, invocation, resources);
               resources.admit("work", metadata.length + system.length);
@@ -943,7 +944,7 @@ export function evalSyncExiftool(
         resources.admit("retained", bytes.length * 32 + 256);
         resources.admit("decoded", bytes.length * 2);
         resources.admit("work", bytes.length * 20);
-        const tags = inspectMetadata(bytes, file, resources, invocation.composite);
+        const tags = inspectMetadata(bytes, file, resources, invocation.composite, undefined, invocation.unknown);
         resources.admit("work", tags.length);
         isoOrder.push(Number(tags.find(tag => tag.name === "ISO")?.value));
       }
@@ -1042,7 +1043,7 @@ export function evalSyncExiftool(
       }
       if (invocation.fast && !png && !jpeg) return undefined;
       if (invocation.verbose && !jpeg) return undefined;
-      const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined) : undefined;
+      const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined, invocation.unknown) : undefined;
       if (invocation.verbose) emit(inspected!.verbose);
       let metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       if (invocation.scanForXMP) metadata = scanXmp(bytes, metadata, resources);

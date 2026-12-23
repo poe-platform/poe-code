@@ -81,7 +81,7 @@ function isAdobe(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 238 && p[0] === 65 && p[1] === 100 && p[2] === 111 && p[3] === 98 && p[4] === 101;
 }
-export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true, verboseFile?: string): { readonly tags: readonly MetadataTag[]; readonly verbose: string } {
+export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true, verboseFile?: string, unknown = false): { readonly tags: readonly MetadataTag[]; readonly verbose: string } {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
@@ -202,7 +202,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
     if (!isExif(part)) continue;
     traceTags = false;
     verbose?.("  ExifByteOrder = " + (part.payload[6] === 73 ? "II" : "MM") + "\n");
-    inspectExif(part.payload.subarray(6), resources, add, part.start + 10, verbose);
+    inspectExif(part.payload.subarray(6), resources, add, part.start + 10, verbose, undefined, unknown);
   }
   traceTags = false;
   readJpegApp(parts, resources, add);

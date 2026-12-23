@@ -34,6 +34,21 @@ it("retains non-UTF8 VPlayer payload bytes", () => {
   assert.deepEqual(probe.packetData?.get("0:3"), new Uint8Array([0xe9, 0x7c, 0xff]));
 });
 
+it("retains empty timed packets without rendering empty captions", () => {
+  const bytes = new TextEncoder().encode("0:00:01:Hello world\n0:00:03:\n0:00:05:\n0:00:07:Second line\n0:00:09:\n");
+  const plugin = vplayerAst();
+  const probe = plugin.probe(bytes, { showPackets: true, showFrames: true });
+  assert.deepEqual(probe.packets!.map(packet => [packet.pts, packet.duration, packet.size]), [
+    [100, 200, "11"], [300, 200, "0"], [500, 200, "0"], [700, 200, "11"], [900, -1, "0"]
+  ]);
+  for (const packet of probe.packets!.filter(packet => packet.size === "0")) {
+    assert.deepEqual(probe.packetData?.get(`${packet.pos}:0`), new Uint8Array());
+  }
+  assert.equal(probe.frames!.length, 2);
+  assert.equal(new TextDecoder().decode(serializeSubtitleDocument(plugin.parse(bytes), "srt")),
+    "1\n00:00:01,000 --> 00:00:03,000\nHello world\n\n2\n00:00:07,000 --> 00:00:09,000\nSecond line\n\n");
+});
+
 it("keeps decoded VPlayer line breaks in SRT and WebVTT conversion", () => {
   const bytes = new TextEncoder().encode("0:00:01:First|line\n0:00:03:Last & final\n0:00:06:\n");
   const doc = vplayerAst().parse(bytes);

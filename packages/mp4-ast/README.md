@@ -64,7 +64,8 @@ AVI stream probes report the encoded scale/rate clock and declared tick duration
 empty video chunks, while parsed samples retain their internal timestamps. AVI output preserves I420 (`yuv420p`) packet bytes and retains or constructs the matching bitmap header. Unsupported AVI streams retain their original slots as `unknown` tracks and preserve their packet bytes, so later audio and video stream indices stay unchanged.
 RealText probes retain time tags, markup, and whitespace in packet sizes and
 payloads. VPlayer probes likewise retain encoded line separators (`|`) and original
-packet bytes. Parsing still returns decoded captions by default; use
+packet bytes, including empty timed packets and their 1/100-second clock.
+Parsing still returns decoded captions by default and omits empty closing cues; use
 `{ decodeSubtitles: false }` to read the original packet bytes.
 PNG, JPEG, TIFF, BMP, Netpbm and QOI probes read headers without decoding pixels or consuming decoded-frame quotas.
 PNG frame probes expose plain and compressed text tags and embedded ICC profile names and uncompressed sizes without decoding pixels;

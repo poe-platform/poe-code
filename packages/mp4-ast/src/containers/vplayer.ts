@@ -14,13 +14,14 @@ function readLine(line: string): { start: number; text: string; offset: number }
     seconds = seconds * 60 + Number(line.slice(offset, end));
     offset = end + 1;
   }
-  const start = seconds * 1000;
+  const start = seconds * 100;
   if (!Number.isSafeInteger(start)) return undefined;
   return { start, text: line.slice(offset), offset };
 }
 
 function parseVplayer(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
   const samples: MediaSample[] = [];
+  const rawPackets = options?.decodeSubtitles === false;
   let pending = false;
   for (let offset = 0; offset < bytes.length;) {
     const start = offset;
@@ -34,16 +35,17 @@ function parseVplayer(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocu
     if (pending && previous) {
       samples[samples.length - 1] = { ...previous, duration: Math.max(0, cue.start - previous.pts) };
     }
-    pending = cue.text.length > 0;
-    if (!cue.text) continue;
-    const data = options?.decodeSubtitles === false
+    // Empty timed lines are demux packets, but only close decoded captions.
+    pending = rawPackets || cue.text.length > 0;
+    if (!pending) continue;
+    const data = rawPackets
       ? raw.subarray(cue.offset) : encodeUtf8(cue.text.replaceAll("|", "\n"));
-    samples.push({ pts: cue.start, dts: cue.start, cts: 0, duration: 0,
+    samples.push({ pts: cue.start, dts: cue.start, cts: 0, duration: rawPackets ? -1 : 0,
       data, size: data.length, offset: start, isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   const duration = samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0);
-  return { containerFormat: "vplayer", timescale: 1000, duration, durationSeconds: duration / 1000,
-    tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale: 1000, duration,
+  return { containerFormat: "vplayer", timescale: 100, duration, durationSeconds: duration / 100,
+    tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale: 100, duration,
       language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "vplayer" }], samples }],
     metadata: {}, byteLength: bytes.length };
 }

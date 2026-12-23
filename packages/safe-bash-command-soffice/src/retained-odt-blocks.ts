@@ -1,3 +1,4 @@
+import {docxRunWidth} from "./docx-run-size.js";
 import {odtPictureContour} from "./odt-picture-contour.js";
 import {odtAutoContour} from "./odt-auto-contour.js";
 import {odtSoftEdgeRadius} from "./odt-picture-soft-edge.js";
@@ -416,7 +417,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   let frameTextColor: bigint | undefined;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
   let endnotesStarted = false, inlinePictures = false;
-  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false, inline = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; alignments?: SofficeSnapshot; hasTabs: boolean; notes: FootnoteLine[]; bookmarks: SofficeSnapshot}> => {
+  const formattedText = async (first: number, end: number, heading: boolean, element: OdtListElement, cell = false, inline = false): Promise<SofficeSnapshot & {styles: SofficeSnapshot; trim: number; alignments?: SofficeSnapshot; hasTabs: boolean; labelOffset: number; notes: FootnoteLine[]; bookmarks: SofficeSnapshot}> => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
     const alignments = cell ? new RetainedSpans(storage, signal) : undefined;
     const notes: FootnoteLine[] = [];
@@ -450,10 +451,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       last = length;
     };
     const list = element.list;
+    let labelOffset = 0;
     if (list?.label) {
       const bytes = new TextEncoder().encode(list.label);
       await runs.add({position: await storage.append(bytes), size: bytes.length});
       length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
+      if (!presentation && list.alignment === "center") {
+        const family = list.numbering?.font !== undefined ? odtFontFamily(list.numbering.font) : docxFontFamilies[Number(await families.get(BigInt(element.open)) ?? 0n) - 1];
+        labelOffset = docxRunWidth(list.label.endsWith("\t") ? list.label.slice(0, -1) : list.label, list.numbering?.size ?? size ?? bodyFontSize, list.numbering?.bold ?? bold ?? heading, list.numbering?.italic ?? italic ?? false, family, autoKerning) / 2;
+      }
       if (endnotesStarted || !presentation && (list.numbering?.font !== undefined || list.numbering?.size !== undefined || list.numbering?.bold !== undefined || list.numbering?.italic !== undefined || list.numbering?.strike !== undefined)) {
         // Authored list font properties apply only to the label; story labels otherwise use the paragraph font.
         const style = new Uint8Array(120), view = new DataView(style.buffer);
@@ -1367,7 +1373,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
       ...(alignments ? {alignments: await alignments.finish()} : {}),
-      styles, trim: Math.max(0, trim), hasTabs, notes, bookmarks: marks};
+      styles, trim: Math.max(0, trim), hasTabs, labelOffset, notes, bookmarks: marks};
   };
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, properties: Awaited<ReturnType<typeof paragraphProperties>>) => {
     const span = await formattedText(first, end, heading, element, false, inlinePictures);
@@ -1403,7 +1409,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await bookmarkBlocks.set(BigInt(lastParagraph * 2), BigInt(span.bookmarks.position));
         await bookmarkBlocks.set(BigInt(lastParagraph * 2 + 1), BigInt(span.bookmarks.size));
       }
-      await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list?.indent ?? {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
+      await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list ? {...list.indent, firstLine: list.indent.firstLine - span.labelOffset} : {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
       if (!presentation && first === element.open + 1) await dropCaps(element, lastParagraph);
       if (blocks.ignoreTabsAndBlanksForLineCalculation && !presentation && !textFrame) {
         // An all-blank first line falls back to its paragraph font, not the span.

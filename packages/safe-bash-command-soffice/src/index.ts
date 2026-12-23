@@ -5622,6 +5622,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let list: RtfList | undefined;
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt, html), blocks: DocBlock[] = [];
   let pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
+  let labelOffset = 0;
   const stories: DocxStories = {bodyFontMetrics: true, header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
@@ -5664,7 +5665,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value || empty || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", list, text: value, ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: (firstLineIndent - labelOffset) / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
@@ -5672,6 +5673,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
+    labelOffset = 0;
     text = ""; styles = []; paragraphTabs = undefined; paragraphStyle = undefined; cellParagraphStart = cellStyleStart = 0;
   };
   let next = steps.next();
@@ -5879,6 +5881,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const spaceExpansion = pdf && step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const previous = styles.at(-1), uri = uris.get(step.uri), documentField = step.formField ?? citations.get(step.uri);
+        if (pdf && step.listLabel && list?.levels[list.level]?.alignment === 1)
+          labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, fontFamily, step.autoKerning) * 10);
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
         const legacyDropdown = !pdf && step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
         if (!previous?.noteId && previous?.ruby?.id === step.ruby?.id && previous?.ruby?.annotation === step.ruby?.annotation && !legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;

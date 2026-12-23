@@ -52,7 +52,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly list?: RtfList | undefined; readonly ruby?: DocxRuby | undefined; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly listLabel?: boolean; readonly list?: RtfList | undefined; readonly ruby?: DocxRuby | undefined; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -155,7 +155,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listId = 0, listStart = 1, listFormat = 0, listLevelDepth = 0, overrideId = 0;
   let listLevels: RtfListLevel[] = [];
   let overrideStart = 0, listFont: number | undefined, listSize: number | undefined, listBold: boolean | undefined, listItalic: boolean | undefined, listStrike: boolean | undefined;
-  let listLegal = false, listFollow = 0;
+  let listLegal = false, listFollow = 0, listAlignment = 0;
   let listFirstLine: number | undefined, listLeft: number | undefined;
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let paragraphList: RtfList | undefined;
@@ -239,10 +239,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           const labelSize = yield {kind: "list-read", index: row + 260};
           const isLegal = (yield {kind: "list-read", index: row + 261}) === 1;
           const labelStyle = (yield {kind: "list-read", index: row + 262}) ?? 0;
-          const follow = (yield {kind: "list-read", index: row + 263}) ?? 0;
+          const layout = (yield {kind: "list-read", index: row + 263}) ?? 0;
           const firstLine = (yield {kind: "list-read", index: row + 264}) ?? 0;
           const left = (yield {kind: "list-read", index: row + 265}) ?? 0;
-          levels.push({start, format, text, follow, isLegal, leftIndent: left ? Math.floor((left - 1) / 2) * ((left - 1) % 2 ? -1 : 1) : undefined, firstLineIndent: firstLine ? Math.floor((firstLine - 1) / 2) * ((firstLine - 1) % 2 ? -1 : 1) : undefined, bold: labelStyle & 3 ? (labelStyle & 3) === 2 : undefined, italic: labelStyle & 12 ? (labelStyle & 12) === 8 : undefined, strike: labelStyle & 48 ? (labelStyle & 48) === 32 : undefined, font: labelFont ? labelFont - 1 : undefined, size: labelSize ? labelSize / 2 : undefined});
+          levels.push({start, format, text, follow: layout & 3, alignment: layout >> 2, isLegal, leftIndent: left ? Math.floor((left - 1) / 2) * ((left - 1) % 2 ? -1 : 1) : undefined, firstLineIndent: firstLine ? Math.floor((firstLine - 1) / 2) * ((firstLine - 1) % 2 ? -1 : 1) : undefined, bold: labelStyle & 3 ? (labelStyle & 3) === 2 : undefined, italic: labelStyle & 12 ? (labelStyle & 12) === 8 : undefined, strike: labelStyle & 48 ? (labelStyle & 48) === 32 : undefined, font: labelFont ? labelFont - 1 : undefined, size: labelSize ? labelSize / 2 : undefined});
           numbers.push(index === listLevel ? next ?? start : next === undefined ? start : next - 1);
         }
         const number = numbers[listLevel]!;
@@ -276,7 +276,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield previous;
     }
     const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: ruby?.size ?? fontSize / 2, baselineRise: 0, value } as const;
-    if (label) yield {...step, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, strike: paragraphList?.levels[listLevel]?.strike ?? step.strike, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, formField: undefined};
+    if (label) yield {...step, listLabel: true, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, italic: paragraphList?.levels[listLevel]?.italic ?? step.italic, strike: paragraphList?.levels[listLevel]?.strike ?? step.strike, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, formField: undefined};
     if (!storyDepth && paragraphEnd) paragraphStart = true;
     // Retain one lookahead character; importers materialize legacy spaces after resolving the font.
     if (longerSpaceSequence && value === " ") {
@@ -334,7 +334,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         levelTextDepth = 0;
       }
       if (listLevelDepth && depth === listLevelDepth) {
-        listLevels.push({start: listStart, format: listFormat, follow: listFollow, isLegal: listLegal, leftIndent: listLeft, firstLineIndent: listFirstLine, font: listFont, size: listSize, bold: listBold, italic: listItalic, strike: listStrike, text: listText || (listFormat === 23 ? "" : `${String.fromCharCode(listLevels.length)}.`)});
+        listLevels.push({start: listStart, format: listFormat, follow: listFollow, alignment: listAlignment, isLegal: listLegal, leftIndent: listLeft, firstLineIndent: listFirstLine, font: listFont, size: listSize, bold: listBold, italic: listItalic, strike: listStrike, text: listText || (listFormat === 23 ? "" : `${String.fromCharCode(listLevels.length)}.`)});
         listLevelDepth = 0;
       }
       if (listDepth && depth === listDepth) {
@@ -350,7 +350,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           yield {kind: "list-write", index: row + 260, value: (level.size ?? 0) * 2};
           yield {kind: "list-write", index: row + 261, value: level.isLegal ? 1 : 0};
           yield {kind: "list-write", index: row + 262, value: (level.bold === undefined ? 0 : level.bold ? 2 : 1) | (level.italic === undefined ? 0 : level.italic ? 8 : 4) | (level.strike === undefined ? 0 : level.strike ? 32 : 16)};
-          yield {kind: "list-write", index: row + 263, value: level.follow};
+          yield {kind: "list-write", index: row + 263, value: level.follow | (level.alignment << 2)};
           yield {kind: "list-write", index: row + 264, value: level.firstLineIndent === undefined ? 0 : Math.abs(level.firstLineIndent) * 2 + (level.firstLineIndent < 0 ? 2 : 1)};
           yield {kind: "list-write", index: row + 265, value: level.leftIndent === undefined ? 0 : Math.abs(level.leftIndent) * 2 + (level.leftIndent < 0 ? 2 : 1)};
           for (let char = 0; char < level.text.length; char++) yield {kind: "list-write", index: row + 4 + char, value: level.text.charCodeAt(char)};
@@ -552,7 +552,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = overrideStart = 0;}
           if (word === "listlevel" && listDepth) {
             if (listLevels.length >= 9 || listLevelDepth) throw new RangeError("RTF lists support at most nine levels");
-            listLevelDepth = depth; listStart = 1; listFormat = 0; listText = ""; listFont = listSize = undefined; listLegal = false; listBold = listItalic = listStrike = undefined; listFirstLine = listLeft = undefined; listFollow = 0;
+            listLevelDepth = depth; listStart = 1; listFormat = 0; listText = ""; listFont = listSize = undefined; listLegal = false; listBold = listItalic = listStrike = undefined; listFirstLine = listLeft = undefined; listFollow = listAlignment = 0;
           }
           if (word === "li" && listLevelDepth === depth) {
             if (!hasParameter || !Number.isSafeInteger(Math.abs(parameter) * 2 + 2)) throw new Error("Invalid RTF list left indent");
@@ -562,6 +562,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             if (!hasParameter || !Number.isSafeInteger(Math.abs(parameter) * 2 + 2)) throw new Error("Invalid RTF list first-line indent");
             listFirstLine = parameter;
           }
+          if (word === "leveljc" && listLevelDepth === depth && hasParameter && parameter >= 0 && parameter <= 2) listAlignment = parameter;
           if (word === "levelfollow" && listLevelDepth === depth && hasParameter && parameter >= 0 && parameter <= 2) listFollow = parameter;
           if (word === "levellegal" && listLevelDepth === depth) listLegal = !hasParameter || parameter !== 0;
           if (word === "f" && listLevelDepth === depth && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = parameter;

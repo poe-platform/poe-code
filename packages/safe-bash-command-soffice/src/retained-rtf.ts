@@ -1,3 +1,4 @@
+import {docxRunWidth} from "./docx-run-size.js";
 import type {RtfList} from "./rtf-lists.js";
 import {RetainedDocxComments, type RetainedComment} from "./retained-docx-comments.js";
 import {RetainedRtfComments} from "./retained-rtf-comment-import.js";
@@ -172,6 +173,7 @@ export class RetainedRtfText {
     const listState = new IntegerTable(storage);
     const listDefinitions = new IntegerTable(storage);
     let list: RtfList | undefined;
+    let labelOffset = 0;
     const tabGroups = new IntegerTable(storage);
     let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = 0, paragraphTabHead: number | undefined;
     const paragraph = async (pageBreak = false) => {
@@ -216,7 +218,7 @@ export class RetainedRtfText {
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
         if (keepLines) { await this.keptLines.set(BigInt(this.count), 1n); this.hasKeepLines = true; }
         await this.indents.set(BigInt(this.count * 3), BigInt(Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)));
-        await this.indents.set(BigInt(this.count * 3 + 1), BigInt(Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)));
+        await this.indents.set(BigInt(this.count * 3 + 1), BigInt(Math.abs(firstLineIndent - labelOffset) * 2 + (firstLineIndent - labelOffset < 0 ? 1 : 0)));
         await this.indents.set(BigInt(this.count * 3 + 2), BigInt(Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)));
       }
       if (endnotesStarted && !pageBreak) await this.endnoteBlocks.set(BigInt(this.count), 1n);
@@ -231,6 +233,7 @@ export class RetainedRtfText {
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak ? 1n : 0n);
       await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
+      labelOffset = 0;
       firstRun = this.runCount; start = undefined;
       paragraphTabHead = undefined;
     };
@@ -556,6 +559,8 @@ export class RetainedRtfText {
             const script = docx && !inRow ? step.script : 0;
             const {size, baselineRise} = step.script && !script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             const color = docx && step.autoColor ? 0x1000000 : step.color;
+            if (pdf && step.listLabel && list?.levels[list.level]?.alignment === 1)
+              labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, docxFontFamilies[font], step.autoKerning) * 10);
             const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;

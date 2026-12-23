@@ -2606,7 +2606,7 @@ export function image2Ast(): MediaAstPlugin {
     mimeTypes: ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/x-portable-pixmap", "image/x-portable-bitmap"],
     canDemux: true,
     canMux: true,
-    supportedVideoCodecs: ["png", "mjpeg", "webp", "bmp", "ppm", "pgm", "pbm", "qoi", "exr"],
+    supportedVideoCodecs: ["png", "mjpeg", "webp", "bmp", "ppm", "pgm", "pbm", "pam", "qoi", "exr"],
     supportedAudioCodecs: [],
     detect(bytes, filename) {
       if (apngAst().detect(bytes)) return false;

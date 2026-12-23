@@ -2889,6 +2889,9 @@ export function buildProbeResultFromDoc(
           // negative spans retain the codec duration (FFmpeg's fallback).
           let packetDuration = demuxVideoDuration && sampleIndex === sampleCount && probeDuration > s.dts
             ? probeDuration - s.dts : s.duration;
+          // LRC's final AVPacket has duration -1; subtitle exports use UINT32_MAX.
+          if (doc.containerFormat === "lrc" && sampleIndex === sampleCount && packetDuration === 0xffffffff)
+            packetDuration = -1;
           if ((doc.containerFormat === 'mp4' || doc.containerFormat === 'mov') && !doc.isFragmented &&
             desc?.codecName === 'aac' && sampleIndex === sampleCount && samples.every(sample => sample.cts === 0))
             packetDuration = probeDuration > s.dts ? probeDuration - s.dts

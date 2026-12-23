@@ -26,6 +26,7 @@ flowchart LR
 | Build a visual directory | `magick -font /font.ttf -pointsize 8 'VID:/photos/*.png' -thumbnail 640x640 /directory.png` (up to 256 local images and a 16-megapixel directory canvas) |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 | Pack images into a canvas | `magick /first.png /second.png 'ASHLAR:/collage.png[640x480+4+4]'` (canvas size and tile borders) |
+| Write a visual directory | `magick /first.png /second.png -font /font.ttf -pointsize 8 VID:/directory.vid` (MIFF montage with image-directory metadata; 16-megapixel canvas limit) |
 | Read literal text as grayscale pixels | `magick 'STRIMG:Hello' -depth 8 RGBA:/text.raw` (one pixel per UTF-8 byte) |
 | Write a monochrome Sun raster | `magick /input.png -type Bilevel /output.sun` (packed 1-bit pixels) |
 | Write an indexed color Sun raster | `magick /input.png -type Palette /output.sun` (8-bit indices and RGB palette) |

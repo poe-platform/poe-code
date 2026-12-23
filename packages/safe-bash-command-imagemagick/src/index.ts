@@ -16456,7 +16456,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 i++;
                 continue;
             }
-            if (ashlarOutput(writePath) || writePath.toLowerCase().startsWith("8bim:") || writePath.toLowerCase().startsWith("iptc:") || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
+            if (visualDirectoryOutput(writePath) !== undefined || ashlarOutput(writePath) || writePath.toLowerCase().startsWith("8bim:") || writePath.toLowerCase().startsWith("iptc:") || ubrlOutput(writePath) || writePath.toLowerCase() === "html:-" || writePath.toLowerCase().startsWith("histogram:") || writePath.toLowerCase().startsWith("sparse-color:")) {
                 const result = yield* writeConvertOutputSteps([...stack], state, writeTemplate, files, signal, analysis);
                 analysis.text += result.stdout;
                 if (result.stdoutBytes) analysis.bytes.push(result.stdoutBytes);
@@ -18873,6 +18873,28 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         const outputTemplate = outSpec;
         if (!state.filenameLiteral) outSpec = expandFilenameProperties(outSpec, stack[0]!.properties, state.optionProperties);
         const filenameExpanded = outSpec !== outputTemplate;
+        const vid = visualDirectoryOutput(outSpec);
+        if (vid !== undefined) {
+            const font = state.font === undefined ? defaultCaptionFont : files.get(state.font);
+            if (!font) throw new Error(`unable to read font '${state.font}'`);
+            const layout = visualDirectoryLayout(stack.length, state, font, false, signal);
+            // WriteVIDImage sets the default label after property expansion.
+            const blank = yield* createSolidRgbaImageSteps(120, layout.slotHeight - 126, state.background, true);
+            const caption = yield* applyMagickRasterSteps(blank, fontAnnotationPixelSteps(blank, "%f\n%G\n%b", font, layout.annotation, signal), signal);
+            let canvas: RgbaImage = { ...yield* createSolidRgbaImageSteps(layout.width, layout.height, state.background, true), hasAlpha: true };
+            const directory: string[] = [];
+            for (const [index, source] of stack.entries()) {
+                yield;
+                const context = (source as MagickImage)[magickInput];
+                directory.push(context?.filePath ?? "");
+                const tile = yield* applyMagickResizeSteps(source, "120x120>", undefined, true);
+                const x = index % layout.columns * 128 + 4, y = Math.floor(index / layout.columns) * layout.slotHeight + 3;
+                canvas = yield* applyMagickCompositeLayerSteps(canvas, tile, "over", x + Math.floor((120 - tile.width) / 2), y + Math.floor((120 - tile.height) / 2), undefined, signal, 0, true);
+                yield* blitOverRgbaInPlaceSteps(canvas, caption, x, y + 120);
+            }
+            stack = [{ ...canvas, montage: { geometry: `128x${layout.slotHeight}+0+0`, directory } }];
+            outSpec = vid;
+        }
         const ashlar = ashlarOutput(outSpec);
         if (ashlar) {
             const layout = yield* ashlarLayout(stack, ashlar.geometry === undefined ? undefined : parseMagickGeometry(ashlar.geometry), state.resources, false,
@@ -21668,7 +21690,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     analysis.debug.coder("Write", path);
                     return stack;
                 }
-                if (ashlarOutput(path) || path.toLowerCase().startsWith("8bim:") || path.toLowerCase().startsWith("iptc:") || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
+                if (visualDirectoryOutput(path) !== undefined || ashlarOutput(path) || path.toLowerCase().startsWith("8bim:") || path.toLowerCase().startsWith("iptc:") || ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
                     const images = new StoredImageStack(backend.storage, signal, stack);
                     for (let index = 0; index < stack.length; index++) await images.push((await stack.get(index))!);
                     const result = await writeStoredConvertOutput(images, writeState, writeTemplate, input, backend, signal, analysis, true);
@@ -23244,6 +23266,31 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         const outputTemplate = outSpec;
         if (!state.filenameLiteral) outSpec = expandFilenameProperties(outSpec, (await stack.get(0))!.properties, state.optionProperties);
         const filenameExpanded = outSpec !== outputTemplate;
+        const vid = visualDirectoryOutput(outSpec);
+        if (vid !== undefined) {
+            const font = state.font === undefined ? defaultCaptionFont : await readStoredAnnotationFont(state.font, backend, signal);
+            if (!font) throw new Error(`unable to read font '${state.font}'`);
+            const layout = visualDirectoryLayout(stack.length, state, font, true, signal);
+            const blank = await createStoredCanvas(120, layout.slotHeight - 126, state.background, backend, signal, true);
+            const caption = await transformStoredMagickRaster(blank, backend, fontAnnotationPixelSteps(blank, "%f\n%G\n%b", font, layout.annotation, signal), signal);
+            let canvas: StoredRgbaImage = { ...await createStoredCanvas(layout.width, layout.height, state.background, backend, signal, true), hasAlpha: true };
+            const directory: string[] = [];
+            for (let index = 0; index < stack.length; index++) {
+                await yieldTurn(signal);
+                const source = (await stack.get(index))!;
+                const context = (source as StoredMagickImage)[magickInput];
+                directory.push(context?.filePath ?? "");
+                const tile = await resizeStoredMagickImage(source, backend, magickResizeOptions(source, "120x120>", "lanczossharp"), signal, true);
+                const x = index % layout.columns * 128 + 4, y = Math.floor(index / layout.columns) * layout.slotHeight + 3;
+                canvas = await compositeStoredMagick(canvas, tile, backend, signal, x + Math.floor((120 - tile.width) / 2), y + Math.floor((120 - tile.height) / 2), "over", undefined, false, true, false, false, 0, true);
+                canvas = await compositeStoredMagick(canvas, caption, backend, signal, x, y + 120, "over", undefined, false, true, false, false, 0, true);
+            }
+            image = { ...canvas, montage: { geometry: `128x${layout.slotHeight}+0+0`, directory } };
+            const pages = new StoredImageStack(backend.storage, signal, stack);
+            await pages.push(image);
+            stack = pages;
+            outSpec = vid;
+        }
         const ashlar = ashlarOutput(outSpec);
         if (ashlar) {
             const dimensions: { width: number; height: number }[] = [];
@@ -26558,6 +26605,26 @@ function montageTextState(text: string, width: number, state: MagickState, lineH
     const height = title ? 2 * lineHeight * lines + 2 * titlePadding : (lineHeight + 4) * lines;
     return { ...state, hasSize: true, sizeGeometry: `${width}x${height}`, sizeWidth: width, sizeHeight: height,
         hasPointsize: true, pointsize: state.pointsize * (title ? 2 : 1), gravity: "center" };
+}
+
+function visualDirectoryOutput(spec: string): string | undefined {
+    const lower = spec.toLowerCase();
+    if (!lower.startsWith("vid:") && (spec.includes(":") || !lower.endsWith(".vid"))) return;
+    const path = lower.startsWith("vid:") ? spec.slice(4) : spec;
+    return inferOutputFormat(path, "miff").format === "miff" ? `miff:${path}` : path;
+}
+
+function visualDirectoryLayout(count: number, state: MagickState, font: Uint8Array, retained: boolean, signal?: AbortSignal) {
+    // VID uses MontageInfo defaults, independent of convert's geometry, fill and gravity.
+    const annotation: FontAnnotation = { ...state, fill: parseColor("black"), stroke: parseColor("none"), gravity: "center", x: 0, y: 0 };
+    const lineHeight = measureFontLabel(font, "", 0, 0, state.pointsize, state.density, 0, signal).height;
+    const columns = Math.ceil(count / Math.max(1, Math.floor(Math.sqrt(count))));
+    const slotHeight = 126 + (lineHeight + 4) * 3;
+    const width = columns * 128, height = Math.ceil(count / columns) * slotHeight;
+    if (!Number.isSafeInteger(width * height) || width * height > 16 * 1024 * 1024) throw new Error("VID canvas exceeds pixel limit");
+    state.resources.checkCount(count);
+    state.resources.check([{ width, height }], retained);
+    return { width, height, columns, slotHeight, annotation };
 }
 
 function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal): Generator<void, ImageMagickCliResult, void> {

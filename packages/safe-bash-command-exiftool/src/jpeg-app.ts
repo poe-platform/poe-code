@@ -12,6 +12,27 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
     resources.admit("work", part.payload.length);
     const bytes = part.payload, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const signature = new TextDecoder().decode(bytes.subarray(0, 29));
+    if (part.marker === 236 && signature.startsWith("Ducky")) {
+      let cursor = 5;
+      while (cursor < bytes.length) {
+        resources.admit("work", 8);
+        if (bytes.length - cursor < 2) throw new Error("Truncated Ducky record");
+        const id = view.getUint16(cursor); cursor += 2;
+        if (id === 0) break;
+        if (bytes.length - cursor < 2) throw new Error("Truncated Ducky record");
+        const size = view.getUint16(cursor); cursor += 2;
+        if (size > bytes.length - cursor) throw new Error("Truncated Ducky record");
+        if (id === 1) {
+          if (size !== 4) throw new Error("Invalid Ducky Quality length");
+          // An unsigned int32 has at most ten digits, plus the display percent.
+          resources.admit("decoded", 42);
+          resources.admit("retained", 42);
+          const value = String(view.getUint32(cursor));
+          add("Quality", value, "Ducky", part.start + 4 + cursor, { printValue: value + "%" });
+        }
+        cursor += size;
+      }
+    }
     if (part.marker === 225 && signature === "http://ns.adobe.com/xap/1.0/\0") {
       packets.push(bytes.subarray(29));
       resources.admit("retained", 64);

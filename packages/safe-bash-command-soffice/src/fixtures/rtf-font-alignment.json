@@ -1,0 +1,991 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "source": "ae50d26a7210f104b47cfa1db83e3ecf7833f623",
+  "attachmentSHA256": "ffcfabbca20b28d71953a4c449ff2149d7a5941f274205114b1186b71633e038",
+  "cases": [
+    {
+      "cohort": "docx",
+      "variant": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "5557a363570d1ad685bdf1c987af594ac5fe13b32318b5d3e14fb659b67b0c76",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "auto",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\faauto Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "3978adc7e7b01d0c6ad64dad3daf2ec3f72dda77e97a3e0b40682726e919c67d",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "fixed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\fafixed Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "ae127cc6ea9ba825fb24c82c6f36841cacfdd2c27f66759e51cb484cf74eac16",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "top",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\fahang Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "cb51495b0f422c26730c13eb847a44a1b878a8e238711ffb33165c13f5b6e265",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            82.70001220703125
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            82.70001220703125
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "center",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\facenter Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "3f1fc70d7462e5bc6b47c34c362c00aea75f39d29c86fc8e532a153e6cf19eb2",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            94.29998779296875
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            94.29998779296875
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "baseline",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\faroman Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "4dcd68cbef93280a74e9da80894cb458cc37fd73790f45cd2c1e08399f189295",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "bottom",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\favar Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "1c74961c6ae5ee0fadc968bc011858a5635f397130b8ce03ebce5e8b5295a7d0",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            105.9000244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            105.9000244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "center-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\facenter0 Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "805a55ddad4cecdc72fdb5b749e4c2a3b2cc1fb7879af1962453b16169dd8259",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            94.29998779296875
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            94.29998779296875
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "auto-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\facenter\\faauto Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "f43bafc00173a2d4defe724b0c337ac3fb8c39436e5974be6570c82c820c2693",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "pard-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\facenter\\pard Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "d57bef700c291845b3cbecab74175d3b97aef0d469aa1e41d3528916ab6585af",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "Carlito",
+          "size": 30.0,
+          "origin": [
+            98.75,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            178.3000030517578,
+            101.1500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            119.3499755859375
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "uniform-plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql Small {\\fs22 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "6008d75335ab8e18d0329fa82d7bee85fdb2fc645f1551a7bd10294a7e6bb5cc",
+      "spans": [
+        {
+          "text": "Small LARGE tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            82.70001220703125
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            96.1500244140625
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "uniform-top",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql\\fahang Small {\\fs22 LARGE} tail.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "sha256": "3660c207bc48f4e86c1325187920c6ed8e4c8c633ca1ec9198cc4e764bbab755",
+      "spans": [
+        {
+          "text": "Small LARGE tail.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            82.70001220703125
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "Carlito",
+          "size": 11.0,
+          "origin": [
+            72.0999984741211,
+            96.1500244140625
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "b1951cd7f6d3b78a4dc90cf1c6f433ff9421b0c7dca019d4ec196d197b50c4e0",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            84.75
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            84.75
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "auto",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\faauto Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "052afd03c83e6d074659955084177f4093b81644e118e8b314a69605aaf5f758",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            84.75
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            84.75
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "fixed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\fafixed Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "4c40c7a9933a5de2bc675abad4d179cf55ecda6dd44e04e096c7c57c10dab79f",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            84.75
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            84.75
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "top",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\fahang Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "c7db3bd2abbb5683ed8bd7d0ab0189dd66a14e85c50d40c742e8fb6e25b15ae8",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            67.9000244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            67.9000244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "center",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\facenter Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "323b50d04931f98c520433480c64ec960de9d07ff81109ebb017bc76ee91ddf9",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            78.25
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            78.25
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "baseline",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\faroman Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "d5560325ed503df7d8387c6bc0e1f861f572823c5d243df907c43ef9819abc44",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            84.75
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            84.75
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "bottom",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\favar Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "46c3f8aa65319d3b8cbe0150be8954286601a6b8d45681b49e58ae00ab98052e",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            88.6500244140625
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            88.6500244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "center-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\facenter0 Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "c72d298bce3bc7e7bf7564b2885474f6803de5a82fe683ff634d5be445ec5b4c",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            78.25
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            78.25
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "auto-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\facenter\\faauto Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "d6c724af1ecd9ef0bf8d69c7f83b3803e2ebc9a3698353bfabba3b57e85282f6",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            84.75
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            84.75
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "pard-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\facenter\\pard Small {\\fs60 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "7eb9876642df10034b4c16c1e1f5725d387afde70acea0dd883576c5a4125c99",
+      "spans": [
+        {
+          "text": "Small ",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            84.75
+          ]
+        },
+        {
+          "text": "LARGE",
+          "font": "LiberationSerif",
+          "size": 30.0,
+          "origin": [
+            87.80000305175781,
+            84.75
+          ]
+        },
+        {
+          "text": " tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            187.8000030517578,
+            84.75
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            102.45001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "uniform-plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql Small {\\fs24 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "cfec32402da09970d627df1b7b6ea25ed16f3b54c79072ec7ff4c47cb1ccc2d4",
+      "spans": [
+        {
+          "text": "Small LARGE tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            67.9000244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            81.70001220703125
+          ]
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "uniform-top",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql\\fahang Small {\\fs24 LARGE} tail.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "sha256": "56c133cb65c078efac4af35815e5c148332b80586dca039e01f8673980d4ab98",
+      "spans": [
+        {
+          "text": "Small LARGE tail.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            67.9000244140625
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "font": "LiberationSerif",
+          "size": 12.0,
+          "origin": [
+            56.79999923706055,
+            81.70001220703125
+          ]
+        }
+      ]
+    }
+  ]
+}

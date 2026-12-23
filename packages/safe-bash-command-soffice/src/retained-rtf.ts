@@ -1,3 +1,4 @@
+import {docxTextAlignments, type DocxTextAlignment} from "./docx-text-alignment.js";
 import {docxPageNumberFormats} from "./docx-page-size.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, type RtfStyle} from "./rtf-styles.js";
 import {RetainedRtfReferences} from "./retained-rtf-references.js";
@@ -219,6 +220,7 @@ export class RetainedRtfText {
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let outlineLevel = 0;
     let beforeAuto: boolean | undefined, afterAuto: boolean | undefined, contextualSpacing = false;
+    let textAlignment: DocxTextAlignment | undefined;
     let before = 0, after = 0, pageBreakBefore = false, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let direction: "ltr" | "rtl" = "ltr";
@@ -409,7 +411,7 @@ export class RetainedRtfText {
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak === "column" ? 4n : pageBreak === "before" ? 3n : pageBreak ? 1n : pageBreakBefore && !inRow ? 5n : 0n);
-      await target.set(row + 5n, (alignment === "distribute" ? 5n : alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
+      await target.set(row + 5n, (alignment === "distribute" ? 5n : alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n) | (BigInt(textAlignment === undefined ? 0 : docxTextAlignments.indexOf(textAlignment) + 1) << 4n));
       labelOffset = 0;
       firstRun = this.runCount; start = undefined;
       paragraphTabHead = undefined; paragraphStyle = undefined;
@@ -822,7 +824,7 @@ export class RetainedRtfText {
         paragraphBorderSpaces = step.paragraphBorderSpaces ?? [];
         paragraphBorderColors = step.paragraphBorderColors ?? [];
         paragraphFill = step.paragraphFill ?? 0;
-        pageBreakBefore = step.pageBreakBefore; lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
+        pageBreakBefore = step.pageBreakBefore; lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; textAlignment = step.textAlignment;
         direction = step.direction; alignment = step.alignment; before = step.before; beforeAuto = step.beforeAuto; after = step.after; afterAuto = step.afterAuto; contextualSpacing = step.contextualSpacing ?? false; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
         const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
@@ -1058,6 +1060,9 @@ export class RetainedRtfText {
   async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"left" | "center" | "right" | "both" | "distribute" | undefined> {
     const alignment = (await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) & 7n;
     return alignment === 5n ? "distribute" : alignment === 4n ? "left" : alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+  }
+  async textAlignment(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTextAlignment | undefined> {
+    return docxTextAlignments[Number((await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) >> 4n) - 1];
   }
   async direction(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl"> {
     return (await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) & 8n ? "rtl" : "ltr";

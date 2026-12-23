@@ -60,6 +60,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>(), highlights = new Map<string, string>(), kerning = new Map<string, string>();
   const paragraphFormats = new Map<string, {name: string; properties: string; parent: string | undefined; master?: string}>(), paragraphStyles = new Map<XmlElement, string>();
   const namedParagraphs = new Map<XmlElement, RtfStyle>();
+  const textAlignments = new Map<XmlElement, NonNullable<DocBlock["textAlignment"]>>();
   const contextualParagraphs = new Set<XmlElement>();
   const characterFormats = new Map<string, {name: string; parent: string; weight: string}>();
   const textFormats = new Map<string, string>(), markerStyles = new Map<XmlElement, string>();
@@ -117,7 +118,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const columnSections = new Map<XmlElement, NonNullable<DocBlock["pageSize"]>>(), sectionColumnStyles = new Map<NonNullable<DocBlock["pageSize"]>, string>();
   const breaks = new Map<XmlElement, "page" | "column">(), bodyParts: (XmlElement | false | "page" | "column")[] = [];
   const blankBreakStyles = new Map<"page" | "column", string>();
-  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "columnBreak" || block.kind === "pageBreakBefore" || block.pageBreakBefore || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || block.spacingContext?.enabled || (block.pageSize?.columnCount ?? 1) > 1)) {
+  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "columnBreak" || block.kind === "pageBreakBefore" || block.pageBreakBefore || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || block.textAlignment || block.spacingContext?.enabled || (block.pageSize?.columnCount ?? 1) > 1)) {
     let index = 0, pendingBreak: false | "page" | "column" = false, pendingSection: string | undefined;
     for (const [blockIndex, block] of blocks.entries()) {
       signal.throwIfAborted();
@@ -140,6 +141,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           let paragraph = node;
           while (paragraph.name === "text:section" && paragraph.children.length === 1) paragraph = paragraph.children[0]!;
           if (pendingSection) {sectionParagraphs.set(paragraph, pendingSection); pendingSection = undefined;}
+          if (block.textAlignment) textAlignments.set(paragraph, block.textAlignment);
           if (block.paragraphStyle) namedParagraphs.set(paragraph, block.paragraphStyle);
           if (block.spacingContext?.enabled) contextualParagraphs.add(paragraph);
           if (pendingBreak || block.pageBreakBefore) breaks.set(paragraph, pendingBreak || "page");
@@ -263,7 +265,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     };
     read(source.inlines);
     const box: RetainedParagraphBox | undefined = source.paragraphBorders ? JSON.parse(source.paragraphBorders) : undefined;
-    const attributes = `${contextualParagraphs.has(node) ? ' style:contextual-spacing="true"' : ""}${named && !source.alignment ? ' fo:text-align="left"' : ""}${box ? ` fo:padding="0in"${(["left", "right", "top", "bottom"] as const).map(edge => {
+    const textAlignment = textAlignments.get(node);
+    const attributes = `${textAlignment ? ` style:vertical-align="${textAlignment === "center" ? "middle" : textAlignment}"` : ""}${contextualParagraphs.has(node) ? ' style:contextual-spacing="true"' : ""}${named && !source.alignment ? ' fo:text-align="left"' : ""}${box ? ` fo:padding="0in"${(["left", "right", "top", "bottom"] as const).map(edge => {
       const border = box.borders[edge];
       const double = border?.style === "double";
       const component = double ? Math.round(Math.round(border.width / 3 * 2540 / 72) * 10000 / 2540) / 10000 : 0;

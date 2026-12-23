@@ -209,7 +209,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await yieldTurn(signal);
     if (!("text" in part || "field" in part)) continue;
     if (part.color) await addColor(part.color);
-    if (part.ruby && part.underlineColor) await addColor(part.underlineColor);
+    if ((part.ruby || "text" in part && part.userVariable) && part.underlineColor) await addColor(part.underlineColor);
     if (part.highlight) await addColor("FFFF00");
   }
   await append("}\n");
@@ -633,7 +633,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(field.end ? "}}" : `{\\field{\\*\\fldinst ${escape(field.instruction)}}{\\fldrslt `);
         continue;
       }
-      if ("text" in part && (part.ruby || part.fillin !== undefined)) {
+      if ("text" in part && (part.ruby || part.fillin !== undefined || part.userVariable)) {
         const start = index;
         while (part.ruby && index + 1 < parts.length) {
           const next = parts[index + 1]!;
@@ -642,7 +642,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         const end = index;
         // Reuse the body/table field encoder inside the current story. Each
-        // FILLIN part owns its prompt and answer, including an empty answer.
+        // FILLIN or DOCVARIABLE part owns its identity and cached result.
         async function* bytes() {
           for (let at = start; at <= end; at++) {
             const run = parts[at]!;
@@ -656,6 +656,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             if (!("text" in run)) continue;
             const length = encoder.encode(run.text).length;
             yield {...run, start: position, length, bold: !!run.bold, italic: !!run.italic, underline: Number(run.underline ?? 0),
+              ...(run.userVariable ? {documentField: run.userVariable} : {}),
               ...(run.fillin === undefined ? {} : {documentField: {name: "text-input", id: at, fixed: false, description: run.fillin}})};
             position += length;
           }

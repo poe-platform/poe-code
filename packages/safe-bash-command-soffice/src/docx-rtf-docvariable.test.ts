@@ -7,6 +7,8 @@ import {rtfTextSteps} from "./rtf-text.js";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli} from "./index.js";
 import inputs from "./fixtures/docx-odt-docvariable/reference.json" with {type: "json"};
 import reference from "./fixtures/docx-rtf-docvariable.json" with {type: "json"};
+import storyInputs from "./fixtures/docx-odt-story-docvariable/reference.json" with {type: "json"};
+import storyReference from "./fixtures/docx-rtf-story-docvariable.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -69,6 +71,34 @@ for (const expected of reference.cases) it(`preserves locked editable DOCVARIABL
   } finally {await fs.destroy();}
 });
 
+for (const expected of storyReference.cases) it(`preserves locked editable DOCVARIABLE in its RTF story: ${expected.id}`, async () => {
+  const recorded = storyInputs.cases.find(item => item.id === expected.id)!;
+  const source = input(recorded.parts), fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.docx", source);
+    let stderr = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, stderr);
+    const rtf = decode(await readFuseFile(fs, "/output/input.rtf"));
+    const stories = groups(rtf, `{\\${recorded.story} `);
+    assert.equal(stories.length, 1);
+    const fields = groups(stories[0]!, "{\\field");
+    assert.equal(fields.length, expected.fields.length);
+    assert.ok(fields[0]!.startsWith('{\\field\\fldlock{\\*\\fldinst DOCVARIABLE "ProjectLabel"}'), fields[0]);
+    assert.deepEqual(fields.map(text), expected.fields.map(text));
+    assert.deepEqual(groups(rtf, "{\\*\\docvar").sort(), [...expected.declarations].sort());
+    assert.ok(text(stories[0]!).includes("Project: Approved plan End."));
+    assert.equal(groups(rtf, "{\\field").length, fields.length);
+    assert.ok(fields[0]!.includes("\\fs24"));
+    assert.ok(text(rtf).includes("Body page one."));
+    assert.ok(text(rtf).includes("Body page two."));
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => decode(entry.name)), ["input.rtf"]);
+  } finally {await fs.destroy();}
+});
+
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
 const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
 function field(instruction: string, cache: string, complex: boolean) {
@@ -86,6 +116,68 @@ async function convert(source: Uint8Array) {
   assert.deepEqual(files.get("/input.docx"), source);
   return decode(files.get("/input.rtf"));
 }
+
+for (const recorded of storyInputs.cases) it(`shares story and body declarations, including empty and missing values: ${recorded.id}`, async () => {
+  for (const value of ["Approved plan", "", undefined]) {
+    const parts: Record<string, string> = {...recorded.parts}, path = `word/parity-${recorded.story}.xml`;
+    parts[path] = parts[path]!.replaceAll("ProjectLabel", "projectlabel");
+    parts["word/document.xml"] = parts["word/document.xml"]!.replace("<w:body>", `<w:body><w:p>${field("DOCVARIABLE ProjectLabel", run("Body cache"), false)}</w:p>`);
+    if (value === undefined) delete parts["word/settings.xml"];
+    else parts["word/settings.xml"] = parts["word/settings.xml"]!.replace('w:val="Approved plan"', `w:val="${value}"`);
+    const rtf = await convert(input(parts)), fields = groups(rtf, "{\\field");
+    assert.deepEqual(fields.map(text), [value ?? "Old variable", value ?? "Old variable"]);
+    assert.ok(fields.every(group => group.startsWith('{\\field\\fldlock{\\*\\fldinst DOCVARIABLE "projectlabel"}')));
+    const declarations = groups(rtf, "{\\*\\docvar");
+    assert.equal(declarations.length, value === undefined ? 1 : 2);
+    assert.ok(declarations.includes(`{\\*\\docvar {projectlabel}{${value ?? "Old variable"}}}`));
+    assert.ok(text(groups(rtf, `{\\${recorded.story} `)[0]!).includes(`Project: ${value ?? "Old variable"} End.`));
+  }
+});
+
+it("retains adjacent story fields, split cached text, escapes and result formatting", async () => {
+  const parts: Record<string, string> = {...storyInputs.cases[0]!.parts};
+  delete parts["word/settings.xml"];
+  const name = 'R&D {Name} "quoted" Ω', cache = "Old 🚀 {value} \\";
+  parts["word/parity-header.xml"] = '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>'
+    + run("Before ") + field(`DOCVARIABLE "${name.replaceAll('"', '\\"')}"`, run(cache.slice(0, 4)) + run(cache.slice(4)), true)
+      .replace('<w:fldChar w:fldCharType="end"/>', '<w:rPr><w:b/><w:u w:val="single" w:color="FF0000"/></w:rPr><w:fldChar w:fldCharType="end"/>')
+    + field('DOCVARIABLE Empty', "", false) + run(" After") + '</w:p></w:hdr>';
+  const rtf = await convert(input(parts)), story = groups(rtf, "{\\header ")[0]!, fields = groups(story, "{\\field");
+  assert.deepEqual(fields.map(text), [cache, ""]);
+  assert.ok(fields[0]!.includes(String.raw`DOCVARIABLE "R&D \{Name\} \\"quoted\\" \u937?"`));
+  assert.ok(fields[0]!.includes("\\b"));
+  assert.ok(fields[0]!.includes("\\ulc1"));
+  assert.ok(rtf.includes("\\red255\\green0\\blue0;"));
+  assert.equal(groups(rtf, "{\\*\\docvar").length, 2);
+  assert.ok(rtf.includes('{\\*\\docvar {Empty}{}}'));
+  assert.ok(text(story).includes(`Before ${cache} After`));
+});
+
+it("streams long resolved story values through the shared RTF field encoder", async t => {
+  const parts: Record<string, string> = {...storyInputs.cases[0]!.parts}, value = "é🚀<& \\{}".repeat(3000);
+  parts["word/settings.xml"] = parts["word/settings.xml"]!.replace('w:val="Approved plan"', `w:val="${escape(value)}"`);
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    return write.call(this, position, bytes);
+  });
+  const rtf = await convert(input(parts));
+  assert.deepEqual(groups(groups(rtf, "{\\header ")[0]!, "{\\field").map(text), [value]);
+  assert.equal(groups(rtf, "{\\*\\docvar").length, 2);
+});
+
+it("rejects malformed story fields and oversized caches before replacing RTF output", async () => {
+  for (const instruction of ["DOCVARIABLE", 'DOCVARIABLE &quot;unclosed', "DOCVARIABLE ProjectLabel \\unsupported", "DOCVARIABLE " + "a".repeat(260), "oversized cache"]) {
+    const parts: Record<string, string> = {...storyInputs.cases[0]!.parts}, path = "word/parity-header.xml";
+    parts[path] = instruction === "oversized cache" ? parts[path]!.replace("Old variable", "cache".repeat(10000)) : parts[path]!.replace('DOCVARIABLE &quot;ProjectLabel&quot;', instruction);
+    const source = input(parts), previous = encode("saved RTF"), files = new Map([["/input.docx", source], ["/input.rtf", previous]]);
+    const result = await runSofficeCli(["--convert-to", "rtf", "/input.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(instruction === "oversized cache" ? "header/footer does not fit" : "field instruction"), result.stderr);
+    assert.deepEqual(files.get("/input.docx"), source);
+    assert.deepEqual(files.get("/input.rtf"), previous);
+  }
+});
 
 for (const complex of [false, true]) it(`keeps empty fields, split caches and adjacent field boundaries (${complex})`, async t => {
   const cache = "x".repeat(16383) + "🚀 {old} \\ cache";
@@ -131,10 +223,11 @@ it("synthesizes declarations without settings and leaves malformed instructions 
   assert.ok(text(rtf).includes("Old variable" + "opaque".repeat(instructions.length * 2)));
 });
 
+for (const recorded of [inputs.cases[0]!, storyInputs.cases[0]!, storyInputs.cases[2]!])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps DOCVARIABLE export atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps DOCVARIABLE export atomic and releases scratch storage (${recorded.id}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const source = input(inputs.cases[0]!.parts), saved = encode("previous RTF"), scratch = new Set<unknown>();
+  const source = input(recorded.parts), saved = encode("previous RTF"), scratch = new Set<unknown>();
   const outputLimit = encode(await convert(source)).length - 1;
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

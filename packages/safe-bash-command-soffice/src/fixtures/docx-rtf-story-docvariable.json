@@ -1,0 +1,49 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "header-simple-matched",
+      "outputSHA256": "ca5891b9c67343f90446ca311e85a9fc889f0789d7d8d8a0417aaa6625daf13c",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE ProjectLabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    },
+    {
+      "id": "header-complex-matched",
+      "outputSHA256": "ca5891b9c67343f90446ca311e85a9fc889f0789d7d8d8a0417aaa6625daf13c",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE ProjectLabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    },
+    {
+      "id": "footer-simple-matched",
+      "outputSHA256": "091ad9fc89cf35b1e0a201e78fd0f59eaecfc02b48aff22f5ee700b4d8967dcd",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE ProjectLabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    },
+    {
+      "id": "footer-complex-matched",
+      "outputSHA256": "091ad9fc89cf35b1e0a201e78fd0f59eaecfc02b48aff22f5ee700b4d8967dcd",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE ProjectLabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    }
+  ]
+}

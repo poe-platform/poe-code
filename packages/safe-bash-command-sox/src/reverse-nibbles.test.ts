@@ -64,12 +64,12 @@ it.each([
 
 it.each([
   ["-N", "in.wav", "out.wav"],
-  ["in.wav", "-N", "out.flac"],
-  ["in.wav", "-N", "-e", "float", "-b", "32", "out.wav"]
+  ["in.wav", "-N", "out.flac"]
 ])("rejects unsupported reversal layouts without writing output: %j", async (...args) => {
   const { fs, context, stderr } = await fixture();
   expect(await createSoxCommand().execute({ ...context, args })).toEqual({ exitCode: 1 });
-  expect(Buffer.concat(stderr).toString()).toContain("-N is supported only for PCM WAV output");
+  expect(Buffer.concat(stderr).toString()).toContain(args[0] === "-N"
+    ? "-N is supported only for PCM WAV output" : "output reversal requires PCM");
   await expect(readFuseFile(fs, "/" + args.at(-1))).rejects.toMatchObject({ code: "ENOENT" });
 });
 

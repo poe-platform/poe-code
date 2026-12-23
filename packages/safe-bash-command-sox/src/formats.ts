@@ -12,6 +12,21 @@ import type { FormatOptions } from "./process.js";
 
 const formats = allMediaAsts();
 
+export function reversePcm8(bytes: Uint8Array, options: FormatOptions, charge: (samples: number) => void): void {
+  charge(bytes.length);
+  for (let offset = 0; offset < bytes.length; offset++) {
+    if (offset % 4096 === 0) charge(0);
+    let byte = bytes[offset]!;
+    if (options.reverseNibbles) byte = ((byte & 0x0f) << 4) | (byte >>> 4);
+    if (options.reverseBits) {
+      byte = ((byte & 0x55) << 1) | ((byte >>> 1) & 0x55);
+      byte = ((byte & 0x33) << 2) | ((byte >>> 2) & 0x33);
+      byte = ((byte & 0x0f) << 4) | (byte >>> 4);
+    }
+    bytes[offset] = byte;
+  }
+}
+
 function formatId(options: FormatOptions): string | undefined {
   if (options.type !== "raw")
     return (
@@ -284,6 +299,23 @@ export function writeFormat(
       audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
     });
   });
+  // SoX's wider integer and floating-point writers accept reversal as a no-op.
+  // Read the serialized payload boundary so annotations and padding stay intact.
+  if ((codec === "pcm_s8" || codec === "pcm_u8") && (options.reverseBits || options.reverseNibbles)) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 0;
+    if (id === "au") offset = view.getUint32(4);
+    else if (id === "aiff") {
+      offset = 12;
+      while (view.getUint32(offset) !== 0x53534e44) { // SSND
+        charge(1);
+        const size = view.getUint32(offset + 4);
+        offset += 8 + size + size % 2;
+      }
+      offset += 16 + view.getUint32(offset + 8);
+    }
+    reversePcm8(bytes.subarray(offset, offset + samples), options, charge);
+  }
   if (comments) {
     // With no normalized tags the encoder emits only STREAMINFO and audio frames.
     // Insert the original length-prefixed block without decoding/re-encoding it.

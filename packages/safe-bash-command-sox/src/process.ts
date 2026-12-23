@@ -7,7 +7,7 @@ import { reduceNoise } from "./noisered.js";
 import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
-import { readFormat, writeFormat } from "./formats.js";
+import { readFormat, reversePcm8, writeFormat } from "./formats.js";
 import { wavToRifx } from "./rifx.js";
 import { extendPcmWav } from "./wav-extensible.js";
 import { combineAudio, type CombineMode } from "./combine.js";
@@ -251,10 +251,10 @@ export function processAudio(
     (wav || (["raw", "aiff", "aif", "aifc"].includes(output.type ?? "") &&
       (output.encoding === undefined || output.encoding === "signed-integer")))
     ? 1 - 2 ** -bits : Infinity;
-  if (output.reverseBits && (!wav || floating))
-    throw new Error("-X is supported only for PCM WAV output");
-  if (output.reverseNibbles && (!wav || floating))
-    throw new Error("-N is supported only for PCM WAV output");
+  const reversible = ["wav", "raw", "au", "snd", "aiff", "aif", "aifc"].includes(output.type ?? "wav") &&
+    (output.encoding === undefined || ["signed-integer", "unsigned-integer", "floating-point"].includes(output.encoding));
+  if (!reversible && (output.reverseBits || output.reverseNibbles))
+    throw new Error("-X/-N output reversal requires PCM WAV, raw, AU or AIFF");
   // Preserve existing WAV metadata, but do not turn other formats' annotations
   // into WAV INFO fields. SoX also omits explicit output comments for WAV.
   const tags = output.comment === undefined &&
@@ -1058,7 +1058,6 @@ export function processAudio(
     const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * bits / 8;
     // WAV serialization retains a PCM payload, metadata chunks, and the final file.
     const releaseEncoding = memory.reserve(wav ? wavSize! * 3 : 0);
-    if (bits === 8 && (output.reverseNibbles || output.reverseBits)) charge(payloadBytes);
     const bytes =
       !wav
         ? writeFormat(pcm, output, tags, bits, floating, memory,
@@ -1073,20 +1072,10 @@ export function processAudio(
           });
     releaseEncoding();
     if (wav && output.endian === "be") wavToRifx(bytes, bits / 8);
-    if (bits === 8 && (output.reverseNibbles || output.reverseBits)) {
+    if (wav && bits === 8 && (output.reverseNibbles || output.reverseBits)) {
       // encodeWav places its data payload after the admitted header and before padding.
       const dataOffset = wavHeaderBytes + (extensible ? 36 : 0);
-      for (let offset = dataOffset; offset < dataOffset + payloadBytes; offset++) {
-        if ((offset - dataOffset) % 4096 === 0) charge(0);
-        let byte = bytes[offset]!;
-        if (output.reverseNibbles) byte = ((byte & 0x0f) << 4) | (byte >>> 4);
-        if (output.reverseBits) {
-          byte = ((byte & 0x55) << 1) | ((byte >>> 1) & 0x55);
-          byte = ((byte & 0x33) << 2) | ((byte >>> 2) & 0x33);
-          byte = ((byte & 0x0f) << 4) | (byte >>> 4);
-        }
-        bytes[offset] = byte;
-      }
+      reversePcm8(bytes.subarray(dataOffset, dataOffset + payloadBytes), output, charge);
     }
     outputBytes += bytes.length;
     if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))

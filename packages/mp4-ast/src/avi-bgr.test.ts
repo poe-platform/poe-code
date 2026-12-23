@@ -21,7 +21,10 @@ for (const topDown of [false, true]) {
     assert.equal(probe.streams[0]!.avg_frame_rate, "5/1");
     const actual = parseAvi(copied).tracks[0]!;
     assert.deepEqual(actual.samples.map(s => s.size), [24, 24, 24, 24]);
-    assert.deepEqual(actual.samples, doc.tracks[0]!.samples);
+    const firstPacket = Buffer.from(copied).indexOf("movi") + 12;
+    assert.deepEqual(actual.samples, doc.tracks[0]!.samples.map((sample, index) => ({
+      ...sample, offset: firstPacket + index * 32
+    })));
     assert.deepEqual(actual.decodedVideoFrames, doc.tracks[0]!.decodedVideoFrames);
     if (topDown) {
       const rgb = actual.decodedVideoFrames!.flatMap(frame => [...frame.data].filter((_, i) => i % 4 !== 3));

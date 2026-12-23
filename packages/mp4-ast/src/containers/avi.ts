@@ -196,6 +196,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         const chunkData = bytes.subarray(payloadStart, payloadEnd);
         const idx = list.length;
         list.push({
+          offset: payloadStart,
           data: chunkData,
           dts: idx,
           pts: idx,
@@ -332,14 +333,13 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           }
           if (data.byteLength === 0) continue;
           convertedSamples.push({
+            ...s,
             data,
             dts: curDts,
             pts: curDts,
-            cts: 0,
             duration: frameDur,
             size: data.byteLength,
-            isKeyframe: isKey,
-            sampleDescriptionIndex: 1
+            isKeyframe: isKey
           });
           curDts += frameDur;
         }

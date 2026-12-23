@@ -58,7 +58,7 @@ async function convert(input: Uint8Array) {
 for (const complex of [false, true]) {
   it(`omits split AUTONUM caches and keeps paragraphs and unrelated fields (${complex})`, async () => {
     const cache = run("9".repeat(16383)) + run("🚀 old") + '<w:r><w:tab/><w:br/></w:r>';
-    const fields = ['SEQ Figure', 'SEQ Figure \\r -2', 'SEQ Figure \\* ROMAN', 'SEQ Figure \\* Arabic \\* MERGEFORMAT', 'MERGEFIELD Name', 'IF 1 < 2 "Yes" "No"', 'NUMPAGES', 'TITLE', 'DOCPROPERTY Unknown', 'UNKNOWN'];
+    const fields = ['SEQ Figure', 'SEQ Figure \\r -2', 'SEQ Figure \\* ROMAN', 'SEQ Figure \\* Arabic \\* MERGEFORMAT', 'MERGEFIELD Name', 'IF 1 < 2 "Yes" "No"', 'REF Target', 'TITLE', 'DOCPROPERTY Unknown', 'UNKNOWN'];
     const input = document(`<w:p>${run("Before ")}${field('AUTONUM \\* ROMAN'.padEnd(256), cache, complex)}${field('AUTONUMLGL \\* Arabic', run("92"), complex)}${run(" After")}</w:p>`
       + `<w:p>${field('AUTONUMOUT', run("93"), complex)}</w:p>`
       + `<w:p>${fields.map((instruction, index) => field(instruction, run(`[${index}]`), complex)).join("")}</w:p>`);

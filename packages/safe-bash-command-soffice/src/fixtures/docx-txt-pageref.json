@@ -1,0 +1,117 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "body-ref-simple-target-later",
+      "input": "docx-odt-bookmark-ref/body-ref-simple-target-later.docx",
+      "sourceSha256": "77378603828e82589c69b4c4b5c4eb3eeb420f498142f78f9a2039251294bf1b",
+      "outputSha256": "3e4796bedf0095082c309f2081fd835758b6dba1eea4ed2e38a3eea9ed6a55ce",
+      "text": "﻿Reference: Old reference End.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "body-ref-complex-target-later",
+      "input": "docx-odt-bookmark-ref/body-ref-complex-target-later.docx",
+      "sourceSha256": "36f5cb2ab3e8fc51bcdb45d17d8017139f8a243084969b7490e2c1d20726d63d",
+      "outputSha256": "3e4796bedf0095082c309f2081fd835758b6dba1eea4ed2e38a3eea9ed6a55ce",
+      "text": "﻿Reference: Old reference End.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "header-ref-simple-target-later",
+      "input": "docx-odt-story-bookmark-ref/header-ref-simple-target-later.docx",
+      "sourceSha256": "3a8d43ae68fa68d791d7ba1dc7467a8e334c054d48eca753d3fda1aaae20bb74",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "header-ref-complex-target-later",
+      "input": "docx-odt-story-bookmark-ref/header-ref-complex-target-later.docx",
+      "sourceSha256": "7c262209be92eea9f59d22d7a173cfff8ed6b57904107f130ee9af1f7979d8a9",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "footer-ref-simple-target-later",
+      "input": "docx-odt-story-bookmark-ref/footer-ref-simple-target-later.docx",
+      "sourceSha256": "fafed375e103d8a5a343d24973ef06f5942b48d03fca973af58656485b430aae",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "footer-ref-complex-target-later",
+      "input": "docx-odt-story-bookmark-ref/footer-ref-complex-target-later.docx",
+      "sourceSha256": "31ec6856fe19fc509b5086cfe969a0563f251a6fc525cecacd6a72474c12b2e7",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "body-pageref-simple-target-later",
+      "input": "docx-odt-pageref/simple-target-later.docx",
+      "sourceSha256": "2f1c096334a9bab155d93dd6d5b2b86813a1b6e6143def0ed1cb4a123781437f",
+      "outputSha256": "63bcb87afc422818235e8675701da549f29ad045d1d9e71e35f2950a816587e6",
+      "text": "﻿Reference: 8 End.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "body-pageref-complex-target-later",
+      "input": "docx-odt-pageref/complex-target-later.docx",
+      "sourceSha256": "02d5bd65a34c90f440578eed5e4eb8d1d10e0b9aa5a4e6815eacd208e6cbdbb6",
+      "outputSha256": "63bcb87afc422818235e8675701da549f29ad045d1d9e71e35f2950a816587e6",
+      "text": "﻿Reference: 8 End.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "header-pageref-simple-target-later",
+      "input": "docx-odt-story-pageref/header-pageref-simple-target-later.docx",
+      "sourceSha256": "7d010473b479541ec252b11203537fb5219830ecf85b63cefdc40f98d37329d5",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "header-pageref-complex-target-later",
+      "input": "docx-odt-story-pageref/header-pageref-complex-target-later.docx",
+      "sourceSha256": "16022a3cbfb6777f3b05235cbec69f2aaf6215a68d8f00269208a51cc795cb1c",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "footer-pageref-simple-target-later",
+      "input": "docx-odt-story-pageref/footer-pageref-simple-target-later.docx",
+      "sourceSha256": "1e5de4735c1277fbe809f83cd6fa6d9464edecfb8cd66ae2a0331787d6e38bc7",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "footer-pageref-complex-target-later",
+      "input": "docx-odt-story-pageref/footer-pageref-complex-target-later.docx",
+      "sourceSha256": "82b0fdf159b139d1181f94380b4e86718ffa4ab8e753414b2b22b5cbff7463cd",
+      "outputSha256": "af43b7f0d70e9dc0bc9bdf940876e20a4232cce9527017655d138494065aeb72",
+      "text": "﻿Body page 1.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "body-ref-complex-target-first",
+      "input": "docx-odt-bookmark-ref/body-ref-complex-target-first.docx",
+      "sourceSha256": "4e1eb70ef0b9cf4c9b0242d434b5a420c53f139240f6a985c5ffe67900c7e00d",
+      "outputSha256": "62b471010b6711e17559021363cf11320b392a4f303a5bf318e632f032776966",
+      "text": "﻿Before target Target phrase after target.\nReference: Old reference End.\n"
+    },
+    {
+      "id": "body-pageref-complex-target-first",
+      "input": "docx-odt-pageref/complex-target-first.docx",
+      "sourceSha256": "0c7267f07a59c7df2855967d971180d42c5b1564e1ea0b17124944438506b2c3",
+      "outputSha256": "7fc034b3d4495b87731df54863c40da7b27eec0519a8341fe9be8c720bbb8eff",
+      "text": "﻿Before target Target phrase after target.\nReference: 7 End.\n"
+    },
+    {
+      "id": "body-ref-simple-missing",
+      "input": "docx-odt-bookmark-ref/body-ref-simple-missing.docx",
+      "sourceSha256": "a55610d83f8bfd835e4494317f8cdb61e7bf347e4a96153685ffd4f9b343d539",
+      "outputSha256": "3e4796bedf0095082c309f2081fd835758b6dba1eea4ed2e38a3eea9ed6a55ce",
+      "text": "﻿Reference: Old reference End.\nBefore target Target phrase after target.\n"
+    },
+    {
+      "id": "body-pageref-simple-missing",
+      "input": "docx-odt-pageref/simple-missing.docx",
+      "sourceSha256": "587dd37573bc1666aae85568bd7a5e8fd7fbd8b2cc62827562a865ffcc26849f",
+      "outputSha256": "aa9aa612c887c163189bab09a06eade944a028bdcf370a815831ceb08b4080ac",
+      "text": "﻿Reference: Error: Reference source not found End.\nBefore target Target phrase after target.\n"
+    }
+  ]
+}

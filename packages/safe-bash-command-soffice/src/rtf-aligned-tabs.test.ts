@@ -9,6 +9,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import right from "./fixtures/rtf-right-tabs.json" with {type: "json"};
 import center from "./fixtures/rtf-center-tabs.json" with {type: "json"};
+import decimal from "./fixtures/rtf-decimal-tabs.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -26,7 +27,7 @@ function inspect(bytes: Uint8Array, target: string) {
     })};
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-for (const [alignment, recorded] of [["right", right], ["center", center]] as const) {
+for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal]] as const) {
   for (const route of ["command", "sync", "async", "file"] as const)
   for (const sample of recorded.records.filter(r => route === "command" || route === "sync" || r.target === "docx"))
   it(`preserves recorded ${alignment} stops in ${sample.target} (${route})`, async () => {
@@ -62,7 +63,7 @@ for (const [alignment, recorded] of [["right", right], ["center", center]] as co
 
   for (const route of ["sync", "async"] as const)
   it(`scopes ${alignment} stops to the authored position and restores paragraph defaults (${route})`, async () => {
-    const input = encode(String.raw`{\rtf1\ansi\tqr\tx2880\tx4320 A\tab B\tab C\par{\pard\tx1440 D\tab E\par}F\tab G\par\pard H\tab I\par\tqr\pard\tx2880 J\tab K\par\tqr\tx2880\tx2880 L\tab M\par}`.replaceAll("\\tqr", alignment === "center" ? "\\tqc" : "\\tqr"));
+    const input = encode(String.raw`{\rtf1\ansi\tqr\tx2880\tx4320 A\tab B\tab C\par{\pard\tx1440 D\tab E\par}F\tab G\par\pard H\tab I\par\tqr\pard\tx2880 J\tab K\par\tqr\tx2880\tx2880 L\tab M\par}`.replaceAll("\\tqr", `\\${control}`));
     const files = new Map([["/input.rtf", input]]), args = ["--convert-to", "docx", "/input.rtf"];
     assert.equal((route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files)).exitCode, 0);
     const actual = inspect(files.get("/input.docx")!, "docx");
@@ -77,7 +78,7 @@ for (const [alignment, recorded] of [["right", right], ["center", center]] as co
   it(`bounds ${alignment}-stop output and cleans up on ${mode}`, async t => {
     const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), handles = new Set<unknown>();
     const stops = mode === "tab limit" ? Array.from({length: 65}, (_, i) => `\\tqr\\tx${(i + 1) * 20}`).join("") : String.raw`\tqr\tx2880`;
-    const input = encode((String.raw`{\rtf1\ansi\pard` + stops + String.raw` A\tab B\par\pard C\par}`).replaceAll("\\tqr", alignment === "center" ? "\\tqc" : "\\tqr")), saved = encode("previous DOCX");
+    const input = encode((String.raw`{\rtf1\ansi\pard` + stops + String.raw` A\tab B\par\pard C\par}`).replaceAll("\\tqr", `\\${control}`)), saved = encode("previous DOCX");
     const write = PagedStorage.prototype.write;
     t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
       if (mode === "cancel" && new TextDecoder().decode(bytes).includes(`<w:tab w:val="${alignment}"`)) controller.abort(failure);

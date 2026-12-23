@@ -230,13 +230,13 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       if (!item.font || item.complexScript || control(char.codePointAt(0)!)
         || !(rtlSpace || trailing || char !== " " && level > 0 && !latin)) continue;
       item.font = char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : docxEmbeddedFont(rtlSpace && hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
+      item.skew = !(rtlSpace && hebrew) && style?.italicCs ? 0.3462535606 : 0;
       if (style?.fontFamilyCs) {
-        const font = docxEmbeddedFont(rtlSpace && hebrew && style.italicCs ? style.boldCs ? "BoldItalic" : "Italic" : style.boldCs ? "Bold" : "Regular", docxRunFont(style.fontFamilyCs));
-        if (font.getGlyphId(char.codePointAt(0)!)) item.font = font;
+        const font = docxEmbeddedFont(style.italicCs ? style.boldCs ? "BoldItalic" : "Italic" : style.boldCs ? "Bold" : "Regular", docxRunFont(style.fontFamilyCs));
+        if (font.getGlyphId(char.codePointAt(0)!)) {item.font = font; item.skew = 0;}
       }
       item.size = docxScript(style?.sizeCs ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign,
         style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;
-      item.skew = !(rtlSpace && hebrew) && style?.italicCs ? 0.3462535606 : 0;
       item.complexScript = true;
     }
     start = end;

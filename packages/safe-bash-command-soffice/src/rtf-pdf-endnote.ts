@@ -13,7 +13,7 @@ export class RtfPdfEndnote {
       if (step.kind !== "footnote-text" || !step.marker) value = this.label + value;
       this.first = false;
     }
-    return {kind: "text", boldCs: false, sizeCs: 12, fontCs: -1, ...this.style, value, paragraphEnd, keepLines: false, keepNext: false, widowControl: false,
+    return {kind: "text", italicCs: false, boldCs: false, sizeCs: 12, fontCs: -1, ...this.style, value, paragraphEnd, keepLines: false, keepNext: false, widowControl: false,
       leftIndent: 0, rightIndent: 0, firstLineIndent: 0, uri: 0, alignment: undefined, direction: "ltr", color: 0, autoColor: true,
       highlight: 0, characterSpacing: undefined, strike: false, underline: 0, baselineRise: 0};
   }

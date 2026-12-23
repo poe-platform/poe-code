@@ -158,6 +158,12 @@ function cssColor(value: CssNode | undefined): string | undefined {
   }
 }
 
+function cssLocale(value: CssNode | undefined): string | undefined {
+  const locale = htmlLocale(value?.type === "Identifier" ? ident.decode(value.name) : value?.type === "String" ? value.value : "");
+  // Writer ignores unregistered long language names, even when BCP 47 accepts their syntax.
+  return locale && new Intl.Locale(locale).language.length <= 3 ? locale : undefined;
+}
+
 function inlineStyle(style: string, inherited: InlineStyle, tag: string): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
   const result = { ...inherited }, important = new Set<string>();
@@ -203,7 +209,12 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       return;
     }
     if (values.length !== 1) return;
-    if (property === "color" || property === "background-color" && tag !== "p") {
+    if (property === "so-language") {
+      const locale = cssLocale(value);
+      if (!locale) return;
+      if (tag === "body") Object.assign(result, {language: locale, languageAsian: locale, languageCs: locale, locale: undefined});
+      else result.locale = locale;
+    } else if (property === "color" || property === "background-color" && tag !== "p") {
       const field = property === "color" ? "color" : "highlight";
       if (field === "highlight" && value?.type === "Identifier" && ident.decode(value.name).toLowerCase() === "transparent") {
         result.highlight = false;
@@ -318,8 +329,8 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   return result;
 }
 
-function htmlClassColors(document: Node): {classes: Map<string, string>; elements: Map<string, string>} {
-  const classes = new Map<string, string>(), elements = new Map<string, string>();
+function htmlStyles(document: Node) {
+  const classes = new Map<string, InlineStyle>(), elements = new Map<string, InlineStyle>(), ids = new Map<string, InlineStyle>();
   const stack = [document];
   while (stack.length) {
     const node = stack.pop()!;
@@ -334,7 +345,9 @@ function htmlClassColors(document: Node): {classes: Map<string, string>; element
         const selector = rule.prelude.children.first;
         if (selector?.type !== "Selector") return;
         const first = selector.children.first, name = selector.children.last;
-        if (name?.type !== "ClassSelector") return;
+        const id = selector.children.size === 1 && name?.type === "IdSelector";
+        const body = selector.children.size === 1 && name?.type === "TypeSelector" && ident.decode(name.name).toLowerCase() === "body";
+        if (name?.type !== "ClassSelector" && !id && !body) return;
         const tag = selector.children.size === 2 && first?.type === "TypeSelector" ? ident.decode(first.name).toLowerCase() : undefined;
         // Writer paragraph styles and built-in character styles accept element/class colors.
         // Generic elements (including span, div, abbr, li, td and th) do not.
@@ -345,27 +358,35 @@ function htmlClassColors(document: Node): {classes: Map<string, string>; element
         // Writer's CSS1 tokenizer needs whitespace before a standalone class dot,
         // except at the start of a sheet. In particular, `p.red{}.red{}` skips `.red`.
         const offset = name.loc!.start.offset;
-        if (tag === undefined && offset > 0 && !" \t\r\n".includes(source[offset - 1]!)) return;
-        const colors = tag === undefined ? classes : elements, className = ident.decode(name.name);
-        const key = tag === undefined ? className : `${tag}.${className}`;
+        if (!id && !body && tag === undefined && offset > 0 && !" \t\r\n".includes(source[offset - 1]!)) return;
+        const styles = id ? ids : body || tag !== undefined ? elements : classes, className = ident.decode(name!.name);
+        const key = body ? "body" : tag === undefined ? className : `${tag}.${className}`;
         rule.block.children.forEach(declaration => {
-          if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "color" ||
-            declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
-          const color = cssColor(declaration.value.children.first!);
+          if (declaration.type !== "Declaration" || declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
+          const property = ident.decode(declaration.property).toLowerCase(), value = declaration.value.children.first!;
           // Writer applies the last valid stylesheet declaration, including after !important.
-          if (color !== undefined) colors.set(key, color);
+          const style = styles.get(key) ?? {};
+          if (property === "color" && !id && !body) {
+            const color = cssColor(value);
+            if (color !== undefined) styles.set(key, {...style, color});
+          } else if (property === "so-language") {
+            const locale = cssLocale(value);
+            if (locale) styles.set(key, {...style, ...(body || tag === "p"
+              ? {language: locale, languageAsian: locale, languageCs: locale, locale: undefined}
+              : {locale})});
+          }
         });
       });
     } else {
       for (let index = node.childNodes.length - 1; index >= 0; index--) stack.push(node.childNodes[index]!);
     }
   }
-  return {classes, elements};
+  return {classes, elements, ids};
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
 export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"]): DocBlock[] {
-  const document = typeof source === "string" ? parse(source) : source, classColors = htmlClassColors(document);
+  const document = typeof source === "string" ? parse(source) : source, sheet = htmlStyles(document);
   const notes = noteBodies ? htmlNoteElements(document, noteKinds) : undefined;
   const blocks: DocBlock[] = [];
   let script: HtmlLanguageChannel = "language";
@@ -553,8 +574,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     if (!exit && "attrs" in node) {
       // Writer looks up the complete class attribute, rather than splitting class tokens.
       const className = node.attrs.find(attr => attr.name === "class")?.value ?? "";
-      const color = classColors.elements.get(`${tag}.${className}`) ?? classColors.classes.get(className);
-      if (color !== undefined) style = {...style, color};
+      style = {...style, ...(tag === "body" ? sheet.elements.get("body") : undefined),
+        ...sheet.classes.get(className), ...sheet.elements.get(`${tag}.${className}`),
+        ...sheet.ids.get(node.attrs.find(attr => attr.name === "id")?.value ?? "")};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
     if (!exit && tag !== "html" && "attrs" in node) {

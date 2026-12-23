@@ -6,6 +6,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import recorded from "./html-language-cases.json" with {type: "json"};
 
+import cssRecorded from "./html-css-language-cases.json" with {type: "json"};
+
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -53,7 +55,7 @@ function inspect(output: Uint8Array, format: string) {
 function check(output: Uint8Array, format: string, sample: typeof recorded.cases[number]) {
   assert.deepEqual(inspect(output, format), sample.paragraphs.flatMap(p => p.flatMap(([value, val, eastAsia, bidi]) => [...value!].map(text => ({text, val, eastAsia, bidi})))));
 }
-for (const sample of recorded.cases) for (const format of ["docx", "odt"])
+for (const sample of [...recorded.cases, ...cssRecorded.cases]) for (const format of ["docx", "odt"])
 it(`imports recorded HTML language ${sample.name} as ${format}`, async () => {
   const input = encode(sample.html), original = input.slice(), files = new Map([["/input.html", input]]);
   const result = await runSofficeCli(["--convert-to", format, "/input.html"], files);
@@ -62,7 +64,8 @@ it(`imports recorded HTML language ${sample.name} as ${format}`, async () => {
   assert.deepEqual(input, original);
 });
 
-const sample = recorded.cases.find(c => c.name === "mixed")!;
+const mixed = recorded.cases.find(c => c.name === "mixed")!;
+const sample = {...mixed, html: mixed.html.replaceAll('lang="', 'style="so-language:')};
 for (const format of ["docx", "odt"]) for (const route of ["file", "command"])
 it(`preserves HTML language through ${format} ${route}`, async () => {
   const input = encode(sample.html), fs = createMemoryFuseFileSystem(), args = ["--headless", "--convert-to", format, "/input.html"];
@@ -107,14 +110,14 @@ it(`keeps HTML ${format} language conversion atomic on ${failure}`, async () => 
 });
 
 for (const format of ["docx", "odt"]) it(`preserves package parts, paragraph structure, text and formatting in ${format}`, async () => {
-  const html = '<body><p lang="fr-FR" style="text-align:right">Before <b>bold <i>italic &amp; &lt;escaped&gt;</i></b> <span lang="en-US">reset</span>.</p><div><p lang="de-DE">After.</p></div></body>';
+  const html = '<body><p style="text-align:right;so-language:fr-FR">Before <b>bold <i>italic &amp; &lt;escaped&gt;</i></b> <span style="so-language:en-US">reset</span>.</p><div><p style="so-language:de-DE">After.</p></div></body>';
   const convert = async (html: string) => {
     const files = new Map([["/input.html", encode(html)]]);
     const result = await runSofficeCli(["--convert-to", format, "/input.html"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     return files.get(`/input.${format}`)!;
   };
-  const control = await convert(html.replaceAll(' lang="fr-FR"', "").replaceAll(' lang="en-US"', "").replaceAll(' lang="de-DE"', "")), output = await convert(html);
+  const control = await convert(html.replaceAll('so-language:fr-FR', "").replaceAll('so-language:en-US', "").replaceAll('so-language:de-DE', "")), output = await convert(html);
   const plain = readZipArchiveEntries(control), localized = readZipArchiveEntries(output);
   assert.deepEqual([...localized.keys()], [...plain.keys()]);
   const main = format === "docx" ? "word/document.xml" : "content.xml";

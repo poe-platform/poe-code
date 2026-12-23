@@ -1,0 +1,759 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "css-none",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p >Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-lang",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p lang=\"fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-xml",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p xml:lang=\"fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-both",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p lang=\"de-DE\" xml:lang=\"fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "de-DE",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-both-reversed",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p xml:lang=\"fr-FR\" lang=\"de-DE\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "de-DE",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p style=\"so-language:fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-css-quoted",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p style=\"so-language:'fr-FR'\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-css-class",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.fr {so-language:fr-FR;}</style></head><body ><p class=\"fr\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "fr-FR",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-css-body",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body style=\"so-language:fr-FR\"><p >Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "fr-FR",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "fr-FR",
+            "fr-FR"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-lang-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p lang=\"de-DE\" style=\"so-language:fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "de-DE",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-xml-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p xml:lang=\"de-DE\" style=\"so-language:fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-invalid-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p style=\"so-language:banana\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-mso",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body ><p style=\"mso-ansi-language:fr-FR\">Before idi istanbul after.</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-western-div",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"so-language:fr-FR\"><p>idi idi idi</p></div><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-western-span",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>idi <span style=\"so-language:fr-FR\">idi</span> idi</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi ",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " idi",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-western-nested",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"so-language:fr-FR\">idi <span style=\"so-language:de-DE\">idi</span> idi</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi ",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "idi",
+            "de-DE",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-western-class",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.locale {so-language:fr-FR;}</style></head><body><p class=\"locale\">idi idi idi</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "fr-FR",
+            "fr-FR",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-western-id",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>#locale {so-language:fr-FR;}</style></head><body><p id=\"locale\">idi idi idi</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "fr-FR",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-western-lang-over-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p lang=\"de-DE\" style=\"so-language:fr-FR\">idi idi idi</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "idi idi idi",
+            "de-DE",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-asian-div",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"so-language:ja-JP\"><p>日本語 日本語 日本語</p></div><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-asian-span",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>日本語 <span style=\"so-language:ja-JP\">日本語</span> 日本語</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 ",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            " 日本語",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-asian-nested",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"so-language:ja-JP\">日本語 <span style=\"so-language:ko-KR\">日本語</span> 日本語</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 ",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ],
+          [
+            "日本語",
+            "en-US",
+            "ko-KR",
+            "hi-IN"
+          ],
+          [
+            " 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-asian-class",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.locale {so-language:ja-JP;}</style></head><body><p class=\"locale\">日本語 日本語 日本語</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "ja-JP",
+            "ja-JP",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-asian-id",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>#locale {so-language:ja-JP;}</style></head><body><p id=\"locale\">日本語 日本語 日本語</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ja-JP",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-asian-lang-over-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p lang=\"ko-KR\" style=\"so-language:ja-JP\">日本語 日本語 日本語</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "日本語 日本語 日本語",
+            "en-US",
+            "ko-KR",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-complex-div",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"so-language:ar-SA\"><p>مرحبا مرحبا مرحبا</p></div><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-complex-span",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>مرحبا <span style=\"so-language:ar-SA\">مرحبا</span> مرحبا</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا ",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            " مرحبا",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-complex-nested",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"so-language:ar-SA\">مرحبا <span style=\"so-language:he-IL\">مرحبا</span> مرحبا</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا ",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ],
+          [
+            "مرحبا",
+            "en-US",
+            "zh-CN",
+            "he-IL"
+          ],
+          [
+            " مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-complex-class",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.locale {so-language:ar-SA;}</style></head><body><p class=\"locale\">مرحبا مرحبا مرحبا</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "ar-SA",
+            "ar-SA",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-complex-id",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>#locale {so-language:ar-SA;}</style></head><body><p id=\"locale\">مرحبا مرحبا مرحبا</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "ar-SA"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "css-complex-lang-over-css",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p lang=\"he-IL\" style=\"so-language:ar-SA\">مرحبا مرحبا مرحبا</p><p lang=\"en-US\">English reset.</p></body></html>",
+      "paragraphs": [
+        [
+          [
+            "مرحبا مرحبا مرحبا",
+            "en-US",
+            "zh-CN",
+            "he-IL"
+          ]
+        ],
+        [
+          [
+            "English reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

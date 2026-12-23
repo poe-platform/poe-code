@@ -12,7 +12,7 @@ test("published Tesseract writes multiple renderer artifacts through the shell",
   context.after(() => shell.dispose());
   const input = await readFile(new URL("../../../tesseract-rust/tests/fixtures/english.png", import.meta.url));
   const result = await shell.exec("tesseract stdin /result pdf txt alto page get.images", { stdin: input });
-  assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", ""]);
+  assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", "Estimating resolution as 720\n"]);
   for (const [extension, marker] of [["pdf", "%PDF-"], ["txt", "HELLO WORLD"], ["xml", "<alto "], ["page.xml", "<PcGts "], ["processed.tif", "II"]]) {
     assert.ok(new TextDecoder().decode(await readFuseFile(fs, `/result.${extension}`)).includes(marker!), extension);
   }

@@ -13,7 +13,7 @@ test("published Tesseract returns a complete hOCR document through the shell", a
   const input = await readFile(new URL("../../../tesseract-rust/tests/fixtures/english.png", import.meta.url));
   await writeFuseFile(fs, "/scan & copy.png", input);
   const result = await shell.exec('tesseract "./scan & copy.png" stdout hocr', { cwd: "/" });
-  assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+  assert.deepEqual([result.exitCode, result.stderr], [0, "Estimating resolution as 720\n"]);
   assert.ok(result.stdout.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html PUBLIC '));
   assert.ok(result.stdout.includes("name='ocr-capabilities'"));
   assert.ok(result.stdout.includes("HELLO"));

@@ -13,6 +13,6 @@ test('published Tesseract discovers injected models and recognizes a language li
   assert.deepEqual([languages.exitCode, languages.stderr, languages.stdout], [0, '', 'List of available languages (3):\neng\nosd\nsecond\n']);
   const image = await readFile(new URL('../../../tesseract-rust/tests/fixtures/english.png', import.meta.url));
   const recognized = await shell.exec('tesseract stdin stdout -l eng+second', { stdin: image });
-  assert.deepEqual([recognized.exitCode, recognized.stderr], [0, '']);
+  assert.deepEqual([recognized.exitCode, recognized.stderr], [0, 'Estimating resolution as 720\n']);
   assert.match(recognized.stdout, /HELLO WORLD/);
 });

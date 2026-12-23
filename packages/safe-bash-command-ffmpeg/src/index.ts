@@ -10974,6 +10974,7 @@ export function evalSyncFfmpeg(
     let pendingWebvttKind: string | undefined;
     let pendingFixSubDuration = false;
     let pendingSkipInitialBytes = 0;
+    let pendingUseTfdt = true;
     let pendingIgnoreLength = false;
     let pendingMaxSize: number | undefined;
     let pendingSs: number | undefined;
@@ -11349,12 +11350,14 @@ export function evalSyncFfmpeg(
           throw new Error("-max_size requires an integer from 0 to 2147483647 before an input");
         }
         pendingMaxSize = value;
-      } else if (arg === "-ignore_length") {
+      } else if (arg === "-ignore_length" || arg === "-use_tfdt") {
         const value = args[++i];
         if (!value || i >= lastInputIndex) {
-          throw new Error("-ignore_length requires a boolean before an input");
+          throw new Error(`${arg} requires a boolean before an input`);
         }
-        pendingIgnoreLength = parseFilterBoolean(value, "-ignore_length requires a boolean before an input");
+        const enabled = parseFilterBoolean(value, `${arg} requires a boolean before an input`);
+        if (arg === "-use_tfdt") pendingUseTfdt = enabled;
+        else pendingIgnoreLength = enabled;
       } else if (arg === "-skip_initial_bytes") {
         const value = Number(args[++i]);
         if (!Number.isSafeInteger(value) || value < 0 || i >= lastInputIndex) return undefined;
@@ -11379,6 +11382,7 @@ export function evalSyncFfmpeg(
           // The raw demuxer uses the last -ac value regardless of stream selector.
           channels: audioChannelOptions.at(-1)?.[1],
           skipInitialBytes: pendingSkipInitialBytes,
+          useTfdt: pendingUseTfdt,
           ignoreLength: pendingIgnoreLength,
           maxSize: pendingMaxSize,
           timestampOffset: pendingTimestampOffset,
@@ -11418,6 +11422,7 @@ export function evalSyncFfmpeg(
         pendingWebvttKind = undefined;
         pendingFixSubDuration = false;
         pendingSkipInitialBytes = 0;
+        pendingUseTfdt = true;
         pendingIgnoreLength = false;
         pendingMaxSize = undefined;
         pendingFormat = undefined; pendingSs = undefined; pendingSseof = undefined; pendingTo = undefined; pendingDuration = undefined; pendingLoop = undefined; pendingAccurateSeek = true; pendingFps = undefined; pendingStartNumber = undefined;
@@ -11867,7 +11872,7 @@ export function evalSyncFfmpeg(
         if (plugin.id === "wav" && inp.maxSize !== undefined && inp.maxSize > (1 << 22)) return undefined;
         if (plugin.id === "au" && rawBytes.length >= 12 &&
           new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength).getUint32(8) === 0) return undefined;
-        doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "mkv", "webm", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, ignoreLength: inp.ignoreLength });
+        doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "mkv", "webm", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, useTfdt: inp.useTfdt, ignoreLength: inp.ignoreLength });
         if (audioCodec !== "copy" && plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)) {
           doc = { ...doc, tracks: doc.tracks.map(track => {
             const channels = track.codecDescriptions[0]?.channels ?? 0;
@@ -12317,6 +12322,7 @@ interface InputSpec {
   readonly webvttKind?: string | undefined;
   readonly fixSubDuration?: boolean | undefined;
   readonly skipInitialBytes?: number | undefined;
+  readonly useTfdt?: boolean | undefined;
   readonly ignoreLength?: boolean | undefined;
   readonly maxSize?: number | undefined;
   readonly syncReference?: number | undefined;
@@ -12456,6 +12462,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingWebvttKind: string | undefined;
       let pendingFixSubDuration = false;
       let pendingSkipInitialBytes = 0;
+      let pendingUseTfdt = true;
       let pendingIgnoreLength = false;
       let pendingMaxSize: number | undefined;
       let pendingSs: number | undefined;
@@ -14052,13 +14059,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             pendingMaxSize = value;
-          } else if (arg === "-ignore_length") {
+          } else if (arg === "-ignore_length" || arg === "-use_tfdt") {
             const value = args[++i];
             try {
               if (!value || i >= lastInputIndex) {
-                throw new Error("-ignore_length requires a boolean before an input");
+                throw new Error(`${arg} requires a boolean before an input`);
               }
-              pendingIgnoreLength = parseFilterBoolean(value, "-ignore_length requires a boolean before an input");
+              const enabled = parseFilterBoolean(value, `${arg} requires a boolean before an input`);
+              if (arg === "-use_tfdt") pendingUseTfdt = enabled;
+              else pendingIgnoreLength = enabled;
             } catch (error) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
@@ -14143,6 +14152,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               segmentTimeMetadata: pendingSegmentTimeMetadata,
               allowedExtensions: pendingAllowedExtensions,
               skipInitialBytes: pendingSkipInitialBytes,
+              useTfdt: pendingUseTfdt,
               ignoreLength: pendingIgnoreLength,
               maxSize: pendingMaxSize,
               timestampOffset: pendingTimestampOffset,
@@ -14196,6 +14206,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingWebvttKind = undefined;
             pendingFixSubDuration = false;
             pendingSkipInitialBytes = 0;
+            pendingUseTfdt = true;
             pendingIgnoreLength = false;
             pendingMaxSize = undefined;
             pendingSs = undefined;
@@ -15727,6 +15738,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 subtitleFrameRate: input?.subtitleFrameRate,
                 sampleRate: input?.sampleRate,
                 channels: input?.channels,
+                useTfdt: input?.useTfdt,
                 ignoreLength: input?.ignoreLength,
                 maxSize: input?.maxSize,
                 filename: filePath,

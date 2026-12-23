@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Choose fragmented MOV/MP4 timestamps | `-use_tfdt 0 -i /input.mp4` prefers SIDX timestamps; `1` (the default) prefers TFDT. Each falls back to the available clock. The option applies only to the next input and accepts `true`/`false`, `yes`/`no`, and `on`/`off`. |
 | Inspect a supported muxer | `ffmpeg -hide_banner -h muxer=wav` (also `-help` and `--help`) |
 | Copy concatenated JPEG pictures | `ffmpeg -f mjpeg -i /input.mjpeg -c copy -f framecrc /out` preserves each JPEG as a separate packet at 25 fps, with a 1/1200000 time base. Raw MJPEG is also detected automatically. |
 | Choose the MPEG-TS program map PID | `-mpegts_pmt_start_pid 600` updates PAT references and PMT packets while preserving elementary PIDs. Use `-mpegts_start_pid` separately to choose elementary PIDs. |

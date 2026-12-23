@@ -64,7 +64,7 @@ for (const reader of ['resident', 'source']) {
     it(`${reader} caps rounded AAC edit durations at the media duration: delayed=${delayed}`, async () => {
       // Recorded FFprobe 7.0.2 values for 48 kHz AAC: 47 full packets and
       // one 896-tick packet. The delayed movie edit rounds up to 49056 ticks.
-      const doc = parseMp4(createSyntheticMp4({ frameCount: 1, includeAudio: true }));
+      const doc = parseMp4(createSyntheticMp4({ frameCount: 1, includeAudio: true, sampleRate: 48000 }));
       const track = doc.tracks.find(track => track.type === 'audio')!;
       const samples = Array.from({ length: 48 }, (_, i) => ({
         ...track.samples[0]!, dts: i * 1024, pts: i * 1024, cts: 0, duration: i === 47 ? 896 : 1024

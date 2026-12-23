@@ -2984,8 +2984,8 @@ export function buildProbeResultFromDoc(
     }
   }
 
-  if (doc.containerFormat === "matroska" || doc.containerFormat === "webm") {
-    // Tracks store samples separately; block positions recover demux order, even with reordered timestamps.
+  if (doc.containerFormat === "matroska" || doc.containerFormat === "webm" || doc.containerFormat === "nut") {
+    // Tracks store samples separately; byte positions recover demux order, even with reordered timestamps.
     packets.sort((a, b) => Number(a.pos) - Number(b.pos));
   }
 

@@ -26,6 +26,7 @@ flowchart LR
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
 | Read Photoshop copyright status | `exiftool -j -CopyrightFlag /image.jpg` (boolean; `-n` preserves the number) |
+| Read FotoStation IPTC titles | `exiftool -G1 -s -ObjectName /news.jpg` (`IPTC2` for the trailer; `IPTC` for Photoshop APP13) |
 | Read creator contact location from XMP | `exiftool -j -CreatorCity -CreatorCountry /image.jpg` |
 | Read nested creator contact from XMP | `exiftool -j -struct -CreatorContactInfo /image.jpg` |
 | Compare primary and alternate tags | `exiftool -file1 other.jpg -G8 -a -File1:Artist -Artist image.jpg` |

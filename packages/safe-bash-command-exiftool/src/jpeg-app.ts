@@ -146,6 +146,29 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
   }
 }
 
+/** FotoStation records end with a big-endian tag, total size and signature. */
+export function fotoStationSize(footer: Uint8Array, available: number): number {
+  if (footer.length !== 10) return 0;
+  const view = new DataView(footer.buffer, footer.byteOffset, footer.length);
+  if (view.getUint32(6) !== 0xa1b2c3d4) return 0;
+  const size = view.getUint32(2);
+  return size >= 10 && size <= available ? size : 0;
+}
+
+export function readFotoStation(bytes: Uint8Array, minimum: number, resources: Resources, add: AddJpegTag): void {
+  let end = bytes.length, instance = 2;
+  while (end - minimum >= 10) {
+    resources.admit("work", 10);
+    const footer = bytes.subarray(end - 10, end);
+    const size = fotoStationSize(footer, end - minimum);
+    if (!size) break;
+    if (footer[0] === 0 && footer[1] === 1) {
+      readIptc(bytes.subarray(end - size, end - 10), end - size, resources, add, "IPTC" + instance++);
+    }
+    end -= size;
+  }
+}
+
 export function readIptc(bytes: Uint8Array, absolute: number, resources: Resources, add: AddJpegTag, group = "IPTC"): void {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const fields: { record: number; id: number; start: number; raw: Uint8Array }[] = [];

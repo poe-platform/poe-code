@@ -1,0 +1,160 @@
+{
+  "source": "ExifTool 13.59",
+  "files": {
+    "appBlue": "ffd8ffed002c50686f746f73686f7020332e30003842494d04040000000000101c0200000200041c02050004426c7565ffe000104a46494600010200000100010000fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9",
+    "fotoBlue": "ffd8ffe000104a46494600010200000100010000fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd91c0200000200041c02050004426c756500010000001aa1b2c3d4",
+    "fotoGold": "ffd8ffe000104a46494600010200000100010000fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd91c0200000200041c02050004476f6c6400010000001aa1b2c3d4"
+  },
+  "cases": [
+    {
+      "name": "appBlue-0",
+      "file": "appBlue",
+      "args": [
+        "-j",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"news.jpg\",\n  \"ObjectName\": \"Blue\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "appBlue-1",
+      "file": "appBlue",
+      "args": [
+        "-G1",
+        "-s",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[IPTC]          ObjectName                      : Blue\n",
+      "stderr": ""
+    },
+    {
+      "name": "appBlue-2",
+      "file": "appBlue",
+      "args": [
+        "-s3",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "Blue\n",
+      "stderr": ""
+    },
+    {
+      "name": "appBlue-3",
+      "file": "appBlue",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"news.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoBlue-0",
+      "file": "fotoBlue",
+      "args": [
+        "-j",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"news.jpg\",\n  \"ObjectName\": \"Blue\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoBlue-1",
+      "file": "fotoBlue",
+      "args": [
+        "-G1",
+        "-s",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[IPTC2]         ObjectName                      : Blue\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoBlue-2",
+      "file": "fotoBlue",
+      "args": [
+        "-s3",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "Blue\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoBlue-3",
+      "file": "fotoBlue",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"news.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoGold-0",
+      "file": "fotoGold",
+      "args": [
+        "-j",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"news.jpg\",\n  \"ObjectName\": \"Gold\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoGold-1",
+      "file": "fotoGold",
+      "args": [
+        "-G1",
+        "-s",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[IPTC2]         ObjectName                      : Gold\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoGold-2",
+      "file": "fotoGold",
+      "args": [
+        "-s3",
+        "-ObjectName",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "Gold\n",
+      "stderr": ""
+    },
+    {
+      "name": "fotoGold-3",
+      "file": "fotoGold",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "news.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"news.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    }
+  ]
+}

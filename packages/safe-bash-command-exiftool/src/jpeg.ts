@@ -2,7 +2,7 @@ import { mpfImages } from "./jpeg-mpf.js";
 import { exiftoolRegistry } from "./registry.js";
 import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
 import { editScalar } from "./shifts.js";
-import { readJpegApp } from "./jpeg-app.js";
+import { readFotoStation, readJpegApp } from "./jpeg-app.js";
 import { readAfcp } from "./jpeg-afcp.js";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
@@ -247,6 +247,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   traceTags = false;
   readJpegApp(parts, resources, add);
   readAfcp(input, resources, add);
+  readFotoStation(input, parts.at(-1)!.end, resources, add);
   if (extractEmbedded) for (const part of parts) {
     const p = part.payload;
     if (part.marker !== 226 || p[0] !== 77 || p[1] !== 80 || p[2] !== 70 || p[3] !== 0) continue;

@@ -24,7 +24,7 @@ it.each([
     const read = vi.spyOn(filesystem, "read");
     for (const result of [runIdentifyCliSync(args, files), await runIdentifyCli(args, { filesystem, cwd: "/" })]) {
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(result.stdout.trimEnd().split("\n").map(line => line.split(" ").find(column => column.endsWith("B")))).toEqual(sizes);
+        expect(result.stdout.trimEnd().split("\n").map(line => line.split(" ").find(column => column.endsWith("B") && Number.isFinite(Number.parseFloat(column))))).toEqual(sizes);
     }
     expect(read.mock.calls.reduce((total, call) => total + call[3], 0)).toBeLessThan(cube.length * 8);
 });

@@ -10724,9 +10724,11 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else {
+                // FITS ping stops before setting grayscale on the last selected plane.
+                const summarySpace = meta.format === "fits" && target.ping !== false && pageIdx !== undefined && pageIdx === target.summaryBlobScene ? "sRGB" : spaceLabel;
                 const summaryDepth = meta.format === "png" && target.ping !== false ? meta.depth === "ushort" ? "16" : "8" : bitDepth;
                 const pngSourceType = meta.format === "png" && target.ping === false ? meta.properties?.["png:IHDR.color-type-orig"] : undefined;
-                const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} `
+                const type = summarySpace === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} `
                     : pngSourceType === "2" || pngSourceType === "3" || pngSourceType === "6"
                         ? `${pngSourceType === "3" ? "Palette" : "TrueColor"}${meta.hasAlpha ? "Alpha" : ""} ` : "";
                 const colors = meta.paletteSize && !(meta.format === "png" && meta.hasAlpha && target.ping !== false) ? ` ${meta.paletteSize}c` : "";
@@ -10736,7 +10738,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const originalGeometry = originalWidth !== meta.width || originalHeight !== meta.height ? `${originalWidth}x${originalHeight}=>` : "";
                 // FITS retains the blob on the last plane read, before selection reorders it.
                 const blobSize = meta.format !== "fits" || (pageIdx ?? 0) === (target.summaryBlobScene ?? (meta.pages ?? 1) - 1) ? ` ${size}B` : "";
-                outParts.push(`${inPath} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors}${blobSize} 0.000u 0:00.000\n`);
+                outParts.push(`${inPath} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${summarySpace}${colors}${blobSize} 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;

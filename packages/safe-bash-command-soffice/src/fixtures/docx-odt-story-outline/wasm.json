@@ -1,0 +1,115 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (b72a3d584bc28c5111afafcf25def7a24fb5fcb0), LibreOfficeDev 24.8.8.0.0",
+  "archiveSHA256": "7625eeacfc91e6a35c73a4d476977cc43f4e2c53197f05036efbe3c0bf7f9e7c",
+  "comparison": "Effective styles.xml story span properties from recorded WASM ODT exports; enabled cases also match the property-only repair with exact whole-page rendering at 144 DPI.",
+  "cases": [
+    {
+      "name": "header-on",
+      "region": "header",
+      "sha256": "ea49c0afc6e6cb1b58c0a6daef37a203467a1ef197f810c6158af42cf85f0757",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "sha256": "35f2680fd8d89eae5ce6c6295512c8ee9f1ffb85acf568a1dcd9d77f2339d310",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "sha256": "e87ddf40897f78001e691eda2dc8008b054a32da4f91907e063080c5dfff7f34",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "sha256": "f5b493e9364c7a32bfefd3d0ab8e31264ea01421797aceefd1f1558e2d6b424f",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "sha256": "e6e49bcf98d39f0f8698cd88d4987a77f6cdd06c9094f4787f0f515be083c84c",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "sha256": "f22fd599cc048fbbad83346c9ed4631c082622550d67108bbf81548c6778396a",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "sha256": "ae9ce6552d3d9b36f6e7aa72e4028f13351006255cf57d6e72c7e2f0994d2cbf",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": true,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true,
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "sha256": "ef44946b5df527c3095b233a7875105d278ecedb668ca1d412bded75912a4b22",
+      "expected": {
+        "text": "Mixed Case",
+        "outline": false,
+        "font": "Arial",
+        "size": "18pt",
+        "color": "#3466a3"
+      },
+      "referenceRoundtripMatch": true
+    }
+  ]
+}

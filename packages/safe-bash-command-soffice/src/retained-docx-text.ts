@@ -829,7 +829,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const section = documentBlocks?.preserveTextCase ? docxSectionInstruction(instruction) : undefined;
+          const section = documentBlocks ? docxSectionInstruction(instruction) : undefined;
           if (section !== undefined) {
             formText = true;
             const previous = simpleDocument;

@@ -2749,7 +2749,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(noteXml, note, "type") ?? "")) continue;
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
-            if (kind === "footnote" && documentBlocks.preserveTextCase && !pdf) {
+            if (documentBlocks.preserveTextCase && !pdf) {
               const tables = await retainDocxNoteTables(noteXml, note, storage, signal, tableElements, documentBlocks.pageSize.width - (documentBlocks.pageSize.margins?.left ?? 72) - (documentBlocks.pageSize.margins?.right ?? 72));
               if (tables.size) await noteTables.set(key, tables);
             }
@@ -3145,7 +3145,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const shiftedBookmarks = await shiftedMarks.finish();
             await endnoteBookmarks.set(key, shiftedBookmarks);
-            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs, bookmarks: shiftedBookmarks})));
+            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs, bookmarks: shiftedBookmarks, tables: await noteTables.get(await literal(id))})));
             return markerSpan;
           }
           if (!pdf && documentBlocks.preserveTextCase) {

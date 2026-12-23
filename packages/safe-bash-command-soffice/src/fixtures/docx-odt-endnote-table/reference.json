@@ -1,0 +1,26 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten with fonts",
+  "sha256": "bbd017b15728d02c5fabeac02cc4ca9a026e72aeb50b7386294d2606352a697e",
+  "noteClass": "endnote",
+  "citation": "1",
+  "rows": [
+    [
+      "A1",
+      "B1"
+    ],
+    [
+      "A2",
+      "B2"
+    ]
+  ],
+  "width": 144,
+  "columns": [
+    72,
+    71.95
+  ],
+  "border": "0.5pt solid #000000",
+  "family": "Arial",
+  "size": "10pt",
+  "originalDocxSha256": "4e8493ebf9356f824aad481c0302b4955a3792744c4725ec8025b2360669177d",
+  "fixture": "Authored document, endnotes and settings XML unchanged; unused package parts and styles removed, retaining docDefaults and Normal."
+}

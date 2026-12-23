@@ -1,3 +1,4 @@
+import {odtNoteTable} from "./odt-note-table.js";
 import {odtPageField, type OdtPageField} from "./odt-page-field.js";
 import {resolveDocxLink} from "./retained-docx-link.js";
 import {docxRunWidth} from "./docx-run-size.js";
@@ -1756,6 +1757,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
         for await (const element of lists(body.open + 1, body.end)) {
+          const table = await odtNoteTable(index, element);
+          if (table && !label) {yield table; continue;}
           const {indent} = await noteParagraphProperties!(element);
           // A hanging label ends at the paragraph's text margin; zero-indent notes stay inline.
           const hanging = label && indent.firstLine < 0;
@@ -1946,7 +1949,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
       }
     }
-    if (!presentation) for await (const drawing of index.elements(element.open + 1, element.end, ["frame", "annotation"], true)) {
+    if (!presentation) for await (const drawing of index.elements(element.open + 1, element.end, ["frame", "annotation", "note"], true)) {
       if (await index.name(drawing.name) !== "frame") continue;
       for await (const box of index.elements(drawing.open + 1, drawing.end, ["text-box"], true)) {
         const inline = await attribute(drawing, "anchor-type") === "as-char";

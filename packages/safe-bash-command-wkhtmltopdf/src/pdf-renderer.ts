@@ -161,7 +161,7 @@ interface HtmlBlock {
   start?: number;
   depth?: number;
   continuation?: boolean;
-  rows?: { cells: { content: (string | PngImage)[]; colspan: number }[]; header: boolean }[];
+  rows?: { cells: { content: (string | PngImage)[]; colspan: number; textStyle: CssTextStyle }[]; header: boolean }[];
   anchors?: string[];
   pngBytes?: Uint8Array;
   displayWidth?: number;
@@ -355,7 +355,8 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     const descendants = [...children(node)];
     while (descendants.length) {
       const child = descendants.pop()!;
-      if ("tagName" in child && styles.has(child)) {
+      if ("tagName" in child && styles.has(child)
+        && !(node.tagName === "table" && ["thead", "tbody", "tfoot", "tr", "th", "td"].includes(child.tagName) && !styles.get(child)?.box)) {
         throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", `CSS layout inside <${node.tagName}> content is unsupported`);
       }
       descendants.push(...children(child));
@@ -509,7 +510,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
                 else { flushText(); content.push(part); }
               }
               flushText();
-              parsedRow.cells.push({ content, colspan: Math.max(1, Number(attribute(cell, "colspan")) || 1) });
+              parsedRow.cells.push({ content, colspan: Math.max(1, Number(attribute(cell, "colspan")) || 1), textStyle: textStyles.get(cell) ?? textStyle });
             }
             rows.push(parsedRow);
           } else if (row.nodeName !== "table") queue.push(...children(row).slice().reverse());
@@ -918,10 +919,11 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             for (const row of rows) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                const fontSize = block.textStyle?.fontSize ?? 9.5;
-                const lineHeight = fontSize * 13 / 9.5;
-                const rowHeight = Math.max(20, ...row.cells.map(cell => cell.content.reduce((height, part) =>
-                    height + (typeof part === "string" ? part.split("\n").length * lineHeight : part.displayHeight + 4), 7)));
+                const rowHeight = Math.max(20, ...row.cells.map(cell => {
+                    const lineHeight = (cell.textStyle.fontSize ?? 9.5) * 13 / 9.5;
+                    return cell.content.reduce((height, part) =>
+                        height + (typeof part === "string" ? part.split("\n").length * lineHeight : part.displayHeight + 4), 7);
+                }));
                 if (rowHeight > topY - bottomY && row.cells.some(cell => cell.content.some(part => typeof part !== "string"))) {
                     throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table rows containing images must fit on one page");
                 }
@@ -942,6 +944,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         }
                     }
                     const isHeader = row.header;
+                    const fontSize = cell.textStyle.fontSize ?? 9.5;
+                    const lineHeight = fontSize * 13 / 9.5;
                     memoryBudget?.reserve(256);
                     currentActions.push(function* (page, doc, grayscale) {
                         page.drawRect({
@@ -964,7 +968,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                                 y: contentY - fontSize,
                                 size: fontSize,
                                 font: font ?? (isHeader ? "Helvetica-Bold" : "Helvetica"),
-                                color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.1, 0.12, grayscale),
+                                color: cell.textStyle.color ? rgbColor(cell.textStyle.color.r, cell.textStyle.color.g, cell.textStyle.color.b, grayscale) : rgbColor(0.1, 0.1, 0.12, grayscale),
                               });
                               contentY -= lineHeight;
                             }

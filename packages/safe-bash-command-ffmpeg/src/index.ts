@@ -322,6 +322,7 @@ import {
   compositeImage,
   isExrBytes,
   decodeImage,
+  parseNetpbmHeader,
   readImageMetadata,
   encodeImage,
   extendImage,
@@ -15315,7 +15316,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   {
                     if (!planeFrame && !isExrBytes(imgBytes)) {
-                      const { width, height, format, depth } = readImageMetadata(imgBytes);
+                      // Binary PNM admission needs header dimensions, not the
+                      // shared reader's CRLF raster/sequence interpretation.
+                      // decodeFfmpegImage applies FFmpeg's one-byte separator.
+                      const { width, height, format, depth } = imgBytes[0] === 80 && [52, 53, 54].includes(imgBytes[1]!)
+                        ? { ...parseNetpbmHeader(imgBytes), depth: undefined }
+                        : readImageMetadata(imgBytes);
                       budget.recordFrame(width, height);
                       // Retain RGBA and PAM's optional 16-bit samples until execution ends.
                       // Reserve before decoding, including failed admission in cleanup.

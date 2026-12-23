@@ -9750,7 +9750,9 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     }
     const builtin = builtinImages.get(lower);
     if (builtin) {
-        return yield* applyMod([decodeImage(Uint8Array.from(atob(builtin), char => char.charCodeAt(0)))]);
+        const image = decodeImage(Uint8Array.from(atob(builtin), char => char.charCodeAt(0)));
+        if (lower === "rose:") Object.assign(image, { [magickInput]: { inputFormat: "PNM" } });
+        return yield* applyMod([image]);
     }
     if (lower.startsWith("text:")) {
         const path = baseToken.slice(5), bytes = path === "-" ? stdinBytes : files.get(path);

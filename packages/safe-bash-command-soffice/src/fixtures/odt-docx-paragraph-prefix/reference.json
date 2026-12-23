@@ -1,0 +1,117 @@
+{
+  "oracle": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "source": {
+    "repository": "https://github.com/LibreOffice/core",
+    "revision": "d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+    "file": "xmloff/source/text/txtimp.cxx",
+    "function": "XMLTextImportHelper::CreateTextChildContext",
+    "note": "Explanatory source, not an exact WASM build attestation."
+  },
+  "cases": [
+    {
+      "name": "paragraphs2-all",
+      "inputSha256": "539575cb8a87d707c145cb70549c52ee0406875c8e11650ecf7719a4f1ac432c",
+      "referenceDocxSha256": "bc4aaefa1b16914cf0618390ac1a241b19b9b5606d72c7a69b70bc6a10e47d80",
+      "paragraphs": [
+        "Alpha",
+        "Beta"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs2-canonical",
+      "inputSha256": "3b5f441ccfb33c28d06709c94a75d8c8f0201394dad34e7de9b3a03f48c596e5",
+      "referenceDocxSha256": "bc4aaefa1b16914cf0618390ac1a241b19b9b5606d72c7a69b70bc6a10e47d80",
+      "paragraphs": [
+        "Alpha",
+        "Beta"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs2-first",
+      "inputSha256": "2217f7700c2fd913fad1dc58cb92814135e40d984aadfce40096c500da077d2c",
+      "referenceDocxSha256": "bc4aaefa1b16914cf0618390ac1a241b19b9b5606d72c7a69b70bc6a10e47d80",
+      "paragraphs": [
+        "Alpha",
+        "Beta"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs2-last",
+      "inputSha256": "9c1cab46d73f906792aef1b30866416b597311790c0d23a7e7d9bcf0b9b228ca",
+      "referenceDocxSha256": "bc4aaefa1b16914cf0618390ac1a241b19b9b5606d72c7a69b70bc6a10e47d80",
+      "paragraphs": [
+        "Alpha",
+        "Beta"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs3-all",
+      "inputSha256": "0d85f3e829f661684ffe6cfa026f8d61a2a7e5ad5dcf1f8a89704840cdd1e70b",
+      "referenceDocxSha256": "642db5099859a4974cf88a4b21734b38ca1605c380185aa6d78ee8dd001feb3f",
+      "paragraphs": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs3-canonical",
+      "inputSha256": "147edea0d6c4e82fbf75109e25c69c53371f9aa1f22c8a6300f308fdc742340a",
+      "referenceDocxSha256": "642db5099859a4974cf88a4b21734b38ca1605c380185aa6d78ee8dd001feb3f",
+      "paragraphs": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs3-first",
+      "inputSha256": "acae4b654669721e902c83e46e9be5d8c89c5f350a1c784292b792948c8e0eb0",
+      "referenceDocxSha256": "642db5099859a4974cf88a4b21734b38ca1605c380185aa6d78ee8dd001feb3f",
+      "paragraphs": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    },
+    {
+      "name": "paragraphs3-last",
+      "inputSha256": "cd010dfc33747c7a29ae02f70403de8357cda93825ed64342cca36730ab99a25",
+      "referenceDocxSha256": "642db5099859a4974cf88a4b21734b38ca1605c380185aa6d78ee8dd001feb3f",
+      "paragraphs": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "font": "Arial",
+      "size": "36",
+      "color": "3466A3"
+    }
+  ]
+}

@@ -376,7 +376,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         }
       } finally { await styleXml?.close(); }
     }
-    const names = await retainOdtNames(xml, storage, context, options.plainText);
+    const names = await retainOdtNames(xml, storage, context, options.plainText ? "txt" : options.docx ? "docx" : undefined);
     const result = await extract(xml, storage, signal, paragraphCount, names, options, resources, section, sectionReferences, sectionColumns, sectionGrid, bodySections, documentPrefix, wordCount, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration, characterCount, fixedDates, fixedTimes, chapters);
     failed = false;
     return result;

@@ -11,7 +11,7 @@ const namespaces = {
 };
 
 /** Resolve ODF names by source position, retaining namespace scope in paged storage. */
-export async function retainOdtNames(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, plainText = false) {
+export async function retainOdtNames(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, format?: "txt" | "docx") {
   const small = async (source: AsyncIterable<Uint8Array>) => {
     let value = "";
     for await (const bytes of source) {
@@ -41,10 +41,10 @@ export async function retainOdtNames(xml: RetainedXml, storage: PagedStorage, co
       const kind = odtNames.findIndex(value => value.slice(value.indexOf(":") + 1) === name);
       if (kind < 1) continue;
       const prefix = odtNames[kind]!.split(":")[0] as keyof typeof namespaces;
-      if (!plainText && prefix !== "table") continue;
+      if (format !== "txt" && prefix !== "table" && !(format === "docx" && name === "p")) continue;
       const namespace = await small(document.namespace(node));
       await names.set(BigInt(node.name.start), namespace === namespaces[prefix] ? BigInt(kind) : 0n);
-      if (plainText && name === "s" && namespace === namespaces.text) {
+      if (format === "txt" && name === "s" && namespace === namespaces.text) {
         for await (const attribute of document.attributes(node)) {
           if (await small(document.raw(attribute.localName)) !== "c") continue;
           await names.set(BigInt(attribute.name.start), await small(document.namespace(attribute)) === namespaces.text ? BigInt(odtNames.indexOf("text:c")) : 0n);

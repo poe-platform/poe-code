@@ -137,7 +137,7 @@ for (const failure of ["cancel", "output limit"] as const) it(`keeps centered-li
   });
   try {
     await writeFuseFile(fs, "/input.rtf", input); await writeFuseFile(fs, "/input.docx", previous);
-    await assert.rejects(createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 1} : {}}).execute({
+    await assert.rejects(async () => createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 1} : {}}).execute({
       command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(["--convert-to", "docx", "/input.rtf"]),
       signal: controller.signal, stdin: toByteSource(""), stdout: sinks.stdout, stderr: {async write() {}}
     }), error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));

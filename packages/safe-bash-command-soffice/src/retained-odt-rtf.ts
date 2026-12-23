@@ -72,7 +72,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append("}");
   };
-  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>, notes: FootnoteLine[] = [], comments?: ReturnType<NonNullable<RetainedTextBlocks["comments"]>>) => {
+  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>, notes: FootnoteLine<unknown>[] = [], comments?: ReturnType<NonNullable<RetainedTextBlocks["comments"]>>) => {
     const bodies = notes.flatMap(note => typeof note === "string" || !note.content ? [] : [note.content]);
     let noteIndex = 0;
     const annotations = comments?.[Symbol.asyncIterator]();

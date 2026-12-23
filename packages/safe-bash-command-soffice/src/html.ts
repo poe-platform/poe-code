@@ -64,7 +64,7 @@ export interface DocBlock {
   endnoteSeparator?: number;
   portionBoundaries?: number[];
   bottomBorder?: DocxParagraphBorder;
-  footnotes?: FootnoteLine[];
+  footnotes?: FootnoteLine<Uint8Array>[];
   lineSpacing?: DocxLineSpacing | undefined;
   propLineSpacingShrinksFirstLine?: boolean;
   addExternalLeading?: boolean;

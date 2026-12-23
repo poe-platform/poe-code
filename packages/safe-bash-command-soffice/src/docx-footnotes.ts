@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
-export type FootnoteLine = string | (DocxStoryLine<never> & {content?: {text: SofficeSnapshot; styles: SofficeSnapshot; paragraphs: SofficeSnapshot; bookmarks?: SofficeSnapshot; tables?: SofficeSnapshot}; numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
+export type FootnoteLine<Image = never> = string | (DocxStoryLine<Image> & {content?: {text: SofficeSnapshot; styles: SofficeSnapshot; paragraphs: SofficeSnapshot; bookmarks?: SofficeSnapshot; tables?: SofficeSnapshot}; numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
 export type DocxNoteLabel = {text: string; fontFamily?: DocxFontFamily};
 
@@ -39,7 +39,7 @@ export function formatNoteCounter(number: number, format: string): string {
   return "*†‡§"[(number - 1) % 4]!.repeat(length);
 }
 
-export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {
+export function docxFootnoteParagraph<Image>(lines: readonly DocxStoryLine<Image>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine<Image>[] {
   return lines.map((line, index) => {
     let ascent = line.fontAscent ?? 0, descent = line.fontDescent ?? 0;
     // Tab spans only paint decoration; they do not change the note line box.
@@ -63,6 +63,8 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
         descent = Math.max(descent, (offset?.descent ?? emphasis?.descent ?? below) + clearance);
       }
     }
+    // Inline pictures occupy their note's baseline and include the final twip.
+    for (const run of line.runs) if ("image" in run) ascent = Math.max(ascent, run.height + 0.05);
     // Different runs can supply the tallest ascent and deepest descent.
     let natural = ascent + descent;
     // A trailing break leaves an empty final line in the paragraph-mark font,
@@ -130,7 +132,7 @@ export function validateNoteSetting(name: string, value: string | undefined, kin
   throw new Error(`Unsupported DOCX ${kind} settings: ${name}`);
 }
 
-export function footnoteHeight(lines: readonly FootnoteLine[]): number {
+export function footnoteHeight<Image>(lines: readonly FootnoteLine<Image>[]): number {
   let height = 0, after = 0, previousLeading = 0;
   for (const line of lines) {
     height += (typeof line === "string" ? 15 : line.height) + Math.max(after, typeof line === "string" ? 0 : line.before ?? 0);
@@ -142,7 +144,7 @@ export function footnoteHeight(lines: readonly FootnoteLine[]): number {
 }
 
 /** The print boundary anchors the final descent; paragraph gaps sit between lines. */
-export function footnoteBaselines(lines: readonly FootnoteLine[], bottom: number): number[] {
+export function footnoteBaselines<Image>(lines: readonly FootnoteLine<Image>[], bottom: number): number[] {
   const baselines = new Array<number>(lines.length);
   let y = bottom, nextAscent = 0, nextBefore = 0;
   for (let index = lines.length - 1; index >= 0; index--) {

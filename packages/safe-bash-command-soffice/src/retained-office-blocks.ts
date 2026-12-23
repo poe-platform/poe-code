@@ -363,7 +363,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!width) return undefined;
     return {width, color: Number(await this.paragraphBorders.get(BigInt(key + 1))).toString(16).padStart(6, "0"), space: Number(await this.paragraphBorders.get(BigInt(key + 2)))};
   }
-  async addFootnotes(lines: FootnoteLine[]): Promise<void> {
+  async addFootnotes(lines: FootnoteLine<RetainedImage>[]): Promise<void> {
     if (!lines.length) return;
     const bytes = new TextEncoder().encode(JSON.stringify(lines)), position = this.storage.allocate(bytes.length);
     for (let offset = 0; offset < bytes.length; offset += 16384) {
@@ -373,7 +373,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.notes.set(BigInt(this.count * 2), BigInt(position));
     await this.notes.set(BigInt(this.count * 2 + 1), BigInt(bytes.length));
   }
-  async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]> {
+  async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine<RetainedImage>[]> {
     const key = (snapshot.firstBlock + index) * 2, size = Number(await this.notes.get(BigInt(key + 1)) ?? 0n);
     if (!size) return [];
     const position = Number(await this.notes.get(BigInt(key))), decoder = new TextDecoder();
@@ -1101,7 +1101,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
           const fontLength = view.getFloat64(88);
           const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(80), fontLength)) : undefined;
-          const notes: FootnoteLine[] = view.getFloat64(144) ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(136), view.getFloat64(144)))) : [];
+          const notes: FootnoteLine<RetainedImage>[] = view.getFloat64(144) ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(136), view.getFloat64(144)))) : [];
           const list: (RetainedDocxList & {markerStyle: DocxStoryStyle}) | undefined = view.getFloat64(200)
             ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(192), view.getFloat64(200)))) : undefined;
           const tabStops = await readDocxTabStops(storage, view.getFloat64(128));

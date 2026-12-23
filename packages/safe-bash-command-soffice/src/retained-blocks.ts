@@ -125,7 +125,7 @@ export interface RetainedTextBlocks {
   paragraphMarkHidden?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   widowControl?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
-  footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]>;
+  footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine<RetainedImage>[]>;
   textAlignment?(snapshot: RetainedTextSnapshot, index: number): Promise<import("./docx-text-alignment.js").DocxTextAlignment | undefined>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"left" | "center" | "right" | "both" | "distribute" | undefined>;
   centerLastLine?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
@@ -157,7 +157,7 @@ export interface RetainedTable {
   readonly bidiVisual?: boolean;
   readonly alignment?: "left" | "center" | "right";
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number; readonly paragraph: number; readonly source: number}>;
-  sourceParagraphs?(row: number, column: number): AsyncIterable<{list?: (RetainedDocxList & {markerStyle: DocxStoryStyle}) | undefined; tabStops?: DocxTabStop[]; direction: "ltr" | "rtl"; leftIndent?: number; firstLineIndent?: number; rightIndent?: number; bookmarks?: AsyncIterable<import("./retained-docx-bookmarks.js").RetainedBookmark>; notes?: FootnoteLine[]; size?: number | undefined; sourceFontFamily?: string | undefined; before: number | undefined; after: number | undefined; lineSpacing?: DocxLineSpacing | undefined; alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
+  sourceParagraphs?(row: number, column: number): AsyncIterable<{list?: (RetainedDocxList & {markerStyle: DocxStoryStyle}) | undefined; tabStops?: DocxTabStop[]; direction: "ltr" | "rtl"; leftIndent?: number; firstLineIndent?: number; rightIndent?: number; bookmarks?: AsyncIterable<import("./retained-docx-bookmarks.js").RetainedBookmark>; notes?: FootnoteLine<RetainedImage>[]; size?: number | undefined; sourceFontFamily?: string | undefined; before: number | undefined; after: number | undefined; lineSpacing?: DocxLineSpacing | undefined; alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   paragraphs?(row: number, column: number, width: number): AsyncIterable<{spaceTwips?: number; comments?: AsyncIterable<import("./retained-docx-comments.js").RetainedComment & {x?: number | undefined}>; direction?: "ltr" | "rtl"; tabWidth?: (offset: number) => Promise<{width: number; decimal: number}>; tabStops?: DocxTabStop[]; defaultTabStop?: number | undefined; tabOffset?: number; shaped?: CellShapedLine | {width: number; glyphs: DocxShapedGlyph[]; segments: () => AsyncGenerator<{line: CellShapedLine; left: number; end: number}>} | undefined; left: number; top: number; height?: number; minimumCellHeight?: number | undefined; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   colSpan?(row: number, column: number): Promise<number>;

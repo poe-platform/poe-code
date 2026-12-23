@@ -50,7 +50,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
+import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNotePictureElement, validateNoteSetting } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, retainedStoryWidth, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -420,7 +420,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, defaultAsianFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined, complexThemeLanguage: string | undefined;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   const storyCharacterStyles = new RetainedSpans(storage, signal);
-  let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
+  let segmentNotes: FootnoteLine<RetainedImage>[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
   const endnoteBookmarks = new SpanMap(storage, signal);
@@ -2697,13 +2697,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) { const owner = await open(settings); try { await validateSettings(owner); } finally { await owner.xml.close(); } }
         const {part, path} = await notePart(kind);
-        const noteLinks = new SpanMap(storage, signal);
+        const noteLinks = new SpanMap(storage, signal), noteImages = new SpanMap(storage, signal);
         const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
         const relPart = await names.get(await literal(relPath));
         if (relPart) {
           const linkRels = await open(relPart);
           try {
             for await (const rel of linkRels.elements(0, linkRels.count, ["Relationship"], true)) {
+              if (pdf && kind === "footnote" && (await value(linkRels, rel, "Type"))?.endsWith("/image")) {
+                const id = await linkRels.attribute(rel, "Id");
+                const target = docxStoryTarget("image", await value(linkRels, rel, "Type"), await value(linkRels, rel, "Target"), await value(linkRels, rel, "TargetMode"), path);
+                if (!id) throw new Error(`Missing DOCX ${kind} image relationship id`);
+                const key = await retain(linkRels.xml.value(id, true));
+                if (await noteImages.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} image relationship`);
+                await noteImages.set(key, await literal(target));
+                continue;
+              }
               if (await value(linkRels, rel, "TargetMode") !== "External" || !(await value(linkRels, rel, "Type"))?.endsWith("/hyperlink")) continue;
               const id = await linkRels.attribute(rel, "Id"), target = await linkRels.attribute(rel, "Target");
               if (id && target) await noteLinks.set(await retain(linkRels.xml.value(id, true)), await hyperlink(linkRels.xml.value(target, true)));
@@ -2853,6 +2862,36 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(48, image.position); view.setFloat64(56, image.size); bytes[88] = 3;
                   await styles.add({position: await storage.append(bytes), size: bytes.length});
                   await content.add(span); length += span.size;
+                  index = element.end; break;
+                }
+                if (name === "drawing" && pdf && kind === "footnote") {
+                  let inline = 0, blips = 0, width = 432, height = 226.8, id: string | undefined;
+                  let margins: RetainedImage["margins"];
+                  for (let at = element.open + 1; at < element.end; at++) {
+                    const token = await noteXml.token(at);
+                    if (token.kind !== "start-name") continue;
+                    const name = await noteXml.name(token.range);
+                    const item = (await noteXml.elements(at, element.end, [name], true, true).next()).value!;
+                    const attributes: Record<string, string | undefined> = {};
+                    for (const key of ["rot", "flipH", "flipV", "l", "t", "r", "b", "prst"]) attributes[key] = await value(noteXml, item, key);
+                    validateNotePictureElement(name, attributes);
+                    if (name === "inline") {inline++; margins = {left: await noteXml.attribute(item, "distL") ? 0 : docxDefaultInlineDistance, right: await noteXml.attribute(item, "distR") ? 0 : docxDefaultInlineDistance};}
+                    if (name === "blip") {blips++; id = await value(noteXml, item, "embed");}
+                    if (name === "extent") {width = docxImageDimension(await value(noteXml, item, "cx"), width); height = docxImageDimension(await value(noteXml, item, "cy"), height);}
+                  }
+                  if (inline !== 1 || blips !== 1 || !id) throw new Error(`Unsupported DOCX ${kind} picture: expected one inline picture`);
+                  const target = await noteImages.get(await literal(id)), media = target ? await names.get(target) : undefined;
+                  if (!media) throw new Error(`Missing referenced DOCX ${kind} image`);
+                  const signature = await storage.read(media.position, Math.min(media.size, 8));
+                  if (![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)) throw new Error(`Unsupported DOCX ${kind} picture: expected PNG`);
+                  const image = {...media, width, height, margins};
+                  const payload = await literal(JSON.stringify({image}));
+                  const placeholder = await literal("\0");
+                  const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+                  view.setFloat64(0, length); view.setFloat64(8, placeholder.size); view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
+                  bytes[118] = 2;
+                  await styles.add({position: await storage.append(bytes), size: bytes.length});
+                  await content.add(placeholder); length += placeholder.size;
                   index = element.end; break;
                 }
                 if (name !== "vanish" || !documentBlocks.preserveHiddenText) validateNoteElement(name, kind, setting);
@@ -3041,7 +3080,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelUnderlineKind = Number((labelUnderline >> 25n) & 31n);
           const labelUnderlineRgb = Number(labelUnderline & 33554431n);
           const labelUnderlineColor = labelUnderlineRgb ? (labelUnderlineRgb - 1).toString(16).padStart(6, "0") : undefined;
-          const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelFont & 2n), labelItalic = Boolean(labelFont & 4n);
+          // Writer resets an automatic superscript placeholder to the paragraph
+          // size unless the dedicated note-number style supplies its own size.
+          const paragraphBytes = await storage.read((await noteParagraphs.get(key))!.position + 72, 8);
+          const paragraphLabelRun = new DataView(paragraphBytes.buffer, paragraphBytes.byteOffset, 8).getBigUint64(0);
+          const labelSizeRun = kind === "footnote" && customMark === undefined && ((labelRun >> 48n) & 3n) === 1n && !(labelFont & (2047n << 5n)) ? paragraphLabelRun : labelRun;
+          const labelSize = Number((labelSizeRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelFont & 2n), labelItalic = Boolean(labelFont & 4n);
           const labelFamily = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : Number(await labelFamilies.get(BigInt(note.position)));
           const labelRgb = (labelRun >> 17n) & 33554431n;
           const labelColor = labelRgb ? ((Number(labelRgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined;
@@ -3104,7 +3148,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             return markerSpan;
           }
           const noteStart = segmentNotes.length;
-          const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
+          const lines = new DocxStoryLines<RetainedImage>(layout.contentWidth, documentBlocks.pageSize.height);
           lines.roundFootnotePortions = true;
           lines.defaultTabStop = documentBlocks.defaultTabStop;
           lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
@@ -3169,6 +3213,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const start = view.getFloat64(0), size = view.getFloat64(8);
               const payload = bytes[118]! & 2 ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56)))) : undefined;
               await add(cursor, start - cursor);
+              if (payload?.image) {
+                const image: RetainedImage = payload.image;
+                lines.addParagraphImage(image, image.width, image.height, image.margins);
+                cursor = start + size;
+                continue;
+              }
               await add(start, size, docxFontFamilies[bytes[89]! - 1], view.getFloat64(72), bytes[87]!, Boolean(view.getFloat64(16)), Boolean(view.getFloat64(24)), bytes[80] ? new TextDecoder().decode(bytes.subarray(80, 86)) : undefined, (bytes[86]! & 127) === 2 ? "double" : Boolean(bytes[86]! & 127), payload?.shading ?? ((bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : undefined), view.getFloat64(64), bytes[88]! & 4 ? view.getFloat64(104) : undefined, bytes[88]! & 64 ? view.getFloat64(64) : undefined, view.getInt32(112), view.getUint16(116) || undefined, Boolean(bytes[118]! & 1), bytes[118]! >> 4, Boolean(bytes[118]! & 4), Boolean(bytes[119]! & 1), Boolean(bytes[118]! & 8), Boolean(bytes[90]! & 1), payload?.border, Boolean(bytes[88]! & 128), payload, Boolean(bytes[86]! & 128), view.getUint32(92) ? (view.getUint32(92) - 1).toString(16).padStart(6, "0") : undefined, Boolean(bytes[119]! & 16), Boolean(bytes[119]! & 32));
               cursor = start + size;
             }

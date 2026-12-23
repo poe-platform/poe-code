@@ -81,6 +81,7 @@ function wrappedNotes(repetitions = 12) {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p>${run("Body")}<w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p><w:sectPr><w:pgSz w:w="4800" w:h="15840"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": '<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>',
     "word/footnotes.xml": `<w:footnotes xmlns:w="${w}">${[1, 2].map(id => `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/></w:r>${Array.from({length: repetitions}, () => run("ABC אבג سلام DEF ")).join("")}${run("END")}</w:p></w:footnote>`).join("")}</w:footnotes>`

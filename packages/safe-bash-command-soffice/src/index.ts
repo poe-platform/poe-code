@@ -412,7 +412,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   const htmlNotes = new Map<string, NonNullable<NonNullable<DocBlock["styles"]>[number]["htmlNote"]>>();
   const resolveNotes = new Map<string, (reference: XmlElement, customMark?: DocxNoteLabel) => string>();
   let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
-  let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
+  let remainingNotes = 0, pendingFootnotes: FootnoteLine<Uint8Array>[] = [];
   let noteSeparatorHeight = 0;
   for (const kind of ["footnote", "endnote"] as const) {
     if (outputFormat === "txt") {
@@ -523,7 +523,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const pictures = new Map<XmlElement, {image: Uint8Array; width: number; height: number; margins: {left: number; right: number}}>();
       const visit = (element: XmlElement, parent?: XmlElement) => {
         if (element.localName === "bookmarkStart" || element.localName === "bookmarkEnd") return;
-        if (element.localName === "drawing" && pdf && kind === "endnote") {
+        if (element.localName === "drawing" && pdf) {
           const validate = (element: XmlElement) => {
             validateNotePictureElement(element.localName, Object.fromEntries(element.attributes.map(attr => [attr.localName, attr.value])));
             for (const child of element.children) validate(child);
@@ -593,7 +593,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = []; portionBoundaries = [];
       };
-      const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
+      const lines = kind === "footnote" ? new DocxStoryLines<Uint8Array>(contentWidth, height) : undefined;
       if (lines) { lines.roundFootnotePortions = true; lines.defaultTabStop = defaultTabStop; }
       try {
         for (const paragraph of pptxElements(note, "p")) {
@@ -617,7 +617,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               if (pptxElements(run, "footnoteRef").next().done) continue;
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
-              const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.noteLabelFonts[kind].size ?? inherited.size;
+              const size = !customMark && inherited.verticalAlign === "superscript" && inherited.noteLabelFonts[kind].size === undefined ? paragraphFont.size
+                : direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.noteLabelFonts[kind].size ?? inherited.size;
               lines.addParagraphText(text, {noteLabel: true, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, autoKerning: inherited.autoKerning, highlight: inherited.highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, ...(size === undefined ? {} : {size})});
             }
           }
@@ -642,8 +643,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             for (const node of run.children) {
               const picture = pictures.get(node);
               if (picture) {
-                styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, image: {bytes: picture.image, width: picture.width, height: picture.height, margins: picture.margins}});
-                text += "\ufffc";
+                if (lines) lines.addParagraphImage(picture.image, picture.width, picture.height, picture.margins);
+                else {
+                  styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, image: {bytes: picture.image, width: picture.width, height: picture.height, margins: picture.margins}});
+                  text += "\ufffc";
+                }
                 continue;
               }
               if (kind === "endnote" && node.localName === "endnoteRef") {
@@ -1979,7 +1983,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   };
   const footnoteNumbers = new Map<number, number>();
   let changedFootnotes = false, pageFootnoteCount = 0;
-  let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine<Uint8Array>[] = [];
   const physicalColumn = () => stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - column : column;
   let textFrameArea: {left: number; width: number} | undefined, textFrameY = 0;
   const contentWidth = () => textFrameArea?.width ?? layout.columns?.[physicalColumn()]?.width ?? layout.contentWidth;
@@ -2015,7 +2019,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const ordinaryUnderlineLine = typeof line !== "string" && line.direction === "ltr" && !line.bidiSpan
         && line.runs.every(run => "text" in run && run.tabWidth === undefined);
       for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
-        if (!("text" in run)) continue;
+        if (!("text" in run)) {
+          page.drawImage(doc.embedPng(run.image), {x: left() + run.x, y: baselines[index]! + 0.05, width: run.width, height: run.height});
+          continue;
+        }
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
         const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = left() + run.x;
         const paintFont = stories?.headerFontMetrics ? runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text, true) : font;
@@ -6000,7 +6007,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const comments = new RtfDocxComments();
   const notesXml = {footnote: "", endnote: ""};
   let noteKind: "footnote" | "endnote" = "footnote", footnotesHtml = "";
-  let pdfNote: RtfPdfFootnote | undefined, paragraphNotes: FootnoteLine[] = [];
+  let pdfNote: RtfPdfFootnote | undefined, paragraphNotes: FootnoteLine<Uint8Array>[] = [];
   let pdfEndnote: RtfPdfEndnote | undefined, endnotesStarted = false, endnoteCursor = 0;
   const endnoteText: ReturnType<RtfPdfEndnote["text"]>[] = [];
   const fontNames = new Map<number, string>();

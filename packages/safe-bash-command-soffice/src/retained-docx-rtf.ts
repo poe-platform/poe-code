@@ -199,7 +199,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
-  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], marks?: AsyncIterable<RetainedCommentMark>) => {
+  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine<unknown>[] = [], marks?: AsyncIterable<RetainedCommentMark>) => {
     await append(`{\\plain\\kerning0\\fs${defaultSize * 2} `);
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";

@@ -368,7 +368,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (start < note.text.size || !paragraph) await emit(note.text.size);
     await tableBoundaries();
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number; paragraph: number; source: number}>; next: IteratorResult<RetainedImage & {textOffset: number; paragraph: number; source: number}>; offset: number; paragraph: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine<unknown>[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number; paragraph: number; source: number}>; next: IteratorResult<RetainedImage & {textOffset: number; paragraph: number; source: number}>; offset: number; paragraph: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const marks = bookmarks?.[Symbol.asyncIterator]();
     let mark = await marks?.next();

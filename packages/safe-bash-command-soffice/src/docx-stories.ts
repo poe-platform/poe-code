@@ -459,6 +459,13 @@ export class DocxStoryLines<Image = never> {
   private paragraphPortionStart = false;
   private paragraphBytes = 0;
   private paragraphStyle: DocxStoryStyle | undefined;
+  private paragraphImages = new Map<number, {image: Image & Pick<RetainedImage, "duotone" | "monochromeThreshold" | "colorMode" | "brightness" | "contrast" | "colorReplacement">; width: number; height: number; margins?: OdtImageMargins | undefined}>();
+  addParagraphImage(image: Image & Pick<RetainedImage, "duotone" | "monochromeThreshold" | "colorMode" | "brightness" | "contrast" | "colorReplacement">, width: number, height: number, margins?: OdtImageMargins): void {
+    this.paragraphImages.set(this.paragraphBytes, {image, width, height, margins});
+    this.paragraphStyle = undefined;
+    this.addParagraphText("\0");
+    this.paragraphStyle = undefined;
+  }
   /** A zero-width bookmark ends the current layout portion, not its paragraph. */
   endParagraphPortion(): void {
     this.paragraphPortionStart = true;
@@ -481,13 +488,17 @@ export class DocxStoryLines<Image = never> {
     const text = this.paragraphText, styles = this.paragraphStyles;
     // Western control portions use the ordinary line builder's pair kerning.
     const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !text.includes("\u00ad") && !text.includes("\u200b") && !text.includes("\u2060") && !text.includes("\ufeff"), this.roundFootnotePortions);
+    if (bidi && this.paragraphImages.size) throw new Error("Unsupported DOCX picture in a shaped note paragraph");
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined; this.paragraphPortionStart = false;
     if (!bidi) {
       const bytes = new TextEncoder().encode(text), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
       for (const style of styles) {
+        const picture = this.paragraphImages.get(style.start);
+        if (picture) {this.addImage(picture.image, picture.width, picture.height, picture.margins); continue;}
         if (style.portionStart) {this.flushText(); this.textX = this.width;}
         this.add(decoder.decode(bytes.subarray(style.start, style.end)), style);
       }
+      this.paragraphImages.clear();
       this.endLine(); return;
     }
     const firstLine = this.lines.length;
@@ -777,7 +788,7 @@ export class DocxStoryLines<Image = never> {
     const bounds = storyImageMargins(width, height, rotation, margins);
     const left = bounds?.left ?? 0, right = bounds?.right ?? 0, y = rotation ? bounds?.top ?? 0 : 0;
     // Draw picture bounds include the final twip; bitmap paint keeps its source extent.
-    const edge = shadow || softEdgeRadius !== undefined ? 0.05 : 0;
+    const edge = this.roundFootnotePortions || shadow || softEdgeRadius !== undefined ? 0.05 : 0;
     const available = Math.max(1, this.maximum - left - right - edge);
     if (width > available) { height *= available / width; width = available; }
     if (this.width + left + width + right + edge > this.maximum && (this.line || this.runs.length)) this.endLine();
@@ -966,13 +977,13 @@ export class DocxStoryLines<Image = never> {
       height = docxLineAdvance(height, this.lineSpacing);
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
-    if ((this.twipAlignment && !this.hasTab || this.roundFootnotePortions) && !expand && this.runs.every(run => "text" in run)) {
+    if ((this.twipAlignment && !this.hasTab || this.roundFootnotePortions) && !expand && (this.roundFootnotePortions || this.runs.every(run => "text" in run))) {
       // Writer advances whole formatting portions on its twip device. Keep
       // glyph widths and line fitting independent; identical XML runs have
       // already joined into one portion. Tabs retain their explicit anchors.
       let adjustment = 0, end: number | undefined;
       for (const run of this.runs) {
-        if (!("text" in run)) continue;
+        if (!("text" in run)) {run.x += adjustment; end = undefined; continue;}
         // A tab starts a new anchored field; do not carry rounding across it.
         if (this.roundFootnotePortions && end !== undefined && Math.abs(run.x - end) > 0.001) adjustment = 0;
         end = run.x + this.measureText(run.text, run);

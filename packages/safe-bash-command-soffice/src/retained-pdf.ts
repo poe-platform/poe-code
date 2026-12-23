@@ -166,7 +166,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let {contentWidth, left} = layout;
   const footnoteNumbers = text.renumberFootnotes ? new IntegerTable(storage) : undefined;
   let changedFootnotes = false, pageFootnoteCount = 0;
-  let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
+  let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine<RetainedImage>[] = [];
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0, imageLineOffset = 0;
   const physicalColumn = () => stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - column : column;
@@ -203,7 +203,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const ordinaryUnderlineLine = typeof line !== "string" && line.direction === "ltr" && !line.bidiSpan
         && line.runs.every(run => "text" in run && run.tabWidth === undefined);
       for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
-        if (!("text" in run)) continue;
+        if (!("text" in run)) {
+          await paintImage({...run.image, width: run.width, height: run.height}, left + run.x, baselines[index]! + run.height + 0.05);
+          continue;
+        }
         const style: DocxStoryStyle = run, scale = (style.horizontalScale ?? 100) / 100, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);
         // Writer applies one 720dpi device pixel to LTR text after layout.
         const paintX = left + run.x + (typeof line !== "string" && line.direction === "ltr" && !style.rotation ? text.bodyTextOriginOffset ?? 0 : 0);

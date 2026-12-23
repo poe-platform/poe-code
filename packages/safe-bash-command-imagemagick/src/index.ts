@@ -18666,7 +18666,7 @@ function* writeDescriptionOutputSteps(stack: readonly RgbaImage[], { path, forma
         if (index && format === "json") text += ",\n";
         const image = stack[index]!, properties = yield* magickPixelPropertiesSteps({ ...image, readMask: undefined });
         const statistics = yield* jsonStatisticsSteps(image, depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8), precision);
-        text += imageDescription(image, properties, statistics, depth, format);
+        text += imageDescription(image, properties, statistics, depth, format, precision);
     }
     if (format === "json") text += "\n]\n";
     if (!path || path === "-") return { exitCode: 0, stdout: text, stderr: "" };
@@ -18683,7 +18683,7 @@ async function writeStoredDescriptionOutput(stack: StoredImageStack, { path, for
             const image = (await stack.get(index))!, load = loadIdentifyPixels.bind(undefined, { image, storage: backend.storage }, signal);
             const properties = await drainIdentifySteps(magickPixelPropertiesSteps({ ...image, readMask: undefined }, load), signal);
             const statistics = await drainIdentifySteps(jsonStatisticsSteps(image, depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8), precision, load), signal);
-            yield imageDescription(image, properties, statistics, depth, format);
+            yield imageDescription(image, properties, statistics, depth, format, precision);
         }
         if (format === "json") yield "\n]\n";
     }

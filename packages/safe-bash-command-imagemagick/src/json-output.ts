@@ -3,6 +3,7 @@ import type { RgbaColor, RgbaImage } from "@poe-code/image-ast/portable";
 import { imageFormatDescriptions, imageCompression, imageInterlace } from "./identify-verbose.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
+import { formatSignificantMetric } from "./compare-kernel.js";
 
 type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma" | "chromaticity" | "renderingIntent"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
@@ -27,7 +28,15 @@ function descriptionColor(color: RgbaColor & { depth?: number }): string {
     return `#${channels.map(value => Math.round(Math.max(0, Math.min(255, value)) * (highDepth ? 257 : 1)).toString(16).toUpperCase().padStart(highDepth ? 4 : 2, "0")).join("")}`;
 }
 
-export function imageDescription(image: DescriptionImage, properties: Record<string, string>, statistics: Record<string, Record<string, Record<string, number>>>, depth?: number, format: ImageDescriptionOutput["format"] = "json"): string {
+function formatSize(size: number, precision: number): string {
+    if (!formatSignificantMetric(size, precision).includes("e+")) return String(size);
+    const units = ["", "K", "M", "G", "T", "P", "E", "Z", "Y", "R", "Q"];
+    let unit = 0;
+    while (size >= 1000 && unit < units.length - 1) { size /= 1000; unit++; }
+    return `${formatSignificantMetric(size, precision)}${units[unit]}`;
+}
+
+export function imageDescription(image: DescriptionImage, properties: Record<string, string>, statistics: Record<string, Record<string, Record<string, number>>>, depth?: number, format: ImageDescriptionOutput["format"] = "json", precision = 6): string {
     const source = image[magickInput];
     const filePath = source?.filePath ?? "";
     const inputFormat = source?.inputFormat ?? image.format.toUpperCase();
@@ -70,6 +79,8 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             pixels: image.width * image.height,
             compression: imageCompression(image, source?.compression),
             interlace: imageInterlace(image, source?.interlace),
+            filesize: `${formatSize(source?.byteLen ?? 0, precision)}B`,
+            numberPixels: formatSize(image.width * image.height, precision),
             ...statistics,
 
             backgroundColor: descriptionColor(image.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255, depth: 16 }),

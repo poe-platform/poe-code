@@ -992,7 +992,7 @@ test("system tags describe virtual paths, byte size and detected format", async 
   assert.deepEqual(result, { exitCode: 0, stdout: `photo.bin\nimages\n${bytes.length} bytes\npng\n`, stderr: "" });
   const numeric = await invoke(["-j", "-n", ...tags, "/images/photo.bin"], fs);
   assert.equal(numeric.exitCode, 0, numeric.stderr);
-  assert.deepEqual(JSON.parse(numeric.stdout), [{ SourceFile: "/images/photo.bin", FileName: "photo.bin", Directory: "/images", FileSize: bytes.length, FileTypeExtension: "png" }]);
+  assert.deepEqual(JSON.parse(numeric.stdout), [{ SourceFile: "/images/photo.bin", FileName: "photo.bin", Directory: "/images", FileSize: bytes.length, FileTypeExtension: "PNG" }]);
   const qualified = await invoke(["-s3", "-FileSize#", "images/photo.bin"], fs);
   assert.equal(qualified.stdout, `${bytes.length}\n`);
 });
@@ -1032,7 +1032,7 @@ test("FileSize preserves native byte and SI unit thresholds", async () => {
 test("system tags are available through synchronous extraction", async () => {
   const { evalSyncExiftool } = await import("./command.js");
   const bytes = fixture("Alice");
-  assert.equal(evalSyncExiftool(undefined, ["-s3", "-n", "-FileName", "-Directory", "-FileSize", "-FileTypeExtension", "photo.bin"], () => bytes), `photo.bin\n.\n${bytes.length}\npng\n`);
+  assert.equal(evalSyncExiftool(undefined, ["-s3", "-n", "-FileName", "-Directory", "-FileSize", "-FileTypeExtension", "photo.bin"], () => bytes), `photo.bin\n.\n${bytes.length}\nPNG\n`);
 });
 
 
@@ -1040,7 +1040,7 @@ test("stdin exposes byte size and detected extension without virtual path tags",
   const bytes = fixture();
   const result = await invoke(["-j", "-n", "-FileName", "-Directory", "-FileSize", "-FileTypeExtension", "-"], undefined, undefined, undefined, undefined, (async function* () { yield bytes; })());
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "-", FileSize: bytes.length, FileTypeExtension: "png" }]);
+  assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "-", FileSize: bytes.length, FileTypeExtension: "PNG" }]);
 });
 
 test("system tag XML uses System and File namespaces", async () => {

@@ -597,7 +597,7 @@ test("PDF system extension is detected independently of the operand suffix", asy
   await writeFuseFile(fs, "/document.bin", bytes);
   const result = await invoke(["-s3", "-n", "-FileTypeExtension", "-FileSize", "document.bin"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, `pdf\n${bytes.length}\n`);
+  assert.equal(result.stdout, `PDF\n${bytes.length}\n`);
 });
 
 test("PDF JSON retains text tag types", async () => {

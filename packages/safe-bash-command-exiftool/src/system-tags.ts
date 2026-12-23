@@ -7,7 +7,7 @@ export function systemTags(file: string, size: number, metadata: readonly Metada
   resources.admit("work", file.length * 4 + metadata.length + 256);
   resources.admit("decoded", file.length * 2 + 256);
   resources.admit("retained", file.length * 16 + 2048);
-  const values: [string, string, string][] = [];
+  const values: [string, string, string, string?][] = [];
   if (file !== "-") {
     const slash = file.lastIndexOf("/");
     values.push(["FileName", file.slice(slash + 1), "System"], ["Directory", slash < 0 ? "." : file.slice(0, slash) || "/", "System"]);
@@ -22,7 +22,10 @@ export function systemTags(file: string, size: number, metadata: readonly Metada
   }
   values.push(["FileSize", numeric ? String(size) : formatted, "System"]);
   const type = metadata.find(tag => tag.name === "FileType")?.value ?? (metadata.some(tag => tag.name === "PDFVersion") ? "PDF" : undefined);
-  if (type) values.push(["FileTypeExtension", type === "JPEG" ? "jpg" : type.toLowerCase(), "File"]);
+  if (type) {
+    const extension = type === "JPEG" ? "JPG" : type;
+    values.push(["FileTypeExtension", extension, "File", extension.toLowerCase()]);
+  }
   for (const [key, name] of invocation.userParamTags) {
     const value = invocation.userParams.get(key + "#")!;
     resources.admit("work", name.length + value.length * 4 + 128);
@@ -30,8 +33,9 @@ export function systemTags(file: string, size: number, metadata: readonly Metada
     resources.admit("retained", (name.length + value.length) * 8 + 512);
     values.push([name, value, "ExifTool"]);
   }
-  return values.map(([name, value, group]) => ({
+  return values.map(([name, value, group, printValue]) => ({
     name, rawName: name, value, group, chunkType: "System", index: -1, instance: 0, offset: 0,
+    ...(printValue === undefined ? {} : { printValue }),
     raw: new TextEncoder().encode(value),
   }));
 }

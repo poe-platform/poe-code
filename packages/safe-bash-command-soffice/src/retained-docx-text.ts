@@ -3981,7 +3981,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (value.size || element.first !== block.first || value.formText || value.indexMark || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
               html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline", ...htmlNotes.keys()], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
-              const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
+              const marker = plainText && list?.format === "bullet" ? ["•", "◦", "▪"][list.level % 3] : documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;
               const prefix = encoder.encode(marker ? marker + (documentBlocks ? list!.suffix : " ") : "");
               const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;

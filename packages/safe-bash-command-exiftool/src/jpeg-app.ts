@@ -1,7 +1,7 @@
 import { inspectIcc } from "./icc.js";
 import { inspectXmp } from "./xmp.js";
-import { iptcTags } from "./jpeg-tags.js";
-import type { AddJpegTag } from "./jpeg-exif.js";
+import { iptcTags, kodakMetaTags } from "./jpeg-tags.js";
+import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { Resources } from "./resources.js";
 
 export function readJpegApp(parts: readonly { marker: number; start: number; payload: Uint8Array }[], resources: Resources, add: AddJpegTag): void {
@@ -12,6 +12,10 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
     resources.admit("work", part.payload.length);
     const bytes = part.payload, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const signature = new TextDecoder().decode(bytes.subarray(0, 29));
+    if (part.marker === 227 && signature.startsWith("Meta\0\0")) {
+      inspectExif(bytes.subarray(6), resources, add, part.start + 10, undefined, undefined, false,
+        { group: "MetaIFD", names: kodakMetaTags });
+    }
     if (part.marker === 236 && signature.startsWith("Ducky")) {
       let cursor = 5;
       while (cursor < bytes.length) {

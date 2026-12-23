@@ -25,6 +25,7 @@ flowchart LR
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
+| Read Kodak JPEG frame number | `exiftool -j -FrameNumber /frame.jpg` (`-G1` identifies `MetaIFD`) |
 | Read single-page DjVu dimensions | `exiftool -j -ImageWidth -ImageHeight /scan.djvu` |
 | Read Photoshop copyright status | `exiftool -j -CopyrightFlag /image.jpg` (boolean; `-n` preserves the number) |
 | Read FotoStation IPTC titles | `exiftool -G1 -s -ObjectName /news.jpg` (`IPTC2` for the trailer; `IPTC` for Photoshop APP13) |

@@ -1,0 +1,111 @@
+{
+  "source": "ExifTool 13.59",
+  "files": {
+    "meta0.jpg": "ffd8ffe000104a46494600010200000100010000ffe300224d65746100004d4d002a000000080001c3590003000000010004000000000000fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9",
+    "meta1.jpg": "ffd8ffe000104a46494600010200000100010000ffe300224d657461000049492a0008000000010059c30300010000000500000000000000fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+  },
+  "cases": [
+    {
+      "name": "meta0-0",
+      "file": "meta0.jpg",
+      "args": [
+        "-j",
+        "-FrameNumber",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"FrameNumber\": 4\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta0-1",
+      "file": "meta0.jpg",
+      "args": [
+        "-j",
+        "-n",
+        "-FrameNumber",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"FrameNumber\": 4\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta0-2",
+      "file": "meta0.jpg",
+      "args": [
+        "-G1",
+        "-s",
+        "-FrameNumber",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[MetaIFD]       FrameNumber                     : 4\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta0-3",
+      "file": "meta0.jpg",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta1-0",
+      "file": "meta1.jpg",
+      "args": [
+        "-j",
+        "-FrameNumber",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"FrameNumber\": 5\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta1-1",
+      "file": "meta1.jpg",
+      "args": [
+        "-j",
+        "-n",
+        "-FrameNumber",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"FrameNumber\": 5\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta1-2",
+      "file": "meta1.jpg",
+      "args": [
+        "-G1",
+        "-s",
+        "-FrameNumber",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[MetaIFD]       FrameNumber                     : 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "meta1-3",
+      "file": "meta1.jpg",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    }
+  ]
+}

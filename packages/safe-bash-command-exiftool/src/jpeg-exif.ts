@@ -55,7 +55,8 @@ const interopIndexes: Readonly<Record<string, string>> = {
 const decimal = (value: number): string => String(Number(value.toPrecision(15)));
 
 export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0, verbose?: (line: string) => void,
-  layout?: (start: number, length: number, label: string, entry?: boolean) => void, unknown = false): void {
+  layout?: (start: number, length: number, label: string, entry?: boolean) => void, unknown = false,
+  table = { group: "IFD0", names: exifTags }): void {
   const header = (data: Uint8Array) => {
     if (data.length < 8) throw new Error("Truncated EXIF header");
     const little = data[0] === 73 && data[1] === 73;
@@ -99,7 +100,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (length > 4) layout?.(base + start, length, label + " value");
       resources.admit("work", length * 8);
       const raw = data.subarray(start, start + length);
-      if ([0x8769, 0x8825, 0xa005, 0x014a].includes(id) && (type === 4 || type === 13)) {
+      if (names === exifTags && [0x8769, 0x8825, 0xa005, 0x014a].includes(id) && (type === 4 || type === 13)) {
         for (let i = 0; i < count; i++) {
           const child = view.getUint32(start + i * 4, little);
           if (!child) continue;
@@ -340,7 +341,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     }
   }
   resources.admit("retained", 512);
-  const stack = [readDirectory({ ...root, offset: root.view.getUint32(4, root.little), group: "IFD0", names: exifTags, base: absolute, depth: 0 })];
+  const stack = [readDirectory({ ...root, offset: root.view.getUint32(4, root.little), ...table, base: absolute, depth: 0 })];
   while (stack.length) {
     const next = stack[stack.length - 1]!.next();
     if (next.done) stack.pop();

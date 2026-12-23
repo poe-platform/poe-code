@@ -1,3 +1,4 @@
+import { renameFusePath } from "@poe-code/safe-fs/core";
 import { tagOutputExtension } from "./tag-output.js";
 import { renderDiff } from "./diff.js";
 import { Plot } from "./plot.js";
@@ -377,6 +378,41 @@ Limits:
           return await finish(0);
         }
         filterExtensions(invocation, resources);
+        if (invocation.restoreOriginal) {
+          await publication.track(async () => {
+            resources.admit("retained", invocation.files.length * 64);
+            const restores = new Map<string, string>();
+            for (const file of invocation.files) {
+              const path = virtualPath(context.cwd, file, resources);
+              resources.admit("work", path.length + 64);
+              resources.admit("retained", path.length * 2 + 256);
+              const backup = path + "_original";
+              const original = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+              if (original.type !== "file") throw new Error("Only regular VFS files are admitted");
+              try {
+                const stored = await statFusePath(context.fs, backup, { signal: context.signal, followFinal: false });
+                if (stored.type !== "file") throw new Error("Only regular VFS backups are admitted");
+                restores.set(path, backup);
+              } catch (error) {
+                if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+              }
+            }
+            // Admit the complete report and rename work before changing any file.
+            resources.admit("work", 128 + restores.size * 64);
+            resources.admit("retained", 512);
+            const report = invocation.quiet ? [] : ["    ", String(invocation.files.length), " image files found\n",
+              "    ", String(restores.size), restores.size ? " image files restored from original\n" : " original files found\n"];
+            resources.admit("output", report.reduce((size, part) => size + part.length, 0));
+            const bytes = new TextEncoder().encode(report.join(""));
+            for (const [path, backup] of restores) {
+              checkBudget();
+              context.signal.throwIfAborted();
+              await renameFusePath(context.fs, backup, path, { signal: context.signal });
+            }
+            await writeBytes(stdout!.output, bytes, context.signal);
+          });
+          return await finish(0);
+        }
         latinOutput = invocation.latin && !invocation.json && !invocation.xml && invocation.htmlDump === undefined;
         const { warnings, invalidNumeric } = convertWriteAssignments(invocation, resources);
         if (invocation.quiet < 2) for (const warning of warnings) await output("Warning: " + warning + "\n", true);
@@ -957,6 +993,8 @@ export function evalSyncExiftool(
     // Alternate acquisition needs the bounded VFS path and its diagnostics.
     if (invocation.alternateFiles.length) return undefined;
     if (invocation.errorFile !== undefined) return undefined;
+    // Restoring consumes the backup through the asynchronous VFS rename path.
+    if (invocation.restoreOriginal) return undefined;
     // Directory entries require the asynchronous VFS stat path.
     if (invocation.listDirectory) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.

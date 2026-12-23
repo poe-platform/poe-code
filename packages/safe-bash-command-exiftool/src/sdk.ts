@@ -103,6 +103,8 @@ export interface ExiftoolInvocationOptions {
   readonly template?: string;
   /** Literal print-template parameters as NAME=VALUE; NAME alone defaults to 1. */
   readonly userParams?: readonly string[];
+  /** Replace explicit virtual files with their _original backups, consuming each backup. */
+  readonly restoreOriginal?: boolean;
   readonly overwrite?: "backup" | "replace" | "in-place";
   readonly destination?: string;
   readonly tagsFromFile?: string | readonly { readonly file: string; readonly tags?: readonly string[]; readonly copies?: Readonly<Record<string, string>> }[];
@@ -117,7 +119,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -255,6 +257,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (options.groupFamily !== 4 && options.groupFamily !== 1 && options.groupFamily !== 8) throw new TypeError("Unsupported ExifTool group family");
     append("-G", String(options.groupFamily));
   }
+  if (options.restoreOriginal) append("-restore_original");
   if (options.overwrite !== undefined && options.overwrite !== "backup") {
     const flag = { replace: "-overwrite_original", "in-place": "-overwrite_original_in_place" }[options.overwrite];
     if (!flag) throw new TypeError("Unsupported ExifTool overwrite policy");

@@ -35,6 +35,7 @@ export interface Invocation {
   htmlDump?: true | number;
   plot?: boolean;
   diff?: string;
+  restoreOriginal?: boolean;
   preserve?: boolean;
   zip?: boolean;
   fast?: 1 | 2;
@@ -133,6 +134,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       result.errorFile = { file: value(), overwrite: option.endsWith("!") };
       continue;
     }
+    if (option === "-restore_original") { result.restoreOriginal = true; continue; }
     if (option === "-diff") { result.diff = value(); continue; }
     if (option === "-u" || option === "-unknown") { result.unknown = true; continue; }
     if (option === "-progress") { result.progress = true; continue; }
@@ -307,6 +309,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if ((result.geotag !== undefined) !== (result.geotime !== undefined)) throw new Error("Geotag requires a GPX file and explicit -geotime");
   if (result.geotag !== undefined && result.files.length + 1 > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
   const writing = result.geotag !== undefined || result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.restoreOriginal && (writing || result.files.includes("-"))) throw new Error("Restore original requires explicit files without metadata writes");
   if (result.listDirectory && (writing || !result.tags.length || result.tags.some(name => name.toLowerCase() !== "filename") || result.files.includes("-") || listing || result.sourceFile !== undefined || result.alternateFiles.length || result.scanForXMP || result.htmlDump !== undefined || result.plot || result.diff !== undefined || result.verbose !== undefined || result.template !== undefined || result.textOut !== undefined || result.tagOut !== undefined || result.errorFile !== undefined || result.fileOrder === "ISO" || result.fileOrder === "-ISO")) {
     throw new Error("-list_dir requires FileName extraction from explicit VFS operands");
   }

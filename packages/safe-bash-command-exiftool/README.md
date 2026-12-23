@@ -50,6 +50,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Restore an explicit virtual file with `exiftool -restore_original image.jpg` or SDK `restoreOriginal: true`. Its `_original` backup replaces the file byte for byte and is consumed; a missing backup leaves the file unchanged. Restoration does not read image bytes and admits work, retained memory and report output before renaming.
+
 Use `-geotag track.gpx` with an explicit UTC `-geotime` ending in `Z` to interpolate JPEG or TIFF GPS latitude, longitude, altitude (when present), and timestamp within a GPX track segment. Endpoints are included; times outside segments and malformed tracks fail without changing images. Image data and existing metadata are preserved, and the usual original backup is retained. The SDK accepts `geotag: "track.gpx"` and `geotime: "2024:01:31 23:30:00Z"`. Track input, XML parsing, interpolation, and GPS serialization share the command's resource limits.
 
 Use `-list_dir -FileName` to read the names of explicitly supplied virtual directories without scanning their children. The SDK accepts `listDirectory: true` with `tags: ["FileName"]`. This profile requires explicit operands and does not support other directory tags or writes.

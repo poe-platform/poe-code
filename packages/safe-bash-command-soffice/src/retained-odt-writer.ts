@@ -182,7 +182,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       graphicProperties += ` loext:glow-radius="${radius}mm" loext:glow-color="#${color.toString(16).padStart(6, "0")}" loext:glow-transparency="${transparency}%"`;
     }
     if (image.softEdgeRadius !== undefined) graphicProperties += ` loext:softedge-radius="${image.softEdgeRadius}mm"`;
-    if (!position && (image.shadow || image.softEdgeRadius !== undefined || image.glow || image.stroke)) graphicProperties += ' style:run-through="foreground"';
+    if (!position && (rotation || image.shadow || image.softEdgeRadius !== undefined || image.glow || image.stroke)) graphicProperties += ' style:run-through="foreground"';
     let transform = "";
     if (rotation) {
       // Explicit mirroring makes Writer import this as a rotated graphic, not a
@@ -926,7 +926,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (name) await append(masters, "</text:span>");
         if (part.characterStyle) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;

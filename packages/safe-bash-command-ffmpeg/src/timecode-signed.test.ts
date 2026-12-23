@@ -26,7 +26,7 @@ for (const { rate, samples } of cases) {
       let stderr = "";
       const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.mp4", "-map", "0:v", "-c", "copy", "-timecode", label, "/out.mp4"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
       }, volume);

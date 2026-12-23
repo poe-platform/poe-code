@@ -56,8 +56,10 @@ for (const args of [[], ["-P"], ["--output=source,size,used,avail,pcent,target"]
   test(`df keeps long names on one line with ${args.join(" ") || "default output"}`, async () => {
     const source = "a-long-filesystem-source-name";
     const posix = args.includes("-P");
-    const suffix = posix ? "1024-blocks  Used Available Capacity Mounted on" : "1K-blocks  Used Avail Use% Mounted on";
-    const data = posix ? "          8     2         6      25% /" : "        8     2     6  25% /";
+    const suffix = posix ? "1024-blocks  Used Available Capacity Mounted on"
+      : args.length ? "1K-blocks  Used Avail Use% Mounted on" : "1K-blocks  Used Available Use% Mounted on";
+    const data = posix ? "          8     2         6      25% /"
+      : args.length ? "        8     2     6  25% /" : "        8     2         6  25% /";
     assert.equal(await run(args, [{ ...mount, source }]),
       `Filesystem${" ".repeat(source.length - 10)} ${suffix}\n${source} ${data}\n`);
   });
@@ -91,6 +93,28 @@ for (const operand of [[], ["/"]]) {
       const command = createDfCommand({ mounts: [fileMount], limits: { maxVisitedEntries: 1 } });
       assert.equal(evalSyncDf(args, "/", env,
         () => { throw new Error("configured mounts must not inspect files"); }, command.execute), expected);
+    });
+  }
+}
+
+// Recorded GNU coreutils 9.4 headers (LC_ALL=C, POSIXLY_CORRECT unset).
+// Compare words independently of host filesystem sizes and column widths.
+for (const [args, header, row] of [
+  [[], "Filesystem 1K-blocks Used Available Use% Mounted on", "disk 8 2 6 25% /"],
+  [["-k", "/"], "Filesystem 1K-blocks Used Available Use% Mounted on", "disk 8 2 6 25% /"],
+  [["-T", "/"], "Filesystem Type 1K-blocks Used Available Use% Mounted on", "disk vfs 8 2 6 25% /"],
+  [["-h", "/"], "Filesystem Size Used Avail Use% Mounted on", "disk 8.0K 2.0K 6.0K 25% /"],
+  [["-P", "/"], "Filesystem 1024-blocks Used Available Capacity Mounted on", "disk 8 2 6 25% /"],
+  [["--output=source,size,avail", "/"], "Filesystem 1K-blocks Avail", "disk 8 6"],
+] as const) {
+  for (const mode of ["async", "sync"]) {
+    test(`${mode} df block header and counts for ${args.join(" ") || "default output"}`, async () => {
+      const command = createDfCommand({ mounts: [mount], limits: { maxVisitedEntries: 1 } });
+      const stdout = mode === "async" ? await run([...args], [mount])
+        : evalSyncDf(args, "/", env,
+          () => { throw new Error("configured mounts must not inspect files"); }, command.execute)!;
+      assert.deepEqual(stdout.trimEnd().split("\n").map(line => line.split(" ").filter(Boolean).join(" ")),
+        [header, row]);
     });
   }
 }

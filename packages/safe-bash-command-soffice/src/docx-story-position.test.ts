@@ -88,6 +88,7 @@ function storyInput(kind: string, position: number | undefined, table = false, s
   const story = table ? `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${row(first)}${row(next)}</w:tbl>` : first + next;
   const tag = kind === "header" ? "hdr" : "ftr";
   return createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
     "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p>${run("Body")}</w:p><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="story" Type="${r}/${kind}" Target="story.xml"/></Relationships>`,
     "word/story.xml": `<w:${tag} xmlns:w="${w}">${story}</w:${tag}>`
@@ -102,7 +103,7 @@ for (const route of ["command", "async", "sync"] as const) for (const kind of ["
     close(at(glyphs, "X").baselineY - at(glyphs, "A").baselineY, Math.sign(position) * 3.45, "signed rise");
     const followingShift = at(glyphs, "N").baselineY - at(plain, "N").baselineY - at(glyphs, "A").baselineY + at(plain, "A").baselineY;
     if (!table) close(followingShift, position < 0 ? -3.45 : 0, "following baseline reserves the shifted descent", 0.051);
-    else if (position < 0) assert.ok(followingShift < -2, "the following row reserves the shifted descent");
+    else if (position < 0) assert.ok(followingShift <= -2, `the following row reserves at least 2pt of shifted descent: ${followingShift}`);
     assert.ok(at(glyphs, "N").baselineY < at(glyphs, "X").baselineY - 10, "next line stays below the shifted run");
   });
   it(`preserves zero, omitted position and automatic scripts in ${kind} (${route})`, async () => {

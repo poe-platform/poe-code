@@ -52,3 +52,18 @@ test("bundled df formats block headers directly and in command substitution", as
     }
   }
 });
+
+test("bundled df scales byte-count headers directly and in command substitution", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(printfCommands()).use(dfCommands({ mounts: [
+    { source: "disk", fstype: "vfs", target: "/", totalBytes: 8192, usedBytes: 2048, totalInodes: 10, usedInodes: 2 },
+  ] }));
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  for (const command of ["df -B1500 /", 'printf "%s\\n" "$(df -B1500 /)"']) {
+    const result = await shell.exec(command);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.trimEnd().split("\n").map(line => line.split(" ").filter(Boolean).join(" ")),
+      ["Filesystem 1.5kB-blocks Used Available Use% Mounted on", "disk 6 2 5 25% /"]);
+  }
+});

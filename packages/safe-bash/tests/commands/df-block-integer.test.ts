@@ -13,11 +13,11 @@ test("bundled df parses base-zero sizes directly and in command substitution", a
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
   const direct = await shell.exec("df -B010 --output=size");
   assert.equal(direct.exitCode, 0);
-  assert.equal(direct.stdout, "8-blocks\n    1280\n");
+  assert.equal(direct.stdout, "8B-blocks\n     1280\n");
   assert.equal(direct.stderr, "");
   const substituted = await shell.exec('printf "[%s]" "$(df --block-size=0x400 --output=size)"');
   assert.equal(substituted.exitCode, 0);
-  assert.equal(substituted.stdout, "[1024-blocks\n         10]");
+  assert.equal(substituted.stdout, "[1K-blocks\n       10]");
   assert.equal(substituted.stderr, "");
   const invalid = await shell.exec("df -B08");
   assert.equal(invalid.exitCode, 1);

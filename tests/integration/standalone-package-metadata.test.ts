@@ -53,14 +53,15 @@ describe("standalone package publish metadata", () => {
     }
   );
 
-  it("ships gray-matter with its locked patched YAML parser", () => {
+  it("keeps the plan maintenance parser in development dependencies", () => {
     const pkg = readPackageJson("package.json");
-    expect(pkg.dependencies?.["gray-matter"]).toBeDefined();
-    expect(pkg.bundleDependencies).toContain("gray-matter");
+    expect(pkg.dependencies).not.toHaveProperty("gray-matter");
+    expect(pkg.devDependencies?.["gray-matter"]).toBeDefined();
+    expect(pkg.bundleDependencies).not.toContain("gray-matter");
     const lock = JSON.parse(fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
     const yaml = lock.packages["node_modules/gray-matter/node_modules/js-yaml"];
     expect(satisfies(yaml.version, ">=3.15.1 <4")).toBe(true);
-    expect(yaml.inBundle).toBe(true);
+    expect(yaml.inBundle).not.toBe(true);
   });
 
   it("does not install workspace packages already included in the root bundle", () => {

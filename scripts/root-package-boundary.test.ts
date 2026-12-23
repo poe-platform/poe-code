@@ -82,6 +82,7 @@ it('keeps standalone execution and document runtimes out of Poe Code', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const removed = [
     '@poe-code/safe-js', '@poe-platform/safe-bash', 'mcp-protocol-rust', 'safe-bash-command-rg',
+    'gray-matter', 'console-table-printer', 'mustache', 'ignore', 'tiktoken',
     '@poe-code/pdf-ast', '@poe-code/image-ast', '@poe-code/spreadsheet-ast',
     'safe-bash-command-csvkit', 'safe-bash-command-xan',
     'safe-bash-command-exiftool', 'safe-bash-media-engine'

@@ -103,9 +103,9 @@ for (const route of ["command", "sync"] as const) {
     const display = await convert(authored({whole: "left", conditional, look}), route);
     for (let cell = 0; cell < 8; cell++) {
       const glyphs = display.glyphs.slice(7 + cell * 4, 11 + cell * 4);
-      const width = glyphs.at(-1)!.matrix[4] + glyphs.at(-1)!.advanceWidth - glyphs[0]!.matrix[4];
-      const left = cell % 2 ? 192 : 72, cellWidth = cell % 2 ? 180 : 120;
-      close(glyphs[0]!.matrix[4], left + (selected.includes(cell) ? (cellWidth - width) / 2 : 5.4), 0.002);
+      // Recorded Writer offsets for 12 pt Arial "Cell" use twip layout, not PDF paint widths.
+      const left = cell % 2 ? 192 : 72, centered = cell % 2 ? 79.7 : 49.7;
+      close(glyphs[0]!.matrix[4], left + 0.1 + (selected.includes(cell) ? centered : 5.4), 0.002);
     }
     close(display.glyphs[0]!.matrix[4], 72.1, 0.002);
     close(display.glyphs.at(-5)!.matrix[4], 72.1, 0.002);

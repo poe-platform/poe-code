@@ -8,7 +8,7 @@ import { formatDate } from "./date-format.js";
 import { listFormats } from "./formats.js";
 import { listGroups } from "./groups.js";
 import { encodeLatin } from "./latin.js";
-import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
+import {removeFusePath, type FuseRevision, statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
 import { inspectNetpbm } from "./netpbm.js";
 import { inspectGif } from "./gif.js";
 import { inspectJpeg2000 } from "./jpeg2000.js";
@@ -381,6 +381,42 @@ Limits:
           return await finish(0);
         }
         filterExtensions(invocation, resources);
+        if (invocation.deleteOriginal) {
+          await publication.track(async () => {
+            resources.admit("retained", invocation.files.length * 64);
+            const backups = new Map<string, FuseRevision>();
+            for (const file of invocation.files) {
+              const path = virtualPath(context.cwd, file, resources);
+              resources.admit("work", path.length + 64);
+              resources.admit("retained", path.length * 2 + 256);
+              const backup = path + "_original";
+              const original = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+              if (original.type !== "file") throw new Error("Only regular VFS files are admitted");
+              try {
+                const stored = await statFusePath(context.fs, backup, { signal: context.signal, followFinal: false });
+                if (stored.type !== "file") throw new Error("Only regular VFS backups are admitted");
+                if (!stored.revision) throw new FsError("ENOTSUP");
+                backups.set(backup, stored.revision);
+              } catch (error) {
+                if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+              }
+            }
+            // Admit summary storage, output and deletion work before any mutation.
+            resources.admit("work", 128 + backups.size * 64);
+            resources.admit("retained", 512);
+            const report = invocation.quiet ? [] : [String(invocation.files.length).padStart(5), " image files found\n",
+              String(backups.size).padStart(5), backups.size ? " original files deleted\n" : " original files found\n"];
+            resources.admit("output", report.reduce((size, part) => size + part.length, 0));
+            const bytes = new TextEncoder().encode(report.join(""));
+            for (const [path, revision] of backups) {
+              checkBudget();
+              context.signal.throwIfAborted();
+              await removeFusePath(context.fs, path, { signal: context.signal, expected: revision });
+            }
+            await writeBytes(stdout!.output, bytes, context.signal);
+          });
+          return await finish(0);
+        }
         if (invocation.restoreOriginal) {
           await publication.track(async () => {
             resources.admit("retained", invocation.files.length * 64);
@@ -998,6 +1034,7 @@ export function evalSyncExiftool(
     if (invocation.errorFile !== undefined) return undefined;
     // Restoring consumes the backup through the asynchronous VFS rename path.
     if (invocation.restoreOriginal) return undefined;
+    if (invocation.deleteOriginal) return undefined;
     // Directory entries require the asynchronous VFS stat path.
     if (invocation.listDirectory) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.

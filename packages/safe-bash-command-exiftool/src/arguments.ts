@@ -36,6 +36,7 @@ export interface Invocation {
   plot?: boolean;
   diff?: string;
   restoreOriginal?: boolean;
+  deleteOriginal?: boolean;
   preserve?: boolean;
   zip?: boolean;
   fast?: 1 | 2;
@@ -144,6 +145,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }
     if (option === "-listd") { result.listGroups = "deletable"; continue; }
     if (option === "-listg" || option === "-listg0" || option === "-listg1") { result.listGroups = option === "-listg1" ? 1 : 0; continue; }
+    if (option === "-delete_original!") { result.deleteOriginal = true; continue; }
     if (option === "-list_dir") { result.listDirectory = true; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-listwf") { result.listFormats = "writable"; continue; }
@@ -313,6 +315,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (result.geotag !== undefined && result.files.length + 1 > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
   const writing = result.geotag !== undefined || result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
   if (result.restoreOriginal && (writing || result.files.includes("-"))) throw new Error("Restore original requires explicit files without metadata writes");
+  if (result.deleteOriginal && (result.restoreOriginal || writing || result.files.includes("-") || result.listFormats || result.listDirectory || result.textOut !== undefined || result.tagOut !== undefined || result.errorFile !== undefined || result.diff !== undefined)) throw new Error("Delete original requires explicit files without metadata writes or reports");
   if (result.listDirectory && (writing || !result.tags.length || result.tags.some(name => name.toLowerCase() !== "filename") || result.files.includes("-") || listing || result.sourceFile !== undefined || result.alternateFiles.length || result.scanForXMP || result.htmlDump !== undefined || result.plot || result.diff !== undefined || result.verbose !== undefined || result.template !== undefined || result.textOut !== undefined || result.tagOut !== undefined || result.errorFile !== undefined || result.fileOrder === "ISO" || result.fileOrder === "-ISO")) {
     throw new Error("-list_dir requires FileName extraction from explicit VFS operands");
   }

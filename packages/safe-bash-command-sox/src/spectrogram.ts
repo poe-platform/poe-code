@@ -1,3 +1,4 @@
+import { transform } from "./rate-phase.js";
 import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
@@ -29,66 +30,151 @@ export function spectrogram(
     } else throw new Error(`Unsupported spectrogram option ${option}`);
   }
   if (!raw) throw new Error("spectrogram supports only raw mode (-r)");
-  if (pcm.channels.length !== 1) throw new Error("spectrogram supports only silent mono audio");
+  if (pcm.channels.length !== 1) throw new Error("spectrogram supports only mono audio");
   const samples = pcm.channels[0]!;
   if (!samples.length) throw new Error("spectrogram requires nonempty audio");
-  // SoX caps the requested horizontal density at 5000 pixels/second.
-  // Exact window/column rounding is not yet implemented for this silent subset.
-  width = Math.min(width, Math.max(1, Math.ceil(samples.length * 5000 / pcm.sampleRate)));
+  const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
+  // Hann density is N/2. Fit an integral number of overlapping transforms
+  // into each pixel, with the same nearest-step drain rounding as SoX.
+  const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / Math.min(5000, width * pcm.sampleRate / samples.length)));
+  const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / (size / 2))));
+  const blockSteps = Math.round(pixelSamples / step);
+  const padding = Math.floor((size - step) / 2);
+  const transforms = Math.floor(samples.length / step) + (samples.length % step >= (step >> 1) ? 1 : 0);
+  width = Math.min(width, Math.max(1, Math.ceil(transforms / blockSteps)));
   const rasterBytes = (width + 1) * height;
   const deflateBytes = rasterBytes + 5 * Math.ceil(rasterBytes / 65535) + 6;
-  const length = 72 + deflateBytes;
-  check(samples.length + length, 1);
+  const paletteBytes = 255 * 3;
+  const length = 69 + paletteBytes + deflateBytes;
+  const scratchSamples = size * 3 + height;
+  check(samples.length + length + rasterBytes + scratchSamples, 1);
   if (length > maxBytes) throw new Error("Output byte limit exceeded");
-  charge(samples.length + 2 * length);
-  for (let frame = 0; frame < samples.length; frame++) {
-    if (frame % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
-    if (samples[frame] !== 0) throw new Error("spectrogram supports only silent mono audio");
-  }
-
-  // Zero-power bins all map to black. Emit one indexed palette entry and
-  // stored DEFLATE blocks directly in the PNG; no FFT or raster buffer needed.
+  charge(samples.length + 3 * length + rasterBytes + scratchSamples + paletteBytes * 8);
   signal?.throwIfAborted();
-  charge(0);
-  const bytes = memory.allocate(length * 1, () => new Uint8Array(length));
-  const view = new DataView(bytes.buffer);
-  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
-  let offset = 8;
-  const chunk = (type: string, size: number, write: (start: number) => void) => {
-    view.setUint32(offset, size);
-    for (let i = 0; i < 4; i++) bytes[offset + 4 + i] = type.charCodeAt(i);
-    write(offset + 8);
-    let crc = 0;
-    for (let start = offset + 4; start < offset + 8 + size; start += 1024) {
+  const storage: ArrayBufferView[] = [];
+  let bytes: Uint8Array | undefined;
+  try {
+    const scratch = memory.allocate(scratchSamples * 8, () => new Float64Array(scratchSamples));
+    storage.push(scratch);
+    const window = scratch.subarray(0, size), real = scratch.subarray(size, 2 * size);
+    const imaginary = scratch.subarray(2 * size, 3 * size), power = scratch.subarray(3 * size);
+    const raster = memory.allocate(rasterBytes, () => new Uint8Array(rasterBytes));
+    storage.push(raster);
+    let lastEnd = NaN;
+    for (let column = 0; column < width; column++) {
+      const count = Math.min(blockSteps, transforms - column * blockSteps);
       signal?.throwIfAborted();
-      charge(0);
-      crc = crc32(bytes.subarray(start, Math.min(start + 1024, offset + 8 + size)), crc);
+      charge(count * (size * 6 + (radix2 ? size * Math.log2(size) * 5 : size * height * 8)) + height * 4);
+      power.fill(0);
+      for (let block = 0; block < count; block++) {
+        signal?.throwIfAborted();
+        charge(0);
+        const endpoint = padding + (column * blockSteps + block + 1) * step;
+        const end = endpoint <= samples.length ? Math.max(0, size - endpoint) : Math.max(-size, samples.length - endpoint);
+        if (end !== lastEnd) {
+          lastEnd = end;
+          const span = size - Math.abs(end), offset = Math.max(0, end);
+          window.fill(0);
+          let sum = 0;
+          for (let i = 0; i < size; i++) {
+            if (i >= offset && i <= offset + span)
+              window[i] = span ? .5 - .5 * Math.cos(2 * Math.PI * (i - offset) / span) : 0;
+            sum += window[i]!;
+          }
+          const scale = sum ? 2 / sum * (span / size) ** 2 : 0;
+          for (let i = 0; i < size; i++) window[i] = window[i]! * scale;
+        }
+        for (let i = 0; i < size; i++) real[i] = (samples[endpoint - size + i] ?? 0) * window[i]!;
+        if (radix2) {
+          imaginary.fill(0);
+          transform(real, imaginary, false);
+          for (let bin = 0; bin < height; bin++) power[bin] = power[bin]! + real[bin]! ** 2 + imaginary[bin]! ** 2;
+        } else {
+          // Arbitrary -y values use a bounded direct DFT, without an N² table.
+          for (let bin = 0; bin < height; bin++) {
+            signal?.throwIfAborted();
+            charge(0);
+            let re = 0, im = 0;
+            for (let i = 0; i < size; i++) {
+              const angle = 2 * Math.PI * bin * i / size;
+              re += real[i]! * Math.cos(angle);
+              im += real[i]! * Math.sin(angle);
+            }
+            power[bin] = power[bin]! + re * re + im * im;
+          }
+        }
+      }
+      for (let bin = 0; bin < height; bin++) {
+        // SoX retains dB values as float before selecting the default 120dB palette.
+        const db = Math.fround(10 * Math.log10(power[bin]! / Math.max(1, count)));
+        raster[(height - 1 - bin) * (width + 1) + column + 1] =
+          4 + (db < -120 ? 0 : db >= 0 ? 250 : Math.floor(1 + (1 + db / 120) * 249));
+      }
     }
-    view.setUint32(offset + 8 + size, crc);
-    offset += size + 12;
-  };
-  chunk("IHDR", 13, (start) => {
-    view.setUint32(start, width);
-    view.setUint32(start + 4, height);
-    bytes[start + 8] = 8;
-    bytes[start + 9] = 3;
-  });
-  chunk("PLTE", 3, () => {});
-  chunk("IDAT", deflateBytes, (start) => {
-    bytes[start++] = 0x78;
-    bytes[start++] = 0x01;
-    for (let remaining = rasterBytes; remaining > 0;) {
-      signal?.throwIfAborted();
-      charge(0);
-      const size = Math.min(65535, remaining);
-      remaining -= size;
-      bytes[start++] = remaining === 0 ? 1 : 0;
-      view.setUint16(start, size, true);
-      view.setUint16(start + 2, size ^ 65535, true);
-      start += size + 4; // Scanline filter bytes and palette indices are all zero.
-    }
-    view.setUint32(start, ((rasterBytes % 65521) * 65536 + 1) >>> 0); // Adler-32 of zeros.
-  });
-  chunk("IEND", 0, () => {});
-  return { name, bytes };
+    signal?.throwIfAborted();
+    const output = memory.allocate(length, () => new Uint8Array(length));
+    bytes = output;
+    const view = new DataView(output.buffer);
+    output.set([137, 80, 78, 71, 13, 10, 26, 10]);
+    let offset = 8;
+    const chunk = (type: string, size: number, write: (start: number) => void) => {
+      view.setUint32(offset, size);
+      for (let i = 0; i < 4; i++) output[offset + 4 + i] = type.charCodeAt(i);
+      write(offset + 8);
+      let crc = 0;
+      for (let start = offset + 4; start < offset + 8 + size; start += 1024) {
+        signal?.throwIfAborted();
+        charge(0);
+        crc = crc32(output.subarray(start, Math.min(start + 1024, offset + 8 + size)), crc);
+      }
+      view.setUint32(offset + 8 + size, crc);
+      offset += size + 12;
+    };
+    chunk("IHDR", 13, (start) => {
+      view.setUint32(start, width);
+      view.setUint32(start + 4, height);
+      output[start + 8] = 8;
+      output[start + 9] = 3;
+    });
+    chunk("PLTE", paletteBytes, (start) => {
+      output.set([0, 0, 0, 255, 255, 255, 191, 191, 191, 127, 127, 127], start);
+      for (let i = 0; i <= 250; i++) {
+        const x = i / 250;
+        const red = x < .13 ? 0 : x < .73 ? Math.sin((x - .13) / .60 * Math.PI / 2) : 1;
+        const green = x < .60 ? 0 : x < .91 ? Math.sin((x - .60) / .31 * Math.PI / 2) : 1;
+        const blue = x < .60 ? .5 * Math.sin(x / .60 * Math.PI) : x < .78 ? 0 : (x - .78) / .22;
+        output.set([Math.round(255 * red), Math.round(255 * green), Math.round(255 * blue)], start + 12 + i * 3);
+      }
+    });
+    chunk("IDAT", deflateBytes, (start) => {
+      output[start++] = 0x78;
+      output[start++] = 0x01;
+      let a = 1, b = 0, read = 0;
+      for (let remaining = rasterBytes; remaining > 0;) {
+        signal?.throwIfAborted();
+        charge(0);
+        const size = Math.min(65535, remaining);
+        remaining -= size;
+        output[start++] = remaining === 0 ? 1 : 0;
+        view.setUint16(start, size, true);
+        view.setUint16(start + 2, size ^ 65535, true);
+        start += 4;
+        output.set(raster.subarray(read, read + size), start);
+        for (let i = 0; i < size; i++) {
+          if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
+          a = (a + raster[read++]!) % 65521;
+          b = (b + a) % 65521;
+        }
+        start += size;
+      }
+      view.setUint32(start, (b * 65536 + a) >>> 0);
+    });
+    chunk("IEND", 0, () => {});
+    return { name, bytes: output };
+  } catch (error) {
+    if (bytes) memory.free([bytes]);
+    throw error;
+  } finally {
+    memory.free(storage);
+  }
 }

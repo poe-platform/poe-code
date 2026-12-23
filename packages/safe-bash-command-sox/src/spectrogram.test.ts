@@ -83,7 +83,7 @@ it.each([
   { maxSamples: 7999 }, { maxSamples: 8001 }, { maxWorkSamples: 16001 },
   { maxOutputBytes: 100 }, { maxFiles: 1 }
 ])("rejects resource limits before output encoding or file changes: %j", async (limits) => {
-  const result = await run(undefined, limits);
+  const result = await run(undefined, limits, [Float64Array.from({ length: 8000 }, (_, i) => .25 * Math.sin(i))]);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("limit exceeded");
   expect(encodeWav).not.toHaveBeenCalled();
@@ -108,18 +108,19 @@ it.each([
   expect((await run(args)).exitCode).toBe(1);
 });
 
-it.each([[Float64Array.of(.25)], [Float64Array.of(0), Float64Array.of(0)]])(
-  "rejects unsupported non-silent or multichannel audio", async (...channels) => {
+it.each([[Float64Array.of(0), Float64Array.of(0)]])(
+  "rejects unsupported multichannel audio", async (...channels) => {
     const result = await run(effect, {}, channels);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("spectrogram supports only silent mono audio");
+    expect(result.stderr).toContain("spectrogram supports only mono audio");
   }
 );
 
 it.each(["samples", "work", "bytes"])("admits image setup before allocation with one input frame: %s", async (limit) => {
   const { spectrogram } = await import("./spectrogram.js");
   const pcm = { sampleRate: 8000, channels: [Float64Array.of(0)] };
-  const allocate = vi.spyOn(globalThis, "Uint8Array");
+  const { AudioMemory } = await import("./memory.js");
+  const allocate = vi.spyOn(AudioMemory.prototype, "allocate");
   const failure = () => { throw new Error("injected limit"); };
   expect(() => spectrogram(pcm, ["-r", "-y", "1200"],
     limit === "samples" ? failure : () => {},
@@ -127,7 +128,7 @@ it.each(["samples", "work", "bytes"])("admits image setup before allocation with
   expect(allocate).not.toHaveBeenCalled();
 });
 
-it.each([2, 12])("checks cancellation during scanning and PNG encoding (check %i)", async (abortAt) => {
+it.each([2, 12])("checks cancellation during rendering (check %i)", async (abortAt) => {
   const { spectrogram } = await import("./spectrogram.js");
   const controller = new AbortController();
   const reason = new Error("cancel spectrogram");
@@ -147,7 +148,9 @@ it("emits valid stored DEFLATE across multiple blocks", async () => {
   const { bytes } = spectrogram({ sampleRate: 8000, channels: [new Float64Array(8000)] },
     ["-r", "-x", "1100", "-y", "64"], () => {}, () => {}, 100000);
   const png = Buffer.from(bytes);
-  const idat = 8 + 25 + 15;
+  const idat = 8 + 25 + 12 + 255 * 3;
   const length = png.readUInt32BE(idat);
-  expect(inflateSync(png.subarray(idat + 8, idat + 8 + length))).toEqual(Buffer.alloc(1101 * 64));
+  const expected = Buffer.alloc(1101 * 64, 4);
+  for (let row = 0; row < 64; row++) expected[row * 1101] = 0;
+  expect(inflateSync(png.subarray(idat + 8, idat + 8 + length))).toEqual(expected);
 });

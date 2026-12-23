@@ -1,0 +1,138 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "referenceSHA256": "723ccdd2a9a8b9feb7a3e5abba8ec9a0ead17987dd78287fd9804ccc1064935b",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "underline": false
+      }
+    ]
+  },
+  {
+    "name": "u",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <u>Target</u> After.</p></body></html>",
+    "inputSHA256": "d20f0ee6cad1f3b8543616126ea0cec0932b2e8608bf192dbce0db7c78676307",
+    "referenceSHA256": "26bc115446d3efc146a8ea23b5a7d9d0357d28e9a1448ce6ab807d808e25b83e",
+    "runs": [
+      {
+        "text": "Before ",
+        "underline": false
+      },
+      {
+        "text": "Target",
+        "underline": true
+      },
+      {
+        "text": " After.",
+        "underline": false
+      }
+    ]
+  },
+  {
+    "name": "css-inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"text-decoration:underline\">Target</span> After.</p></body></html>",
+    "inputSHA256": "dae1e586f79a699c45a5192610b1c1fed1637e0839729bbefa48e7ab83a7ddc9",
+    "referenceSHA256": "bd3625f4193c51ac19d8bd62b91a152e5731c23c606489860bf703835e4f4f91",
+    "runs": [
+      {
+        "text": "Before ",
+        "underline": false
+      },
+      {
+        "text": "Target",
+        "underline": true
+      },
+      {
+        "text": " After.",
+        "underline": false
+      }
+    ]
+  },
+  {
+    "name": "css-paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"text-decoration:underline\">Before Target After.</p></body></html>",
+    "inputSHA256": "2c3d911cd5a8ebe4668cdbec06ae7fe89f24fc5001a6733014bc2d4be60a830f",
+    "referenceSHA256": "863999e8eae8f7fbe3c970443fca15bdc3487542cb268dc8909f04da6a678e00",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "underline": true
+      }
+    ]
+  },
+  {
+    "name": "css-container",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"text-decoration:underline\"><p>Before Target After.</p></div></body></html>",
+    "inputSHA256": "372f028e921e49e8faa8d7b59e00eb461517dd5b701fbcfb6765a2362db227f3",
+    "referenceSHA256": "863999e8eae8f7fbe3c970443fca15bdc3487542cb268dc8909f04da6a678e00",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "underline": true
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"text-decoration:underline\">Before <span style=\"text-decoration:none\">Target</span> After.</p></body></html>",
+    "inputSHA256": "539bb5dfb7ac65304490d79803619b2e15497eb90461bb209e277a2d44eb4e80",
+    "referenceSHA256": "ab3759e4bd8b79cd9629c755483a6d73a15e13ae909b35d50cfe72f2b6bd6d90",
+    "runs": [
+      {
+        "text": "Before ",
+        "underline": true
+      },
+      {
+        "text": "Target",
+        "underline": false
+      },
+      {
+        "text": " After.",
+        "underline": true
+      }
+    ]
+  },
+  {
+    "name": "u-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <u style=\"text-decoration:none\">Target</u> After.</p></body></html>",
+    "inputSHA256": "50d6703233261bba2f62b626ef3792144dac8be9d014dd167edc795bdb27da77",
+    "referenceSHA256": "cdb06adc7f14dc5bc7db635ce8d79ff55df251f24cf8407be3caf056d0ea450c",
+    "runs": [
+      {
+        "text": "Before ",
+        "underline": false
+      },
+      {
+        "text": "Target",
+        "underline": false
+      },
+      {
+        "text": " After.",
+        "underline": false
+      }
+    ]
+  },
+  {
+    "name": "cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before <u>Target</u> After.</td></tr></table></body></html>",
+    "inputSHA256": "7fd47be8307aef7d5dfb43c0e4e29e540ec2b58ba2d4cff2f161addc8461911b",
+    "referenceSHA256": "b0f18624a3184b45e83df136261a5bb416c07c531f1d8dc731fadec4cf814bb8",
+    "runs": [
+      {
+        "text": "Before ",
+        "underline": false
+      },
+      {
+        "text": "Target",
+        "underline": true
+      },
+      {
+        "text": " After.",
+        "underline": false
+      }
+    ]
+  }
+]

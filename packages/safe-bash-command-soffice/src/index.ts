@@ -224,7 +224,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     }
   }
   const styleRoot = stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined;
-  const numberingBytes = pdf || outputFormat === "doc" ? entries.get("word/numbering.xml") : undefined;
+  const numberingBytes = pdf || outputFormat === "doc" || outputFormat === "txt" ? entries.get("word/numbering.xml") : undefined;
   const listMarker = numberingBytes ? docxNumbering(parseXml(new TextDecoder().decode(numberingBytes)), styleRoot) : undefined;
   const outlineLevel = docxOutline(styleRoot);
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined, true) : undefined;

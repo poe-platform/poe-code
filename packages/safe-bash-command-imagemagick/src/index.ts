@@ -9803,6 +9803,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "dispose") {
                 return { exitCode: 0, stdout: "Undefined\nBackground\nNone\nPrevious\n0\n1\n2\n3\n", stderr: "" };
             }
+            if (listType === "direction") {
+                return { exitCode: 0, stdout: "right-to-left\nRTL\nleft-to-right\nLTR\ntop-to-bottom\nTTB\n", stderr: "" };
+            }
             if (listType === "compose") {
                 return {
                     exitCode: 0,

@@ -5359,16 +5359,22 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   for (const [blockIndex, b] of blocks.entries()) {
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
     if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
-    let leadingSpaces = 0, trailingStart = b.text?.length ?? 0;
-    if (authoredFonts && b.kind === "paragraph") {
-      while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
-      while (trailingStart > leadingSpaces && b.text?.[trailingStart - 1] === " ") trailingStart--;
-    }
     const escapeText = (value: string, start: number, citation = false) => {
       if (citation) return escapeHtmlText(value).replaceAll(" ", "<code> </code>").replaceAll("\n", "<br>").replaceAll("\t", "<code>\t</code>");
-      const leading = Math.min(value.length, Math.max(0, leadingSpaces - start));
-      const trailing = authoredFonts && b.kind === "paragraph" ? Math.min(value.length, Math.max(leading, trailingStart - start)) : value.length;
-      return (leading ? `<code>${value.slice(0, leading)}</code>` : "") + escapeHtmlText(value.slice(leading, trailing)).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t") + (trailing < value.length ? `<code>${value.slice(trailing)}</code>` : "");
+      let text = "", offset = 0;
+      if (authoredFonts && b.kind === "paragraph") {
+        for (let at = value.indexOf(" "); at >= 0; at = value.indexOf(" ", at)) {
+          let end = at + 1;
+          while (value[end] === " ") end++;
+          // Preserve paragraph edges and repeated spaces, including split styled runs.
+          if (start + at === 0 || start + end === b.text?.length || b.text?.[start + at - 1] === " " || b.text?.[start + at + 1] === " ") {
+            text += escapeHtmlText(value.slice(offset, at)) + `<code>${value.slice(at, end)}</code>`;
+            offset = end;
+          }
+          at = end;
+        }
+      }
+      return (text + escapeHtmlText(value.slice(offset))).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t");
     };
     const styledText = (value: string, styles: DocBlock["styles"], row?: number, column?: number): string => {
       const paragraphs = row === undefined || column === undefined ? undefined : b.cellParagraphs?.[row]?.[column];

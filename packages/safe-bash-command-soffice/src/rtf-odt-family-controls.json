@@ -72,11 +72,11 @@
     {
       "name": "whitespace",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1  BEFORE   {\\f2\\b  SAMPLE\\tab X} {\\f0\\i AFTER } .\\par\\par\\pard\\plain\\f0 SECOND\\par}",
-      "contentSHA256": "1854282171ca1294eb64ef44a7f450320d692aab5dcee5b4f911c72db3723e7b",
+      "contentSHA256": "44a120dd3b1f838ac5e1376b857f6cf6db484743857225b1def4d4d4a5e6eab1",
       "paragraphs": [
         [
           [
-            " BEFORE ",
+            " BEFORE   ",
             "Arial"
           ],
           [

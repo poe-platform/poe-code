@@ -47,7 +47,7 @@ it(`preserves recorded ODT manual-line scope: ${sample.name} (${route})`, async 
     else {
       if (sample.name === "whitespace-line-component") {
         assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n", "SECOND."]);
-        assert.deepEqual(actual.paragraphs, ["BEFORE \n SAMPLE\n", "SECOND."], "existing HTML whitespace normalization remains separate");
+        assert.deepEqual(actual.paragraphs, ["BEFORE  \n SAMPLE\n", "SECOND."], "ordinary spaces survive; legacy U+2006 substitution remains separate");
       } else assert.deepEqual(actual.paragraphs, sample.paragraphs);
       assert.equal(actual.breaks, sample.breakElements);
       const style = (p: Record<string, string>) => [p["fo:font-family"], p["fo:font-size"], p["fo:color"] ?? "auto", p["style:letter-kerning"], p["fo:font-weight"] ?? "normal", p["fo:font-style"] ?? "normal", p["style:text-underline-style"] ?? "none", p["style:text-line-through-style"] ?? "none"];

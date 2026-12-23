@@ -69,7 +69,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const unstyled = (inlines: readonly Inline[]): boolean => inlines.every(inline => inline.t === "Span"
     ? inline.c[0][2].every(([name, value]) => name === "data-rtf-color" ? value === "auto" || value === "#000000"
       : !["data-rtf-underline", "data-rtf-strike", "data-rtf-highlight"].includes(name)) && unstyled(inline.c[1])
-    : inline.t === "Str" || inline.t === "Space" || inline.t === "SoftBreak" || inline.t === "LineBreak");
+    : inline.t === "Str" || inline.t === "Space" || inline.t === "SoftBreak" || inline.t === "LineBreak" || inline.t === "Code" && inline.c[1].replaceAll(" ", "") === "");
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${markerStyles.has(node) ? ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:marker-style-name="${markerStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
   const body = elements.find(node => node.name === "office:text")!;
@@ -470,7 +470,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       // A singleton SP loses outer span styles on Writer import. Its complete
       // painted style is independent of the PAR marker and includes emphasis.
       if (marker && text && content && element.name === "text:span" && element.attributes.length === 1 && element.attributes[0]!.name === "text:style-name") return content;
-      // The HTML bridge uses Code to carry body tabs and leading spaces through normalization.
+      // The HTML bridge uses Code to carry body tabs and spaces through normalization.
       if (element.name === "text:span" && element.attributes.some(attribute => attribute.name === "text:style-name" && attribute.value === "Source_20_Text") && element.content.length && element.content.every(child => child.kind === "element" && (child.name === "text:tab" || child.name === "text:s" && !child.attributes.length && !child.content.length))) return content;
       return tag(element, content);
     };

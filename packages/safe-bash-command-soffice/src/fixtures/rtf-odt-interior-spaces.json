@@ -1,0 +1,77 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "records": [
+    {
+      "name": "times-modern-two",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha  Beta\\par}",
+      "inputSHA256": "3d670d9949b5c61e20d92888a0911f8edbd30b9dc17d51969c3eee3fdc511028",
+      "referenceSHA256": "dfebe7c9d23e1b6cbdc81a7e7ba571d24298feca5ed792cf4d04b805ada25326",
+      "paragraphs": [
+        "Alpha  Beta"
+      ]
+    },
+    {
+      "name": "times-modern-three",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\stshfdbch0\\f0\\fs24 Alpha   Beta\\par}",
+      "inputSHA256": "4d78517a1d7413b06ec55e0f3d5f3eb9f0e4470ec7bd71e4cfa7c5fde9f1897b",
+      "referenceSHA256": "c35b005bffab8f9a5822899c5f634e932bf7e09d6b72a246424c4bbd7608fbcd",
+      "paragraphs": [
+        "Alpha   Beta"
+      ]
+    },
+    {
+      "name": "times-lo-two",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}{\\*\\generator LibreOffice;}\\f0\\fs24 Alpha  Beta\\par}",
+      "inputSHA256": "0e3a3e7b16cdc7c25c083d52da1236343bebb45a3e204622b0553bbe95147584",
+      "referenceSHA256": "7c2cc9bb8f381cd59634f04c9e2c445ca9430a76cb726890c3eb27a701d88890",
+      "paragraphs": [
+        "Alpha  Beta"
+      ]
+    },
+    {
+      "name": "courier-modern-two",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}}\\dntblnsbdb\\f0\\fs24 Alpha  Beta\\par}",
+      "inputSHA256": "ad345ebf035149de0d6f6f94220116ae9fbc661b8588127ebfa59fdf6352efc9",
+      "referenceSHA256": "6c7fd75eead7829f4e784d7cdcef3afdcf64587ae85ec4877eea29f854fd60ac",
+      "paragraphs": [
+        "Alpha  Beta"
+      ]
+    },
+    {
+      "name": "courier-legacy-two",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}}\\f0\\fs24 Alpha  Beta\\par}",
+      "inputSHA256": "ef9df0b2025a21b5fffe11d0a8423ecd6a6018f748835da4727f08a90610d79d",
+      "referenceSHA256": "3415f776040e32d5ec7efc7a5a1ee912447da8b0a16fc0431b52247a1fe23ca7",
+      "paragraphs": [
+        "Alpha  Beta"
+      ]
+    },
+    {
+      "name": "plain",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta\\par}",
+      "inputSHA256": "5f640a59f90f54194e348beb3cc5cf0cccc9d8fe830c2d10aee027420d306203",
+      "referenceSHA256": "2bd65e8db9ea5110c5f531103381f6b80c3413e7fa054a498e6cc14b290e437e",
+      "paragraphs": [
+        "Alpha Beta"
+      ]
+    },
+    {
+      "name": "lexical-newline",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\nBeta\\par}",
+      "inputSHA256": "289866a04e7496eefaa59f9a6c5775f7da45ad9e38ed5341dd62cf4671c75dc8",
+      "referenceSHA256": "3a3ddfc35751bdee90031c59f3fbd1445423a7301644b3765e9ab2f25c55aa33",
+      "paragraphs": [
+        "AlphaBeta"
+      ]
+    },
+    {
+      "name": "nbsp",
+      "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\~Beta\\par}",
+      "inputSHA256": "4b81b3fdf8b03a93778f1fcac4a38d45fd6d45123dc3b97ddd725f3871646c6f",
+      "referenceSHA256": "c28effac811416e2ee30b855f6a57a7364d7b9e61f967220cd7b8199ce49f96b",
+      "paragraphs": [
+        "Alpha\u00a0Beta"
+      ]
+    }
+  ]
+}

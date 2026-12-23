@@ -192,7 +192,8 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     let pts = stream.lastPts + code.delta;
     if (flags & 8) {
       const coded = v(), wrap = 2 ** stream.shift;
-      const origin = stream.lastPts - Math.floor(wrap / 2);
+      // Like ff_lsb2full, choose the future timestamp at exactly half a wrap.
+      const origin = stream.lastPts - Math.floor((wrap - 1) / 2);
       pts = coded < wrap ? ((coded - origin) % wrap + wrap) % wrap + origin : coded - wrap;
     }
     if (flags & 32) size += code.mul * v();

@@ -1,0 +1,168 @@
+{
+  "reference": "LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2; recorded RTF imports; shadow paint offset 0.5pt right/down at 12pt",
+  "samples": [
+    {
+      "variant": "plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before Sample words after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        {
+          "text": "Before Sample words after.",
+          "shadow": null
+        },
+        {
+          "text": "Second reset.",
+          "shadow": null
+        }
+      ],
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ]
+    },
+    {
+      "variant": "shadow",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\shad Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        {
+          "text": "Before ",
+          "shadow": null
+        },
+        {
+          "text": "Sample words",
+          "shadow": true
+        },
+        {
+          "text": " after.",
+          "shadow": null
+        },
+        {
+          "text": "Second reset.",
+          "shadow": null
+        }
+      ],
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ]
+    },
+    {
+      "variant": "shadow-nested-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\shad Sample {\\shad0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample {\\shad0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample {\\shad0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample {\\shad0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        {
+          "text": "Before ",
+          "shadow": null
+        },
+        {
+          "text": "Sample ",
+          "shadow": true
+        },
+        {
+          "text": "KeepPlain",
+          "shadow": false
+        },
+        {
+          "text": " words",
+          "shadow": true
+        },
+        {
+          "text": " after.",
+          "shadow": null
+        },
+        {
+          "text": "Second reset.",
+          "shadow": null
+        }
+      ],
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ]
+    },
+    {
+      "variant": "shadow-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\shad Sample {\\plain\\f0\\fs22\\kerning1 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\shad Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        {
+          "text": "Before ",
+          "shadow": null
+        },
+        {
+          "text": "Sample ",
+          "shadow": true
+        },
+        {
+          "text": "KeepPlain",
+          "shadow": null
+        },
+        {
+          "text": " words",
+          "shadow": true
+        },
+        {
+          "text": " after.",
+          "shadow": null
+        },
+        {
+          "text": "Second reset.",
+          "shadow": null
+        }
+      ],
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ]
+    },
+    {
+      "variant": "explicit-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "runs": [
+        {
+          "text": "Before ",
+          "shadow": null
+        },
+        {
+          "text": "Sample words",
+          "shadow": false
+        },
+        {
+          "text": " after.",
+          "shadow": null
+        },
+        {
+          "text": "Second reset.",
+          "shadow": null
+        }
+      ],
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ]
+    }
+  ]
+}

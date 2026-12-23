@@ -68,7 +68,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   let styles: XmlElement | undefined, plainLink: string | undefined;
   const unstyled = (inlines: readonly Inline[]): boolean => inlines.every(inline => inline.t === "Span"
     ? inline.c[0][2].every(([name, value]) => name === "data-rtf-color" ? value === "auto" || value === "#000000"
-      : !["data-rtf-underline", "data-rtf-strike", "data-rtf-highlight"].includes(name)) && unstyled(inline.c[1])
+      : !["data-rtf-underline", "data-rtf-strike", "data-rtf-highlight", "data-rtf-shadow"].includes(name)) && unstyled(inline.c[1])
     : inline.t === "Str" || inline.t === "Space" || inline.t === "SoftBreak" || inline.t === "LineBreak" || inline.t === "Code" && inline.c[1].replaceAll(" ", "") === "");
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${markerStyles.has(node) ? ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:marker-style-name="${markerStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
@@ -202,22 +202,22 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     const dropdownLinks = new Set<number>();
     const textFieldLinks = new Set<number>();
     const rubyLinks = new Set<number>();
-    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; outline: string | undefined; autoKerning: string | undefined; smallCaps: string | undefined; caps: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: string | undefined; citation: string | undefined; bold?: boolean; italic?: boolean}[] = [];
-    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, outline: string | undefined, autoKerning: string | undefined, smallCaps: string | undefined, caps: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined, pageField: string | undefined, citation: string | undefined) => {
+    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; outline: string | undefined; autoKerning: string | undefined; smallCaps: string | undefined; caps: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: string | undefined; citation: string | undefined; shadow: string | undefined; bold?: boolean; italic?: boolean}[] = [];
+    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, outline: string | undefined, autoKerning: string | undefined, smallCaps: string | undefined, caps: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined, pageField: string | undefined, citation: string | undefined, shadow: string | undefined) => {
       if (!value) return;
       text += value;
       const previous = runs.at(-1);
-      if (!pageField && previous && previous.pageField === pageField && previous.family === family && previous.size === size && previous.color === color && previous.outline === outline && previous.caps === caps && previous.autoKerning === autoKerning && previous.smallCaps === smallCaps && previous.underline === underline && previous.strike === strike && previous.highlight === highlight && previous.citation === citation) previous.end = text.length;
-      else runs.push({end: text.length, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation});
+      if (!pageField && previous && previous.pageField === pageField && previous.family === family && previous.size === size && previous.color === color && previous.outline === outline && previous.caps === caps && previous.autoKerning === autoKerning && previous.smallCaps === smallCaps && previous.underline === underline && previous.strike === strike && previous.highlight === highlight && previous.citation === citation && previous.shadow === shadow) previous.end = text.length;
+      else runs.push({end: text.length, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, shadow});
     };
-    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, outline?: string, autoKerning?: string, smallCaps?: string, caps?: string, underline?: string, strike?: string, highlight?: string, pageField?: string, citation?: string, bold = false, italic = false) => {
+    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, outline?: string, autoKerning?: string, smallCaps?: string, caps?: string, underline?: string, strike?: string, highlight?: string, pageField?: string, citation?: string, bold = false, italic = false, shadow?: string) => {
       // An empty styled span carries the real PAR's marker without adding text.
-      if (!inlines.length && (family || size)) runs.push({end: text.length, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, bold, italic});
+      if (!inlines.length && (family || size)) runs.push({end: text.length, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, bold, italic, shadow});
       for (const inline of inlines) {
-        if (inline.t === "Str") append(inline.c, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation);
-        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation);
-        else if (inline.t === "LineBreak") append("\n", family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation);
-        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-outline")?.[1] ?? outline, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-small-caps")?.[1] ?? smallCaps, inline.c[0][2].find(([name]) => name === "data-rtf-caps")?.[1] ?? caps, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].find(([name]) => name === "data-rtf-page-field")?.[1] ?? pageField, citation, bold, italic);
+        if (inline.t === "Str") append(inline.c, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, shadow);
+        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, shadow);
+        else if (inline.t === "LineBreak") append("\n", family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, shadow);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-outline")?.[1] ?? outline, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-small-caps")?.[1] ?? smallCaps, inline.c[0][2].find(([name]) => name === "data-rtf-caps")?.[1] ?? caps, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].find(([name]) => name === "data-rtf-page-field")?.[1] ?? pageField, citation, bold, italic, inline.c[0][2].find(([name]) => name === "data-rtf-shadow")?.[1] ?? shadow);
         else if (inline.t === "Link" || inline.t === "Cite") {
           if (inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-ruby" && value === "true")) rubyLinks.add(text.length);
           if (inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-dropdown" && value === "true")) dropdownLinks.add(text.length);
@@ -226,10 +226,10 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           if (inline.t === "Link" && (inline.c[2][0].startsWith("https://") || inline.c[2][0].startsWith("http://")) &&
               (!color || color === "auto" || color === "#000000") && !underline && !strike && !highlight && unstyled(inline.c[1])) plainLinks.add(text.length);
           read(inline.c[1], family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField,
-            inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-citation" && value === "true") ? inline.c[2][0] : citation, bold, italic);
+            inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-citation" && value === "true") ? inline.c[2][0] : citation, bold, italic, shadow);
         }
-        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, bold || inline.t === "Strong", italic || inline.t === "Emph");
-        else if (inline.t === "Code") append(inline.c[1], family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, bold || inline.t === "Strong", italic || inline.t === "Emph", shadow);
+        else if (inline.t === "Code") append(inline.c[1], family, size, color, outline, autoKerning, smallCaps, caps, underline, strike, highlight, pageField, citation, shadow);
         else if (inline.t !== "Image" && inline.t !== "Note") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
     };
@@ -283,6 +283,18 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         if (run.pageField === "PAGE") part = `<text:page-number text:select-page="current">${part}</text:page-number>`;
         else if (run.pageField === "NUMPAGES") part = `<text:page-count>${part}</text:page-count>`;
         const painted = part, composite = marker && text ? {...spaceProperties} : undefined;
+        if (run.shadow !== undefined) {
+          const value = run.shadow === "true" ? "1pt 1pt" : "none";
+          if (composite) composite["fo:text-shadow"] = value;
+          const properties = `<style:text-properties fo:text-shadow="${value}"/>`;
+          let name = textFormats.get(properties);
+          if (!name) {
+            let serial = textFormats.size;
+            do {name = `RtfText${++serial}`;} while (names.has(name));
+            names.add(name); textFormats.set(properties, name);
+          }
+          part = `<text:span text:style-name="${name}">${part}</text:span>`;
+        }
         if (run.outline !== undefined) {
           if (composite) composite["style:text-outline"] = run.outline;
           const properties = `<style:text-properties style:text-outline="${run.outline}"/>`;

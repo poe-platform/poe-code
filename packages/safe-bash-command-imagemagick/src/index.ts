@@ -9812,6 +9812,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "preview") {
                 return { exitCode: 0, stdout: "AddNoise\nBlur\nBrightness\nCharcoal\nDespeckle\nDull\nEdgeDetect\nGamma\nGrayscale\nHue\nImplode\nJPEG\nOilPaint\nQuantize\nRaise\nReduceNoise\nRoll\nRotate\nSaturation\nSegment\nShade\nSharpen\nShear\nSolarize\nSpiff\nSpread\nSwirl\nThreshold\nWave\n", stderr: "" };
             }
+            if (listType === "style") {
+                return { exitCode: 0, stdout: "Any\nItalic\nNormal\nOblique\n", stderr: "" };
+            }
             if (listType === "storage") {
                 return { exitCode: 0, stdout: "Char\nDouble\nFloat\nLong\nLongLong\nQuantum\nShort\n", stderr: "" };
             }

@@ -74,10 +74,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const previous = previousBlock >= 0 ? await text.paragraphSpacing?.(snapshot, previousBlock) : undefined;
     const next = nextBlock < snapshot.count ? await text.paragraphSpacing?.(snapshot, nextBlock) : undefined;
     // Resolve only layout margins; editable exports retain the authored values.
-    // Additive Word spacing suppresses a gap only when both neighbors opt in.
+    // Additive Word spacing requires both neighbors; RTF suppresses a flagged
+    // paragraph's after margin even when its same-style successor is unflagged.
     return {...spacing,
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
-      after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
+      after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || text instanceof RetainedRtfText || next.context.enabled) ? 0 : spacing.after};
   };
   let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
   if (filterOptions?.trim().startsWith("{")) {

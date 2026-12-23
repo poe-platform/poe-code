@@ -1,0 +1,645 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (WASM), gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct RTF to PDF/DOCX/ODT, baselines in points from page top. Cohort names describe fonts/margins, not an editable round trip.",
+  "cases": [
+    {
+      "name": "docx-both",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "4c6ac659541e407b399a1dcd4ffd0cdca8c58e19654f504510a189b873979b65",
+      "pdfSHA256": "7e76bdf25d2d0b442bced3f34323d0a7b2afdae1ddaa89f140044d5af86e393b",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 132.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 169.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "8f60c60eb645f0d675b240474e3a39c61e2119a282bbb487271196cead2394eb",
+      "contextual": [
+        false,
+        false,
+        false
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-contextual",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "6110276c25ea805e38febfa9022657b8854b51659cf311277b03ebab4d65fecf",
+      "pdfSHA256": "cf88eb5b114647eda79a018e1ea97bdac85300ab0a8ac83ec076fe67af9dc3f5",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 108.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 121.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "d52a0344cf280cf6fe80dbe99baa081f7624326fa481f14e8c842b46d06e0cb5",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-contextual-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace0 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace0 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace0 Third paragraph.\\par}",
+      "inputSHA256": "9562a64d3683eb99e6ed3d0c595215c28c374e9b990d78bffd033a20dfa48e93",
+      "pdfSHA256": "b0d4f531e910a27079645026df17d6a19a0ff29171b617c83e8824014be6b40b",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 108.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 121.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "d52a0344cf280cf6fe80dbe99baa081f7624326fa481f14e8c842b46d06e0cb5",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-contextual-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\contextualspace\\pard\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\contextualspace\\pard\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\contextualspace\\pard\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "1a720807d05ebca33c0418b36d22bb94853e7f0fa235fa1179c40d0644a92768",
+      "pdfSHA256": "bab296ba523d52365e68959c1f8e8bb2d14171693dc3643d6018e0f25bc82170",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 132.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 169.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "8f60c60eb645f0d675b240474e3a39c61e2119a282bbb487271196cead2394eb",
+      "contextual": [
+        false,
+        false,
+        false
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "odt-both",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "c5d5060b8b07fa982475ef7bce27552b306f2a5a277a15bbd152e6d03a83652e",
+      "pdfSHA256": "4c2a36475d8da24bb8613a7211d16db4dfc4f969a39f598ab833e3a56d6090e6",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 117.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 155.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "8cc72a8f5e8d2c20bcff629abb8e4570b413a233579188c026cc1ce9a8f8d749",
+      "contextual": [
+        false,
+        false,
+        false
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-contextual",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "49a6efb36f8f9f5dabb62522f282e6c8f926353e905d78846f8f484cf51d61c2",
+      "pdfSHA256": "08483bf79917b5583c5e36747edc8a4194f9397921cc0f5f895ea5a56b213b46",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 93.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 107.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "e46178aaef3b159e865873009707ae3c249aacdcdd3b55b08c06df990db647fd",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-contextual-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace0 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace0 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace0 Third paragraph.\\par}",
+      "inputSHA256": "0374eada35c47edac05bf4855145c6797d903b0feffea231d788e2efdd9bf53f",
+      "pdfSHA256": "525e1d7df2c3ab18c5f9997a43c6b82906fd3b1130b7b9fcf3e90dbe0bac2919",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 93.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 107.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "53217da0dd95e91764f2412fef2ba1491c01d322bfb5227624cd18ded8c05c47",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-contextual-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\contextualspace\\pard\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\contextualspace\\pard\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\contextualspace\\pard\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "4ffad2cf20f7cca1987b1c2c3769e1e89a4c44465a07dc533b47bc50e33a5125",
+      "pdfSHA256": "49567d2614ebe014422a2dcdede57b0726ace548169c2221bf035f806e437880",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 117.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 155.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "b04427968a8d6fd7befbbfe47eed6300a4724e66c60455f22a60f7bab205f078",
+      "contextual": [
+        false,
+        false,
+        false
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "docx-contextual-htmautsp",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\htmautsp\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "a1068307cd6c81dda9cea09d8095edc7e1458ec6572d304315820c30b6f8d5aa",
+      "pdfSHA256": "76e54e51e13c754be2a7d223afdb4c6e1ed38680a9058e0935e51329307803d9",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 108.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 121.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "64b61397d87682ec0e87a5d48d9efbdc75dcefe6676511908e61e68e8aa83fe6",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-context-first",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "4be1979227dcbd04c94b45f39619d07e1c51f4417ceb9d368deca1df86c066a2",
+      "pdfSHA256": "44387b5ac5682d4773a9d5f0ceae4ebcbe2e353015837fab39cfa9c4cd7f5ea4",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 120.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 157.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "5fcbfa349f8791b259a871caa27456fdd1fe38c515d4721c51c8c346e026aa1d",
+      "contextual": [
+        true,
+        false,
+        false
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-context-middle",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "e4c3d8b4da92efde62e6eca9864d335871fb74910d4d2ffc239c67e676e57eab",
+      "pdfSHA256": "4cbe24665ebd14f8ce127947e1c7031582aed8cd2dcdd6f46a4bd5c8d588bfd7",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 132.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 157.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "2b5985e1512929c2cd650601a7bd6d0701e533ea3e0e4948b0666da1732f5153",
+      "contextual": [
+        false,
+        true,
+        false
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-context-last",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "dd0352684a5fbe1956a54f46562c9c7f060fd128bfd27d43d151fdbf3bd1fc69",
+      "pdfSHA256": "9fe36a57c7a9d73ccaab3fcabfc01b380c224d1abf040a9ed9a183b39933ef8c",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 132.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 169.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "64bc3af9275a8b890574ada4cc6e1c196613602f5fd96ce5874a65509d9bfd50",
+      "contextual": [
+        false,
+        false,
+        true
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-context-same-style",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd{\\stylesheet{\\s0 Normal;}{\\s1\\sbasedon0 Alternate;}}\\pard\\plain\\f0\\fs22\\kerning1\\s0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\s0\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\s0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "33e9e41e13167ef922f2b57a1bd61308deeff3bf6ce2eec3e900720e5b386e59",
+      "pdfSHA256": "dbc39ad85b44a580d4d56ae4406a67d7436457e545d9b51b2a05c0d19d5d67f5",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 108.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 121.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "16059e55c8a330c934c75047135a13a2e465e6c3f13a210e1afda7c1c9476821",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Normal",
+        "Normal",
+        "Normal"
+      ]
+    },
+    {
+      "name": "docx-context-mixed-style",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd{\\stylesheet{\\s0 Normal;}{\\s1\\sbasedon0 Alternate;}}\\pard\\plain\\f0\\fs22\\kerning1\\s0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\s1\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\s0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "1e52294cbeacf42a26a0b8bdcbde2c6afe924bf633a2f7ed5f0272deaba8ab1b",
+      "pdfSHA256": "5360d86f2ea85b0a3289c8e3c94b9d986e79e038bac913e50433a30a89d8d8af",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 132.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 169.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "18555c19b9966047b126cb2f3abf25c1d0bdf65d11c53ec2d990094a0e9fb9c0",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Normal",
+        "Alternate",
+        "Normal"
+      ]
+    },
+    {
+      "name": "odt-contextual-htmautsp",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\htmautsp\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "627713b138cc9a6f96bd6435ec2f2b1a552a60a6ea97b787b8070208b8378860",
+      "pdfSHA256": "e7e3b76b764345b5ac2f047e87eb0d93c605c9455dfe850a0fd6f574b511943a",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 93.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 107.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "299b02de74c17ffbf437eca119bbdc7218f3c668262e16edb61ee4b36eab4b57",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-context-first",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "516e0208281a9a1c2ec22770bd614b34abdcbdcbaff0ca7576ddb42ce9e3884e",
+      "pdfSHA256": "ebcba6ef90e0ea66d366d80361e24ca805db46302dd2543e6c754653f1aca34f",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 105.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 143.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "6b9fec263a3adb973015c572397c9ba8b92a1b28c82ddbde160f7eaa8d96313f",
+      "contextual": [
+        true,
+        false,
+        false
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-context-middle",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 Third paragraph.\\par}",
+      "inputSHA256": "bdcf709884f7bc51301ab76bececbca0134c1614e7a32787988d2fd4d8835624",
+      "pdfSHA256": "8b1ae814342c21a8eb938f3d7dc4ce1e4b955f6a2df134f622769ffaf97c765c",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 117.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 143.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "1767b76267992deb3d2dbf5c36b54c3557d778e65da3ba168706da86ff92e3d6",
+      "contextual": [
+        false,
+        true,
+        false
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-context-last",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "84667729ae105ac9b5f5a365d936d1c82924d553a1efce29e7f65335623379d1",
+      "pdfSHA256": "8475b45696e3ba19cfe78120641c360421c9132bb89d21797a244f53d320bd36",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 117.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 155.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "03da495c10bc88852619ad9fffff9564bbdd44e4538ad6f3b12ef21d5eb3cfd4",
+      "contextual": [
+        false,
+        false,
+        true
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-context-same-style",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd{\\stylesheet{\\s0 Normal;}{\\s1\\sbasedon0 Alternate;}}\\pard\\plain\\f0\\fs24\\kerning0\\s0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\s0\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\s0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "7227ddc4a773949a3f000923241736f493565b2612b0c4cc4afb0a264c3db6ad",
+      "pdfSHA256": "bc07a013798ffec9afe18b81796beb9e0460a695568dc4b34bb1e123c341116c",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 93.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 107.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "f33679ed38a2f45c1c66c968cd9df75c06f77f601c213ae5a807cb5533fc1e66",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Standard",
+        "Standard",
+        "Standard"
+      ]
+    },
+    {
+      "name": "odt-context-mixed-style",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd{\\stylesheet{\\s0 Normal;}{\\s1\\sbasedon0 Alternate;}}\\pard\\plain\\f0\\fs24\\kerning0\\s0\\sb240\\sa240\\contextualspace First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\s1\\sb240\\sa240\\contextualspace Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\s0\\sb240\\sa240\\contextualspace Third paragraph.\\par}",
+      "inputSHA256": "2c2e7d20bba4ee45db1a2b618af23836df67e723d458f6796903bcceb92d5e93",
+      "pdfSHA256": "efbe29150625b9e364bef3cd71bbec6581c91696e8eb01fc9b62d7f9d6ee3c1e",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 117.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 155.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "bad07c686fa0f7bf8e6a0207fe6c1d511c4e82c2a36025fb2c24bc6db2f556fd",
+      "contextual": [
+        true,
+        true,
+        true
+      ],
+      "styles": [
+        "Standard",
+        "Alternate",
+        "Standard"
+      ]
+    }
+  ]
+}

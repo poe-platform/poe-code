@@ -11,7 +11,9 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const context = (value: string | undefined) => value === undefined ? "" : `<w:contextualSpacing w:val="${value}"/>`;
 function source(names: readonly string[], direct: readonly (string | undefined)[], enabled: string | undefined, extra = "", defaults = "", properties: readonly string[] = [], boundary = "", height = 15840) {
-  const paragraphs = names.map((name, index) => `<w:p><w:pPr>${name ? `<w:pStyle w:val="${name}"/>` : ""}${context(direct[index])}${properties[index] ?? ""}</w:pPr><w:r><w:t>${["Alpha", "Beta", "Gamma"][index]}</w:t></w:r></w:p>`);
+  // Keep the recorded Arial 11pt metrics explicit; this matrix tests spacing,
+  // independently of paragraph-style font inheritance.
+  const paragraphs = names.map((name, index) => `<w:p><w:pPr>${name ? `<w:pStyle w:val="${name}"/>` : ""}${context(direct[index])}${properties[index] ?? ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t>${["Alpha", "Beta", "Gamma"][index]}</w:t></w:r></w:p>`);
   const cell = (content: string) => `<w:tc><w:tcPr><w:shd w:fill="DDEEFF"/></w:tcPr>${content}</w:tc>`;
   const rows = boundary === "rows" ? paragraphs.map(p => `<w:tr>${cell(p)}</w:tr>`).join("") : `<w:tr>${boundary === "columns" ? paragraphs.map(cell).join("") : cell(paragraphs.join(""))}</w:tr>`;
   const table = `<w:tbl><w:tblPr><w:tblCellMar>${["top", "left", "bottom", "right"].map(side => `<w:${side} w:w="0"/>`).join("")}</w:tblCellMar></w:tblPr><w:tblGrid>${(boundary === "columns" ? [2880, 2880, 2880] : [8640]).map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>${rows}</w:tbl>`;

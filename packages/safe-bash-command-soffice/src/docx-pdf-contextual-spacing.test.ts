@@ -11,7 +11,9 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const context = (value: string | undefined) => value === undefined ? "" : `<w:contextualSpacing w:val="${value}"/>`;
 function source(names: readonly string[], direct: readonly (string | undefined)[], enabled: string | undefined, extra = "", defaults = "", properties: readonly string[] = [], section = "", height = 15840) {
-  const paragraphs = names.map((name, index) => `<w:p><w:pPr>${name ? `<w:pStyle w:val="${name}"/>` : ""}${context(direct[index])}${properties[index] ?? ""}</w:pPr><w:r><w:t>${["Alpha", "Beta", "Gamma"][index]}</w:t></w:r></w:p>`).join("");
+  // Keep the recorded Arial 11pt metrics explicit; this matrix tests spacing,
+  // independently of paragraph-style font inheritance.
+  const paragraphs = names.map((name, index) => `<w:p><w:pPr>${name ? `<w:pStyle w:val="${name}"/>` : ""}${context(direct[index])}${properties[index] ?? ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t>${["Alpha", "Beta", "Gamma"][index]}</w:t></w:r></w:p>`).join("");
   const styles = ["A", "B"].map(name => `<w:style w:type="paragraph" w:styleId="${name}"${name === "A" ? ' w:default="1"' : ""}><w:pPr><w:spacing w:before="120" w:after="240" w:line="240" w:lineRule="auto"/>${context(enabled)}</w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:style>`).join("");
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/>${section}</w:sectPr></w:body></w:document>`),

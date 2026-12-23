@@ -281,6 +281,11 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     if (end + 4 <= data.length) layout?.(base + end, 4, "Next IFD");
     for (const [id, tag] of gps) {
       let value = tag.value, printValue = exifPrintConversions[gpsTags[id]!]?.[Number(value)];
+      if (id === 0) {
+        resources.admit("work", value.length);
+        resources.admit("retained", value.length * 2);
+        printValue = value.replaceAll(" ", ".");
+      }
       if ([2, 4, 20, 22].includes(id) && tag.numbers.length === 3) {
         const [degrees, minutes, seconds] = tag.numbers as [number, number, number];
         const ref = gps.get(id - 1)?.value;

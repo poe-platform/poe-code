@@ -94,10 +94,11 @@ it(`preserves mixed Arabic body shadow operators and foreground (${route})`, asy
   const paint = page.evaluateDisplayList(), plain = control.evaluateDisplayList();
   assert.equal(page.extractText(), control.extractText());
   assert.equal(page.extractText().split("ABC").length, 2, "authored text occurs once");
-  assert.deepEqual(paint.glyphs, plain.glyphs, "shaping, foreground and following paragraph stay unchanged");
+  assert.deepEqual(paint.glyphs.filter(g => g.actualText !== "").map(({textShow: _textShow, ...glyph}) => glyph), plain.glyphs.map(({textShow: _textShow, ...glyph}) => glyph), "shaping, foreground and following paragraph stay unchanged");
+  const shadows = [...paint.paths.map(path => path.fillColor!), ...paint.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).map(g => g.color)];
   assert.equal(plain.paths.length, 0);
-  assert.ok(paint.paths.length > 0);
-  assert.ok(paint.paths.every(path => Object.values(path.fillColor!).every(value => Math.round(value * 255) === 192)));
+  assert.ok(shadows.length > 0);
+  assert.ok(shadows.every(color => Object.values(color).every(value => Math.round(value * 255) === 192)));
 });
 
 for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "child", "reset"] as const)
@@ -184,8 +185,8 @@ it("paints shaped body shadows with bounded storage and one authored text layer"
   const page = (await convert(input(true), "command")).getPage(0), paint = page.evaluateDisplayList();
   const control = (await convert(input(false), "command")).getPage(0).evaluateDisplayList();
   assert.equal(page.extractText(), "Hamburg");
-  assert.deepEqual(paint.glyphs, control.glyphs);
-  assert.equal(paint.paths.length, 7);
+  assert.deepEqual(paint.glyphs.filter(g => g.actualText !== "").map(({textShow: _textShow, ...glyph}) => glyph), control.glyphs.map(({textShow: _textShow, ...glyph}) => glyph));
+  assert.equal(paint.paths.length + paint.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).length, 7);
   assert.ok(largestRead <= 16384, `read ${largestRead}`);
   assert.ok(largestWrite <= 16384, `write ${largestWrite}`);
 });
@@ -194,7 +195,8 @@ for (const route of ["command", "sync"] as const) for (const shaped of [false, t
   if (shaped && route === "sync") continue;
   it(`uses the resolved default foreground for shadow contrast (${route}, shaped=${shaped})`, async () => {
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-      `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${shaped ? '<w:bidi/>' : '<w:pStyle w:val="Heading1"/>'}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:kern w:val="0"/><w:shadow/></w:rPr><w:t>Heading</w:t></w:r></w:p></w:body></w:document>`)});
+      `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${shaped ? '<w:bidi/>' : '<w:pStyle w:val="Heading1"/>'}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:kern w:val="0"/><w:shadow/></w:rPr><w:t>Heading</w:t></w:r></w:p></w:body></w:document>`),
+      "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="Heading 1"/><w:rPr><w:color w:val="365F91"/></w:rPr></w:style></w:styles>`)});
     const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
     const glyphs = display.glyphs.filter(g => g.actualText !== "");
     const paths = [...display.paths, ...display.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).map(g => ({fillColor: g.color}))];

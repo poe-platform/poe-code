@@ -1,0 +1,96 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "name": "internal-header-simple",
+      "inputSHA256": "a5a1470a3d65d85ee6cfe0e59518d8e4bad3e0bc36fd9e3b8dc0ab08cab7c162",
+      "outputSHA256": "486d1774d798c0dc43d381b59440d225c01ed4a29632484016ce3bdda7c56d5f",
+      "control": "internal-header-element",
+      "controlSHA256": "56b2079ff358072d0f08227a36c624f036829475fb951bce17bbf822b63b5c07",
+      "pages": [
+        {
+          "text": "Before Open guide after.\nBody page one.\n",
+          "links": [
+            {
+              "page": 1,
+              "to": [
+                162.7,
+                72.0
+              ],
+              "rect": [
+                128.6929931640625,
+                36.0,
+                190.8070068359375,
+                49.79998779296875
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before Open guide after.\nBefore target Destination after target.\n",
+          "links": [
+            {
+              "page": 1,
+              "to": [
+                162.7,
+                72.0
+              ],
+              "rect": [
+                128.6929931640625,
+                36.0,
+                190.8070068359375,
+                49.79998779296875
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "internal-footer-complex",
+      "inputSHA256": "890edf33b1483f54a400d4d1e5bc44b9261b355e3183dbf7ae2c6d1313dddfde",
+      "outputSHA256": "48880b1cb957e8cb2f9e1e0ef2d90f1f243c7be4b822e66072e88dec44f1f9f0",
+      "control": "internal-footer-element",
+      "controlSHA256": "2a8880bc395583443a068512581656b1e07dc1fe20dbd9baf412d13e6bfba7ea",
+      "pages": [
+        {
+          "text": "Before Open guide after.\nBody page one.\n",
+          "links": [
+            {
+              "page": 1,
+              "to": [
+                162.7,
+                72.0
+              ],
+              "rect": [
+                128.6929931640625,
+                730.1500244140625,
+                190.8070068359375,
+                743.9500122070312
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before Open guide after.\nBefore target Destination after target.\n",
+          "links": [
+            {
+              "page": 1,
+              "to": [
+                162.7,
+                72.0
+              ],
+              "rect": [
+                128.6929931640625,
+                730.1500244140625,
+                190.8070068359375,
+                743.9500122070312
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

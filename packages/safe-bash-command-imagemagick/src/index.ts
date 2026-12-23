@@ -1599,7 +1599,7 @@ async function hasIncreasingStoredScenes(stack: StoredImageStack, signal: AbortS
     return true;
 }
 
-function formatInlineIdentify(image: ImageMetadata & { [magickInput]?: MagickFormatContext }, scene?: number, sceneCount = 1): string {
+function formatInlineIdentify(image: ImageMetadata & { [magickInput]?: MagickFormatContext }, scene?: number, sceneCount = 1, imageType = ""): string {
     const source = image[magickInput];
     const page = image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 };
     const depth = image.bitsPerSample ?? (image.depth === "ushort" ? 16 : image.depth === "bit" ? 1 : 8);
@@ -1608,7 +1608,13 @@ function formatInlineIdentify(image: ImageMetadata & { [magickInput]?: MagickFor
     const suffix = scene !== undefined && (sceneCount > 1 || scene > 0) ? `[${scene}]` : "";
     const geometry = page.width || page.height || page.x || page.y ? ` ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y}` : "";
     const size = source?.byteLen ? ` ${source.byteLen}B` : "";
-    return `${filename}${suffix} ${source?.inputFormat ?? image.format.toUpperCase()} ${image.width}x${image.height}${geometry} ${depth}-bit ${space}${size} 0.000u 0:00.000`;
+    return `${filename}${suffix} ${source?.inputFormat ?? image.format.toUpperCase()} ${image.width}x${image.height}${geometry} ${depth}-bit ${imageType ? imageType + " " : ""}${space}${size} 0.000u 0:00.000`;
+}
+
+function conversionInputSummary(image: ImageMetadata & { [magickInput]?: MagickFormatContext }): string {
+    // PAM reports its decoded tuple type, without scanning pixels to classify it.
+    const type = image[magickInput]?.imageType ?? (image.format === "pam" ? image.channels <= 2 ? "Grayscale" : "TrueColor" : "");
+    return formatInlineIdentify(image, undefined, 1, type) + "\n";
 }
 
 function* formatVerboseIdentifySteps(image: MagickImage, scene: number | undefined, sceneCount: number, precision = 6, featureDistance?: number): Generator<void, string, void> {
@@ -15608,6 +15614,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     analysis.debug.coder("Read", name);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
+                        if (state.verbose) analysis.progress += conversionInputSummary(image);
                         if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
                             ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
                         } };
@@ -18422,6 +18429,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     analysis.debug.coder("Read", name);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
+                        if (state.verbose) analysis.progress += conversionInputSummary(image);
                         if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
                             ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
                         } };
@@ -22858,6 +22866,14 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     for (const filename of await mogrifyFileTargets(baseToken, input.filesystem, input.cwd, signal)) {
                         const name = filename + inputName.slice(baseToken.length);
                         const loaded = await parseStoredCompareInput(name, captured, backend, signal, { analysis, registers, ...(captured.extract === undefined ? {} : { extract: captured.extract }), visit: async image => {
+                            if (captured.verbose) {
+                                const summary = conversionInputSummary(image);
+                                if (input.stderr) {
+                                    try { await writeIdentifyText(input.stderr, summary, signal); }
+                                    catch (error) { throw new CompareInputFailure(error); }
+                                }
+                                else analysis.progress += summary;
+                            }
                             if (captured.page && syncedPages.has(captured.page)) image = { ...image, virtualCanvas: {
                                 ...captured.page, width: captured.page.width || image.width, height: captured.page.height || image.height
                             } };

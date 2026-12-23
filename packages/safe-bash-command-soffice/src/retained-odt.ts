@@ -497,10 +497,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
       const field = token.kind === "start-name" && fieldValues ? await name(token) : "";
       if (fieldValues && (field === "text:page-number" || field === "text:page-count")) {
-        const size = Number(await fieldValues.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
-        if (size) {
+        const size = await fieldValues.get(BigInt(token.range.start * 2 + 1));
+        if (size !== undefined) {
           ignoreLeadingSpace = false;
-          yield new Uint8Array(await storage.read(Number(await fieldValues.get(BigInt(token.range.start * 2))), size));
+          yield new Uint8Array(await storage.read(Number(await fieldValues.get(BigInt(token.range.start * 2))), Number(size)));
           if (await opening()) for await (const ignoredBytes of textUntil(field)) { /* Omit the stale cached value. */ }
           continue;
         }

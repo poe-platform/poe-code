@@ -1,3 +1,4 @@
+import {formatOdtPageField, type OdtPageField} from "./odt-page-field.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {docxAskInstruction, docxReferenceInstruction, docxSetInstruction, docxArithmeticInstruction, docxFillinInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
@@ -107,7 +108,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -302,7 +303,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     if (after) last.spaceAfter = after;
   };
   const fieldText = (part: Extract<DocxStoryPart<Image>, {field: string}>) => part.field === "PAGE"
-    ? formatCounter(page, part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat)) : formatCounter(total, part.pageFieldFormat ?? (part.numberFormat === "section" ? pageNumberFormat : "decimal"));
+    ? formatOdtPageField(page, total, part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat), part.odtPageField) : formatCounter(total, part.pageFieldFormat ?? (part.numberFormat === "section" ? pageNumberFormat : "decimal"));
   // Measure through formatting boundaries, but never past another tab or line.
   // Story parts are already bounded by the physical page during collection.
   const tabField = (index: number, offset: number): [number, number] => {

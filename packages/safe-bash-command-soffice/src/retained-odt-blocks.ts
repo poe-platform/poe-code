@@ -1,3 +1,4 @@
+import {odtPageField, type OdtPageField} from "./odt-page-field.js";
 import {resolveDocxLink} from "./retained-docx-link.js";
 import {docxRunWidth} from "./docx-run-size.js";
 import {odtPictureContour} from "./odt-picture-contour.js";
@@ -880,6 +881,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       let pageField = false, pageFieldFormat = 0, fieldEnd = at;
+      let pageAdjustment: OdtPageField | undefined;
       let bibliography: SofficeSnapshot | undefined, bibliographyIdentifier: SofficeSnapshot | undefined;
       if ((bibliographyNumbers || !presentation && !bibliographyNumbered) && token.kind === "start-name" && await index.name(token.range) === "bibliography-mark") {
         for await (const mark of index.elements(at, end, ["bibliography-mark"], true)) {
@@ -924,7 +926,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (token.kind === "start-name" && await index.name(token.range) === "page-number") {
         for await (const field of index.elements(at, end, ["page-number"], true)) {
           const selection = await attribute(field, "select-page");
-          if ((selection === undefined || selection === "current") && Number(await attribute(field, "page-adjust") ?? 0) === 0) {
+          if (selection === undefined || ["current", "next", "previous"].includes(selection)) {
+            pageAdjustment = odtPageField(await attribute(field, "page-adjust"), selection);
             pageField = true;
             pageFieldFormat = Math.max(0, ["1", "i", "I", "a", "A"].indexOf(await attribute(field, "num-format") ?? "1")) + 1;
             fieldEnd = field.end;
@@ -1288,8 +1291,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (pageAdjustment || endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
+              odtPageField: pageAdjustment,
               ruby,
               endnote: endnoteContent,
               // RTF distinguishes omitted kerning from an authored false value.

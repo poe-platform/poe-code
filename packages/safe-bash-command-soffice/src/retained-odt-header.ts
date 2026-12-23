@@ -1,3 +1,4 @@
+import {odtPageField} from "./odt-page-field.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { odfBorders } from "./odp-cell-borders.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
@@ -297,7 +298,18 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           }
           if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
-              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {italic, underline, strike, smallCaps});
+              if (!hidden) {
+                const attribute = async (name: string) => {
+                  const range = await styles.attribute(field, name);
+                  if (!range) return undefined;
+                  if (range.length > 64) throw new Error("Invalid ODT page field attribute");
+                  let value = "";
+                  for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                  return value;
+                };
+                story.parts.push({field: name === "page-count" ? "NUMPAGES" : "PAGE", italic, underline, strike, smallCaps,
+                  odtPageField: name === "page-number" ? odtPageField(await attribute("page-adjust"), await attribute("select-page")) : undefined});
+              }
               index = field.end;
               break;
             }

@@ -7026,6 +7026,23 @@ export function runSofficeCliSync(
       } catch { /* The normal conversion reports invalid input. */ }
     }
   }
+  if (!("exitCode" in parsed) && ["pdf", "txt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "")) {
+    for (const input of parsed.inputs.filter(input => input.toLowerCase().endsWith(".odt"))) {
+      const bytes = files.get(input) ?? files.get(resolvePath(cwd, input));
+      if (!bytes) continue;
+      try {
+        const entries = readZipArchiveEntries(bytes);
+        for (const name of ["content.xml", "styles.xml"]) {
+          const xml = entries.get(name);
+          if (!xml) continue;
+          for (const field of pptxElements(parseXml(new TextDecoder().decode(xml)), "page-number")) {
+            if (Number(field.attributes.find(attribute => attribute.localName === "page-adjust")?.value ?? 0) !== 0)
+              return {exitCode: 1, stdout: "", stderr: "Error: adjusted ODT page fields require the asynchronous runSofficeCli API\n"};
+          }
+        }
+      } catch { /* The normal conversion reports invalid input. */ }
+    }
+  }
   const steps = runSofficeSteps(argv, files, cwd, new AbortController().signal);
   let step = steps.next();
   while (!step.done && step.value === undefined) step = steps.next();

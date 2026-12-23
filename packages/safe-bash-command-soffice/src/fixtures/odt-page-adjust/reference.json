@@ -1,0 +1,548 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "body-current-default.odt",
+      "sha256": "f67476c2ee0c5b0ef6aa75c296a23309c01fde5818a7241be9fd2c80c8230481",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [3] literal 99\n"
+    },
+    {
+      "file": "body-current-explicit.odt",
+      "sha256": "fb09c222f17b9ae6df7a468304b5a5b6e4018c8fe2cb0f8a8fd0f00e3b06a746",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [3] literal 99\n"
+    },
+    {
+      "file": "body-adjust-plus1.odt",
+      "sha256": "85992afa1154b44ba6de59e74dd2d7cb16720872af5e97bd7a1a34953099fc44",
+      "pages": [
+        {
+          "text": "P1 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [2] literal 99\nP2 [3] literal 99\nP3 [] literal 99\n"
+    },
+    {
+      "file": "body-adjust-plus2.odt",
+      "sha256": "b00c3fa8f7d4889ed805514d0cbe0829096afd27a0ec949c3d73d93d546d09f7",
+      "pages": [
+        {
+          "text": "P1 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [3] literal 99\nP2 [] literal 99\nP3 [] literal 99\n"
+    },
+    {
+      "file": "body-adjust-minus1.odt",
+      "sha256": "07fc2741d0718b7c6896c9a742db7f494521abba71e14392940fdcca7e7c7c31",
+      "pages": [
+        {
+          "text": "P1 [0] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [0] literal 99\nP2 [1] literal 99\nP3 [2] literal 99\n"
+    },
+    {
+      "file": "body-next-adjust-minus1.odt",
+      "sha256": "929703f7d765e1a4b046d62e46ec5db7658e66bc26b4ad09d5e80ec7ad2d8bb3",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [] literal 99\n"
+    },
+    {
+      "file": "body-previous-adjust-plus1.odt",
+      "sha256": "a4407145d19b8e4ffe9152560d89cd5b9eacc340df5f05ad114a780137ef927d",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [3] literal 99\n"
+    },
+    {
+      "file": "body-page-i.odt",
+      "sha256": "bc4627118b763878b46d2f0bd67e4b59c93663c30ba42d8312ca95ea269a00be",
+      "pages": [
+        {
+          "text": "P1 [i] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [ii] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [iii] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [i] literal 99\nP2 [ii] literal 99\nP3 [iii] literal 99\n"
+    },
+    {
+      "file": "body-page-I.odt",
+      "sha256": "fbd15445e7e3e601f2e039194341ee9de29c8eb00030ed783b6370a4b19c32b2",
+      "pages": [
+        {
+          "text": "P1 [I] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [II] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [III] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [I] literal 99\nP2 [II] literal 99\nP3 [III] literal 99\n"
+    },
+    {
+      "file": "body-page-a.odt",
+      "sha256": "ce90d63f922259a4288220f0b19edb8801571bd94a338f0cb15b8cfe01974ec8",
+      "pages": [
+        {
+          "text": "P1 [a] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [b] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [c] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [a] literal 99\nP2 [b] literal 99\nP3 [c] literal 99\n"
+    },
+    {
+      "file": "body-page-A.odt",
+      "sha256": "a43d0a8d2da67e85234f8b540872047032513a3bf3dd1b9d50f239e6a2a953ed",
+      "pages": [
+        {
+          "text": "P1 [A] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [B] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [C] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [A] literal 99\nP2 [B] literal 99\nP3 [C] literal 99\n"
+    },
+    {
+      "file": "body-adjust-zero.odt",
+      "sha256": "5af19bcc77519c765bc16a362795aa94bcc29f796628ba142b2a7b30676cf46c",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [3] literal 99\n"
+    },
+    {
+      "file": "body-adjust-minus2.odt",
+      "sha256": "a9f6d05415a3e608c41edd4c9bb86cec03f8c4712c7cec6687cb899adde296fc",
+      "pages": [
+        {
+          "text": "P1 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [0] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [] literal 99\nP2 [0] literal 99\nP3 [1] literal 99\n"
+    },
+    {
+      "file": "body-next-plus1.odt",
+      "sha256": "e239ca3025a48ad83f0718253d9a21dc07be01e0cf1b704119f1c9bd983ea0c5",
+      "pages": [
+        {
+          "text": "P1 [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffP1 [3] literal 99\nP2 [] literal 99\nP3 [] literal 99\n"
+    },
+    {
+      "file": "story-page.odt",
+      "sha256": "25f27a8618eaa560624a552f9613cb0f4b0a38af26c4c7de99fcef4b52cfe421",
+      "pages": [
+        {
+          "text": "HDR [1] literal 99\nBODY 1\nFTR [1] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [2] literal 99\nBODY 2\nFTR [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [3] literal 99\nBODY 3\nFTR [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "story-adjust-plus1.odt",
+      "sha256": "05889eee6bb763face0eaeb98a8fd5dc5e0cccd67b34eadce064ce1f086fa096",
+      "pages": [
+        {
+          "text": "HDR [2] literal 99\nBODY 1\nFTR [2] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [3] literal 99\nBODY 2\nFTR [3] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [] literal 99\nBODY 3\nFTR [] literal 99\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    }
+  ]
+}

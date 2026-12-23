@@ -1,0 +1,305 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16-HDRI; recorded magick and magick convert results. Diagnostics omit native deprecation warning and source locations.",
+  "inputs": {
+    "/a8.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ae6331aff1a66e67f1a66e67fe6331affe6331aff1a66e67f1acc8000e6331affe6331aff",
+    "/b8.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a19cce554e59919d4e59919d419cce55419cce554e59919d4e5337f5519cce55419cce554",
+    "/a16.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520ae6663333199affff199a6666e6667fff199a6666e6667fffe6663333199affffe6663333199affff199a6666e6667fff199acccc80000000e6663333199affffe6663333199affff",
+    "/b16.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a1999cccce6655554e66599991999d554e66599991999d5541999cccce66555541999cccce6655554e66599991999d554e66533337fff55551999cccce66555541999cccce6655554"
+  },
+  "cases": [
+    {
+      "name": "read/8/plain",
+      "args": [
+        "/a8.pam",
+        "/b8.pam",
+        "+append",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6331aff1a66e67f1a66e67f19cce554e59919d4e59919d4e6331affe6331aff1a66e67f19cce55419cce554e59919d41acc8000e6331affe6331affe5337f5519cce55419cce554",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6331aff1a66e67f1a66e67f19cce554e59919d4e59919d4e6331affe6331aff1a66e67f19cce55419cce554e59919d41acc8000e6331affe6331affe5337f5519cce55419cce554",
+          "/out.meta": "362c333b"
+        }
+      }
+    },
+    {
+      "name": "read/8/explicit",
+      "args": [
+        "-read",
+        "/a8.pam",
+        "-read",
+        "/b8.pam",
+        "+append",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6331aff1a66e67f1a66e67f19cce554e59919d4e59919d4e6331affe6331aff1a66e67f19cce55419cce554e59919d41acc8000e6331affe6331affe5337f5519cce55419cce554",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 1,
+        "error": "unrecognized option '-read'",
+        "outputs": {}
+      }
+    },
+    {
+      "name": "read/8/group",
+      "args": [
+        "/a8.pam",
+        "(",
+        "-read",
+        "/b8.pam",
+        "-negate",
+        ")",
+        "+append",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6331aff1a66e67f1a66e67fe6331aab1a66e62b1a66e62be6331affe6331aff1a66e67fe6331aabe6331aab1a66e62b1acc8000e6331affe6331aff1acc80aae6331aabe6331aab",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 1,
+        "error": "unrecognized option '-read'",
+        "outputs": {}
+      }
+    },
+    {
+      "name": "read/8/order",
+      "args": [
+        "/a8.pam",
+        "-color-threshold",
+        "black-white",
+        "-read",
+        "/b8.pam",
+        "+append",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "ffffffff000000ff000000ff19cce554e59919d4e59919d4ffffffffffffffff000000ff19cce55419cce554e59919d4000000ffffffffffffffffffe5337f5519cce55419cce554",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 1,
+        "error": "unrecognized option '-read'",
+        "outputs": {}
+      }
+    },
+    {
+      "name": "read/16/plain",
+      "args": [
+        "/a16.pam",
+        "/b16.pam",
+        "+append",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6663333199affff199a6666e6667fff199a6666e6667fff1999cccce6655554e66599991999d554e66599991999d554e6663333199affffe6663333199affff199a6666e6667fff1999cccce66555541999cccce6655554e66599991999d554199acccc80000000e6663333199affffe6663333199affffe66533337fff55551999cccce66555541999cccce6655554",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6663333199affff199a6666e6667fff199a6666e6667fff1999cccce6655554e66599991999d554e66599991999d554e6663333199affffe6663333199affff199a6666e6667fff1999cccce66555541999cccce6655554e66599991999d554199acccc80000000e6663333199affffe6663333199affffe66533337fff55551999cccce66555541999cccce6655554",
+          "/out.meta": "362c333b"
+        }
+      }
+    },
+    {
+      "name": "read/16/explicit",
+      "args": [
+        "-read",
+        "/a16.pam",
+        "-read",
+        "/b16.pam",
+        "+append",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6663333199affff199a6666e6667fff199a6666e6667fff1999cccce6655554e66599991999d554e66599991999d554e6663333199affffe6663333199affff199a6666e6667fff1999cccce66555541999cccce6655554e66599991999d554199acccc80000000e6663333199affffe6663333199affffe66533337fff55551999cccce66555541999cccce6655554",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 1,
+        "error": "unrecognized option '-read'",
+        "outputs": {}
+      }
+    },
+    {
+      "name": "read/16/group",
+      "args": [
+        "/a16.pam",
+        "(",
+        "-read",
+        "/b16.pam",
+        "-negate",
+        ")",
+        "+append",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "e6663333199affff199a6666e6667fff199a6666e6667fffe6663333199aaaab199a6666e6662aab199a6666e6662aabe6663333199affffe6663333199affff199a6666e6667fffe6663333199aaaabe6663333199aaaab199a6666e6662aab199acccc80000000e6663333199affffe6663333199affff199acccc8000aaaae6663333199aaaabe6663333199aaaab",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 1,
+        "error": "unrecognized option '-read'",
+        "outputs": {}
+      }
+    },
+    {
+      "name": "read/16/order",
+      "args": [
+        "/a16.pam",
+        "-color-threshold",
+        "black-white",
+        "-read",
+        "/b16.pam",
+        "+append",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "ffffffffffffffff000000000000ffff000000000000ffff1999cccce6655554e66599991999d554e66599991999d554ffffffffffffffffffffffffffffffff000000000000ffff1999cccce66555541999cccce6655554e66599991999d554000000000000ffffffffffffffffffffffffffffffffffffe66533337fff55551999cccce66555541999cccce6655554",
+          "/out.meta": "362c333b"
+        }
+      },
+      "legacy": {
+        "exitCode": 1,
+        "error": "unrecognized option '-read'",
+        "outputs": {}
+      }
+    },
+    {
+      "name": "validation/empty",
+      "args": [
+        "-color-threshold",
+        "black-white",
+        "/a8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "-write",
+        "RGBA:/out.raw",
+        "-format",
+        "%w,%h;",
+        "info:/out.meta"
+      ],
+      "modern": {
+        "exitCode": 1,
+        "error": "no images found for operation '-color-threshold'",
+        "outputs": {}
+      },
+      "legacy": {
+        "exitCode": 0,
+        "error": "",
+        "outputs": {
+          "/out.raw": "ffffffff000000ff000000ffffffffffffffffff000000ff000000ffffffffffffffffff",
+          "/out.meta": "332c333b"
+        }
+      }
+    }
+  ]
+}

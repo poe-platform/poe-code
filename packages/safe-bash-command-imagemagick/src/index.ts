@@ -15678,7 +15678,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         state.resources.check(parentStack ? [...parentStack, ...stack] : stack);
         yield;
         const t = tokens[i]!;
-        if (!operandsOnly) validateConvertOptionArguments(tokens, i, argumentOffset);
+        if (!operandsOnly) validateConvertOptionArguments(tokens, i, argumentOffset, analysis.legacy);
         if (!operandsOnly && ["-debug", "+debug", "-log", "+log"].includes(t)) {
             analysis.debug.configure(t, t.startsWith("-") ? tokens[++i] : undefined);
             i++;
@@ -18601,8 +18601,9 @@ async function writeStoredDescriptionOutput(stack: StoredImageStack, { path, for
 
 class ConvertSyntaxError extends Error {}
 
-function validateConvertOptionArguments(tokens: readonly string[], index: number, argumentOffset = 0): void {
+function validateConvertOptionArguments(tokens: readonly string[], index: number, argumentOffset = 0, legacy = false): void {
     const token = tokens[index]!;
+    if (legacy && token === "-read") throw new Error("unrecognized option '-read'");
     const count = flagsWithTwoArgs.has(token) ? 2 : flagsWithOneArg.has(token) || token === "-format" || token === "--" ? 1 : 0;
     if (index + count >= tokens.length) throw new ConvertSyntaxError(`missing argument '${token}' at CLI arg ${argumentOffset + index + 1}`);
 }
@@ -18618,10 +18619,10 @@ function hasFinalConvertOption(argv: readonly string[]): boolean {
 
 class ConvertExit extends Error {}
 
-function createConvertAnalysis(composite = false) {
+function createConvertAnalysis(composite = false, legacy = false) {
     let warnings = "";
     return {
-        composite, debug: new MagickDebug(), compositeError: false, text: "", errors: "", progress: "", bytes: [] as Uint8Array[], quiet: false, regardWarnings: false, boundsWarning: false, unknownPropertyWarning: false, pngDefinitionWarning: false,
+        composite, legacy, debug: new MagickDebug(), compositeError: false, text: "", errors: "", progress: "", bytes: [] as Uint8Array[], quiet: false, regardWarnings: false, boundsWarning: false, unknownPropertyWarning: false, pngDefinitionWarning: false,
         get warnings() { return warnings; },
         set warnings(value: string) { if (!this.quiet) warnings = value; }
     };
@@ -18685,18 +18686,18 @@ function* benchmarkConvert(argv: readonly string[]): Generator<readonly string[]
     return combineConvertOutput({ exitCode: result.exitCode, stdout: "", stderr: `  Performance[1]: ${iterations}i ${(iterations / seconds).toFixed(3)}ips ${seconds.toFixed(6)}s\n` }, analysis);
 }
 
-function* runConvertCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal, composite = false): Generator<void, ImageMagickCliResult, void> {
+function* runConvertCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal, composite = false, legacy = false): Generator<void, ImageMagickCliResult, void> {
     if (argv[0] === "-bench") {
         const benchmark = benchmarkConvert(argv);
         let next = benchmark.next();
         while (!next.done) {
             signal?.throwIfAborted();
             yield;
-            next = benchmark.next(yield* runConvertCliSteps(next.value, files, stdinBytes, signal, composite));
+            next = benchmark.next(yield* runConvertCliSteps(next.value, files, stdinBytes, signal, composite, legacy));
         }
         return next.value;
     }
-    const analysis = createConvertAnalysis(composite);
+    const analysis = createConvertAnalysis(composite, legacy);
     const result = yield* runConvertCliResultSteps(argv, files, stdinBytes, signal, analysis);
     return combineConvertOutput(result, analysis);
 }
@@ -19329,8 +19330,8 @@ function applyMagickProfile<T extends { readonly app1?: Uint8Array; readonly pho
     return image;
 }
 
-async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, composite = false): Promise<ImageMagickCliResult | undefined> {
-    const analysis = createConvertAnalysis(composite);
+async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, composite = false, legacy = false): Promise<ImageMagickCliResult | undefined> {
+    const analysis = createConvertAnalysis(composite, legacy);
     try {
         const result = await tryConvertFilesResult(argv, input, stdinBytes, signal, analysis);
         return result ? combineConvertOutput(result, analysis) : undefined;
@@ -19342,13 +19343,13 @@ async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput,
 }
 async function tryConvertFilesResult(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, analysis: ReturnType<typeof createConvertAnalysis>): Promise<ImageMagickCliResult | undefined> {
     if (argv.length === 0 || argv.length === 1 && ["-usage", "-help", "--help", "-h"].includes(argv[0]!) || argv.length <= 2 && argv[0] === "-list") {
-        return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite), signal);
+        return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite, analysis.legacy), signal);
     }
     const outSpec = argv.at(-1) ?? "";
     const optionArgs = argv.slice(0, argv.indexOf("--") < 0 ? argv.length : argv.indexOf("--"));
     if (!outSpec || optionArgs.some(token => ["--help", "-help", "-h", "--version", "-version"].includes(token))) {
         await probeImageArguments(argv, input, stdinBytes, signal);
-        return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite), signal);
+        return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite, analysis.legacy), signal);
     }
     await yieldTurn(signal);
     let state = createDefaultState();
@@ -19379,7 +19380,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         if (i && i % 64 === 0) await yieldTurn(signal);
         const token = tokens[i]!;
         if (!operandsOnly) {
-            try { validateConvertOptionArguments(tokens, i); }
+            try { validateConvertOptionArguments(tokens, i, 0, analysis.legacy); }
             catch (error) { stackStep(async () => { throw error; }); break; }
         }
         if (!operandsOnly && ["-debug", "+debug", "-log", "+log"].includes(token)) {
@@ -23328,18 +23329,18 @@ function legacyConvertArguments(argv: readonly string[]): readonly string[] {
 }
 
 export async function runConvertCli(argv: readonly string[], files: Map<string, Uint8Array> | ConvertFileInput, stdinBytes?: Uint8Array, signal?: AbortSignal): Promise<ImageMagickCliResult> {
-    return runConversionCli(legacyConvertArguments(argv), files, stdinBytes, signal);
+    return runConversionCli(legacyConvertArguments(argv), files, stdinBytes, signal, true);
 }
 
-async function runConversionCli(argv: readonly string[], files: Map<string, Uint8Array> | ConvertFileInput, stdinBytes?: Uint8Array, signal?: AbortSignal): Promise<ImageMagickCliResult> {
-    if (files instanceof Map) return drainSteps(runConvertCliSteps(argv, files, stdinBytes, signal), signal);
+async function runConversionCli(argv: readonly string[], files: Map<string, Uint8Array> | ConvertFileInput, stdinBytes?: Uint8Array, signal?: AbortSignal, legacy = false): Promise<ImageMagickCliResult> {
+    if (files instanceof Map) return drainSteps(runConvertCliSteps(argv, files, stdinBytes, signal, false, legacy), signal);
     const active = signal ?? new AbortController().signal;
     if (argv[0] === "-bench") {
         const benchmark = benchmarkConvert(argv);
         let next = benchmark.next();
         while (!next.done) {
             await yieldTurn(active);
-            next = benchmark.next(await runConversionCli(next.value, files, stdinBytes, active));
+            next = benchmark.next(await runConversionCli(next.value, files, stdinBytes, active, legacy));
         }
         if (files.stderr && next.value.stderr) {
             await writeIdentifyText(files.stderr, next.value.stderr, active);
@@ -23347,13 +23348,13 @@ async function runConversionCli(argv: readonly string[], files: Map<string, Uint
         }
         return next.value;
     }
-    const retained = await tryConvertFiles(argv, files, stdinBytes, active);
-    if (!retained) return runBufferedImageFiles(argv, files, runConversionCli, stdinBytes, active);
+    const retained = await tryConvertFiles(argv, files, stdinBytes, active, false, legacy);
+    if (!retained) return runBufferedImageFiles(argv, files, (args, buffered, bytes, signal) => runConversionCli(args, buffered, bytes, signal, legacy), stdinBytes, active);
     if (files.stderr && retained.stderr) { await writeIdentifyText(files.stderr, retained.stderr, active); return { ...retained, stderr: "" }; }
     return retained;
 }
 export function runConvertCliSync(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal): ImageMagickCliResult {
-    const steps = runConvertCliSteps(legacyConvertArguments(argv), files, stdinBytes, signal);
+    const steps = runConvertCliSteps(legacyConvertArguments(argv), files, stdinBytes, signal, false, true);
     let next = steps.next();
     while (!next.done) {
         next = steps.next();
@@ -27577,7 +27578,7 @@ function* runMagickCliSteps(argv: readonly string[], files: Map<string, Uint8Arr
         return (yield* runCompareCliSteps(argv.slice(1), files, stdinBytes, signal));
     }
     if (sub === "convert") {
-        return (yield* runConvertCliSteps(legacyConvertArguments(argv.slice(1)), files, stdinBytes, signal));
+        return (yield* runConvertCliSteps(legacyConvertArguments(argv.slice(1)), files, stdinBytes, signal, false, true));
     }
     return (yield* runConvertCliSteps(argv, files, stdinBytes, signal));
 }

@@ -43,6 +43,8 @@ export interface ParsedH264Sps {
   readonly maxNumReorderFrames?: number | undefined;
   readonly colorRange?: string | undefined;
   readonly colorSpace?: string | undefined;
+  readonly colorPrimaries?: string | undefined;
+  readonly colorTransfer?: string | undefined;
   readonly chromaLocation?: string | undefined;
   readonly fieldOrder: "progressive" | "unknown";
   readonly pictureTiming?: { readonly delayBits: number } | undefined;
@@ -215,6 +217,8 @@ export function parseH264Sps(nalu: Uint8Array): ParsedH264Sps {
   let maxNumReorderFrames: number | undefined;
   let colorRange: string | undefined;
   let colorSpace: string | undefined;
+  let colorPrimaries: string | undefined;
+  let colorTransfer: string | undefined;
   let chromaLocation: string | undefined = "left";
   let pictureTiming: ParsedH264Sps["pictureTiming"];
 
@@ -239,7 +243,8 @@ export function parseH264Sps(nalu: Uint8Array): ParsedH264Sps {
       colorRange = bits.readBit() ? 'pc' : 'tv';
       const colourDescriptionPresent = bits.readBit();
       if (colourDescriptionPresent) {
-        bits.readBits(16); // colour_primaries, transfer_characteristics
+        colorPrimaries = COLOR_PRIMARIES[bits.readBits(8)];
+        colorTransfer = COLOR_TRANSFERS[bits.readBits(8)];
         colorSpace = H264_COLOR_SPACES[bits.readBits(8)];
       }
     }
@@ -328,6 +333,8 @@ export function parseH264Sps(nalu: Uint8Array): ParsedH264Sps {
     maxNumReorderFrames,
     colorRange,
     colorSpace,
+    colorPrimaries,
+    colorTransfer,
     fieldOrder: frameMbsOnlyFlag ? "progressive" : "unknown",
     pictureTiming
   };

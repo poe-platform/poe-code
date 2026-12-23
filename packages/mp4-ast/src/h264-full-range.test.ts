@@ -25,8 +25,8 @@ for (const reader of ["resident", "source"]) {
         assert.equal(stream.codec_name, "h264");
         assert.equal(stream.width, 4);
         assert.equal(stream.height, 2);
-        assert.equal(stream.color_range, color === "nclxLimited" ? "tv" : "pc");
-        assert.equal(stream.pix_fmt, color === "nclxLimited" ? "yuv444p" : "yuvj444p");
+        assert.equal(stream.color_range, "pc");
+        assert.equal(stream.pix_fmt, "yuvj444p");
       }
     });
   }

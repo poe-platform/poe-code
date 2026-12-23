@@ -93,6 +93,7 @@ export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataC
         metadata.fieldOrder = sps.fieldOrder;
         if (sps.pictureTiming) metadata.h264PictureTiming = { ...sps.pictureTiming, nalLengthSize: child.nalLengthSize };
         metadata.colorRange = sps.colorRange; metadata.colorSpace = sps.colorSpace;
+        metadata.colorPrimaries = sps.colorPrimaries; metadata.colorTransfer = sps.colorTransfer;
         metadata.profile = sps.profileName; metadata.width = sps.width || metadata.width; metadata.height = sps.height || metadata.height;
         metadata.pixFmt = sps.pixFmt; metadata.sarWidth = sps.sarWidth; metadata.sarHeight = sps.sarHeight;
       }
@@ -155,14 +156,17 @@ export function finishCodecMetadata(state: CodecEntryState): Mp4CodecMetadata {
   if (state.kind === 'video') {
     const aliases: Record<string,string> = { avc1:'h264',avc3:'h264',hvc1:'hevc',hev1:'hevc',av01:'av1',vp08:'vp8',vp09:'vp9',jpeg:'mjpeg',mjpa:'mjpeg',mp4v:'mpeg4','png ':'png','raw ':'rawvideo' };
     metadata.codecName = aliases[format] ?? metadata.codecName;
-    // Apply container color after codec children, regardless of box order.
+    // Container color fills unspecified codec fields, regardless of box order.
     if (state.colr) {
       const reader = new BinaryReader(state.colr);
       const type = reader.readFourCC();
-      metadata.colorPrimaries = COLOR_PRIMARIES[reader.readU16BE()];
-      metadata.colorTransfer = COLOR_TRANSFERS[reader.readU16BE()];
-      metadata.colorSpace = H264_COLOR_SPACES[reader.readU16BE()];
-      if (type === 'nclx') metadata.colorRange = reader.readU8() & 0x80 ? 'pc' : 'tv';
+      const primaries = COLOR_PRIMARIES[reader.readU16BE()];
+      const transfer = COLOR_TRANSFERS[reader.readU16BE()];
+      const space = H264_COLOR_SPACES[reader.readU16BE()];
+      metadata.colorPrimaries ??= primaries;
+      metadata.colorTransfer ??= transfer;
+      metadata.colorSpace ??= space;
+      if (type === 'nclx') metadata.colorRange ??= reader.readU8() & 0x80 ? 'pc' : 'tv';
     }
     if (metadata.codecName === 'h264' && metadata.colorRange === 'pc' && metadata.pixFmt)
       metadata.pixFmt = ({ yuv420p: 'yuvj420p', yuv422p: 'yuvj422p', yuv444p: 'yuvj444p' } as Record<string, string>)[metadata.pixFmt] ?? metadata.pixFmt;

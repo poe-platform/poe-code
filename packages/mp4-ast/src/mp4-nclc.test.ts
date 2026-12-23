@@ -69,6 +69,6 @@ for (const colorRange of ["tv", "pc"] as const) {
     state.metadata.colorSpace = "bt2020nc";
     const metadata = finishCodecMetadata(state);
     assert.equal(metadata.colorRange, colorRange);
-    assert.equal(metadata.colorSpace, "bt709");
+    assert.equal(metadata.colorSpace, "bt2020nc");
   });
 }

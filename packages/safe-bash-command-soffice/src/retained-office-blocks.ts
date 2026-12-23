@@ -155,6 +155,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly directions: IntegerTable;
   private readonly textAlignments: IntegerTable;
   private readonly widows: IntegerTable;
+  private readonly unsnapped: IntegerTable;
   private readonly suppressedLineNumbers: IntegerTable;
   private readonly keptLines: IntegerTable;
   private readonly keeps: IntegerTable;
@@ -205,6 +206,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.directions = new IntegerTable(storage);
     this.textAlignments = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
+    this.unsnapped = new IntegerTable(storage);
     this.suppressedLineNumbers = new IntegerTable(storage);
     this.images = new IntegerTable(storage);
     this.cellImages = new IntegerTable(storage);
@@ -506,6 +508,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async keepLines(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptLines.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async setUnsnapped(first: number, end: number): Promise<void> {
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.unsnapped.set(BigInt(index), 1n);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async snapToGrid(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.unsnapped.get(BigInt(snapshot.firstBlock + index)) !== 1n;
   }
   async setSuppressLineNumbers(first: number, end: number): Promise<void> {
     for (let index = first; index < end; index++) {
@@ -887,7 +899,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return width ? {width, height: Number(await this.notesPageSizes.get(BigInt(key + 1))) / 20} : undefined;
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
-    const key = (snapshot.firstBlock + index) * 16;
+    const key = (snapshot.firstBlock + index) * 18;
     // ODT's selected layout retains MM100 precision rather than passing through twips.
     const size: DocxPageSize = {...this.odtPageDimensions ?? {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20}};
     if (await this.pageSizes.get(BigInt(key + 2))) {
@@ -900,6 +912,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (sectionType) size.sectionType = sectionType === 3n ? "continuous" : sectionType === 2n ? "evenPage" : "oddPage";
     const orientation = await this.pageSizes.get(BigInt(key + 10));
     if (orientation) size.orientation = orientation === 2n ? "landscape" : "portrait";
+    const pitch = Number(await this.pageSizes.get(BigInt(key + 16)));
+    if (pitch) size.lineGrid = {pitch: pitch / 20, lines: Number(await this.pageSizes.get(BigInt(key + 17)))};
     const lineNumberDistance = await this.pageSizes.get(BigInt(key + 12));
     if (lineNumberDistance) {
       const restart = await this.pageSizes.get(BigInt(key + 15));
@@ -932,23 +946,27 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       this.pageNumberStart = undefined;
     }
     for (const [offset, value] of [kind, first, length, columns].entries()) await this.blocks.set(BigInt(this.count * 4 + offset), BigInt(value));
-    await this.pageSizes.set(BigInt(this.count * 16), BigInt(Math.round(this.pageSize.width * 20)));
-    await this.pageSizes.set(BigInt(this.count * 16 + 1), BigInt(Math.round(this.pageSize.height * 20)));
+    await this.pageSizes.set(BigInt(this.count * 18), BigInt(Math.round(this.pageSize.width * 20)));
+    await this.pageSizes.set(BigInt(this.count * 18 + 1), BigInt(Math.round(this.pageSize.height * 20)));
     if (this.pageSize.margins) {
       const {docxMarginNames} = await import("./docx-page-size.js");
-      await this.pageSizes.set(BigInt(this.count * 16 + 2), 1n);
+      await this.pageSizes.set(BigInt(this.count * 18 + 2), 1n);
       for (const [offset, name] of docxMarginNames.entries())
-        await this.pageSizes.set(BigInt(this.count * 16 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
+        await this.pageSizes.set(BigInt(this.count * 18 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
     }
-    await this.pageSizes.set(BigInt(this.count * 16 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
+    await this.pageSizes.set(BigInt(this.count * 18 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
     if (this.pageSize.orientation)
-      await this.pageSizes.set(BigInt(this.count * 16 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
-    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 16 + 11), this.pageSize.sectionType === "continuous" ? 3n : this.pageSize.sectionType === "evenPage" ? 2n : 1n);
+      await this.pageSizes.set(BigInt(this.count * 18 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
+    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 18 + 11), this.pageSize.sectionType === "continuous" ? 3n : this.pageSize.sectionType === "evenPage" ? 2n : 1n);
+    if (this.pageSize.lineGrid) {
+      await this.pageSizes.set(BigInt(this.count * 18 + 16), BigInt(Math.round(this.pageSize.lineGrid.pitch * 20)));
+      await this.pageSizes.set(BigInt(this.count * 18 + 17), BigInt(this.pageSize.lineGrid.lines));
+    }
     if (this.pageSize.lineNumbering) {
-      await this.pageSizes.set(BigInt(this.count * 16 + 12), BigInt(Math.round(this.pageSize.lineNumbering.distance * 20)) + 1n);
-      await this.pageSizes.set(BigInt(this.count * 16 + 13), BigInt(this.pageSize.lineNumbering.interval));
-      await this.pageSizes.set(BigInt(this.count * 16 + 14), BigInt(this.pageSize.lineNumbering.start));
-      if (this.pageSize.lineNumbering.restart !== "newPage") await this.pageSizes.set(BigInt(this.count * 16 + 15), this.pageSize.lineNumbering.restart === "newSection" ? 2n : 1n);
+      await this.pageSizes.set(BigInt(this.count * 18 + 12), BigInt(Math.round(this.pageSize.lineNumbering.distance * 20)) + 1n);
+      await this.pageSizes.set(BigInt(this.count * 18 + 13), BigInt(this.pageSize.lineNumbering.interval));
+      await this.pageSizes.set(BigInt(this.count * 18 + 14), BigInt(this.pageSize.lineNumbering.start));
+      if (this.pageSize.lineNumbering.restart !== "newPage") await this.pageSizes.set(BigInt(this.count * 18 + 15), this.pageSize.lineNumbering.restart === "newSection" ? 2n : 1n);
     }
     this.count++;
   }

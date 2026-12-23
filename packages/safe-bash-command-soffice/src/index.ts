@@ -1,6 +1,7 @@
 import {rtfDocxSection} from "./rtf-docx-section.js";
 import {rtfColumns} from "./rtf-columns.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, rtfDocxStyleMetadata, type RtfStyle} from "./rtf-styles.js";
+import { docxGridBody, docxGridLine } from "./docx-line-grid.js";
 import {rtfRevisionDate, rtfRevisionAttributes, type RtfRevision} from "./rtf-revisions.js";
 import {rtfListDefinition, rtfListMetadata, type RtfList} from "./rtf-lists.js";
 import {RtfDocxComments} from "./rtf-docx-comments.js";
@@ -1491,6 +1492,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         const first = paragraphs.find(block => block.text);
         if (first) first.outline = {level, title: paragraphs.map(block => block.text ?? "").join(" ")};
       }
+      if (properties?.snapToGrid === false)
+        for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.snapToGrid = false;
       if (properties?.suppressLineNumbers)
         for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.suppressLineNumbers = true;
       if (keepNext && [undefined, "1", "true", "on"].includes(attribute(keepNext, "val")))
@@ -1855,6 +1858,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let currentSize: DocxPageSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
+  docxGridBody(layout, currentSize.lineGrid);
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   const pictureOpacity = (opacity: number | undefined) => {
@@ -1880,6 +1884,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     pageSections[doc.pageCount] = sectionIndex;
     sectionPages[doc.pageCount] = doc.pageCount + 2 - sectionStart;
     layout = docxStoryLayout(width, height, stories, doc.pageCount + 1, storyPageCount, number, currentSize.margins, doc.pageCount + 2 - sectionStart, pageNumberFormat);
+    docxGridBody(layout, currentSize.lineGrid);
     columnTop = layout.top; columnBottom = layout.top;
     const page = doc.addPage([width, height]);
     // Writer's full-page fill starts one twip left/up; PDF y runs upward.
@@ -2101,7 +2106,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   };
 
   const ensureSpace = (needed: number) => {
-    if (y - needed < layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0)) {
+    const remaining = y - needed - layout.bottom - (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
+    if (currentSize.lineGrid ? Math.round(remaining * 20) < 0 : remaining < 0) {
       columnBottom = Math.min(columnBottom, y);
       if (column + 1 < (stories?.columnCount ?? 1)) { finishNotes(); column++; }
       else { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); column = 0; }
@@ -2170,6 +2176,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   currentSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
   layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
+  docxGridBody(layout, currentSize.lineGrid);
   y = layout.top; columnTop = layout.top; columnBottom = layout.top;
   for (let blockIndex = measuring ? blocks.length - 1 : 0; measuring ? blockIndex >= 0 : blockIndex < blocks.length; blockIndex += measuring ? -1 : 1) {
     const block = blocks[blockIndex]!;
@@ -2191,7 +2198,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       currentSize = size;
       ({width, height} = size);
-      if (measuring) layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1, currentSize.margins, 1, pageNumberFormat);
+      if (measuring) { layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1, currentSize.margins, 1, pageNumberFormat); docxGridBody(layout, currentSize.lineGrid); }
       else { page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
 
@@ -2235,6 +2242,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!measuring && size.lineNumbering?.restart === "newSection") lineNumber = size.lineNumbering.start;
       stories = storySections?.[sectionIndex];
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
+      docxGridBody(layout, currentSize.lineGrid);
       y = atTop || measuring ? layout.top : bottom;
       columnTop = y; columnBottom = y; column = 0;
       if (previousColumns !== undefined || stories?.columnGap !== undefined) { previousAfter = 0; previousLeading = 0; }
@@ -2261,6 +2269,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       pageNumbers[doc.pageCount - 1] = doc.pageCount + pageNumberOffset;
       pageNumberFormats[doc.pageCount - 1] = pageNumberFormat;
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, doc.pageCount + 1 - sectionStart, pageNumberFormat);
+      docxGridBody(layout, currentSize.lineGrid);
       if (atTop) y = layout.top;
     }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") continue;
@@ -2272,6 +2281,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       stories = {...stories, columnCount: 1};
       delete stories.columnGap; delete stories.columnSeparator;
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, doc.pageCount + 1 - sectionStart, pageNumberFormat);
+      docxGridBody(layout, currentSize.lineGrid);
     }
     if (!measuring && block.endnoteSeparator) {
       y += previousAfter + previousLeading - block.endnoteSeparator;
@@ -2294,7 +2304,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
     if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
-      const spacingRule = block.lineSpacing;
+      const grid = !block.pagePosition && block.snapToGrid !== false ? currentSize.lineGrid : undefined;
+      const spacingRule = grid ? undefined : block.lineSpacing;
       const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
       const text = block.text ?? "";
       const styles = rtf ? [] as NonNullable<typeof block.styles> : block.styles ?? [];
@@ -2936,6 +2947,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
         const leadingHeight = Math.max(graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural, blankHeight);
+        const gridLine = grid ? docxGridLine(natural, ascent, grid.pitch, block.lineSpacing, lineIndex === 0) : undefined;
+        if (gridLine) {
+          natural = gridLine.height; ascent = gridLine.ascent; descent = natural - ascent + ascentOffset;
+        }
         const compressed = (writerPageGeometry || block.propLineSpacingShrinksFirstLine) && bodyFit ? docxCompressedLineMetrics(natural, leadingHeight, spacingRule, lineIndex === 0) : undefined;
         if (compressed) {
           natural = compressed.height;
@@ -2944,10 +2959,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         // Page layouts anchor the line independently of the semantic heading size.
         const extraAbove = ascent - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
-        const leading = !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+        const leading = gridLine ? gridLine.advance - natural : !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
         // Inter-line leading uses text portions; the next paragraph still uses
         // the final line's combined font box for its upper spacing.
-        const advance = compressed ? compressed.height : spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
+        const advance = gridLine ? gridLine.advance : compressed ? compressed.height : spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
@@ -4500,7 +4515,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.width,
             stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
         }
-        previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
+        previousLeading = grid || spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset;
       }
       finishJoinedLink();

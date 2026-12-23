@@ -1,3 +1,4 @@
+import { docxLineGrid } from "./docx-line-grid.js";
 import { docxStoryMargin, type DocxStories } from "./docx-stories.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
@@ -39,6 +40,7 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
 }
 
 export interface DocxPageSize {
+  lineGrid?: {pitch: number; lines: number} | undefined;
   sectionIndex?: number;
   sectionType?: "continuous" | "oddPage" | "evenPage";
   width: number;
@@ -105,6 +107,8 @@ export function docxPageSizes(document: XmlElement) {
       size = {margins, width: docxPageDimension(attribute("w"), 612), height: docxPageDimension(attribute("h"), 792),
         pageNumberStart: docxPageNumberStart(numbering?.attributes.find(entry => entry.localName === "start")?.value),
         pageNumberFormat: numbering?.attributes.find(entry => entry.localName === "fmt")?.value ?? "decimal"};
+      const grid = section.children.find(child => child.localName === "docGrid");
+      size.lineGrid = docxLineGrid(grid?.attributes.find(entry => entry.localName === "type")?.value, grid?.attributes.find(entry => entry.localName === "linePitch")?.value, size);
       const lineNumbering = section.children.find(child => child.localName === "lnNumType");
       if (lineNumbering) size.lineNumbering = docxLineNumbering(Object.fromEntries(lineNumbering.attributes.map(entry => [entry.localName, entry.value])));
       const type = section.children.find(child => child.localName === "type")?.attributes.find(entry => entry.localName === "val")?.value;

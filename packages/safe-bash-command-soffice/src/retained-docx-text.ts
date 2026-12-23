@@ -58,6 +58,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxInlineImageMargins } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
+import { docxLineGrid } from "./docx-line-grid.js";
 import { docxLineNumbering, docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
 import { DocxNumbering, formatCounter } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
@@ -1630,6 +1631,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         attributes[name] = value;
       }
       dimensions.lineNumbering = docxLineNumbering(attributes);
+    }
+    if (section) for await (const grid of xml.elements(section.open + 1, section.end, ["docGrid"], true)) {
+      const attributes: Record<string, string> = {};
+      for (const name of ["type", "linePitch"]) {
+        if (name === "linePitch" && attributes.type !== "lines") break;
+        const range = await xml.attribute(grid, name);
+        if (!range) continue;
+        if (range.length > 64) throw new Error("Invalid DOCX line grid pitch");
+        let value = "";
+        for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+        attributes[name] = value;
+      }
+      dimensions.lineGrid = docxLineGrid(attributes.type, attributes.linePitch, dimensions);
     }
     dimensions.sectionIndex = sectionIndex;
     return dimensions;
@@ -4099,6 +4113,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setOutline(firstBlock!, documentBlocks.snapshot().count, Number(await outlineLevels?.get(BigInt(block.first)) ?? 0n));
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
+        if (documentBlocks && await paragraphProperties?.unsnapped.get(BigInt(block.first)))
+          await documentBlocks.setUnsnapped(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && await paragraphProperties?.suppressedLineNumbers.get(BigInt(block.first)))
           await documentBlocks.setSuppressLineNumbers(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && await paragraphProperties?.widows.get(BigInt(block.first)))

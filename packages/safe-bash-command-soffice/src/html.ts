@@ -69,6 +69,7 @@ export interface DocBlock {
   propLineSpacingShrinksFirstLine?: boolean;
   addExternalLeading?: boolean;
   suppressLineNumbers?: boolean;
+  snapToGrid?: boolean;
   keepLines?: boolean | undefined;
   pageBreakBefore?: boolean;
   keepNext?: boolean;

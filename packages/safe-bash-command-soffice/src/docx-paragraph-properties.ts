@@ -78,6 +78,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   const defaults = property(child(child(root, "docDefaults"), "pPrDefault"));
   const defaultKeepLines = property(child(child(root, "docDefaults"), "pPrDefault"), "keepLines");
   const defaultContextualSpacing = property(child(child(root, "docDefaults"), "pPrDefault"), "contextualSpacing");
+  const defaultSnapToGrid = property(child(child(root, "docDefaults"), "pPrDefault"), "snapToGrid");
   const defaultSuppressLineNumbers = property(child(child(root, "docDefaults"), "pPrDefault"), "suppressLineNumbers");
   const defaultRtl = property(child(child(root, "docDefaults"), "pPrDefault"), "bidi");
   const defaultTextAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"), "textAlignment");
@@ -98,7 +99,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
         type === "nextColumn" && Number(attribute(child(section, "cols"), "num") ?? 1) === 1)) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; keepLines: boolean | undefined; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; textAlignment: DocxTextAlignment | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]; shading: XmlElement | undefined} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; keepLines: boolean | undefined; suppressLineNumbers: boolean; snapToGrid: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; textAlignment: DocxTextAlignment | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]; shading: XmlElement | undefined} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(child(child(paragraph, "pPr"), "tabs")?.children, stops);
     let enabled = property(paragraph);
@@ -106,6 +107,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     let shading = child(child(paragraph, "pPr"), "shd");
     let contextualSpacing = property(paragraph, "contextualSpacing");
     let rtl = property(paragraph, "bidi");
+    let snapToGrid = property(paragraph, "snapToGrid");
     let suppressLineNumbers = property(paragraph, "suppressLineNumbers");
     const directAlignment = justification(paragraph);
     let textAlignment = justification(paragraph, "textAlignment");
@@ -126,6 +128,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       shading ??= child(child(style, "pPr"), "shd");
       contextualSpacing ??= property(style, "contextualSpacing");
       rtl ??= property(style, "bidi");
+      snapToGrid ??= property(style, "snapToGrid");
       suppressLineNumbers ??= property(style, "suppressLineNumbers");
       alignment ??= justification(style);
       textAlignment ??= justification(style, "textAlignment");
@@ -170,6 +173,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       direction: rtl ? "rtl" : "ltr",
       shading: shading ?? child(child(defaultTabs, "pPr"), "shd"),
       keepLines: keepLines ?? defaultKeepLines,
+      snapToGrid: snapToGrid ?? defaultSnapToGrid ?? true,
       suppressLineNumbers: suppressLineNumbers ?? defaultSuppressLineNumbers ?? false,
       spacing: spaces,
       context: {style: styleIdentity, enabled: contextualSpacing ?? defaultContextualSpacing ?? false},

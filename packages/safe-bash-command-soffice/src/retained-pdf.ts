@@ -1,4 +1,5 @@
 import {docxTextAlignmentRise} from "./docx-text-alignment.js";
+import { docxGridBody, docxGridLine } from "./docx-line-grid.js";
 import {dropCapCharacters, retainDropCap} from "./retained-drop-cap.js";
 import {pictureContourIntervals} from "./odt-picture-contour.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
@@ -157,6 +158,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let pageNumber = initialPageNumber, lineNumber = initialSize.lineNumbering?.start ?? 0;
   let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
+  docxGridBody(layout, currentSize.lineGrid);
   let {contentWidth, left} = layout;
   const footnoteNumbers = text.renumberFootnotes ? new IntegerTable(storage) : undefined;
   let changedFootnotes = false, pageFootnoteCount = 0;
@@ -432,6 +434,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
     await pdf.finishPage((snapshot.count ? await text.notesPageSizeAt?.(snapshot, pageBlock) : undefined) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+    docxGridBody(layout, currentSize.lineGrid);
     ({contentWidth, left} = layout);
     y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
     if (currentSize.lineNumbering?.restart === "newPage") lineNumber = 0;
@@ -464,6 +467,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   pageNumber = initialPageNumber;
   pageNumberFormat = initialPageNumberFormat;
   layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+  docxGridBody(layout, currentSize.lineGrid);
   ({contentWidth, left} = layout);
   y = layout.top; columnTop = layout.top; columnBottom = layout.top;
   let paragraphPictures = -1;
@@ -480,6 +484,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       currentSize = dimensions;
       ({width, height} = dimensions);
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+      docxGridBody(layout, currentSize.lineGrid);
       ({contentWidth, left} = layout);
       y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
     }
@@ -516,6 +521,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
       pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);
+      docxGridBody(layout, currentSize.lineGrid);
       ({contentWidth, left} = layout);
       y = atTop || measuring ? layout.top : bottom;
       columnTop = y; columnBottom = y; column = 0;
@@ -542,6 +548,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       pageNumber = numberStart ?? pageNumber;
       pageNumberFormat = numberFormat ?? pageNumberFormat;
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+      docxGridBody(layout, currentSize.lineGrid);
       ({contentWidth, left} = layout);
       if (atTop) y = layout.top;
     }
@@ -644,6 +651,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       stories = {...stories, columnCount: 1};
       delete stories.columnGap; delete stories.columnSeparator;
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+      docxGridBody(layout, currentSize.lineGrid);
       ({contentWidth, left} = layout);
     }
     if (!measuring && endnoteSeparator) {
@@ -1740,7 +1748,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const mathAscent = bidi?.textAscent ? bidi.mathAscent : textAscent;
     const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
-    const spacingRule = await text.lineSpacing?.(snapshot, block);
+    const authoredSpacing = await text.lineSpacing?.(snapshot, block);
+    const grid = !frame && await text.snapToGrid?.(snapshot, block) !== false ? currentSize.lineGrid : undefined;
+    const spacingRule = grid ? undefined : authoredSpacing;
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
@@ -2504,6 +2514,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (!frame) natural = Math.max(natural, ascent - ascentOffset + descent);
       if ((ascent !== baselineInset || descent !== size * 0.25) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const leadingHeight = Math.max(bodyFit && !hasImage ? textHeight : natural, blankHeight);
+      const gridLine = grid ? docxGridLine(natural, ascent, grid.pitch, authoredSpacing, firstLine) : undefined;
+      if (gridLine) {
+        natural = gridLine.height; ascent = gridLine.ascent; descent = natural - ascent + ascentOffset;
+      }
       const compressed = (text.writerPageGeometry || text.propLineSpacingShrinksFirstLine) && bodyFit ? docxCompressedLineMetrics(natural, leadingHeight, spacingRule, firstLine) : undefined;
       if (compressed) {
         natural = compressed.height;
@@ -2511,10 +2525,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         descent = natural - ascent;
       }
       const extraAbove = ascent - baselineInset;
-      const leading = spacingRule?.rule === "leading" ? spacingRule.line / 20 : !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+      const leading = gridLine ? gridLine.advance - natural : spacingRule?.rule === "leading" ? spacingRule.line / 20 : !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
       // Writer's inter-line leading uses the tallest portion, while spacing to
       // the next paragraph still uses the final line's combined font box.
-      const advance = compressed ? compressed.height : spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
+      const advance = gridLine ? gridLine.advance : compressed ? compressed.height : spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
         : frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
       if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
@@ -4651,7 +4665,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${borderRight} ${borderY} l\nS\nQ\n`);
       }
-      previousLeading = spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
+      previousLeading = grid || spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
       if (sameRow) {
         y = wrappedRow!.y;

@@ -1282,10 +1282,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph"/>`);
         await paragraphStyles.set(spacing.context.style, 1n);
       }
+      const textAlignment = await document.textAlignment(snapshot, block);
       const justified = alignment === "both" || alignment === "distribute";
       // Writer imports body auto spacing via rounded hundredths of a millimetre
       // (127/72 per twip), then truncates its ratio to the converted single line (423).
       const properties = `${!bodyStarted ? pageNumber : sectionMaster ? ' style:page-number="auto"' : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
+        (textAlignment ? ` style:vertical-align="${textAlignment === "center" ? "middle" : textAlignment}"` : "") +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.context ? ` style:contextual-spacing="${spacing.context.enabled}"` : "") +

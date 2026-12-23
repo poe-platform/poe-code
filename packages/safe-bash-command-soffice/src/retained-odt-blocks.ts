@@ -1747,7 +1747,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
   }
+  let pageSection = Number(await sections?.get(0n) ?? 0n);
   for await (const element of elements()) {
+    delete blocks.pageSize.sectionType;
     const section = await sections?.get(BigInt(element.name.start));
     if (section !== undefined) blocks.pageSize.sectionIndex = Number(section);
     const tag = await index.name(element.name);
@@ -1852,6 +1854,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       continue;
     }
     const properties = await (endnotesStarted ? noteParagraphProperties! : paragraphProperties)(element);
+    if (!presentation && properties.sectionType) {
+      const stories = await blocks.sectionStories(blocks.pageSize.sectionIndex ?? 0);
+      blocks.pageSize = {...blocks.pageSize, sectionIndex: ++pageSection, sectionType: properties.sectionType};
+      if (stories) await blocks.setSectionStories(pageSection, stories);
+    }
     if (!presentation && properties.breakBefore && blocks.snapshot().count) await blocks.addPageBreak(true);
     firstParagraph = lastParagraph = undefined;
     let first = element.open + 1;

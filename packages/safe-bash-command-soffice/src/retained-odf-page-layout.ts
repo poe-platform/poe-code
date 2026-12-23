@@ -31,6 +31,15 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
     const layoutName = owner ? await key(owner, "page-layout-name") : undefined;
     const layout = layoutName ? await layouts.get(layoutName) : undefined;
     const size: Partial<DocxPageSize> = {};
+    if (layout) for await (const element of styles.elements(layout.position, layout.position + layout.size, ["page-layout"], true)) {
+      const usage = await styles.attribute(element, "page-usage");
+      if (usage && usage.length <= 16) {
+        let value = "";
+        for await (const bytes of styles.xml.value(usage, true)) value += new TextDecoder().decode(bytes);
+        if (value === "right") size.sectionType = "oddPage";
+      }
+      break;
+    }
     let properties: OfficeElement | undefined;
     if (layout) for await (const element of styles.elements(layout.position, layout.position + layout.size, ["page-layout-properties"], true)) {
       properties = element;

@@ -4,13 +4,15 @@ import type { RetainedParagraphBox } from "./retained-blocks.js";
 import { odfBorders } from "./odp-cell-borders.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 
 /** Resolve paragraph alignment, indentation and breaks with style names and cached results in caller storage. */
 export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, noteDefaults?: (name: {position: number; size: number}) => Promise<boolean>) {
   const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
   const boxes = new IntegerTable(storage), lastAlignments = new IntegerTable(storage), keeps = new IntegerTable(storage), keepLines = new IntegerTable(storage), widows = new IntegerTable(storage);
   let defaultBox: RetainedParagraphBox = {borders: {}, padding: {}};
-  const masters = new SpanMap(storage, signal), masterBreaks = new IntegerTable(storage);
+  const pageLayout = styles ? await retainOdfPageLayouts(styles, storage, signal) : undefined;
+  const masterBreaks = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
   let defaultLeft: number | undefined, defaultRight = 0, defaultFirstLine: number | undefined;
   let defaultBackground = 0n, defaultAlignment = 0n, defaultLastAlignment = 0n, defaultBreak = 0n, defaultKeep = 0n, defaultTogether = 0n, defaultWidow = 0n, count = 0;
@@ -69,10 +71,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     }
     return {background, alignment, lastAlignment, pageBreak, keepNext, together, widow, left, right, firstLine, box};
   };
-  if (styles) for await (const master of styles.elements(0, styles.count, ["master-page"], true)) {
-    const name = await key(styles, master, "name");
-    if (name?.size) await masters.set(name, {position: master.first, size: master.end + 1 - master.first});
-  }
   for (const owner of [styles, content]) if (owner) {
     for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
       if (await small(owner, style, "family") !== "paragraph") continue;
@@ -142,7 +140,10 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         // A valid page-style assignment breaks even when break-before is auto.
         if (masterBreak === undefined) {
           const master = await key(owner, style, "master-page-name");
-          if (master?.size) masterBreak = await masters.get(master) ? 1n : 0n;
+          if (master?.size) {
+            const layout = await pageLayout?.(master);
+            masterBreak = layout ? layout.size.sectionType === "oddPage" ? 2n : 1n : 0n;
+          }
         }
         background ??= direct.background;
         value ??= direct.alignment;
@@ -183,6 +184,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {box, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || masterBreak === 1n, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
+    return {box, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
   };
 }

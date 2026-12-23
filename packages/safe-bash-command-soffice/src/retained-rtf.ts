@@ -172,12 +172,14 @@ export class RetainedRtfText {
     const bookmarkNames = new RetainedSpans(storage, signal), bookmarkPoints = new RetainedSpans(storage, signal);
     let firstBookmarkName = 0, firstBookmarkPoint = 0;
     const firstPage = this.page, firstBlock = this.count;
-    let sectionBlock = firstBlock, pageOrientation = 0n;
+    let sectionBlock = firstBlock, pageOrientation = 0n, oddPageSection = false;
     const saveSection = async () => {
-      const at = BigInt(sectionBlock * 3);
+      const at = BigInt(sectionBlock * 5);
       await this.pageSizes.set(at, BigInt(Math.round(pageWidth * 20)));
       await this.pageSizes.set(at + 1n, BigInt(Math.round(pageHeight * 20)));
       await this.pageSizes.set(at + 2n, pageOrientation);
+      await this.pageSizes.set(at + 3n, BigInt(oddPageSection));
+      await this.pageSizes.set(at + 4n, BigInt(firstBlock));
       for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries())
         await this.margins.set(BigInt(sectionBlock * 7 + index), BigInt(Math.round(margins[side] * 20)));
     };
@@ -625,10 +627,12 @@ export class RetainedRtfText {
       else if (step.kind === "section-end") {
         await paragraph(); await saveSection();
         sectionBlock = this.count;
+        oddPageSection = false;
         next = steps.next();
       }
       else if (step.kind === "section-start") {
         tableBlock = undefined;
+        oddPageSection = step.type === "oddPage";
         if (this.count > firstBlock) await paragraph("before");
         next = steps.next();
       }
@@ -890,8 +894,10 @@ export class RetainedRtfText {
     return {id: Number(id), level: Number(await this.lists.get(row + 1n)), number: Number(await this.lists.get(row + 2n)), levels: JSON.parse(json + decoder.decode())};
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
-    const position = Number(await this.storySections.get(BigInt(index * 2)));
+    index = Number(await this.pageSizes.get(BigInt(index * 5 + 4)) ?? BigInt(index));
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
+    if (!size) return this.stories;
+    const position = Number(await this.storySections.get(BigInt(index * 2)));
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
   async endnoteSeparator(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
@@ -940,11 +946,12 @@ export class RetainedRtfText {
   async pageSizeAt(snapshot: RetainedTextSnapshot, index = 0) {
     const section = Number(await this.sectionGeometry.get(BigInt(snapshot.firstBlock + index)) ?? BigInt(snapshot.firstBlock));
     const at = BigInt(section * 7);
-    const size = BigInt(section * 3);
+    const size = BigInt(section * 5);
     const endnote = await this.endnoteBlocks.get(BigInt(snapshot.firstBlock + index));
     const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
     return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
-      sectionIndex: snapshot.firstBlock, orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: endnote ? {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0} : {
+      sectionIndex: section, ...(await this.pageSizes.get(size + 3n) ? {sectionType: "oddPage" as const} : {}),
+      orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: endnote ? {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0} : {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
       header: Number(await this.margins.get(at + 4n)) / 20, footer: Number(await this.margins.get(at + 5n)) / 20

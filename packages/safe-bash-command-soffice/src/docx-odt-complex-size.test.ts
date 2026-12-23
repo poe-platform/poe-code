@@ -25,14 +25,23 @@ function run(value: string, complex?: number, properties = ""): string {
   return `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="DejaVu Sans"/><w:sz w:val="24"/>${complex === undefined ? "" : `<w:szCs w:val="${complex * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
+  const parts = readZipArchiveEntries(output);
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const common = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
+  function inherited(name: string | undefined): string | undefined {
+    const style = common.find(node => node.localName === "style" && attr(node, "name") === name);
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "font-size-complex")) ?? inherited(attr(style, "parent-style-name"));
+  }
   return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     assert.equal(attr(properties, "font-family"), "Arial");
     assert.equal(attr(properties, "font-family-complex"), "DejaVu Sans");
     assert.equal(attr(properties, "font-size"), "12pt");
-    return {text: text(span), complex: attr(properties, "font-size-complex")};
+    const parent = nodes.find(node => node.localName === "span" && node.children.includes(span));
+    return {text: text(span), complex: attr(properties, "font-size-complex") ?? inherited(parent && attr(parent, "style-name"))};
   });
 }
 

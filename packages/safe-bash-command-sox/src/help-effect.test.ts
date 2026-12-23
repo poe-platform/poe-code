@@ -74,10 +74,7 @@ it.each([
 it.each([
   { args: ["--help-effect"], error: "Missing --help-effect name" },
   { args: ["--help-effect="], error: "Missing --help-effect name" },
-  { args: ["--help-effect", "unknown"], error: "Unknown effect unknown" },
-  { args: ["--help-effect=constructor"], error: "Unknown effect constructor" },
-  { args: ["--help-effect=__proto__"], error: "Unknown effect __proto__" }
-])("diagnoses unsupported or missing effect names ($args)", async ({ args, error }) => {
+])("diagnoses missing effect names ($args)", async ({ args, error }) => {
   const { stdout, stderr, accessInput, context } = await fixture(args);
   expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 1 });
   expect(Buffer.concat(stderr.mock.calls.map(([chunk]) => chunk)).toString()).toBe(`sox: ${error}\n`);

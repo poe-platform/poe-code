@@ -424,6 +424,20 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           const option = separator < 0 ? arg : arg.slice(0, separator);
           if (pending.endian !== undefined && ["-x", "-B", "-L", "--endian"].includes(option))
             throw new Error("only one endian option per file is allowed");
+          if (option === "--help-effect" || option === "--help-format") {
+            const name = separator < 0 ? args[index + 1] : arg.slice(separator + 1);
+            const effect = option === "--help-effect";
+            const names = effect ? [...effects.keys()] : [...formatNames];
+            if (name && name !== "all" && !names.includes(effect ? name : name.toLowerCase())) {
+              const bytes = new TextEncoder().encode(
+                `Cannot find ${effect ? "an effect" : "a format"} called \`${name}'.\n` +
+                `${effect ? "EFFECTS" : "AUDIO FILE FORMATS"}: ${names.sort().join(" ")}\n`
+              );
+              if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
+              await writeBytes(context.stdout, bytes, context.signal);
+              return { exitCode: 1 };
+            }
+          }
           if (option === "--help-effect") {
             const name = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!name) throw new Error("Missing --help-effect name");

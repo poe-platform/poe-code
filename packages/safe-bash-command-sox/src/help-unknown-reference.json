@@ -1,0 +1,43 @@
+{
+  "source": "Recorded SoX 14.4.2 unknown-name diagnostics; available names come from the command capabilities.",
+  "cases": [
+    {
+      "args": [
+        "--help-effect",
+        "unknown"
+      ],
+      "message": "Cannot find an effect called `unknown'.",
+      "heading": "EFFECTS:",
+      "exitCode": 1,
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--help-effect=unknown"
+      ],
+      "message": "Cannot find an effect called `unknown'.",
+      "heading": "EFFECTS:",
+      "exitCode": 1,
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--help-format",
+        "unknown"
+      ],
+      "message": "Cannot find a format called `unknown'.",
+      "heading": "AUDIO FILE FORMATS:",
+      "exitCode": 1,
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--help-format=unknown"
+      ],
+      "message": "Cannot find a format called `unknown'.",
+      "heading": "AUDIO FILE FORMATS:",
+      "exitCode": 1,
+      "stderr": ""
+    }
+  ]
+}

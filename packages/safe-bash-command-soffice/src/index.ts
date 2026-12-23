@@ -759,6 +759,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           for (const {paragraph, left, top, width, boundary} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0, width: 1, boundary: undefined}))) {
             if (boundary) {layout.push({left, top, boundary, text: "", styles: []}); continue;}
             if (!paragraph) continue;
+            if (outputFormat === "txt" && paragraphCount) text += "\n";
             paragraphCount++;
             const first = text.length, firstStyle = spans.length;
             const commentAnchors: NonNullable<DocBlock["comments"]> = [];

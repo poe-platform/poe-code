@@ -3731,7 +3731,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } else {
               const above = plainText ? await docxTableAbove(xml, block, cell, cells) : undefined;
               if (cells++) await table.add(tab); else if (rows++) await table.add(newline);
-              await table.add(await text(cell, false, cell, false, true, undefined, above));
+              if (plainText) {
+                let paragraphs = 0;
+                for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) {
+                  if (paragraphs++) await table.add(newline);
+                  await table.add(await text(paragraph, false, paragraph, false, true, undefined, above));
+                }
+              } else await table.add(await text(cell, false, cell, false, true, undefined, above));
             }
           }
           if (documentBlocks) {

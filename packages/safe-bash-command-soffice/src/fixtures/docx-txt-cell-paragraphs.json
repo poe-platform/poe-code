@@ -1,0 +1,38 @@
+[
+  {
+    "name": "table-base",
+    "inputSHA256": "a8604e54ba6e01ed6864c4795933822070b0f19c946d2b7e2380dca548b29f01",
+    "text": "﻿Before\nA1\tB1\nA2\tB2\nAfter\n",
+    "outputSHA256": "456829b4adf313ed52dc6b3948bf2fad7ca0bbdc1de6735dd4e06cd9f4842bbf"
+  },
+  {
+    "name": "table-multi",
+    "inputSHA256": "db7f9d0b04530f55df3ad4ccf100bdab46cb69e613de4c68170749d9fe0ab07b",
+    "text": "﻿Before\nFirst\nSecond\tB1\nA2\tB2\nAfter\n",
+    "outputSHA256": "400ecbc8cbd2a8a1cae3fa8e820e49ccfe78e59583c6c3717476b51a013f09b2"
+  },
+  {
+    "name": "table-empty-paragraph",
+    "inputSHA256": "925c7b477c6c5bb18ab6f86def2fc89cf1f900f3445fb525680307d839d5bd33",
+    "text": "﻿Before\nFirst\n\nSecond\tB1\nA2\tB2\nAfter\n",
+    "outputSHA256": "487ad920059fe621ceb10e493e5f29dffd72590eb03f3a92ebe03233b66a2963"
+  },
+  {
+    "name": "table-hardbreak",
+    "inputSHA256": "6476a730ea0fe770781cd1ffd87c44b05f1d3dd68ed9c491cf735ae9e88f09f9",
+    "text": "﻿Before\nFirst\nSecond\tB1\nA2\tB2\nAfter\n",
+    "outputSHA256": "400ecbc8cbd2a8a1cae3fa8e820e49ccfe78e59583c6c3717476b51a013f09b2"
+  },
+  {
+    "name": "table-hmerge",
+    "inputSHA256": "0dad907276df7f753b54f3aefae2e8ff6fc7338303f8d7f52a5a30cddbeec60c",
+    "text": "﻿Before\nA1\nA2\tB2\nAfter\n",
+    "outputSHA256": "178a646e39505b483f8839c190f62f46910d5d51d5fcd2d38ca0560f08118be9"
+  },
+  {
+    "name": "table-vmerge",
+    "inputSHA256": "d102e7a0d8e5bdb9cab778fc91c92bddc1d411abade5b5ae97c91d08e1aa8581",
+    "text": "﻿Before\nA1\tB1\n\tB2\nAfter\n",
+    "outputSHA256": "d193fe5f5d080250f14cb08639507ee9706b798e3c6c802eaeef5b0277dfdf83"
+  }
+]

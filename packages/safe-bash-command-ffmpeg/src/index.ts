@@ -33,6 +33,7 @@ import { decodeExr } from "@poe-code/mp4-ast";
 import { encodeBmp } from "./bmp.js";
 import { deflate } from "./deflate.js";
 import { decodeFfmpegImage } from "./decode-image.js";
+import { retainPngPalettes, type PngVideoFrame as MediaVideoFrame } from "./png-palette.js";
 import { dilation } from "./dilation.js";
 import { erosion } from "./erosion.js";
 import { inflate } from "./inflate.js";
@@ -393,7 +394,6 @@ import {
   type MediaResourceLimits,
   type MediaTrack,
   type SliceMediaOptions,
-  type MediaVideoFrame,
   type Mp4MetadataTags
 } from "@poe-code/mp4-ast";
 
@@ -1180,6 +1180,7 @@ async function ensureDecodedFrames(
   maxFrames?: number
 ): Promise<MediaVideoFrame[]> {
   if (maxFrames === 0) return [];
+  track = retainPngPalettes(track, budget);
   const width = track.width ?? track.codecDescriptions[0]?.width ?? 64;
   const height = track.height ?? track.codecDescriptions[0]?.height ?? 64;
   const ts = track.timescale || 90000;
@@ -1202,6 +1203,7 @@ async function ensureDecodedFrames(
         const image = decodeImage(sample.data);
         yield {
           width: image.width, height: image.height, data: image.data,
+          ...(image.pngPalette ? { pngPalette: { ...image.pngPalette, depth: 8 } } : {}),
           ptsSeconds: sample.pts / ts, durationSeconds: sample.duration / ts,
           keyframe: sample.isKeyframe, offset: sample.offset
         };
@@ -6756,7 +6758,7 @@ async function applyVideoFilterChain(
               }
               for (let channel = 0; channel < 3; channel++) errors[channel]![f.width] = previous[channel]!;
             }
-            return { ...f, data };
+            return { ...f, data, pngPalette: { bytes: pal8Palette, depth: 8 } };
           }, signal);
         }
         if (pixelFormat === "rgb24" || pixelFormat === "bgr24" || pixelFormat === "rgb48be" || pixelFormat === "gbrp" ||
@@ -11851,6 +11853,7 @@ export function evalSyncFfmpeg(
         if (imageOutput && videoCodec === "copy") return undefined;
         if ((imageOutput || (maxVideoFrames !== undefined && videoCodec !== "copy")) && doc.tracks.some(track => track.type === "video" && !track.decodedVideoFrames)) return undefined;
       }
+      doc = { ...doc, tracks: doc.tracks.map(track => retainPngPalettes(track, budget)) };
       doc = copyMp4PacketTiming(doc, { audio: audioCodec, video: videoCodec }, budget);
       const sourceStart = inputStartTime(doc, budget);
       inputStarts.push(sourceStart);
@@ -12038,7 +12041,7 @@ export function evalSyncFfmpeg(
       if (imgFmt === "ppm") return undefined;
       if (imgFmt === "pam" || imgFmt === "pbm") return undefined;
       for (let idx = 0; idx < limit; idx++) {
-        const f = frames[idx]!;
+        const f: MediaVideoFrame = frames[idx]!;
         const fileName = formatImageSequence(outputTarget, idx + (outputStartNumber ?? 1)) ?? outputTarget;
         const encoded = imgFmt === "bmp" ? encodeBmp(f, vTrack?.codecDescriptions[0]?.pixFmt, budget) : imgFmt === "tga" ? encodeTga(f, { rle, budget }) : encodeImage({ ...makeRgbaImg(f.width, f.height, f.data),
                     ...(imgFmt === "qoi" ? {
@@ -12046,7 +12049,7 @@ export function evalSyncFfmpeg(
                       magickColorspace: vTrack?.codecDescriptions[0]?.colorMetadata?.transfer === 8 ? "RGB" : "sRGB"
                     } : {}),
                     ...(vTrack?.codecDescriptions[0]?.pixFmt === "pal8"
-                      ? { pngPalette: { bytes: pal8Palette, depth: 8 } } : {}),
+                      ? { pngPalette: f.pngPalette ?? { bytes: pal8Palette, depth: 8 } } : {}),
                     ...(vTrack?.codecDescriptions[0]?.pixFmt === "monob" || vTrack?.codecDescriptions[0]?.pixFmt === "gray" || vTrack?.codecDescriptions[0]?.pixFmt === "gray8"
                       ? { space: "b-w" as const, channels: 1 as const, hasAlpha: false }
                       : vTrack?.codecDescriptions[0]?.pixFmt === "ya8"
@@ -15366,7 +15369,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     if (frames.length === 0) {
                       codecName = decoded.format === "jpeg" ? "mjpeg" : decoded.format;
                       if (decoded.format === "qoi" && imgBytes[13] === 1) colorMetadata = { transfer: 8 };
-                      pixelFormat = decoded.format === "exr" ? (decoded.hasAlpha ? "gbrapf32le" : "gbrpf32le") : planeFrame ? planePixelFormat : native ? (native.format === 34 ? "rgb48be" : native.format === 8 ? "gray" : "gray16be") : decoded.hasAlpha ? "rgba" : "rgb24";
+                      pixelFormat = decoded.format === "exr" ? (decoded.hasAlpha ? "gbrapf32le" : "gbrpf32le") : planeFrame ? planePixelFormat : native ? (native.format === 34 ? "rgb48be" : native.format === 8 ? "gray" : "gray16be") : "pngPalette" in decoded && decoded.pngPalette ? "pal8" : decoded.hasAlpha ? "rgba" : "rgb24";
                       sarWidth = decoded.resolution?.x ?? 0;
                       sarHeight = decoded.resolution?.y || 1;
                     }
@@ -15380,6 +15383,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     }
                     frames.push({
                       ...(native ? { native } : {}),
+                      ...("pngPalette" in decoded && decoded.pngPalette ? { pngPalette: { ...decoded.pngPalette, depth: 8 } } : {}),
                       width: decoded.width,
                       height: decoded.height,
                       data,
@@ -25849,7 +25853,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       magickColorspace: vTrack?.codecDescriptions[0]?.colorMetadata?.transfer === 8 ? "RGB" : "sRGB"
                     } : {}),
                     ...(vTrack?.codecDescriptions[0]?.pixFmt === "pal8"
-                      ? { pngPalette: { bytes: pal8Palette, depth: 8 } } : {}),
+                      ? { pngPalette: f.pngPalette ?? { bytes: pal8Palette, depth: 8 } } : {}),
                     ...(vTrack?.codecDescriptions[0]?.pixFmt === "monob" || vTrack?.codecDescriptions[0]?.pixFmt === "gray" || vTrack?.codecDescriptions[0]?.pixFmt === "gray8" || vTrack?.codecDescriptions[0]?.pixFmt === "gray16be"
                       ? { space: "b-w" as const, channels: 1 as const, hasAlpha: false }
                       : vTrack?.codecDescriptions[0]?.pixFmt === "ya8"

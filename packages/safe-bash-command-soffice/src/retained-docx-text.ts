@@ -3398,10 +3398,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(xml, drawing) : undefined;
             let colorMode: RetainedImage["colorMode"];
             for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
-              for await (const effect of xml.elements(blip.open + 1, blip.end, ["grayscl", "biLevel"], true)) {
+              for await (const effect of xml.elements(blip.open + 1, blip.end, ["grayscl", "biLevel"], true))
                 colorMode = await xml.name(effect.name) === "biLevel" ? "mono" : "greyscale";
-                break;
-              }
             // DrawingML washout uses Writer's watermark mode, not combined tone.
             if (pdf && !colorMode && monochromeThreshold === undefined && brightness === 70000 && contrast === -70000) {
               colorMode = "watermark";

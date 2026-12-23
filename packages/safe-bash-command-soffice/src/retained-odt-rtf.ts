@@ -1,4 +1,5 @@
 import { writeRtfComment } from "./retained-rtf-comments.js";
+import {docxPageNumberFormats} from "./docx-page-size.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
@@ -217,7 +218,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
 
       if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt ");
       await properties(run);
-      if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
+      if (run.pageField === "PAGE") {
+        const format = run.pageFieldFormat === undefined ? "" : ["ARABIC", "roman", "ROMAN", "alphabetic", "ALPHABETIC"][docxPageNumberFormats.indexOf(run.pageFieldFormat)];
+        await append(`{\\field{\\*\\fldinst PAGE${format ? ` \\\\* ${format}` : ""}}{\\fldrslt `);
+      }
       if (run.bibliographyIdentifier) {
         await append('{\\field{\\*\\fldinst CITATION "');
         const identifier = run.bibliographyIdentifier, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -376,6 +380,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   if (hasCitationStyles) await append("}\n");
   const page = document.pageSize;
   await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
+  if (page.pageNumberFormat) await append(`\\${["pgndec", "pgnlcrm", "pgnucrm", "pgnlcltr", "pgnucltr"][docxPageNumberFormats.indexOf(page.pageNumberFormat)]}`);
   const headerMinHeight = header?.length ? document.stories?.headerMinHeight : undefined;
   const footerMinHeight = footer?.length ? document.stories?.footerMinHeight : undefined;
   const margins = page.margins;
@@ -400,7 +405,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         continue;
       }
       if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
-      if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
+      if ("field" in part && part.field === "PAGE") {
+        const format = part.pageFieldFormat === undefined ? "" : ["ARABIC", "roman", "ROMAN", "alphabetic", "ALPHABETIC"][docxPageNumberFormats.indexOf(part.pageFieldFormat)];
+        await append(`{\\field{\\*\\fldinst PAGE${format ? ` \\\\* ${format}` : ""}}{\\fldrslt 1}}`);
+      }
       if ("alignment" in part) {
         const font = part.paragraphFont;
         paragraphFont = font ? `\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font.sourceFontFamily ?? "Times New Roman")))} \\i${Number(!!font.italic)} \\b${Number(!!font.bold)} \\fs${Math.round((font.size ?? 12) * 2)} ` : "";

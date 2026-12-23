@@ -929,7 +929,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (selection === undefined || ["current", "next", "previous"].includes(selection)) {
             pageAdjustment = odtPageField(await attribute(field, "page-adjust"), selection);
             pageField = true;
-            pageFieldFormat = Math.max(0, ["1", "i", "I", "a", "A"].indexOf(await attribute(field, "num-format") ?? "1")) + 1;
+            const format = await attribute(field, "num-format");
+            pageFieldFormat = format === undefined ? 0 : Math.max(0, ["1", "i", "I", "a", "A"].indexOf(format)) + 1;
             fieldEnd = field.end;
           }
           break;

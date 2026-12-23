@@ -1,4 +1,5 @@
 import {odtPageField} from "./odt-page-field.js";
+import {docxPageNumberFormats} from "./docx-page-size.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { odfBorders } from "./odp-cell-borders.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
@@ -76,6 +77,12 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   Object.assign(blocks.pageSize, size);
   blocks.odtPageDimensions = {width: blocks.pageSize.width, height: blocks.pageSize.height};
   if (properties) {
+    const format = await styles.attribute(properties, "num-format");
+    if (format) {
+      let value = "";
+      if (format.length <= 16) for await (const bytes of styles.xml.value(format, true)) value += new TextDecoder().decode(bytes);
+      blocks.pageSize.pageNumberFormat = docxPageNumberFormats[Math.max(0, ["1", "i", "I", "a", "A"].indexOf(value))]!;
+    }
     const range = await styles.attribute(properties, "background-color");
     if (range && range.length <= 32) {
       let color = "";
@@ -307,7 +314,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
                   for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
                   return value;
                 };
+                const format = name === "page-number" ? await attribute("num-format") : undefined;
                 story.parts.push({field: name === "page-count" ? "NUMPAGES" : "PAGE", italic, underline, strike, smallCaps,
+                  ...(format === undefined ? {} : {pageFieldFormat: docxPageNumberFormats[Math.max(0, ["1", "i", "I", "a", "A"].indexOf(format))]}),
                   odtPageField: name === "page-number" ? odtPageField(await attribute("page-adjust"), await attribute("select-page")) : undefined});
               }
               index = field.end;

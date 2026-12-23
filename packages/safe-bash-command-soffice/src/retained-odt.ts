@@ -1,4 +1,5 @@
 import {docxTextAlignments} from "./docx-text-alignment.js";
+import {docxPageNumberFormats} from "./docx-page-size.js";
 import {retainOdtHtml} from "./retained-odt-html.js";
 import { odtDocxRubyAlignments } from "./retained-odt-docx-ruby.js";
 import { retainOdtDocxSections } from "./retained-odt-docx-sections.js";
@@ -133,6 +134,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const styleXml = styles ? await open(styles) : undefined;
       try {
         if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks, resources);
+        options.blocks.pageNumberFormat = options.blocks.pageSize.pageNumberFormat;
         const sections = await retainOdtSectionColumns(xml, styleXml, storage, context, options.blocks);
         await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions, sections, options.inputPath);
       } finally { await styleXml?.close(); }
@@ -270,7 +272,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
               const smallCaps = part.smallCaps === undefined ? "" : `<w:smallCaps w:val="${part.smallCaps ? 1 : 0}"/>`;
               const properties = font || size || bold || italic || color || underline || strike || smallCaps ? `<w:rPr>${font}${bold}${italic}${color}${size}${underline}${strike}${smallCaps}</w:rPr>` : "";
               if ("field" in part) {
-                paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
+                const format = part.pageFieldFormat === undefined ? "" : ["ARABIC", "roman", "ROMAN", "alphabetic", "ALPHABETIC"][docxPageNumberFormats.indexOf(part.pageFieldFormat)];
+                paragraph += `<w:fldSimple w:instr=" ${part.field}${format ? ` \\* ${format}` : ""} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
                 continue;
               }
               if (part.chapterLevel) {
@@ -302,12 +305,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         sectionReferences += `<w:${kind}Reference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="${kind}"/>`;
       }
       if (styles) section += `<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/>`;
+      if (page.pageSize.pageNumberFormat) section += `<w:pgNumType w:fmt="${page.pageSize.pageNumberFormat}"/>`;
       if (page.pageSize.margins) {
         const margins = {...page.pageSize.margins};
         for (const kind of ["header", "footer"] as const) {
           const story = page.stories?.[kind];
           if (!story?.length) continue;
-          const lines = renderDocxStory(story, page.pageSize.width - margins.left - margins.right, page.pageSize.height, 1, 1, "decimal", true, retainedStoryWidth, true, signal);
+          const lines = renderDocxStory(story, page.pageSize.width - margins.left - margins.right, page.pageSize.height, 1, 1, page.pageSize.pageNumberFormat, true, retainedStoryWidth, true, signal);
           // Writer reserves the laid-out frame and its gap to the body.
           // The minimum bounds that total; enabled stories default to 5 mm.
           const minimum = kind === "header" ? page.stories!.headerMinHeight : page.stories!.footerMinHeight;
@@ -1595,7 +1599,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         sequenceField = undefined; sequenceBookmark = undefined;
       } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         const total = await name(token) === "text:page-count";
-        let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;
+        let attribute = "", selection = "current", adjustment = "0", format: string | undefined, empty = false;
         for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
@@ -1614,7 +1618,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         }
         pageField = total || selection === "current" && Number(adjustment) === 0;
         if (pageField) {
-          const numbering = format === "i" ? "roman" : format === "I" ? "ROMAN" : format === "a" ? "alphabetic" : format === "A" ? "ALPHABETIC" : "";
+          const numbering = format === "i" ? "roman" : format === "I" ? "ROMAN" : format === "a" ? "alphabetic" : format === "A" ? "ALPHABETIC" : !total && format !== undefined ? "ARABIC" : "";
           await markup(`<w:fldSimple w:instr=" ${total ? "NUMPAGES" : "PAGE"}${numbering ? ` \\* ${numbering}` : ""} " w:dirty="true">`);
           if (empty) { await markup("<w:r><w:t></w:t></w:r></w:fldSimple>"); pageField = false; }
         }

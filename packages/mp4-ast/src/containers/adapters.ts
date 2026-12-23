@@ -393,8 +393,10 @@ export function serializeY4m(doc: MediaDocument): Uint8Array {
   const preserveNative = sourceFormat !== undefined && [0, 4, 5, 8, 49, 68].includes(sourceFormat) &&
     frames.every(frame => frame.native?.format === sourceFormat && frame.native.rgba === frame.data &&
       frame.native.width === width && frame.native.height === height);
-  const range = preserveNative && sourceFormat === 8 && frames[0]?.native?.fullRange || codec?.colorRange === "pc"
-    ? " XCOLORRANGE=FULL" : codec?.colorRange === "tv" ? " XCOLORRANGE=LIMITED" : "";
+  const colorRange = codec?.colorMetadata?.range ??
+    (preserveNative && sourceFormat === 8 && frames[0]?.native?.fullRange || codec?.colorRange === "pc"
+      ? 2 : codec?.colorRange === "tv" ? 1 : 0);
+  const range = colorRange === 2 ? " XCOLORRANGE=FULL" : colorRange === 1 ? " XCOLORRANGE=LIMITED" : "";
   const chroma = preserveNative && sourceFormat === 49 ? "444p16"
     : preserveNative && sourceFormat === 68 ? "444p10"
     : preserveNative && sourceFormat === 8 ? "mono"

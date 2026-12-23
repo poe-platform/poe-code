@@ -1,0 +1,86 @@
+{
+  "source": "ExifTool 13.59 recorded JPEG XMP comparisons; input from xmp-contact.json",
+  "cases": [
+    {
+      "name": "subject",
+      "args": [
+        "-j",
+        "-Subject",
+        "xmp.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"xmp.jpg\",\n  \"Subject\": [\"Sky\",\"Sea\"]\n}]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "group",
+      "args": [
+        "-j",
+        "-XMP:all",
+        "xmp.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"xmp.jpg\",\n  \"XMPToolkit\": \"Image::ExifTool 13.59\",\n  \"CreatorCity\": \"Boston\",\n  \"CreatorCountry\": \"USA\",\n  \"Subject\": [\"Sky\",\"Sea\"]\n}]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "nested",
+      "args": [
+        "-j",
+        "-struct",
+        "-CreatorContactInfo",
+        "xmp.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"xmp.jpg\",\n  \"CreatorContactInfo\": {\n    \"CiAdrCity\": \"Boston\",\n    \"CiAdrCtry\": \"USA\"\n  }\n}]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "subgroup",
+      "args": [
+        "-j",
+        "-XMP:Subject",
+        "xmp.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"xmp.jpg\",\n  \"Subject\": [\"Sky\",\"Sea\"]\n}]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "rawCreator",
+      "args": [
+        "-j",
+        "-struct",
+        "-XMP:all",
+        "xmp.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"xmp.jpg\",\n  \"XMPToolkit\": \"Image::ExifTool 13.59\",\n  \"CreatorContactInfo\": {\n    \"CiAdrCity\": \"Boston\",\n    \"CiAdrCtry\": \"USA\"\n  },\n  \"Subject\": [\"Sky\",\"Sea\"]\n}]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "groupCombo",
+      "args": [
+        "-j",
+        "-XMP:All",
+        "-ISO",
+        "xmp.jpg"
+      ],
+      "expected": {
+        "exitCode": 0,
+        "stdout": "[{\n  \"SourceFile\": \"xmp.jpg\",\n  \"XMPToolkit\": \"Image::ExifTool 13.59\",\n  \"CreatorCity\": \"Boston\",\n  \"CreatorCountry\": \"USA\",\n  \"Subject\": [\"Sky\",\"Sea\"],\n  \"ISO\": 100\n}]\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

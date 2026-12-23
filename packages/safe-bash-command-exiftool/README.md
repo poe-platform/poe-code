@@ -54,7 +54,7 @@ Read primary and alternate metadata together with `-file1 other.jpg` or `-file2 
 
 Write binary tag files with `-b -W "%t.%s"`: `%t` is the tag name and `%s` its suggested extension. `-Wext jpg` selects JPEG thumbnails; `-Wext txt` selects text values even from a JPEG source. Repeat `-Wext` to include multiple extensions or use `--Wext` to exclude one. The SDK exposes `tagExtensions` and `excludedTagExtensions` alongside `tagOut` and `format: "binary"`.
 
-Select tags by name, group, or wildcard: `-EXIF:Artist`, `-XMP:all`, and `-GPS*`. `-x XMP:Title` excludes a matching group/tag; `-j -G1` qualifies JSON keys such as `IFD0:Artist`. GPS extraction remains available through `-GPSLatitude` and related tags.
+Select tags by name, group, or wildcard: `-EXIF:Artist`, `-XMP:all`, and `-GPS*`. `-x XMP:Title` excludes a matching group/tag; `-j -G1` qualifies JSON keys such as `IFD0:Artist`. GPS extraction remains available through `-GPSLatitude` and related tags. `-XMP:all` selects parsed XMP metadata, including `XMPToolkit`, while `-XMP:Subject` preserves list values. Add `-ISO` to include that EXIF tag alongside the XMP group. Use `-b -XMP` to extract the raw packet.
 
 Use `-j -struct` (SDK: `format: "json", struct: true`) to return XMP creator contact location as `CreatorContactInfo: { CiAdrCity, CiAdrCtry }`. Without `-struct`, location remains available through the flat `CreatorCity` and `CreatorCountry` tags, and selecting `CreatorContactInfo` produces no value. Structured extraction supports JSON output; input bytes stay unchanged.
 

@@ -58,8 +58,10 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
   resources.admit("work", exclusions.reduce((sum, name) => sum + name.length + 1, 0) * tags.length * requested.length);
   for (const [index, name] of requested.entries()) {
     const first = values.length;
+    // Raw XMP packets require their own selector; group reads expose parsed tags.
+    const packet = name.toLowerCase().split(":").at(-1) === "xmp";
     // Alternate tags require their explicit FileN selector, even with -a.
-    const matching = tags.filter(tag => (!tag.fileGroup || name.slice(0, 6).toLowerCase() === tag.fileGroup.toLowerCase() + ":") && matchesTag(name, tag, resources) && !exclusions.some(exclusion => matchesTag(exclusion, tag, resources)));
+    const matching = tags.filter(tag => (!tag.fileGroup || name.slice(0, 6).toLowerCase() === tag.fileGroup.toLowerCase() + ":") && matchesTag(name, tag, resources) && (packet || !tag.binary || tag.name !== "XMP") && !exclusions.some(exclusion => matchesTag(exclusion, tag, resources)));
     resources.admit("work", matching.length);
     resources.admit("retained", matching.length * 128);
     const groups = new Map<string, MetadataTag[]>();

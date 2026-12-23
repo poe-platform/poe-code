@@ -14,6 +14,7 @@ for (const layout of ['faststart', 'interleaved', 'fragmented']) it(`reports nat
   for await (const packet of media.scanMp4Packets(source, { syncSamples() {
     const keys = new Set<number>(); return { add(n: number) { keys.add(n); }, has(n: number) { return keys.has(n); } };
   } })) packets.push(packet);
+  assert.deepEqual(packets.map(({ stream_index, size, pos }) => ({ stream_index, size, pos })), expected);
   const byPosition = (a: { pos: string }, b: { pos: string }) => Number(a.pos) - Number(b.pos);
   for (const actual of [packets, media.probeMp4(bytes, { showPackets: true }).packets!]) {
     assert.deepEqual(actual.map(({ stream_index, size, pos }) => ({ stream_index, size, pos })).sort(byPosition), expected.sort(byPosition));
@@ -25,7 +26,7 @@ for(const fragmented of [false,true])it(`replays packet descriptors from caller 
   const bytes=media.createSyntheticMp4({frameCount:5,includeAudio:true,fragmented}),expected=media.probeMp4(bytes,{showPackets:true}).packets;
   const packets=[];
   for await(const packet of media.scanMp4Packets({size:bytes.length,async read(offset,length){assert.ok(length<=16384);return bytes.subarray(offset,offset+Math.min(length,7));}},{syncSamples(){const keys=new Set<number>();return {add(n:number){keys.add(n);},has(n:number){return keys.has(n);}};}}))packets.push(packet);
-  assert.deepEqual(packets,expected);
+  assert.deepEqual(packets,expected && [...expected].sort((a,b)=>Number(a.pos)-Number(b.pos)));
 });
 it('enforces track, sample and duration budgets without reading payload',async()=>{
   const bytes=media.createSyntheticMp4({frameCount:5,includeAudio:false,fragmented:true});

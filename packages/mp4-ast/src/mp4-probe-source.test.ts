@@ -14,7 +14,8 @@ for(const fragmented of [false,true])it(`source full probe preserves all MP4 row
   const doc={...base,metadata:{title:'é😀\0title',artist:'Artist'},chapters:[{id:0,startTimeSeconds:0,endTimeSeconds:1,title:'Chapter'}],tracks:base.tracks.map(t=>({...t,language:'pol',handlerName:'Handler é😀',rotation:90,enabled:false}))};
   const bytes=api.serializeMp4(doc,{fragmented}),options={filename:'input.mp4',showPackets:true,showFrames:true};
   const probe=await api.probeMp4Source({size:bytes.length,async read(offset,length){assert.ok(length<=16384);return bytes.slice(offset,offset+Math.min(length,31));}},{...options,syncSamples});
-  assert.deepEqual(await resident(probe,bytes),api.probeMp4(bytes,options));
+  const expected = api.probeMp4(bytes,options);
+  assert.deepEqual(await resident(probe,bytes), { ...expected, packets: expected.packets && [...expected.packets].sort((a,b)=>Number(a.pos)-Number(b.pos)) });
 });
 it('source streams retain zero-sample tracks and subtitle normalization aggregates',async()=>{
   const base=api.parseMp4(api.createSyntheticMp4({frameCount:1,includeAudio:false})),track=base.tracks[0]!;

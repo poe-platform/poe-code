@@ -110,9 +110,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
   const chapterTrackIds = await mp4ChapterTrackIds(source, moov, work);
   const mvex = await first(moov, 'mvex');
   let trackIndex = 0, maxDuration = movieDuration / Math.max(1, movieTimescale), formatStart = Infinity, formatEnd = -Infinity;
-  for await (const trak of scanMp4Boxes(source, { ...moov.children, ...work })) {
-    if (trak.type !== 'trak') continue;
-    const index = trackIndex++; budget.checkStreams(trackIndex);
+  async function* scanTrack(trak: Mp4BoxSpan, index: number): AsyncGenerator<ProbeSample | MediaProbeSourceStream, void> {
     const tkhd = await first(trak, 'tkhd'), header = await read(tkhd, withCodec ? 96 : 36);
     let matrix = movieMatrix;
     let id = index + 1, headerDuration = 0, width: number | undefined, height: number | undefined, enabled = true, rotation = 0;
@@ -250,7 +248,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     const start = startPts / Math.max(1, timescale);
     formatStart = Math.min(formatStart, start);
     formatEnd = Math.max(formatEnd, start + presentationDuration / Math.max(1, timescale));
-    if (mode === 'summary') continue;
+    if (mode === 'summary') return;
     const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb', 'opus'].includes(codec?.codecName ?? '')
       && (advanced || simpleAudioPadding) ? editInfo?.mediaStart : undefined;
     let firstPacket = true;
@@ -418,7 +416,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     if (mode === 'streams' && codec?.formatFourCC !== 'tmcd') {
       const reference = await first(await first(trak, 'tref'), 'tmcd');
       if (reference && reference.payloadSize >= 4) {
-        timecode = await probeMp4TimecodeSource(source, moov, (await read(reference, 4)).readU32BE(), work);
+        timecode = await probeMp4TimecodeSource(source, moov!, (await read(reference, 4)).readU32BE(), work);
       }
     }
     if (mode === 'streams') yield {
@@ -430,6 +428,48 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       }, index, 'mp4'),
       ...(hiddenFrames ? { nb_read_frames: String(stats.count - hiddenFrames) } : {})
     };
+  }
+  // Keep one pending packet and bounded table pages per track, never payloads
+  // or a resident packet index. Other projections retain their per-track scan.
+  const cursors: { scan: ReturnType<typeof scanTrack>; next?: ProbeSample }[] = [];
+  let retainedBytes = 0;
+  try {
+    for await (const trak of scanMp4Boxes(source, { ...moov.children, ...work })) {
+      if (trak.type !== 'trak') continue;
+      const index = trackIndex++; budget.checkStreams(trackIndex);
+      if (mode !== 'packets') { yield* scanTrack(trak, index); continue; }
+      const cursor: (typeof cursors)[number] = { scan: scanTrack(trak, index) };
+      cursors.push(cursor);
+      // Account for the suspended track metadata, generator state and packet.
+      retainedBytes += 2048; budget.allocateMemory(2048);
+      const next = await cursor.scan.next();
+      if (!next.done && 'sample' in next.value) cursor.next = next.value;
+    }
+    for (;;) {
+      options.signal?.throwIfAborted();
+      let selected: (typeof cursors)[number] | undefined, bestDts = Infinity;
+      for (const cursor of cursors) {
+        budget.checkCpu();
+        if (!cursor.next) continue;
+        const { sample, track } = cursor.next;
+        const dts = Math.round(sample.dts * 1000000 / Math.max(1, track.timescale));
+        // MOV demux prefers file position within one second of the best DTS;
+        // larger clock gaps prefer the earlier DTS, even across timescales.
+        if (!selected || (Math.abs(dts - bestDts) <= 1000000
+          ? sample.offset < selected.next!.sample.offset : dts < bestDts)) {
+          selected = cursor; bestDts = dts;
+        }
+      }
+      if (!selected) break;
+      yield selected.next!;
+      const next = await selected.scan.next();
+      delete selected.next;
+      if (!next.done && 'sample' in next.value) selected.next = next.value;
+    }
+  } finally {
+    try {
+      for (const cursor of cursors) await cursor.scan.return();
+    } finally { budget.releaseMemory(retainedBytes); }
   }
   if (mode === 'packets' || mode === 'frames') {
     const { coverArt } = await probeMp4MetadataSource(source, maxDuration, work);

@@ -27,7 +27,7 @@ for (const fixture of fixtures) for (const route of ['resident', 'source']) {
     }, options);
     const packets: MediaProbePacket[] = [];
     for await (const packet of probe.packets!) if (packet.codec_type === 'audio') packets.push(packet);
-    assert.deepEqual(packets.map(packet => ({
+    assert.deepEqual([...packets].sort((a, b) => a.stream_index - b.stream_index).map(packet => ({
       stream_index: packet.stream_index, pts: packet.pts, duration: packet.duration,
       data_hash: `SHA256:${createHash('sha256').update(bytes.subarray(
         Number(packet.pos), Number(packet.pos) + Number(packet.size))).digest('hex')}`

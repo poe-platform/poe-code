@@ -16,6 +16,9 @@ flowchart LR
   SPS cropping, color conversion, and delayed-frame flushing. `scaleVideoPicture(frame, width, height)`
   scales retained native pixels before RGB conversion; it returns `undefined` for
   frames whose RGBA buffer or dimensions have been replaced. Treat decoded buffers as immutable.
+- VP8/VP9: `decodeVideo("VP8", packets, new Uint8Array(), maxPixels, budget)` (or `"VP9"`) decodes
+  keyframes and interframes with native YUV pixels, timestamps, bounded scratch
+  memory, and early iterator disposal.
 - H.264 encoding: `encodeH264Preset` accepts all x264 presets from `ultrafast` to `placebo`, preserving packet timestamps and flushing delayed B frames. Its optional `bitrate` argument selects average bitrate in bits per second; zero keeps constant quality. Its optional `qp` argument selects constant quantization (`0` is lossless; `1`–`51` are lossy; `-1` uses the default). Its `crf` argument accepts 0–51 (default 23), including fractional values; CRF 0 preserves input planar YUV samples. The `zeroLatency` argument also accepts x264 tune names (including comma-separated combinations), and `pixelFormat` selects planar 4:2:0, 4:2:2 or 4:4:4 at 8 or 10 bits (`yuv420p` by default). The optional `refs` argument controls reference pictures (`-1` keeps the preset; x264 bounds explicit counts to 1–16). The optional `level` argument selects an H.264 Annex A level such as `3.0`, `4.1`, or `1b`; omitted levels remain automatic. Encoding requires even dimensions up to 4096 and uses a separate static runtime capped at 128 MiB.
 - AAC/MP3/Vorbis/Opus/AMR-NB/AMR-WB: `decodeAudio(codec, packets, extra)` decodes access units to planar float PCM, retaining timestamps and priming
   for the container to apply presentation edits. MP3 transforms follow native x86 SIMD rounding for PCM output. Vorbis timestamps are derived in sample units from packet block sizes; the container applies page granules.

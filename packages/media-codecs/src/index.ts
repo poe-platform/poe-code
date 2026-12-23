@@ -29,7 +29,8 @@ export interface VideoPicture {
 let runtime: CodecRuntime | undefined;
 
 /** Decode in presentation order. Yielded pixel copies remain charged to the caller. */
-export function* decodeH264(
+export function* decodeVideo(
+  codec: "H.264" | "VP8" | "VP9",
   packets: Iterable<VideoPacket>,
   extra: Uint8Array,
   maxPixels: number,
@@ -41,55 +42,74 @@ export function* decodeH264(
     getStats(): { currentMemoryBytes: number };
   }
 ): Generator<VideoPicture> {
-  if (!Number.isSafeInteger(maxPixels) || maxPixels <= 0) throw new Error("Invalid H.264 pixel limit");
-  const module = runtime ??= createCodecRuntime({ printErr() {}, locateFile: () => "embedded-codecs" });
+  if (!Number.isSafeInteger(maxPixels) || maxPixels <= 0) throw new Error(`Invalid ${codec} pixel limit`);
+  budget?.checkCpu();
+  let module: CodecRuntime | undefined;
+  let scratch = 0;
+  function allocate(bytes: number): void {
+    if (!budget) return;
+    const before = budget.getStats().currentMemoryBytes;
+    try { budget.allocateMemory(bytes); }
+    finally { scratch += budget.getStats().currentMemoryBytes - before; }
+  }
   let decoder = 0;
   let input = 0;
   try {
+    // VP8 retains three reference pictures, padded planes, motion vectors and
+    // conversion buffers. The runtime also has a fixed 128 MiB heap ceiling.
+    if (codec === "VP8") allocate(1048576 + maxPixels * 32 + 2 * extra.length + 64);
+    // VP9 has eight reference slots, high-depth planes and superblock scratch.
+    if (codec === "VP9") allocate(1048576 + maxPixels * 96 + 2 * extra.length + 64);
+    module = runtime ??= createCodecRuntime({ printErr() {}, locateFile: () => "embedded-codecs" });
     if (extra.length) {
       input = module._malloc(extra.length);
-      if (!input) throw new Error("H.264 allocation failed");
+      if (!input) throw new Error(`${codec} allocation failed`);
       module.HEAPU8.set(extra, input);
     }
-    decoder = module._decoder_create(input, extra.length, maxPixels);
+    decoder = module._decoder_create(codec === "H.264" ? 0 : codec === "VP8" ? 1 : 2, input, extra.length, maxPixels);
     module._free(input);
     input = 0;
-    if (!decoder) throw new Error("Invalid H.264 decoder configuration");
+    if (!decoder) throw new Error(`Invalid ${codec} decoder configuration`);
     for (const packet of packets) {
       budget?.checkCpu();
-      if (!packet.data.length) throw new Error("Empty H.264 packet");
-      if (![packet.pts, packet.dts, packet.duration].every(Number.isSafeInteger)) throw new Error("Invalid H.264 timestamp");
+      if (!packet.data.length) throw new Error(`Empty ${codec} packet`);
+      if (![packet.pts, packet.dts, packet.duration].every(Number.isSafeInteger)) throw new Error(`Invalid ${codec} timestamp`);
+      const packetBytes = codec === "H.264" ? 0 : 2 * packet.data.length + 64;
+      allocate(packetBytes);
       input = module._malloc(packet.data.length);
-      if (!input) throw new Error("H.264 allocation failed");
+      if (!input) throw new Error(`${codec} allocation failed`);
       module.HEAPU8.set(packet.data, input);
       const status = module._decoder_send(decoder, input, packet.data.length, packet.pts, packet.dts, packet.duration);
       module._free(input);
       input = 0;
-      if (status < 0) throw new Error(`H.264 packet decode failed (${status})`);
-      yield* receive();
+      if (status < 0) throw new Error(`${codec} packet decode failed (${status})`);
+      yield* receive(module);
+      budget?.releaseMemory(packetBytes);
+      scratch -= budget ? packetBytes : 0;
     }
     budget?.checkCpu();
     const status = module._decoder_send(decoder, 0, 0, 0, 0, 0);
-    if (status < 0) throw new Error(`H.264 flush failed (${status})`);
-    yield* receive();
+    if (status < 0) throw new Error(`${codec} flush failed (${status})`);
+    yield* receive(module);
   } finally {
-    module._free(input);
-    module._decoder_free(decoder);
+    module?._free(input);
+    module?._decoder_free(decoder);
+    budget?.releaseMemory(scratch);
   }
 
-  function* receive(): Generator<VideoPicture> {
+  function* receive(module: CodecRuntime): Generator<VideoPicture> {
     for (;;) {
       budget?.checkCpu();
       const pointer = module._decoder_receive(decoder);
       if (pointer === 0) return;
-      if (pointer < 0) throw new Error(`H.264 frame decode failed (${pointer})`);
+      if (pointer < 0) throw new Error(`${codec} frame decode failed (${pointer})`);
       const view = new DataView(module.HEAPU8.buffer, pointer, 52);
       const width = view.getInt32(0, true);
       const height = view.getInt32(4, true);
       const data = view.getUint32(8, true);
       const length = view.getInt32(12, true);
       if (width <= 0 || height <= 0 || width * height > maxPixels || length !== width * height * 4) {
-        throw new Error("H.264 frame exceeds configured dimensions");
+        throw new Error(`${codec} frame exceeds configured dimensions`);
       }
       const pixels = view.getUint32(32, true);
       const pixelLength = view.getInt32(36, true);
@@ -118,6 +138,9 @@ export function* decodeH264(
     }
   }
 }
+
+/** Backward-compatible H.264 entry point. */
+export const decodeH264 = decodeVideo.bind(undefined, "H.264");
 
 /** Scale original decoded pixels; changed RGBA frames must use the caller's RGB scaler. */
 export function scaleVideoPicture(

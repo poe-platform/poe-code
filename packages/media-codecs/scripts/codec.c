@@ -78,8 +78,9 @@ failure:
     return NULL;
 }
 
-Decoder *decoder_create(const uint8_t *extra, int extra_size, double max_pixels) {
-    return create_decoder(extra, extra_size, max_pixels, AV_CODEC_ID_H264);
+Decoder *decoder_create(int codec, const uint8_t *extra, int extra_size, double max_pixels) {
+    if (codec < 0 || codec > 2) return NULL;
+    return create_decoder(extra, extra_size, max_pixels, codec == 0 ? AV_CODEC_ID_H264 : codec == 1 ? AV_CODEC_ID_VP8 : AV_CODEC_ID_VP9);
 }
 
 Decoder *audio_decoder_create(int codec, const uint8_t *extra, int extra_size) {

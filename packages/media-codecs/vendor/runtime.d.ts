@@ -13,7 +13,7 @@ export interface CodecRuntime {
   _audio_header(encoder: number, index: number): number;
   _audio_send(encoder: number, data: number, count: number): number;
   _audio_receive(encoder: number): number;
-  _decoder_create(extra: number, length: number, maxPixels: number): number;
+  _decoder_create(codec: number, extra: number, length: number, maxPixels: number): number;
   _decoder_free(decoder: number): void;
   _decoder_send(decoder: number, data: number, length: number, pts: number, dts: number, duration: number): number;
   _scale_picture(pixels: number, length: number, width: number, height: number, format: number, colorspace: number, fullRange: number, rgba: number, targetWidth: number, targetHeight: number): number;

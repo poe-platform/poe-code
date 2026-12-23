@@ -56,13 +56,13 @@
   "inputs": [
     {
       "path": "scripts/codec.c",
-      "bytes": 19936,
-      "sha256": "18258e2ce1267216bf0d465c3128c17a49501137c1e30f169d95515427a4ae6b"
+      "bytes": 20054,
+      "sha256": "8bd006b22ba7794ab653b26d943434a6588d66222e2b67ed00a9aef253f75f37"
     },
     {
       "path": "scripts/build.mjs",
-      "bytes": 6210,
-      "sha256": "8f88e0708cb8d7fc0c672a45b614b9049e31e821432649347a2bb5d25ca2a6b5"
+      "bytes": 6218,
+      "sha256": "f55e5d4be9efebd1aaf5102becb873f62100e37c2c90cc4e8e619a419b61ba87"
     },
     {
       "path": "scripts/normalize-runtime.mjs",
@@ -117,7 +117,7 @@
   ],
   "artifact": {
     "path": "vendor/runtime.js",
-    "bytes": 8097380,
-    "sha256": "f943bda5456e951ada3b1877f3f4cf263eff3ab4e211bbebdc30522c4dc219bf"
+    "bytes": 9816433,
+    "sha256": "1d4a789ac84b50b3e16b968efa65c62bb60c7d26ab24a557bdd0ec210a3b9b00"
   }
 }

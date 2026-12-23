@@ -108,6 +108,7 @@ import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, t
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxPdfPageGeometry, sameDocxPageSize, docxPageSizeStartsPage, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
 import {docxDuotoneImage} from "./docx-image-duotone.js";
+import {docxColorReplacementImage} from "./docx-image-color-replacement.js";
 import { decodeJpegImage, decodePngImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
@@ -840,7 +841,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                 const extent = [...pptxElements(part, "extent"), ...pptxElements(part, "ext")][0];
                 const inline = [...pptxElements(part, "inline")][0];
                 spans.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily,
-                  image: {bytes: docxDuotoneImage(bytes, blip), width: docxImageDimension(extent && attribute(extent, "cx"), 432),
+                  image: {bytes: docxColorReplacementImage(docxDuotoneImage(bytes, blip), blip), width: docxImageDimension(extent && attribute(extent, "cx"), 432),
                     height: docxImageDimension(extent && attribute(extent, "cy"), 226.8),
                     margins: inline ? {left: attribute(inline, "distL") === undefined ? docxDefaultInlineDistance : 0,
                       right: attribute(inline, "distR") === undefined ? docxDefaultInlineDistance : 0} : undefined}});
@@ -1469,7 +1470,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           }
           const path = relTargets.get(id), source = path ? entries.get(path) : undefined;
           if (!source) throw new Error("Missing referenced DOCX image");
-          const imageBytes = pdf ? docxDuotoneImage(source, blip) : source;
+          const imageBytes = pdf ? docxColorReplacementImage(docxDuotoneImage(source, blip), blip) : source;
           const pagePosition = pdf ? docxImageAnchor([...pptxElements(run, "anchor")]) : undefined;
           if (pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative PDF export");
           if (pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative PDF export");

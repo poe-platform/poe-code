@@ -7,6 +7,7 @@ import { resamplePdfImage } from "./retained-image-resample.js";
 import { gammaPicturePixels, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, bluePicturePixels } from "./odt-image.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import {duotonePicturePixels} from "./docx-image-duotone.js";
+import {replacePictureColors} from "./docx-image-color-replacement.js";
 import {docxPictureTone} from "./docx-picture-tone.js";
 
 /** Tint the source silhouette in bounded chunks, retaining alpha and RGB off heap. */
@@ -80,6 +81,15 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
         write: (position, bytes) => guarded(() => storage.write(position, bytes))
       }, signal, {unlimited: true});
     } catch { signal.throwIfAborted(); if (failed) throw failure; return undefined; }
+    if (!bmp && image.colorReplacement) {
+      for (let first = 0; first < decoded.width * decoded.height; first += 4096) {
+        signal.throwIfAborted();
+        const bytes = await storage.read(decoded.position + first * 4, Math.min(4096, decoded.width * decoded.height - first) * 4);
+        replacePictureColors(bytes, image.colorReplacement);
+        await storage.write(decoded.position + first * 4, bytes);
+        await yieldTurn(signal);
+      }
+    }
   } else if (image.size > 3 && signature[0] === 255 && signature[1] === 216) {
     let width = 1, height = 1, components = 3, position = 2, work = 0;
     const byte = async (offset: number) => (await source.read(offset, 1))[0]!;

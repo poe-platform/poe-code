@@ -197,6 +197,8 @@ export interface RetainedImage {
   /** DrawingML brightness in thousandths of a percent. */
   readonly brightness?: number | undefined;
   readonly duotone?: readonly [number, number] | undefined;
+  /** Explicit DrawingML PNG source and destination RGB colors. */
+  readonly colorReplacement?: readonly [from: number, to: number] | undefined;
   readonly colorInversion?: boolean | undefined;
   readonly colorMode?: "greyscale" | "mono" | "watermark" | undefined;
   /** Authored DrawingML bilevel threshold in thousandths of a percent. */

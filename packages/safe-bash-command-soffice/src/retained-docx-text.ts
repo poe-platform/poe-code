@@ -53,6 +53,7 @@ import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnotePara
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, retainedStoryWidth, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
+import {docxImageColorReplacement} from "./docx-image-color-replacement.js";
 import {docxImageEffects} from "./docx-image-effects.js";
 import {docxImageBrightness} from "./docx-image-brightness.js";
 import {docxImageContrast} from "./docx-image-contrast.js";
@@ -2399,6 +2400,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(story, drawing) : undefined;
                     if (documentBlocks.preserveTextCase && monochromeThreshold !== undefined) colorMode = "mono";
                     const duotone = pdf ? await docxImageDuotone(story, drawing) : undefined;
+                    const colorReplacement = pdf ? await docxImageColorReplacement(story, drawing) : undefined;
                     let brightness = await docxImageBrightness(story, drawing);
                     let contrast = await docxImageContrast(story, drawing);
                     // DrawingML washout uses Writer's watermark mode, not combined tone.
@@ -2406,7 +2408,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       colorMode = "watermark";
                       brightness = contrast = 0;
                     }
-                    content.addImage({...media, duotone, monochromeThreshold, colorMode, brightness, contrast}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
+                    content.addImage({...media, colorReplacement, duotone, monochromeThreshold, colorMode, brightness, contrast}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {
@@ -3390,6 +3392,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
             const duotone = pdf ? await docxImageDuotone(xml, drawing) : undefined;
+            const colorReplacement = pdf ? await docxImageColorReplacement(xml, drawing) : undefined;
             let brightness = await docxImageBrightness(xml, drawing);
             let contrast = await docxImageContrast(xml, drawing);
             const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(xml, drawing) : undefined;
@@ -3406,10 +3409,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing, rotation) : undefined;
             if (inline && (margins || pagePosition)) {
-              const image = await literal(JSON.stringify({...media, opacity, duotone, monochromeThreshold, brightness, contrast, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
+              const image = await literal(JSON.stringify({...media, opacity, colorReplacement, duotone, monochromeThreshold, brightness, contrast, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage({...media, name, duotone, monochromeThreshold, brightness, contrast, opacity: effects?.opacity ?? opacity}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
+            } else await documentBlocks.addImage({...media, name, colorReplacement, duotone, monochromeThreshold, brightness, contrast, opacity: effects?.opacity ?? opacity}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

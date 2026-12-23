@@ -5747,7 +5747,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   return new TextEncoder().encode(html);
 }
 
-function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, html = false): DocBlock[] {
+function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false): Generator<() => Promise<void>, DocBlock[]> {
   const entries = readZipArchiveEntries(zipBytes);
   const contentXml = entries.get("content.xml");
   if (!contentXml) return [{ kind: "paragraph", text: "" }];
@@ -5760,6 +5760,10 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
   const blocks: DocBlock[] = [];
   if (plainText) {
     const root = parseXml(xml);
+    const pageFields = new Map([...pptxElements(root, "page-number")]
+      .filter(element => element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")
+      .map(element => [element, element.text]));
+    if (pageFields.size) yield async () => (await import("./odt-text-page-fields.js")).odtTextPageFields(zipBytes, contentXml, root, pageFields, signal);
     const textNamespace = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     const styleNamespace = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     const listStyles = new Map<string, XmlElement>();
@@ -5771,6 +5775,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
       }
     }
     const text = (element: XmlElement): string => {
+      if (pageFields.has(element)) return pageFields.get(element)!;
       if ((element.localName === "ruby-text" || element.localName === "note-body") && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") return "";
       if (element.localName === "annotation" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:office:1.0") return "";
       if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") {
@@ -6612,7 +6617,7 @@ function* runSofficeSteps(
         } else if (isWordPackage(lower)) {
           chunks.push("\uFEFF" + parseDocxBlocks(bytes, undefined).blocks.map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if ([".odt", ".ods", ".odp"].some(ext => lower.endsWith(ext))) {
-          chunks.push(parseOdtBlocks(bytes).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
+          chunks.push((yield* parseOdtBlocks(bytes, signal)).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".xlsx")) {
           chunks.push(parseXlsxRows(bytes, signal).map(row => row.join("\t")).join("\n"));
         } else if (lower.endsWith(".pptx")) {
@@ -6746,7 +6751,7 @@ function* runSofficeSteps(
           }
           docx = targetExt === "pdf" ? layout : parseRtfBlocks(inputBytes, false, targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt", referencePages);
         }
-        const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html");
+        const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html"));
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;
           try {
@@ -7004,7 +7009,7 @@ export function runSofficeCliSync(
   let step = steps.next();
   while (!step.done && step.value === undefined) step = steps.next();
   if (step.done) return step.value;
-  const result: SofficeCliResult = { exitCode: 1, stdout: "", stderr: "Error: this spreadsheet conversion requires the asynchronous runSofficeCli API\n" };
+  const result: SofficeCliResult = { exitCode: 1, stdout: "", stderr: "Error: this conversion requires the asynchronous runSofficeCli API\n" };
   steps.return(result);
   return result;
 }

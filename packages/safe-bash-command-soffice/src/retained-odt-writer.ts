@@ -926,7 +926,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (name) await append(masters, "</text:span>");
         if (part.characterStyle) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;

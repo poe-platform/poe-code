@@ -1,5 +1,6 @@
 import {formatOdtPageField, type OdtPageField} from "./odt-page-field.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
+import type {RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {docxAskInstruction, docxReferenceInstruction, docxSetInstruction, docxArithmeticInstruction, docxFillinInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
 import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
@@ -108,7 +109,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image; pagePosition?: RetainedImage["pagePosition"]};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -133,6 +134,7 @@ export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
   private field: { date?: boolean; input?: ReturnType<typeof docxAskInstruction>; fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; formulaFromCache?: true | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; fillin?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
+  private floatingImages = 0;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height, 0, false, retainedStoryWidth); }
   align(alignment: "left" | "center" | "right", lineSpacing?: DocxLineSpacing): void {
     this.bounds.alignment = alignment;
@@ -143,13 +145,16 @@ export class DocxStoryContent<Image = never> {
     for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1, "decimal", false, retainedStoryWidth)) this.bounds.endLine(line.height);
     this.parts.push({row: cells, ...(continuesTable ? {continuesTable: true} : {})});
   }
-  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image): void {
+  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image, pagePosition?: RetainedImage["pagePosition"]): void {
     if (this.field) {
       if (!this.field.result) throw new Error("Invalid DOCX header/footer field instruction content");
       return;
     }
-    this.bounds.addImage(image, width, height);
-    this.parts.push({image, width, height, ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {})});
+    // Floating frames consume no line space, so bound their descriptors separately.
+    if (pagePosition) {
+      if (++this.floatingImages > 1024) throw new Error("DOCX header/footer floating picture limit exceeded");
+    } else this.bounds.addImage(image, width, height);
+    this.parts.push({image, width, height, ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {})});
   }
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
     if (this.field) {
@@ -310,7 +315,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     for (; index < parts.length; index++, offset = 0) {
       const part = parts[index]!;
       if ("alignment" in part || "row" in part) break;
-      if ("image" in part) { advance += Math.min(part.width, width); previous = ""; previousStyle = undefined; continue; }
+      if ("image" in part) { if (part.pagePosition) continue; advance += Math.min(part.width, width); previous = ""; previousStyle = undefined; continue; }
       const text = "text" in part ? part.text.slice(offset) : fieldText(part);
       if ("field" in part) { previous = ""; previousStyle = undefined; }
       for (const segment of storyDisplayText(text, part)) for (const char of segment.text) {
@@ -361,7 +366,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       add(part.text.slice(start), part);
     }
     else if ("field" in part) lines.addField(fieldText(part), part);
-    else if ("image" in part) lines.addImage(part.image, part.width, part.height);
+    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height); }
     else {
       finishParagraph();
       appendLines();

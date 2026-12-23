@@ -2301,6 +2301,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 } else if (name === "drawing") {
                   for await (const drawing of story.elements(index, story.count, ["drawing"], true)) {
+                    let pagePosition = paragraphPictures === "all" && !pdf ? await retainedDocxImageAnchor(story, drawing) : undefined;
+                    if (pagePosition) {
+                      if (pagePosition.horizontalRelativeFrom !== "page" || pagePosition.verticalRelativeFrom !== "page")
+                        throw new Error("Unsupported DOCX header/footer image placement or effect");
+                      // Admit only plain raster drawings; effects and alternate shapes stay explicit failures.
+                      for (let at = drawing.open + 1; at < drawing.end; at++) {
+                        const token = await story.token(at);
+                        if (token.kind !== "start-name") continue;
+                        const name = await story.name(token.range);
+                        if (!["anchor", "simplePos", "positionH", "positionV", "posOffset", "wrapNone", "extent", "effectExtent", "docPr", "cNvGraphicFramePr", "graphicFrameLocks",
+                          "graphic", "graphicData", "pic", "nvPicPr", "cNvPr", "cNvPicPr", "picLocks", "blipFill", "blip", "stretch", "fillRect", "srcRect", "spPr", "xfrm", "off", "ext", "prstGeom", "avLst"].includes(name))
+                          throw new Error("Unsupported DOCX header/footer image placement or effect");
+                      }
+                      for await (const geometry of story.elements(drawing.open + 1, drawing.end, ["prstGeom"], true, true))
+                        if (await value(story, geometry, "prst") !== "rect") throw new Error("Unsupported DOCX header/footer image placement or effect");
+                      // Writer imports wrapNone story pictures as background for either behindDoc value.
+                      pagePosition = {...pagePosition, behindText: true};
+                    }
                     let inline = 0, blips = 0, id: string | undefined;
                     let width = 432, height = 226.8;
                     for await (const item of story.elements(drawing.open + 1, drawing.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
@@ -2314,9 +2332,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       const attributes: Record<string, string | undefined> = {};
                       for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
                         attributes[key] = await value(story, item, key);
-                      validateDocxStoryImageElement(name, key => attributes[key]);
+                      if (name !== "anchor" || !pagePosition) validateDocxStoryImageElement(name, key => attributes[key]);
                     }
-                    if (inline !== 1 || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline picture");
+                    if (inline !== (pagePosition ? 0 : 1) || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline or supported floating picture");
                     const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
                     const relPart = await names.get(await literal(relPath));
                     if (!id || !relPart) throw new Error(`Missing DOCX ${kind} image relationship`);
@@ -2340,7 +2358,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       if (descriptionRange) description = await retain(story.xml.value(descriptionRange, true));
                       break;
                     }
-                    content.addImage(media, width, height, title, description, name);
+                    content.addImage(media, width, height, title, description, name, pagePosition);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

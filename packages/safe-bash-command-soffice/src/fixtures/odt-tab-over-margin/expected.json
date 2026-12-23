@@ -1,0 +1,614 @@
+[
+  {
+    "file": "odt-tab-right-boundary-clean-left-180-spacingfalse-margintrue.odt",
+    "sha256": "14d8b6b75939d8e9389fa54e14060ecaf5001e9c4b5915ac45db5730fefc596c",
+    "alignment": "left",
+    "stop": 180,
+    "overSpacing": false,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          234.10000610351562,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          234.10000610351562,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          234.10000610351562,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-left-180-spacingtrue-margintrue.odt",
+    "sha256": "45c947b48739617c14cf7e7ac919d50245b4a60114568c2b4fb3b190000605d3",
+    "alignment": "left",
+    "stop": 180,
+    "overSpacing": true,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          234.10000610351562,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          234.10000610351562,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          234.10000610351562,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-left-360-spacingfalse-margintrue.odt",
+    "sha256": "f5157bd6559550ef3a90989218b139f83e68554659a3dc96ad8332645719209a",
+    "alignment": "left",
+    "stop": 360,
+    "overSpacing": false,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          414.1000061035156,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          414.1000061035156,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          414.1000061035156,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-left-360-spacingtrue-margintrue.odt",
+    "sha256": "3f456beb02a1c13e56b13d71e598edb3393dcb31af9abde2db613cf26eca434c",
+    "alignment": "left",
+    "stop": 360,
+    "overSpacing": true,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          414.1000061035156,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          414.1000061035156,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          414.1000061035156,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-right-180-spacingfalse-margintrue.odt",
+    "sha256": "0ec01a75cee251c465e07fc95f7dcf2a406e95efc80fbf5b167808afc0f84884",
+    "alignment": "right",
+    "stop": 180,
+    "overSpacing": false,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          180.10000610351562,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          180.10000610351562,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          180.10000610351562,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-right-180-spacingtrue-margintrue.odt",
+    "sha256": "ed96ad5d636d4c9af01ab3a65e0274ef219eb8c72cd69a76c50daccd2a884fe9",
+    "alignment": "right",
+    "stop": 180,
+    "overSpacing": true,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          180.10000610351562,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          180.10000610351562,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          180.10000610351562,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-right-360-spacingfalse-margintrue.odt",
+    "sha256": "aaaa88238b69d33d51c1056a4e926e2c49accf75253da9cdc08511508f203fd2",
+    "alignment": "right",
+    "stop": 360,
+    "overSpacing": false,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          360.1000061035156,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          360.1000061035156,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          360.1000061035156,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-right-360-spacingtrue-margintrue.odt",
+    "sha256": "97c85cb47c44d6b6884e5e36c9407d3f5669b147e3ac841cfb085c80ceb17ffa",
+    "alignment": "right",
+    "stop": 360,
+    "overSpacing": true,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          360.1000061035156,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          360.1000061035156,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          360.1000061035156,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-center-180-spacingfalse-margintrue.odt",
+    "sha256": "fa983d086069d5bbee6588b83af69893ea909023d00d6acf0d1a56c5e201d009",
+    "alignment": "center",
+    "stop": 180,
+    "overSpacing": false,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          207.10000610351562,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          207.10000610351562,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          207.10000610351562,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-center-180-spacingtrue-margintrue.odt",
+    "sha256": "05fece5ddd9000d9f890ec3f6f8279247f2f5067bd726fdebe0778c413cc9d8a",
+    "alignment": "center",
+    "stop": 180,
+    "overSpacing": true,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          207.10000610351562,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          207.10000610351562,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          207.10000610351562,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-center-360-spacingfalse-margintrue.odt",
+    "sha256": "c7a2c9ffb36516c33db9e33d8c1836715fbecf877ca77360efe4f0242b9659a6",
+    "alignment": "center",
+    "stop": 360,
+    "overSpacing": false,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          360.1000061035156,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          387.1000061035156,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          360.1000061035156,
+          133.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-tab-right-boundary-clean-center-360-spacingtrue-margintrue.odt",
+    "sha256": "dfcb96d481585ffe8ee2b716890a225caec075caf9d0c837aa2917346af5a04d",
+    "alignment": "center",
+    "stop": 360,
+    "overSpacing": true,
+    "spans": [
+      {
+        "text": "First",
+        "origin": [
+          54.099998474121094,
+          69.0
+        ]
+      },
+      {
+        "text": "12.34",
+        "origin": [
+          360.1000061035156,
+          69.0
+        ]
+      },
+      {
+        "text": "Reset",
+        "origin": [
+          54.099998474121094,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "56.78",
+        "origin": [
+          387.1000061035156,
+          101.4000244140625
+        ]
+      },
+      {
+        "text": "Again",
+        "origin": [
+          54.099998474121094,
+          133.79998779296875
+        ]
+      },
+      {
+        "text": "90.12",
+        "origin": [
+          360.1000061035156,
+          133.79998779296875
+        ]
+      }
+    ]
+  }
+]

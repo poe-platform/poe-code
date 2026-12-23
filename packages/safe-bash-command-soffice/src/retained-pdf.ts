@@ -1710,6 +1710,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
+    const tabOverMargin = odtBodyPaint && !frame && text instanceof RetainedOfficeBlocks && text.tabOverMargin === true;
+    // Writer keeps the extended anchor under TabOverMargin. Later non-left
+    // stops beyond the paragraph edge act as right stops, including centers.
+    // This is PDF layout state; authored stops remain intact for saved formats.
+    if (tabOverMargin) for (const [index, stop] of tabStops.entries()) {
+      if (index > 0 && stop.position > contentWidth - (indent?.right ?? 0) && stop.alignment !== "left") stop.alignment = "right";
+    }
     // Writer exposes the paragraph edge as an implicit left stop inside an
     // ordinary hanging indent. Nearer authored stops still win; list tabs
     // have separate compatibility rules. Keep the stop local to PDF layout.
@@ -1824,7 +1831,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const index = tabDecimals.findIndex(value => value.character === next?.decimalCharacter);
         if (index >= 0) decimal = Number(await decimalWidths.get(BigInt(word * tabDecimals.length + index))) / unitScale;
       }
-      return nextDocxTab(tabStops, position, contentWidth,
+      return nextDocxTab(tabStops, position, tabOverMargin ? Infinity : contentWidth,
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
         decimal, text.defaultTabStop, !!text.writerPageGeometry && bodyFit, text.alignTabStopPosition);
     };
@@ -2263,7 +2270,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (needed <= layout.top - layout.bottom && y - needed < bodyBottom()) await nextColumn();
     }
     if (!measuring && notes.length) {
-      let lines = 1, units = 0, mathHeight = 0;
+      let lines = 1, units = 0, mathHeight = 0, tabMaximum = 0;
       for (let word = 0; word < count; word++) {
         const next = Number(await words.get(BigInt(word * 9 + 2)));
         const encodedGap = Number(await words.get(BigInt(word * 9 + 5)));
@@ -2271,9 +2278,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 9 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 9 + 4))) / 1000 - size * 0.25);
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           units = (await tabPosition(word, lineIndent(lines === 1) + units / unitScale) - lineIndent(lines === 1)) * unitScale;
+          if (tabOverMargin) tabMaximum = units + Number(await words.get(BigInt(word * 9 + 3)));
         }
-        else if (!next) { lines++; units = 0; }
-        else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
+        else if (!next) { lines++; units = 0; tabMaximum = 0; }
+        else if (units && units + space + next > Math.max(lineMaximum(lines === 1), tabMaximum)) { lines++; units = next; tabMaximum = 0; }
         else units += (units || word === 0 && retainLeadingGap ? space : 0) + next;
       }
       const needed = lines * docxLineAdvance(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
@@ -2310,6 +2318,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean, minimum?: {ascent: number; descent: number; natural: number; blankHeight: number; hasImage: boolean}, lineIndex = dropLine) => {
       const leadingGap = retainLeadingGap && (first === 0 || await words.get(BigInt((first - 1) * 9 + 1)) === 0n);
+      let lineLimit = lineMaximum(firstLine, lineIndex);
       let end = first, paintAdjustment = 0, shrinkAllowance: number | undefined;
       let terminalLength: number | undefined;
       let units = 0, ascent = 0, descent = 0, natural = 0, blankHeight = 0, gaps = 0, hasTab = false, hasImage = false;
@@ -2324,14 +2333,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const gap = Number(await words.get(BigInt(end * 9 + 5)));
           // AdjustCutPos accepts an overflowing blank without consulting WJ.
           // If the blank fits, retain the preceding ordinary legal boundary.
-          if ((!joined || units + (gap % 2 ? -(gap + 1) / 2 : gap / 2) > lineMaximum(firstLine, lineIndex))
-            && (!width || units + width <= lineMaximum(firstLine, lineIndex)))
+          if ((!joined || units + (gap % 2 ? -(gap + 1) / 2 : gap / 2) > lineLimit)
+            && (!width || units + width <= lineLimit))
             boundary = {end, units: units + width, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen: width > 0};
         }
         const kind = await words.get(BigInt(end * 9 + 7));
         if (kind === 1n) {
           hasTab = true; paintAdjustment = 0;
           units = (await tabPosition(end, lineIndent(firstLine, lineIndex) + units / unitScale) - lineIndent(firstLine, lineIndex)) * unitScale;
+          // Reserve only this measured field's overflow, without changing the
+          // paragraph's indentation or ordinary text before its first tab.
+          if (tabOverMargin) lineLimit = Math.max(lineMaximum(firstLine, lineIndex), units + Number(await words.get(BigInt(end * 9 + 3))));
           // Tabs reuse the natural-height slot for their measured line-relative position.
           await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
           // Writer excludes ordinary tabs from the paragraph's first visual
@@ -2364,12 +2376,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Writer fits the text separately from ExtraBlankWidth. Only suppress
         // the final blank suffix when it overflows; a fitting suffix still paints.
         if (end === count - 1 && terminalWord?.index === end
-          && (splitTerminalBlanks || units + (end > first || leadingGap ? space : 0) + next > lineMaximum(firstLine, lineIndex))) {
+          && (splitTerminalBlanks || units + (end > first || leadingGap ? space : 0) + next > lineLimit)) {
           next = Math.round(terminalWord.units);
           terminalLength = terminalWord.length;
         }
         let wholeCourierPortionFits = false;
-        if (bodyFit && !bidi && units + space + next > lineMaximum(firstLine, lineIndex)
+        if (bodyFit && !bidi && units + space + next > lineLimit
           && Math.round((units + space + next) / unitScale * 20) <= Math.round(lineWidth(firstLine, lineIndex) * 20)) {
           const start = Number(await words.get(BigInt(first * 9)));
           const last = Number(await words.get(BigInt(end * 9))) + Number(await words.get(BigInt(end * 9 + 1)));
@@ -2398,7 +2410,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && await words.get(BigInt((end + 1) * 9 + 1)) === 0n
               && await words.get(BigInt((end + 1) * 9)) === BigInt(last));
         }
-        if (end > first && units + space + next > lineMaximum(firstLine, lineIndex) && !wholeCourierPortionFits) {
+        if (end > first && units + space + next > lineLimit && !wholeCourierPortionFits) {
           if (shrinkAllowance === undefined) {
             shrinkAllowance = 0;
             if (shrinkLines && space > 0) {
@@ -2415,7 +2427,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (gapLength > 0) shrinkAllowance = Math.floor(spaces * (space / gapLength / 0.8 - space / gapLength) / unitScale * 20) / 20 * unitScale;
             }
           }
-          if (units + space + next > lineMaximum(firstLine, lineIndex) + shrinkAllowance) {
+          if (units + space + next > lineLimit + shrinkAllowance) {
             if (boundary) ({end, units, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen} = boundary);
             break;
           }

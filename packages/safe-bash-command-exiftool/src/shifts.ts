@@ -23,7 +23,7 @@ export function isNumericShift(value: string): boolean {
 }
 
 /** Scalar -= is conditional deletion; only date tags subtract a duration. */
-export function editScalar(current: string | undefined, assignment: { name: string; operation: "set" | "add" | "remove"; value: string }): string | undefined {
+export function editScalar(current: string | undefined, assignment: { name: string; operation: "set" | "add" | "remove"; value: string }, onNonNumeric?: () => void): string | undefined {
   const { name, operation, value } = assignment;
   if (operation === "set") return value || undefined;
   if (current === undefined) return undefined;
@@ -57,7 +57,7 @@ export function editScalar(current: string | undefined, assignment: { name: stri
   }
   if (operation === "remove") return current === value ? undefined : current;
   if (!isNumericShift(value)) throw new Error("Shift value for " + name + " is not a number");
-  if (!isNumericShift(current)) return current;
+  if (!isNumericShift(current)) { onNonNumeric?.(); return current; }
   const next = Number(current.replace(",", ".")) + Number(value.replace(",", "."));
   if (!Number.isFinite(next)) throw new Error("Numeric shift outside supported range for " + name);
   return String(Number(next.toPrecision(15)));

@@ -408,7 +408,7 @@ export function inspectPng(input: Uint8Array, options: EngineOptions | Resources
 }
 
 /** Selected scalar writes only. Unknown metadata and every other chunk stay exact. */
-export function editPng(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources): Uint8Array {
+export function editPng(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources, onNonNumericShift?: (name: string) => void): Uint8Array {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
@@ -456,14 +456,17 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
     }
     const existing = chunks.filter(chunk => chunk.tag?.name === name && exiftoolRegistry.writeChunks[name]?.includes(chunk.type));
     resources.admit("retained", (existing.length + 1) * 16);
+    let skipped = false;
+    const nonNumeric = () => { skipped = true; };
     for (const chunk of existing.length ? existing : [undefined]) {
       let value = chunk?.tag?.value;
-      for (const op of ops) value = editScalar(value, { ...op, name });
+      for (const op of ops) value = editScalar(value, { ...op, name }, nonNumeric);
       if (!ops.some(op => op.operation === "set") && value === chunk?.tag?.value) continue;
       // Replace or delete each existing occurrence at its original position.
       if (chunk) edits.set(chunk, value);
       else if (value !== undefined) replacements.set(name, value);
     }
+    if (skipped) onNonNumericShift?.(name);
   }
 
   const output: Uint8Array[] = [signature];

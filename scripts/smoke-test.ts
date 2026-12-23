@@ -14,6 +14,7 @@ import { verifyInstalledDependencySources, verifyInstalledRuntimeTree } from "./
 const COMMANDS = [
   "poe-code --version",
   "poe-code --help",
+  "poe-agent --help",
 
 
   "poe-code configure --help",

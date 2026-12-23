@@ -142,7 +142,7 @@ async function getProviderEntryPoints(root) {
   };
 }
 
-const mainEntryPoints = ["index", "cli-entry", "remote-execution", "remote-execution-server"]
+const mainEntryPoints = ["index", "cli-entry", "cli/poe-agent-main", "remote-execution", "remote-execution-server"]
   .map(entry => path.join(rootDir, `src/${entry}.ts`));
 const mainBuild = await esbuild.build({
   entryPoints: mainEntryPoints,

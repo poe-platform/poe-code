@@ -37,6 +37,11 @@ it('ships published-package forwarders without independent workspace runtime cop
     'packages/superintendent/dist/mcp.js',
   ];
   const duplicates = [
+    'packages/memory/dist/index.js',
+    'packages/poe-agent/dist/index.js',
+    'packages/toolcraft/dist/runtime.js',
+    'packages/superintendent/dist/index.js',
+    'packages/agent-traces/dist/index.js',
     'dist/codegen/agent-spawn-py-types.js',
     'dist/codegen/agent-spawn-py-types.d.ts',
     'packages/safe-bash/dist/core.browser.js',

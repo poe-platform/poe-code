@@ -5,7 +5,7 @@
     "rootDir": "src",
     "noEmit": false,
     "declaration": true,
-    "emitDeclarationOnly": false,
+    "emitDeclarationOnly": true,
     "sourceMap": true
   },
   "include": ["src"],

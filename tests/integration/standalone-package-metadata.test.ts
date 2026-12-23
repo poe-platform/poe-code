@@ -190,7 +190,7 @@ describe("standalone package publish metadata", () => {
     const rootPackage = readPackageJson("package.json");
 
     expect(rootPackage.bin?.["poe-superintendent-mcp"]).toBe("packages/superintendent/dist/mcp.js");
-    expect(rootPackage.files).toContain("packages/superintendent/dist");
+    expect(rootPackage.files).toContain("packages/superintendent/dist/mcp.js");
   });
 
   it("publishes only the supported bins", () => {
@@ -260,7 +260,7 @@ describe("standalone package publish metadata", () => {
 
     expect(rootPackage.devDependencies?.["@poe-code/maestro"]).toBe("*");
     expect(rootPackage.devDependencies?.["@poe-code/agent-maestro"]).toBeUndefined();
-    expect(rootPackage.files).toContain("packages/maestro/dist");
+    expect(rootPackage.files).not.toContain("packages/maestro/dist");
     expect(rootPackage.files).not.toContain("packages/agent-maestro/dist");
     expect(maestroPackage).toMatchObject({
       name: "@poe-code/maestro"

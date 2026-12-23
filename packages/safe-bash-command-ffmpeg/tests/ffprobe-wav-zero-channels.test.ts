@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { parseWav, probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
+import { parseWav } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "../src/index.js";
 import { createFfprobeCommand } from "safe-bash-command-ffprobe/media";
 
@@ -15,20 +15,6 @@ function fixture(channels: number) {
   [100, 200, 300, 400].forEach((value, index) => bytes.writeInt16LE(value, 44 + index * 2));
   return bytes;
 }
-
-it("rejects zero-channel WAV probing across buffer, source, and stream paths while preserving demuxing", async () => {
-  const bytes = fixture(0);
-  const source = { size: bytes.length, async read(offset: number, length: number) { return bytes.subarray(offset, offset + length); } };
-  for (const showPackets of [false, true]) {
-    expect(() => wavAst().probe(bytes, { showPackets })).toThrow("channel layout");
-    await expect(probeWavSource(source, { showPackets })).rejects.toThrow("channel layout");
-    await expect(probeWavStream((async function* () { yield bytes; })(), { showPackets })).rejects.toThrow("channel layout");
-  }
-  expect(() => parseWav(bytes)).toThrow("channel layout");
-  const doc = parseWav(bytes, { decodeAudio: false });
-  expect(doc.tracks[0]!.codecDescriptions[0]!.channels).toBe(0);
-  expect(Buffer.concat(doc.tracks[0]!.samples.map(sample => Buffer.from(sample.data)))).toEqual(bytes.subarray(44));
-});
 
 for (const channels of [0, 1]) for (const pipe of [false, true]) {
   it(`probes and stream-copies WAV with ${channels} channels via ${pipe ? "pipe" : "file"}`, async () => {

@@ -1,0 +1,338 @@
+[
+  {
+    "name": "Courier-New-12.odt",
+    "sha256": "915f22899f1ae0c52edc6870ece5ca980e620297bb5fe76ef23a4441a7a6a65c",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "x": 54.099998474121094,
+        "y": 64.0
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "x": 61.29999923706055,
+        "y": 64.0
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "x": 63.30400085449219,
+        "y": 64.0
+      }
+    ],
+    "advance": 2.004002
+  },
+  {
+    "name": "Courier-New-24.odt",
+    "sha256": "dd8cfe177ceef539ffdaf053b0277f3f36766979059ef03782c361beec13028a",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 24.0,
+        "x": 54.099998474121094,
+        "y": 74.0
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationMono",
+        "size": 24.0,
+        "x": 68.5,
+        "y": 74.0
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 24.0,
+        "x": 72.50800323486328,
+        "y": 74.0
+      }
+    ],
+    "advance": 4.008003
+  },
+  {
+    "name": "Arial-12.odt",
+    "sha256": "92cbbd185428c47bf57c51b77d290f6823bcd299139ccaa14936e362aac7a2ed",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "x": 54.099998474121094,
+        "y": 65.25
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "x": 62.09199905395508,
+        "y": 65.25
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "x": 64.08399963378906,
+        "y": 65.25
+      }
+    ],
+    "advance": 1.992001
+  },
+  {
+    "name": "Arial-24.odt",
+    "sha256": "88be76b2c544c65599ffba82983f771cd2408114d96c0260e7faa776a27224c8",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 24.0,
+        "x": 54.099998474121094,
+        "y": 76.54998779296875
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSans",
+        "size": 24.0,
+        "x": 70.08399963378906,
+        "y": 76.54998779296875
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 24.0,
+        "x": 74.06800079345703,
+        "y": 76.54998779296875
+      }
+    ],
+    "advance": 3.984001
+  },
+  {
+    "name": "Times-New-Roman-12.odt",
+    "sha256": "029049a32e6ebe64b758d18366cf45256d40ea10c09c1c5d2e3a6718ef8d6352",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "x": 54.099998474121094,
+        "y": 65.20001220703125
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "x": 62.763999938964844,
+        "y": 65.20001220703125
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "x": 64.75599670410156,
+        "y": 65.20001220703125
+      }
+    ],
+    "advance": 1.991997
+  },
+  {
+    "name": "Times-New-Roman-24.odt",
+    "sha256": "9a4f1169018fab5f4a47e33d1893366e5f595cc468d8c7e3e2ce52ddf827b615",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 24.0,
+        "x": 54.099998474121094,
+        "y": 76.4000244140625
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSerif",
+        "size": 24.0,
+        "x": 71.4280014038086,
+        "y": 76.4000244140625
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 24.0,
+        "x": 75.41200256347656,
+        "y": 76.4000244140625
+      }
+    ],
+    "advance": 3.984001
+  },
+  {
+    "name": "Courier-New-12.docx",
+    "sha256": "4c02b21ab29a009156d4ac4c512cccdbc17ee6cf24a2aa049d1e588229a281fc",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "x": 54.099998474121094,
+        "y": 64.0
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "x": 61.29999923706055,
+        "y": 64.0
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "x": 63.30400085449219,
+        "y": 64.0
+      }
+    ],
+    "advance": 2.004002
+  },
+  {
+    "name": "Courier-New-24.docx",
+    "sha256": "369b7fa643902b9a5bb35d62847bee5f6f1c2102088f33c3a1732b7c46a99a43",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 24.0,
+        "x": 54.099998474121094,
+        "y": 74.0
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationMono",
+        "size": 24.0,
+        "x": 68.5,
+        "y": 74.0
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 24.0,
+        "x": 72.50800323486328,
+        "y": 74.0
+      }
+    ],
+    "advance": 4.008003
+  },
+  {
+    "name": "Arial-12.docx",
+    "sha256": "e3340d5481316017cabbd05cfb4fa9e29c18886e3577df5de671fda3a7de89cd",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "x": 54.099998474121094,
+        "y": 65.25
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "x": 62.09199905395508,
+        "y": 65.25
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "x": 64.08399963378906,
+        "y": 65.25
+      }
+    ],
+    "advance": 1.992001
+  },
+  {
+    "name": "Arial-24.docx",
+    "sha256": "180db280f113d06a7e0a6ae4f2bf6a981b1e3dcd26f2a50e42b83f819fb298c5",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 24.0,
+        "x": 54.099998474121094,
+        "y": 76.54998779296875
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSans",
+        "size": 24.0,
+        "x": 70.08399963378906,
+        "y": 76.54998779296875
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 24.0,
+        "x": 74.06800079345703,
+        "y": 76.54998779296875
+      }
+    ],
+    "advance": 3.984001
+  },
+  {
+    "name": "Times-New-Roman-12.docx",
+    "sha256": "b8af285ddc60c25611a2653eb9baeb8cdce6ab579a95c9d51813c15cf3e88fb3",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "x": 54.099998474121094,
+        "y": 65.20001220703125
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "x": 62.763999938964844,
+        "y": 65.20001220703125
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "x": 64.75599670410156,
+        "y": 65.20001220703125
+      }
+    ],
+    "advance": 1.991997
+  },
+  {
+    "name": "Times-New-Roman-24.docx",
+    "sha256": "1e061b34d23e3f77a90188407f87c232f12b4ac740c2fad0e990578a5495f85f",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 24.0,
+        "x": 54.099998474121094,
+        "y": 76.4000244140625
+      },
+      {
+        "text": "\u2006",
+        "font": "LiberationSerif",
+        "size": 24.0,
+        "x": 71.4280014038086,
+        "y": 76.4000244140625
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 24.0,
+        "x": 75.41200256347656,
+        "y": 76.4000244140625
+      }
+    ],
+    "advance": 3.984001
+  }
+]

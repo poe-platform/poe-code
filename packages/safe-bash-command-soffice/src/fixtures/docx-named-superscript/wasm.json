@@ -1,0 +1,26 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "edit": "Change only Effect style:text-position to sub 58%; inherited and Child change, direct-same and direct-baseline remain unchanged.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "59e31af073d26ac9a98407b742f9c57775cf2bd654403ceb254dbdcdd0bbcf3b",
+      "commonPosition": "super 58%"
+    },
+    {
+      "name": "child",
+      "sha256": "5dac38b4bf60b83bc08281e549e32be9883d3f655f11123e70ff8bb3f9d8ff4e",
+      "commonPosition": "super 58%"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "34549ec4929383c5c88034288797d1cc74c05bb285765b57bff435791d1e168c",
+      "commonPosition": "super 58%"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "815cebee2c149151d5a7d6fa432eb879ee56e9b07b1fd9d8710eda81e3734d25",
+      "commonPosition": "super 58%"
+    }
+  ]
+}

@@ -93,9 +93,11 @@ export const iccTags: Readonly<Record<string, string>> = {
   desc: "ProfileDescription", cprt: "ProfileCopyright", dmnd: "DeviceMfgDesc", dmdd: "DeviceModelDesc",
 
 };
+export const stimTags: Readonly<Record<number, string>> = { 2: "ImageArrangement" };
 export const kodakMetaTags: Readonly<Record<number, string>> = { 0xc359: "FrameNumber" };
 export const jpegMetadataTags = [
   ...Object.values(kodakMetaTags),
+  ...Object.values(stimTags),
   "Rotation",
   "PrintIMVersion",
   "GlobalAngle", "GlobalAltitude",

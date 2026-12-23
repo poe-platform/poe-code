@@ -1,9 +1,10 @@
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
-import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags, nikonTags } from "./jpeg-tags.js";
+import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags, nikonTags, stimTags } from "./jpeg-tags.js";
 
 export type AddJpegTag = (name: string, value: string, group: string, offset: number,
   details?: Partial<Pick<MetadataTag, "id" | "raw" | "binary" | "printValue" | "listValues">>) => void;
+
 export function printExposureTime(seconds: number): string {
   if (seconds > 0 && seconds < 0.25001) return "1/" + Math.round(1 / seconds);
   const value = seconds.toFixed(1);
@@ -12,6 +13,7 @@ export function printExposureTime(seconds: number): string {
 
 const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 export const exifPrintConversions: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+  ImageArrangement: ["Parallel View Alignment", "Cross View Alignment"],
   Flash: {
     0x00: "No Flash",
     0x01: "Fired",
@@ -273,7 +275,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         printValue = characters.join("");
       }
       if (name === "ISO") printValue = value.replaceAll(" ", ", ");
-      if (names === exifTags && exifPrintConversions[name] && printValue === undefined) {
+      if ((names === exifTags || names === stimTags) && exifPrintConversions[name] && printValue === undefined) {
         printValue = `Unknown (${name === "Flash" ? "0x" + Number(value).toString(16) : value})`;
       }
       if (name === "InteropIndex" && Object.hasOwn(interopIndexes, value)) printValue = interopIndexes[value];

@@ -1,6 +1,6 @@
 import { inspectIcc } from "./icc.js";
 import { inspectXmp } from "./xmp.js";
-import { iptcTags, kodakMetaTags } from "./jpeg-tags.js";
+import { iptcTags, kodakMetaTags, stimTags } from "./jpeg-tags.js";
 import { inspectExif, printExposureTime, type AddJpegTag } from "./jpeg-exif.js";
 import type { Resources } from "./resources.js";
 
@@ -37,6 +37,10 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
     if (part.marker === 227 && signature.startsWith("Meta\0\0")) {
       inspectExif(bytes.subarray(6), resources, add, part.start + 10, undefined, undefined, false,
         { group: "MetaIFD", names: kodakMetaTags });
+    }
+    if (part.marker === 227 && signature.startsWith("Stim\0\0")) {
+      inspectExif(bytes.subarray(6), resources, add, part.start + 10, undefined, undefined, false,
+        { group: "Stim", names: stimTags });
     }
     if (part.marker === 236 && signature.startsWith("Ducky")) {
       let cursor = 5;

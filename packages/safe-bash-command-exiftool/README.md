@@ -29,6 +29,7 @@ flowchart LR
 | Read single-page DjVu dimensions | `exiftool -j -ImageWidth -ImageHeight /scan.djvu` |
 | Read Photoshop copyright status | `exiftool -j -CopyrightFlag /image.jpg` (boolean; `-n` preserves the number) |
 | Read legacy JPEG exposure | `exiftool -j -ExposureTime /image.jpg` (APP12 Picture Info shutter microseconds become seconds; `-n` returns a number and `-G1` identifies `PictureInfo`) |
+| Read stereo JPEG alignment | `exiftool -j -ImageArrangement /stereo.jpg` (`Parallel View Alignment` or `Cross View Alignment`; `-n` returns 0 or 1; `-G1` identifies `Stim`) |
 | Read FotoStation IPTC titles | `exiftool -G1 -s -ObjectName /news.jpg` (`IPTC2` for the trailer; `IPTC` for Photoshop APP13) |
 | Read creator contact location from XMP | `exiftool -j -CreatorCity -CreatorCountry /image.jpg` |
 | Read nested creator contact from XMP | `exiftool -j -struct -CreatorContactInfo /image.jpg` |

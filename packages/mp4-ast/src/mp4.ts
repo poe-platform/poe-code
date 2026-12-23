@@ -1698,19 +1698,33 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     }
   }
 
+  const titledChapters = doc.chapters?.filter(chapter => {
+    budget.checkCpu();
+    return chapter.tags === undefined || Object.keys(chapter.tags).some(key => key.toLowerCase() === "title");
+  });
   let chapterTrackId: number | undefined;
-  if (doc.chapters?.length) {
+  if (titledChapters?.length) {
     chapterTrackId = Math.max(0, ...materializedTracks.map(mt => mt.track.id)) + 1;
     const timescale = 1000;
-    const samples = doc.chapters.map((chapter, index): MediaSample => {
-      const title = encodeUtf8(chapter.title).subarray(0, 65535);
+    budget.checkSamples(titledChapters.length);
+    let textBytes = 0;
+    const samples = titledChapters.map((chapter, index): MediaSample => {
+      budget.checkCpu();
+      // Bound the temporary UTF-8 encoding as well as the retained text packet.
+      const encodingBytes = Math.min(chapter.title.length, 65536) * 3;
+      budget.allocateMemory(encodingBytes);
+      const title = encodeUtf8(chapter.title.slice(0, 65536)).subarray(0, 65535);
+      budget.allocateMemory(title.length + 2);
+      textBytes += title.length + 2;
+      budget.checkOutputBytes(textBytes);
       const writer = new BinaryWriter(title.length + 2);
       writer.writeU16BE(title.length);
       writer.writeBytes(title);
-      // QuickTime chapters start at zero and extend to the next chapter start.
+      // QuickTime text starts at zero and extends to the next titled chapter.
       const dts = index === 0 ? 0 : Math.round(chapter.startTimeSeconds * timescale);
-      const end = Math.round((doc.chapters![index + 1]?.startTimeSeconds ?? chapter.endTimeSeconds) * timescale);
+      const end = Math.round((titledChapters[index + 1]?.startTimeSeconds ?? chapter.endTimeSeconds) * timescale);
       const data = writer.toUint8Array();
+      budget.releaseMemory(encodingBytes);
       return { data, size: data.length, dts, pts: dts, cts: 0,
         duration: Math.max(0, end - dts), isKeyframe: true, sampleDescriptionIndex: 1 };
     });

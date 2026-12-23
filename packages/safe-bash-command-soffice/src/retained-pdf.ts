@@ -1824,14 +1824,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // to the next stop when the label reaches or exceeds its reserved width.
       if (markerTab >= 0 && Number(await words.get(BigInt(word * 9))) === markerTab)
         return Math.max(lineIndent(false), position);
+      let next: typeof tabStops[number] | undefined;
+      for (const stop of tabStops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
       let decimal = Number(await words.get(BigInt(word * 9 + 4))) / unitScale;
       if (decimalWidths) {
-        let next: typeof tabStops[number] | undefined;
-        for (const stop of tabStops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
         const index = tabDecimals.findIndex(value => value.character === next?.decimalCharacter);
         if (index >= 0) decimal = Number(await decimalWidths.get(BigInt(word * tabDecimals.length + index))) / unitScale;
       }
-      return nextDocxTab(tabStops, position, tabOverMargin ? Infinity : contentWidth,
+      // Writer admits the first stored stop beyond the paragraph edge, then
+      // caps a right tab's anchor before subtracting the whole field width.
+      // Keep the authored stop for selection and leave overflow modes alone.
+      const right = odtBodyPaint && !frame && next?.alignment === "right" && text instanceof RetainedOfficeBlocks
+        && text.tabOverSpacing === false && text.tabOverMargin === false
+        ? lineIndent(false) + lineWidth(false) : tabOverMargin ? Infinity : contentWidth;
+      return nextDocxTab(tabStops, position, right,
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
         decimal, text.defaultTabStop, !!text.writerPageGeometry && bodyFit, text.alignTabStopPosition);
     };

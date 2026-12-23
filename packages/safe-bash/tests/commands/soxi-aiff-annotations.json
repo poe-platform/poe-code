@@ -18,6 +18,18 @@
       "hex": "464f524d0000007c41494646434f4d4d000000120001000000200010400bfa00000000000000414e4e4f00000005636166c3a90053534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
       "annotations": "café\n",
       "summary": "\nInput File     : 'annotation-utf8.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 132\nBit Rate       : 264k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'café'\n\n"
+    },
+    {
+      "name": "comments.aiff",
+      "hex": "464f524d0000009441494646434f4d4d000000120001000000200010400bfa00000000000000434f4d540000001e0002000000000000000566697273740000000000000000067365636f6e6453534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+      "annotations": "firstsecond\n",
+      "summary": "\nInput File     : 'comments.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 156\nBit Rate       : 312k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'firstsecond'\n\n"
+    },
+    {
+      "name": "multiline.aiff",
+      "hex": "464f524d0000008c41494646434f4d4d000000120001000000200010400bfa00000000000000434f4d54000000160001000000000000000c66697273740a7365636f6e6453534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+      "annotations": "first\nsecond\n",
+      "summary": "\nInput File     : 'multiline.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 148\nBit Rate       : 296k\nSample Encoding: 16-bit Signed Integer PCM\nComments       : \nfirst\nsecond\n\n"
     }
   ]
 }

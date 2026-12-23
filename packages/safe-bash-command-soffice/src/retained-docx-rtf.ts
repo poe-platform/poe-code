@@ -450,7 +450,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await content(bytes(), styles());
       }
       else if ("alignment" in part) {
-        await append(`\\pard\\plain${part.paragraphFont ? `\\s${++storyStyle}` : ""}\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : part.alignment === "both" ? "qj" : "ql"}${part.before === undefined ? "" : `\\sb${Math.round(part.before * 20)}`}${part.after === undefined ? "" : `\\sa${Math.round(part.after * 20)}`}`);
+        await append(`\\pard\\plain${part.paragraphFont ? `\\s${++storyStyle}` : ""}\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : part.alignment === "both" ? "qj" : part.alignment === "distribute" ? "qd" : "ql"}${part.before === undefined ? "" : `\\sb${Math.round(part.before * 20)}`}${part.after === undefined ? "" : `\\sa${Math.round(part.after * 20)}`}`);
         if (part.lineSpacing) await append(`\\sl${part.lineSpacing.rule === "exact" ? -part.lineSpacing.line : part.lineSpacing.line}\\slmult${part.lineSpacing.rule === "auto" ? 1 : 0}`);
         for (const stop of part.tabStops ?? []) await append(`${stop.leader === "dot" ? "\\tldot" : stop.leader === "underscore" ? "\\tlul" : ""}${stop.alignment === "decimal" ? "\\tqdec" : stop.alignment === "right" ? "\\tqr" : stop.alignment === "center" ? "\\tqc" : ""}\\tx${Math.round(stop.position * 20)}`);
         await append(" ");

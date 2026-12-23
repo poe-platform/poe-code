@@ -1,7 +1,7 @@
 import { inspectIcc } from "./icc.js";
 import { inspectXmp } from "./xmp.js";
 import { iptcTags, kodakMetaTags } from "./jpeg-tags.js";
-import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
+import { inspectExif, printExposureTime, type AddJpegTag } from "./jpeg-exif.js";
 import type { Resources } from "./resources.js";
 
 export function readJpegApp(parts: readonly { marker: number; start: number; payload: Uint8Array }[], resources: Resources, add: AddJpegTag): void {
@@ -12,6 +12,28 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
     resources.admit("work", part.payload.length);
     const bytes = part.payload, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const signature = new TextDecoder().decode(bytes.subarray(0, 29));
+    if (part.marker === 236 && !signature.startsWith("Ducky")) {
+      // APP12 Picture Info stores Shutter (and its shtr alias) in microseconds.
+      resources.admit("decoded", bytes.length * 2);
+      resources.admit("retained", bytes.length * 8 + 128);
+      const text = new TextDecoder("latin1").decode(bytes);
+      let start = 0;
+      for (let end = 0; end <= text.length; end++) {
+        resources.admit("work", 1);
+        if (end < text.length && text[end]! > " " && text[end] !== "[" && text[end] !== "]") continue;
+        const token = text.slice(start, end);
+        if (token.startsWith("Shutter=") || token.startsWith("shtr=")) {
+          const value = token.slice(token.indexOf("=") + 1);
+          const seconds = Number(value) / 1e6;
+          if (value && Number.isFinite(seconds)) {
+            resources.admit("decoded", 128);
+            resources.admit("retained", 256);
+            add("ExposureTime", String(seconds), "PictureInfo", part.start + 4 + start, { printValue: printExposureTime(seconds) });
+          }
+        }
+        start = end + 1;
+      }
+    }
     if (part.marker === 227 && signature.startsWith("Meta\0\0")) {
       inspectExif(bytes.subarray(6), resources, add, part.start + 10, undefined, undefined, false,
         { group: "MetaIFD", names: kodakMetaTags });

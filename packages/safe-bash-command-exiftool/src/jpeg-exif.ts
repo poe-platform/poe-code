@@ -4,6 +4,12 @@ import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags,
 
 export type AddJpegTag = (name: string, value: string, group: string, offset: number,
   details?: Partial<Pick<MetadataTag, "id" | "raw" | "binary" | "printValue" | "listValues">>) => void;
+export function printExposureTime(seconds: number): string {
+  if (seconds > 0 && seconds < 0.25001) return "1/" + Math.round(1 / seconds);
+  const value = seconds.toFixed(1);
+  return value.endsWith(".0") ? value.slice(0, -2) : value;
+}
+
 const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 export const exifPrintConversions: Readonly<Record<string, Readonly<Record<number, string>>>> = {
   Flash: {
@@ -272,12 +278,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       }
       if (name === "InteropIndex" && Object.hasOwn(interopIndexes, value)) printValue = interopIndexes[value];
       if (name === "ExposureTime" || name === "ShutterSpeedValue") {
-        const seconds = Number(value);
-        if (seconds > 0 && seconds < 0.25001) printValue = "1/" + Math.round(1 / seconds);
-        else {
-          printValue = seconds.toFixed(1);
-          if (printValue.endsWith(".0")) printValue = printValue.slice(0, -2);
-        }
+        printValue = printExposureTime(Number(value));
       }
       if (name === "ExposureCompensation") {
         // Exif.pm PrintFraction biases toward integers before testing halves/thirds.

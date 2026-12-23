@@ -1,0 +1,111 @@
+{
+  "source": "ExifTool 13.59",
+  "files": {
+    "picture0": "ffd8ffe000104a46494600010200000100010000ffec00215b7069637475726520696e666f5d0d0a536875747465723d31303030300d0afffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9",
+    "picture1": "ffd8ffe000104a46494600010200000100010000ffec00215b7069637475726520696e666f5d0d0a536875747465723d32303030300d0afffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+  },
+  "cases": [
+    {
+      "name": "picture0-0",
+      "file": "picture0",
+      "args": [
+        "-j",
+        "-ExposureTime",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ExposureTime\": \"1/100\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture0-1",
+      "file": "picture0",
+      "args": [
+        "-j",
+        "-n",
+        "-ExposureTime",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ExposureTime\": 0.01\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture0-2",
+      "file": "picture0",
+      "args": [
+        "-G1",
+        "-s",
+        "-ExposureTime",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[PictureInfo]   ExposureTime                    : 1/100\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture0-3",
+      "file": "picture0",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture1-0",
+      "file": "picture1",
+      "args": [
+        "-j",
+        "-ExposureTime",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ExposureTime\": \"1/50\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture1-1",
+      "file": "picture1",
+      "args": [
+        "-j",
+        "-n",
+        "-ExposureTime",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ExposureTime\": 0.02\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture1-2",
+      "file": "picture1",
+      "args": [
+        "-G1",
+        "-s",
+        "-ExposureTime",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[PictureInfo]   ExposureTime                    : 1/50\n",
+      "stderr": ""
+    },
+    {
+      "name": "picture1-3",
+      "file": "picture1",
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "frame.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"frame.jpg\",\n  \"ImageWidth\": 8,\n  \"ImageHeight\": 8\n}]\n",
+      "stderr": ""
+    }
+  ]
+}

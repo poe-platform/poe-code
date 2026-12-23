@@ -28,6 +28,7 @@ flowchart LR
 | Read Kodak JPEG frame number | `exiftool -j -FrameNumber /frame.jpg` (`-G1` identifies `MetaIFD`) |
 | Read single-page DjVu dimensions | `exiftool -j -ImageWidth -ImageHeight /scan.djvu` |
 | Read Photoshop copyright status | `exiftool -j -CopyrightFlag /image.jpg` (boolean; `-n` preserves the number) |
+| Read legacy JPEG exposure | `exiftool -j -ExposureTime /image.jpg` (APP12 Picture Info shutter microseconds become seconds; `-n` returns a number and `-G1` identifies `PictureInfo`) |
 | Read FotoStation IPTC titles | `exiftool -G1 -s -ObjectName /news.jpg` (`IPTC2` for the trailer; `IPTC` for Photoshop APP13) |
 | Read creator contact location from XMP | `exiftool -j -CreatorCity -CreatorCountry /image.jpg` |
 | Read nested creator contact from XMP | `exiftool -j -struct -CreatorContactInfo /image.jpg` |

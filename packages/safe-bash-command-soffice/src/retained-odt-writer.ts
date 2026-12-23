@@ -22,6 +22,11 @@ import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
 import {docxPageNumberFormats, sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
+const imageFormats = [
+  {extension: "jpg", mediaType: "image/jpeg"},
+  {extension: "png", mediaType: "image/png"},
+  {extension: "bmp", mediaType: "image/bmp"}
+];
 const namespaces = 'xmlns:field="urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
 // XML readers normalize literal CR/CRLF; character references preserve authored CR.
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
@@ -130,14 +135,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     let index = await imageSources.get(BigInt(image.position));
     if (index === undefined) {
       const signature = await storage.read(image.position, Math.min(8, image.size));
-      const png = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71;
-      if (!png && !(signature[0] === 255 && signature[1] === 216)) throw new Error("Unsupported ODT image: expected PNG or JPEG");
+      const format = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71 ? 1
+        : signature[0] === 255 && signature[1] === 216 ? 0
+        : signature[0] === 66 && signature[1] === 77 ? 2 : undefined;
+      if (format === undefined) throw new Error("Unsupported ODT image: expected PNG, JPEG or BMP");
       index = BigInt(imageCount++);
-      for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(index * 3n + BigInt(field), BigInt(value));
+      for (const [field, value] of [image.position, image.size, format].entries()) await images.set(index * 3n + BigInt(field), BigInt(value));
       await imageSources.set(BigInt(image.position), index);
     }
-    const png = await images.get(index * 3n + 2n);
-    const name = `Pictures/image${index + 1n}.${png ? "png" : "jpg"}`;
+    const format = imageFormats[Number(await images.get(index * 3n + 2n))]!;
+    const name = `Pictures/image${index + 1n}.${format.extension}`;
     const position = image.pagePosition;
     // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
     const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
@@ -1558,16 +1565,17 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode('</config:config-item-set></office:settings></office:document-settings>');
   })(), attributes);
   for (let index = 0; index < imageCount; index++) {
-    const position = Number(await images.get(BigInt(index * 3))), size = Number(await images.get(BigInt(index * 3 + 1))), png = await images.get(BigInt(index * 3 + 2));
-    await writer.addSource(`Pictures/image${index + 1}.${png ? "png" : "jpg"}`, read({position, size}), attributes);
+    const position = Number(await images.get(BigInt(index * 3))), size = Number(await images.get(BigInt(index * 3 + 1)));
+    const format = imageFormats[Number(await images.get(BigInt(index * 3 + 2)))]!;
+    await writer.addSource(`Pictures/image${index + 1}.${format.extension}`, read({position, size}), attributes);
   }
   await writer.addSource("META-INF/manifest.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
     if (hasMetadata) yield encoder.encode('<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>');
     if (hasSettings) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
     for (let index = 0; index < imageCount; index++) {
-      const png = await images.get(BigInt(index * 3 + 2));
-      yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${png ? "png" : "jpg"}" manifest:media-type="image/${png ? "png" : "jpeg"}"/>`);
+      const format = imageFormats[Number(await images.get(BigInt(index * 3 + 2)))]!;
+      yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${format.extension}" manifest:media-type="${format.mediaType}"/>`);
     }
     yield encoder.encode("</manifest:manifest>");
   })(), attributes);

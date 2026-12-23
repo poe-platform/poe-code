@@ -24,6 +24,7 @@ flowchart LR
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 | Write a monochrome Sun raster | `magick /input.png -type Bilevel /output.sun` (packed 1-bit pixels) |
 | Write an indexed color Sun raster | `magick /input.png -type Palette /output.sun` (8-bit indices and RGB palette) |
+| Write an SF3 RGB image | `magick /input.png -alpha off -depth 16 SF3:/output.sf3` (8- or 16-bit RGB with a checksum) |
 
 ## Use it in Safe Bash
 

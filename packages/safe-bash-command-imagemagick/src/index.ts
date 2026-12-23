@@ -9032,7 +9032,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     return undefined;
 }
 
-const singleImageOutputFormats = new Set<ImageFormat>(["cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
+const singleImageOutputFormats = new Set<ImageFormat>(["sf3", "cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
 const unavailableOutputFormats = new Set(["dxt5", "jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl", "jng"]);
 
@@ -9086,6 +9086,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "pict";
     case "avs":
       return "avs";
+    case "sf3":
+      return "sf3";
     case "bayer":
     case "bayera":
       return "bayer";

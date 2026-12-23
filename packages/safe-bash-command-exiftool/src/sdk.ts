@@ -10,6 +10,8 @@ export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
   /** Read this VFS source instead of each operand; accepts filename formats such as %f.jpg (-srcfile). */
   readonly sourceFile?: string;
+  /** Compare selected metadata with this virtual file (-diff). */
+  readonly diff?: string;
   /** Process only these extensions, ignoring case and a leading dot (-ext). */
   readonly extensions?: readonly string[];
   /** Skip these extensions (--ext); "*" matches all and "." matches no extension. */
@@ -77,7 +79,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -110,6 +112,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };
+  if (options.diff !== undefined) { append("-diff"); append(options.diff); }
   if (options.verbose !== undefined) {
     if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");
     append("-v", String(options.verbose));

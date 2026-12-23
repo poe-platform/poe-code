@@ -13,6 +13,7 @@ flowchart LR
 | Task                | Use                                      |
 | ------------------- | ---------------------------------------- |
 | List supported formats | `exiftool -listf -l` |
+| Compare selected metadata | `exiftool -diff other.jpg -LensModel -ISO -Artist image.jpg` |
 | Sort selected tags | `exiftool -s -sort -Title -Author /image.png` |
 | Read one list item | `exiftool -listItem -1 -s3 -TitlesOfParts /report.docx` |
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |

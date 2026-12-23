@@ -21,6 +21,7 @@ export interface Invocation {
   dateFormat?: string;
   language?: "en" | "fr";
   htmlDump?: true | number;
+  diff?: string;
   preserve?: boolean;
   fast?: 2;
   verbose?: 0 | 1;
@@ -73,6 +74,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       result.verbose = option.endsWith("0") ? 0 : 1;
       continue;
     }
+    if (option === "-diff") { result.diff = value(); continue; }
     if (option === "-fast2") { result.fast = 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
@@ -214,6 +216,12 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.diff !== undefined) {
+    if (writing || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.long || result.tagIds !== undefined || result.groupFamily === 4) throw new Error("Diff requires plain text extraction");
+    if (result.diff === "-") throw new Error("Diff requires an explicit comparison file");
+    if (result.files.length + 1 > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
+    result.duplicates = true;
+  }
   if (result.verbose && (writing || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Verbose output currently requires JPEG text extraction");
   if (result.sourceFile !== undefined && writing) throw new Error("-srcfile currently requires extraction");
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");

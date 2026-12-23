@@ -1,3 +1,4 @@
+import { renderDiff } from "./diff.js";
 import { importRecords } from "./imports.js";
 import { matchesTag } from "./selectors.js";
 import { formatDate } from "./date-format.js";
@@ -430,7 +431,29 @@ Limits:
               if (file === "-") throw new Error("-srcfile requires an explicit VFS file");
             }
             if (invocation.destination !== undefined && invocation.destination !== "-") publication.nextFile(file, resources);
+            const comparisonFile = invocation.diff === undefined ? undefined : invocation.diff.includes("%") ? outputPath(invocation.diff, file, 0, resources).path : invocation.diff;
+            if (comparisonFile !== undefined && file !== "-" && virtualPath(context.cwd, file, resources) === virtualPath(context.cwd, comparisonFile, resources)) throw new Error("Diffing file with itself");
             const { path, original, bytes } = await acquire(file);
+            if (comparisonFile !== undefined) {
+              const other = await acquire(comparisonFile);
+              const compared: (readonly MetadataTag[])[] = [];
+              for (const [name, input] of [[file, bytes], [comparisonFile, other.bytes]] as const) {
+                const metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast === 2);
+                resources.admit("work", metadata.length);
+                resources.admit("retained", metadata.length * 32 + 256);
+                const all = [...systemTags(name, input.length, metadata, invocation, resources), ...metadata];
+                const values = selected(all, invocation.tags, invocation.excludedTags, true, resources, invocation.listItem, invocation.valueConvTags);
+                // Diff follows extraction order within each group, independently of selector order.
+                resources.admit("work", all.length + values.length * (1 + Math.ceil(Math.log2(values.length + 1))));
+                resources.admit("retained", all.length * 64 + values.length * 16);
+                const order = new Map(all.map((tag, index) => [tag.raw, index]));
+                values.sort((a, b) => (order.get(a.raw) ?? 0) - (order.get(b.raw) ?? 0));
+                compared.push(printConverted(values, invocation, resources));
+              }
+              for (const line of renderDiff(file, comparisonFile, compared[0]!, compared[1]!, invocation, resources)) await output(line);
+              read++;
+              continue;
+            }
             const exv = !bytes.length && file === "-" && (invocation.assignments.length > 0 || invocation.sources.length > 0);
             if (!bytes.length && !exv) throw new Error("File is empty");
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
@@ -699,7 +722,7 @@ export function evalSyncExiftool(
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
     // Echo needs ordered stdout/stderr writes and the final command status.
-    if (invocation.echo.length) return undefined;
+    if (invocation.echo.length || invocation.diff !== undefined) return undefined;
     const copySource = invocation.sources[0];
     if (invocation.sources.length > 1 || copySource && (copySource.format !== "copy" || copySource.mappings.length || copySource.file.includes("%") || copySource.file === "@" || invocation.assignments.length)) return undefined;
     filterExtensions(invocation, resources);

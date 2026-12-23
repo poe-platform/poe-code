@@ -29,7 +29,7 @@ function source(story: string, styles = "", interval?: number) {
     ...(interval === undefined ? {} : {"word/settings.xml": encode(`<w:settings ${ns}><w:defaultTabStop w:val="${interval}"/></w:settings>`)})
   });
 }
-function inspect(output: Uint8Array, interval = 36) {
+function inspect(output: Uint8Array, interval = 35.45) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
@@ -163,7 +163,7 @@ for (const interval of [undefined, 360, 720, 1440]) it(`preserves the document d
   const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  for (const story of inspect(files.get("/source.odt")!, (interval ?? 720) / 20)) assert.deepEqual(story, [
+  for (const story of inspect(files.get("/source.odt")!, (interval ?? 709) / 20)) assert.deepEqual(story, [
     {text: "A\t\t12.34", stops: [], fields: []},
     {text: "B\tC", stops: [], fields: []},
     {text: "D\tE", stops: [["144pt", "right", undefined, undefined, undefined]], fields: []}
@@ -172,6 +172,7 @@ for (const interval of [undefined, 360, 720, 1440]) it(`preserves the document d
 });
 
 // Recorded WASM default intervals: 360/720/1440 twips = 18/36/72pt.
+// Without a settings part, the qualified Writer profile retains 709 twips.
 for (const interval of [undefined, 360, 720, 1440]) it(`keeps the default tab grid in ordinary body paragraphs (${interval ?? "implicit"})`, async () => {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const input = createStoredZipArchive({
@@ -186,7 +187,7 @@ for (const interval of [undefined, 360, 720, 1440]) it(`keeps the default tab gr
   const defaults = styles.find(node => node.localName === "default-style" && attr(node, "family") === "paragraph")!;
   const properties = defaults.children.find(node => node.localName === "paragraph-properties");
   assert.ok(properties);
-  assert.equal(attr(properties, "tab-stop-distance"), `${(interval ?? 720) / 20}pt`);
+  assert.equal(attr(properties, "tab-stop-distance"), `${(interval ?? 709) / 20}pt`);
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
   assert.deepEqual(content.filter(node => node.localName === "p").map(text), ["A\tB\tC"]);
   assert.deepEqual(files.get("/body.docx"), input);

@@ -66,6 +66,9 @@ export function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, 
     const channels = cmyk ? hasAlpha ? 5 : 4 : gray ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3;
     // ImageMagick reserves channel slots 10 through 63 for meta samples.
     const metaChannelCount = Number(fields.get("number-meta-channels") ?? 0);
+    // This header count includes masks that MIFF does not serialize. Raster
+    // stride comes from colorspace, alpha and meta channels instead.
+    const declaredChannels = Number(fields.get("number-channels") ?? 0);
     const floating = fields.get("quantum:format") === "floating-point";
     const indexed = fields.get("class") === "PseudoClass", colors = Number(fields.get("colors") ?? 0);
     const sampleBytes = depth / 8, indexBytes = Math.max(sampleBytes, colors > 256 ? 2 : 1);
@@ -78,7 +81,7 @@ export function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, 
         || indexed && (cmyk || !Number.isSafeInteger(colors) || colors < 1 || colors > 65536)
         || !Number.isSafeInteger(metaChannelCount) || metaChannelCount < 0 || metaChannelCount > 54 || indexed && metaChannelCount !== 0
         || !Number.isSafeInteger(width * height * (44 + metaChannelCount * 12))
-        || Number(fields.get("number-channels") ?? channels + Number(indexed) + metaChannelCount) !== channels + Number(indexed) + metaChannelCount || fields.has("quantum:format") && fields.get("quantum:format") !== "unsigned" && !floating
+        || !Number.isSafeInteger(declaredChannels) || declaredChannels < 0 || declaredChannels >= 64 || fields.has("quantum:format") && fields.get("quantum:format") !== "unsigned" && !floating
         || [...fields.keys()].some(key => key.startsWith("profile:"))) throw new Error("Unsupported MIFF encoding");
     let montage: ImageMetadata["montage"];
     const geometry = fields.get("montage");

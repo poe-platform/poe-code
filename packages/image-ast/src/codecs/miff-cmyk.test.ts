@@ -43,7 +43,7 @@ it("scans mixed CMYK and CMYKA frame strides", () => {
     expect(decodeMiffImage(bytes, { page: 1 })).toMatchObject({ pages: 2, channels: 5, bitsPerSample: 16 });
 });
 
-it.each(["number-channels=4", "class=PseudoClass colors=1", "number-meta-channels=1"])("rejects unsupported CMYKA layout %s before allocation", async extra => {
+it.each(["number-channels=64", "class=PseudoClass colors=1"])("rejects unsupported CMYKA layout %s before allocation", async extra => {
     const bytes = fixture(8, true, 1, extra + "\n");
     const storage = { allocate: vi.fn(), read: vi.fn(), write: vi.fn() };
     await expect(decodeMiffToStorage({ size: bytes.length, read: async (offset, length) => bytes.subarray(offset, offset + length) }, storage, new AbortController().signal)).rejects.toThrow("Unsupported MIFF encoding");

@@ -25,7 +25,14 @@ it.each([0, 2, 256])("reads DirectClass RGB samples with colors=%s", colors => {
     expect([...decodeMiffImage(fixture(`colors=${colors}`)).data]).toEqual([18, 52, 86, 255]);
 });
 
-it.each(["compression=JPEG", "class=PseudoClass", "depth=64", "depth=8 quantum:format=floating-point", "colorspace=Lab", "profile:icc=10", "number-meta-channels=1 number-channels=3"])("rejects unsupported layout %s", fields => {
+it.each([0, 2, 4, 5, 63])("derives raster channels from colorspace and alpha, not number-channels=%s", count => {
+    // ImageMagick includes in-memory mask channels in this field, but does
+    // not serialize their samples or use the field to determine raster stride.
+    const bytes = fixture(`matte=True number-channels=${count}`, [18, 52, 86, 128]);
+    expect([...decodeMiffImage(bytes).data]).toEqual([18, 52, 86, 128]);
+});
+
+it.each(["compression=JPEG", "class=PseudoClass", "depth=64", "depth=8 quantum:format=floating-point", "colorspace=Lab", "profile:icc=10", "number-channels=64"])("rejects unsupported layout %s", fields => {
     expect(() => decodeMiffImage(fixture(fields))).toThrow("Unsupported MIFF encoding");
 });
 
@@ -35,6 +42,7 @@ it.each(["columns=0", "rows=-1", "columns=Infinity", "columns=9999999999999999"]
 
 it("rejects truncated pixels and enforces input limits before allocating storage", async () => {
     expect(() => decodeMiffImage(fixture("", [1]))).toThrow("Truncated MIFF raster");
+    expect(() => decodeMiffImage(fixture("number-meta-channels=1 number-channels=3"))).toThrow("Truncated MIFF raster");
     const bytes = fixture("columns=2", [1, 2, 3, 4, 5, 6]);
     const storage = { allocate: vi.fn(), read: vi.fn(), write: vi.fn() };
     await expect(decodeMiffToStorage({ size: bytes.length, read: async (offset, length) => bytes.subarray(offset, offset + length) }, storage, new AbortController().signal, { limitInputPixels: 1 })).rejects.toThrow();

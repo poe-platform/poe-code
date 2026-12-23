@@ -320,7 +320,6 @@ import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   compositeImage,
   isExrBytes,
-  isPngBytes,
   decodeImage,
   readImageMetadata,
   encodeImage,
@@ -15308,8 +15307,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     }
                   }
                   {
-                    const png = !planeFrame && isPngBytes(imgBytes);
-                    if (png) {
+                    if (!planeFrame && !isExrBytes(imgBytes)) {
                       const { width, height } = readImageMetadata(imgBytes);
                       budget.recordFrame(width, height);
                       // The sequence retains each RGBA raster until execution ends.
@@ -15317,6 +15315,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const bytes = width * height * 4;
                       imageSequenceBytes += bytes;
                       budget.allocateMemory(bytes);
+                      context.signal.throwIfAborted();
                     }
                     const exr = !planeFrame && isExrBytes(imgBytes) ? decodeExr(imgBytes, { budget }) : undefined;
                     const decoded = planeFrame
@@ -15365,7 +15364,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const gc = (globalThis as { gc?: () => void }).gc;
                       if (typeof gc === "function") { gc(); gc(); }
                     }
-                    if (!planeFrame && !png && decoded.format !== "exr") budget.recordFrame(decoded.width, decoded.height);
                     frames.push({
                       ...(native ? { native } : {}),
                       width: decoded.width,

@@ -5828,7 +5828,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let spaceBefore = 0, spaceAfter = 0;
   let beforeAuto: boolean | undefined, afterAuto: boolean | undefined, contextualSpacing = false;
   let direction: "ltr" | "rtl" = "ltr";
-  let alignment: "left" | "center" | "right" | "both" | undefined;
+  let alignment: "left" | "center" | "right" | "both" | "distribute" | undefined;
   let pageNumberStart: number | undefined;
   let defaultTabStop: number | undefined;
   let tabs: {stops: DocxTabStop[]; alignment: DocxTabStop["alignment"]; leader: DocxTabStop["leader"]; shared: boolean; style: number; bodyParagraph: boolean} = {stops: [], alignment: "left", leader: undefined, shared: false, style: 0, bodyParagraph: true};
@@ -6052,7 +6052,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
       }
       else if (story && step.kind === "text") {
-        const alignment = step.alignment === "both" ? "left" : step.alignment ?? "left";
+        const alignment = step.alignment === "both" || step.alignment === "distribute" ? "left" : step.alignment ?? "left";
         if (storyAlignment !== alignment || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
           storyAlignment = alignment; storyLineSpacing = step.lineSpacing;
           story.align(storyAlignment, storyLineSpacing);

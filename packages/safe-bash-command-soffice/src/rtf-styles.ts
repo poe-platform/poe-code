@@ -30,7 +30,7 @@ export function rtfOdtStyle(style: RtfStyle): string {
   return `<style:style style:name="${prefix}${index}" style:display-name="${escape(name ?? `Style ${index}`)}" style:family="${family === "character" ? "text" : "paragraph"}"`
     + (basedOn === undefined || basedOn === index ? "" : ` style:parent-style-name="${prefix}${basedOn}"`)
     + (next === undefined ? "" : ` style:next-style-name="${prefix}${next}"`) + ">"
-    + (alignment ? `<style:paragraph-properties fo:text-align="${alignment === "both" ? "justify" : alignment}"/>` : "")
+    + (alignment ? `<style:paragraph-properties fo:text-align="${alignment === "both" || alignment === "distribute" ? "justify" : alignment}"${alignment === "distribute" ? ' fo:text-align-last="justify" style:justify-single-word="false"' : ""}/>` : "")
     + `<style:text-properties${sourceFontFamily ? ` fo:font-family="${escape(sourceFontFamily)}"` : ""}`
     + (bold === undefined ? "" : ` fo:font-weight="${bold ? "bold" : "normal"}"`) + (italic === undefined ? "" : ` fo:font-style="${italic ? "italic" : "normal"}"`)
     + (size === undefined ? "" : ` fo:font-size="${size}pt"`) + (textColor === "auto" ? ' style:use-window-font-color="true"' : textColor ? ` fo:color="#${textColor}"` : "")

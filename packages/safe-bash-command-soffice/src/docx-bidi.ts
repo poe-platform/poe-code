@@ -920,8 +920,10 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       if (spacing) {
         signal.throwIfAborted();
         // Stretch the already shaped blanks, leaving pair advances and fitting
-        // untouched. All painted geometry shares the same visual-space map.
-        const edges = glyphs.filter(glyph => glyph.unicode === " ").map(glyph => glyph.x + glyph.advance).sort((a, b) => a - b);
+        // untouched. A kerned following glyph can precede the blank's advance
+        // edge; count blanks by their origins so that glyph still moves.
+        // All painted geometry shares the same visual-space map.
+        const edges = glyphs.filter(glyph => glyph.unicode === " ").map(glyph => glyph.x).sort((a, b) => a - b);
         // CalcNewBlock divides the integer glue remaining after each shaped
         // portion is rounded to twips. Round the budget before dividing so
         // exact whole-twip allocations do not lose a twip to floating point.
@@ -931,7 +933,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
           let low = 0, high = edges.length;
           while (low < high) {
             const middle = (low + high) >>> 1;
-            if (edges[middle]! <= x + 1e-9) low = middle + 1;
+            if (edges[middle]! < x - 1e-9) low = middle + 1;
             else high = middle;
           }
           return low * spacing;

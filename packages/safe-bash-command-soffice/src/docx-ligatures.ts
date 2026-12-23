@@ -208,7 +208,7 @@ export async function docxLigatureParagraph(
       return shaped?.fontAt(byte - first);
     },
     widthAt(byte: number) {return shaped?.widthAt(byte - first) ?? 0;},
-    async line(start: number, end: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>) {
+    async line(start: number, end: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>, spacing = 0) {
       async function* segments() {
         let left = 0;
         for (let offset = start; offset < end;) {
@@ -216,7 +216,7 @@ export async function docxLigatureParagraph(
           const shaped = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
           const localTabs = tabs && new Map([...tabs].filter(([byte]) => byte >= offset && byte < offset + size)
             .map(([byte, width]) => [byte - offset, width - left]));
-          const line = shaped.line(0, size, availableWidth - left, localTabs), first = offset;
+          const line = shaped.line(0, size, availableWidth - left, localTabs, spacing), first = offset;
           // Visual coalescing must not transfer hyperlink ownership. Restore
           // each glyph's authored URI after shaping, using original byte offsets
           // even when small capitals expand the rendered text.
@@ -232,6 +232,7 @@ export async function docxLigatureParagraph(
           if (consumed < size) {
             width = 0;
             for (let byte = 0; byte < consumed; byte++) width += shaped.widthAt(byte);
+            for (const char of value.slice(0, stop)) if (char === " ") width += spacing;
           }
           yield {line: {...line, text: value.slice(0, stop), width,
             // Expanded capitals keep their authored byte offset. Rendered

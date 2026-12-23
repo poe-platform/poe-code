@@ -2406,6 +2406,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       let shaped = bidi && end > first ? await bidi.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine, lineIndex), shapedTabs) : undefined;
+      if (rtfLigatures && shaped && gaps && !hasTab && (alignment === "distribute" || alignment === "both" && end < count)) {
+        shaped = await bidi!.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
+          Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))),
+          lineWidth(firstLine, lineIndex), shapedTabs, Math.max(0, lineWidth(firstLine, lineIndex) - shaped.width) / gaps);
+      }
       // RTF's plain painter retains a fitting soft-wrap separator. Keep its
       // source glyph while leaving the line's fit and alignment width intact.
       if (rtfLigatures && shaped && !alignment && end < count && await words.get(BigInt(end * 9 + 1)) !== 0n && await words.get(BigInt(end * 9 + 5))) {

@@ -1,0 +1,1005 @@
+{
+  "oracle": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0"
+  },
+  "cases": [
+    {
+      "name": "docx-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql One two three.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "ad6987d435ba6b059120f0c775239c7ab9cbdb0896ae1c0d4b63f046c9e07442",
+      "pdfSHA256": "481fc34d56fd6f072722217797cfe1954f6b8673ddbf4a260c560391f5a21511",
+      "editableSHA256": "10028d6abbb623d9b14a8a8e87fb7fea8e848fc80e38c2fa2329a68bbd1a6775",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            93.11,
+            112.822
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-justify",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qj One two three.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "bed22a30da3c2202f96fa417cf23f0a3ab4d107f19905afd4c255bacc15cd60f",
+      "pdfSHA256": "f6a26a30b0cdecc677564c444aadaacecf8a35c1b016b502a14d508e6905289b",
+      "editableSHA256": "95f01a93c00850de64b296127d22874f79d5d44aecbc797a323e8a232f42fb0c",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "both"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            93.11,
+            112.822
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-distribute",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qd One two three.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "5b55f13cd616f29c8a81603f90b8e5f87c251faf9ca18ac0669d3c51afbba3ef",
+      "pdfSHA256": "e4ba03bf9e2036e25af58496c5a16b61343be7f1b8f5e0b12a17a681dc63ddc7",
+      "editableSHA256": "bd288e60d31404cfb6b76363ba71e674a4a234455571af55fb2c78a0dead2beb",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            179.29500000000002,
+            285.19200000000006
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-zero",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qd0 One two three.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "70e3291d1a5d22a2c31d484d25e2455c703d6dfb208a99647976e17ccc6d1758",
+      "pdfSHA256": "6a969c084410c0c0f676096f9b7bd79e02e35c58ec48c601d65668a5bc5ac387",
+      "editableSHA256": "bd288e60d31404cfb6b76363ba71e674a4a234455571af55fb2c78a0dead2beb",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            179.29500000000002,
+            285.19200000000006
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-left-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qd\\ql One two three.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "97a5fe23cdf8d0907a204a0051c0981dc8f61bc2505200b7cc6e471107375160",
+      "pdfSHA256": "70beee6646331c5d0abe08322c639fac4092daff77dc0eaabb15e0b67dc84add",
+      "editableSHA256": "10028d6abbb623d9b14a8a8e87fb7fea8e848fc80e38c2fa2329a68bbd1a6775",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            93.11,
+            112.822
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-pard-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qd\\pard One two three.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "6df2d7c22a840f2cda8468f5af044dd627888ab85ed9422308d136265f853263",
+      "pdfSHA256": "1a5d661e76b4b8eac6dc9f5616d182f679995e88546cb6d2564aa61758875ae4",
+      "editableSHA256": "10028d6abbb623d9b14a8a8e87fb7fea8e848fc80e38c2fa2329a68bbd1a6775",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            93.11,
+            112.822
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-single-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql Solitary\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "4102fb44a28f0eeeb835740bcf539addd3b827ee378cb50977f6ee28a17c799b",
+      "pdfSHA256": "dc3a7ac1c07f739f7a035ceb7a0aa7c1c7616940f9c75d9b8e1226309ecc28b3",
+      "editableSHA256": "df1b03de1c1a59961e5b8b81c5dd22cf553ed4eaf482b4bddea6305c4b387ada",
+      "paragraphs": [
+        {
+          "text": "Solitary",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "Solitary",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-single-distribute",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qd Solitary\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "e6c59bc9e0e78994ba12fc9ce365833a06f555e00e1a1cee4959cf081503a1a4",
+      "pdfSHA256": "a4b8d04fa585633e320b7966720f6c5027725ca72f08ed3249a2a26dec6c4bd6",
+      "editableSHA256": "a68c89c0e64d44031bc2702dad98c4965255099e213e30f83c3739be0586738b",
+      "paragraphs": [
+        {
+          "text": "Solitary",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "Solitary",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-wrapped-left",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\ql One two three four five six seven eight nine ten eleven twelve.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "8d7d9b786ce7ac517e011d919d202c8bd5a48487b6a2da2aae86a0e39c01a0b1",
+      "pdfSHA256": "e54889ffdd8731046ead0ac8f9b997c9df96311271dc0de8bae55def81f4b22a",
+      "editableSHA256": "e96850fc1c343bb8adce12417d8dba3836ea11240dfd7ae19b650c5867d3c97b",
+      "paragraphs": [
+        {
+          "text": "One two three four five six seven eight nine ten eleven twelve.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three four five six seven eight nine ten",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            93.11,
+            112.822,
+            139.38700000000003,
+            160.39700000000002,
+            179.02,
+            193.089,
+            221.40300000000002,
+            246.39500000000004,
+            268.41700000000003
+          ]
+        },
+        {
+          "text": "eleven twelve.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            104.088
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 109.60000000000002,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-wrapped-justify",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qj One two three four five six seven eight nine ten eleven twelve.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "4c3d9e3e525c4441aca84d8602f589acb3d33861d9c7feeeec8c7284dcf6dd06",
+      "pdfSHA256": "bc783c412f3521f73de27bb00a7922bb92cda2e9679c706bab1e855eb7e0eac0",
+      "editableSHA256": "3b0d068b063fbcc7cec7a863f5f5fbe855ae0968bb928c2abf3f3a5f4d0edf27",
+      "paragraphs": [
+        {
+          "text": "One two three four five six seven eight nine ten eleven twelve.",
+          "alignment": "both"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three four five six seven eight nine ten",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            96.245,
+            119.09200000000001,
+            148.79200000000003,
+            172.92600000000002,
+            194.695,
+            211.88799999999998,
+            243.337,
+            271.46399999999994,
+            296.6319999999999
+          ]
+        },
+        {
+          "text": "eleven twelve.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            104.088
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 109.60000000000002,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-wrapped-distribute",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw7680\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\qd One two three four five six seven eight nine ten eleven twelve.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ql Second paragraph.\\par}",
+      "inputSHA256": "1a3fa272492ec367c7ea8a705865a7260b087935b61ab22ed86e2bd634d8db98",
+      "pdfSHA256": "2176e29505a96c40d1a69b9ca7336b499d2986080551ec64f60f51a1c8f828d3",
+      "editableSHA256": "e063161c8114ca91dfc7dc1bb567f64ab82953cfd841683a799960a33153eeb2",
+      "paragraphs": [
+        {
+          "text": "One two three four five six seven eight nine ten eleven twelve.",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three four five six seven eight nine ten",
+          "baseline": 82.70000000000005,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            96.245,
+            119.09200000000001,
+            148.79200000000003,
+            172.92600000000002,
+            194.695,
+            211.88799999999998,
+            243.337,
+            271.46399999999994,
+            296.6319999999999
+          ]
+        },
+        {
+          "text": "eleven twelve.",
+          "baseline": 96.14999999999998,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            279.51599999999996
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 109.60000000000002,
+          "font": "BAAAAA+Carlito",
+          "size": 11,
+          "words": [
+            72.1,
+            107.00300000000001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql One two three.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "05f5080b4c7a33b79d26cd722bef479b7ec678701b9ed38ce04d9e81c1fea393",
+      "pdfSHA256": "3113eb5a02998ed0e079ef460bcd3d7e7fce89ba6cbcc30061a7b1a00e43819e",
+      "editableSHA256": "5d7ea91f6a7888e202538e1be26a63b22977cefa3c235b339dd3c63c76dd569e",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            79.78,
+            100.768
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-justify",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qj One two three.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "71b0a3592308cbfade79665352403ddfede2758a5e65987190b71ae0aa2b5700",
+      "pdfSHA256": "9172149e89ad8587905a33265bc9e80fb22efd05d87b16d91731404119a73060",
+      "editableSHA256": "4d95d011c9f0a545c33ec96794a807b7ce705408f7a45a8eb46c7ce1f0798e76",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "both"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            79.78,
+            100.768
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-distribute",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qd One two three.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "cbd8edc33f420be012adf2fb5a45cff2ab094a7dc0deaa7b6e54226294d42fb0",
+      "pdfSHA256": "1ab4a9adbaed3e6ad8ca2555c8f546c4c76f8a496ee3558b8ad60a64632e7a48",
+      "editableSHA256": "61c95c23e21185b9d533a3edf52ebddfa319c5c7c95abf507ca5f18918f5e326",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            164.76399999999998,
+            270.736
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-zero",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qd0 One two three.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "4c9c322ad6490a76609f852db332a261f83c81df0ae1177aaeb2d6f2236b42b9",
+      "pdfSHA256": "a668edbe47672568cdecb0c2961c91af8400f2550ae8728e7e43d8049b981580",
+      "editableSHA256": "409bb1a051e6d5ef15b1a82e61d56e8aa36646beba373b83352220bb9fafd31e",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            164.76399999999998,
+            270.736
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-left-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qd\\ql One two three.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "781817b45ac16a982a69837e8fcceb1579c8e92dee4064b93efa2508a91ae71c",
+      "pdfSHA256": "2ceb6758ae1aff0ac7f5d7922c8b3cd07eb974bd08d29b46bc2831bb8ad1d0b1",
+      "editableSHA256": "ad8ccf1ab4543d44876e5c2222a8d16659f26b91be387d6111572cb24b7d4aed",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            79.78,
+            100.768
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-pard-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qd\\pard One two three.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "aa03458511aaa326c3c67bd6ff11abdccc01fa36a5ad6e6e0693176fa16de584",
+      "pdfSHA256": "46debeb5b639ce10e1fc50d96e617ee077dd4dfc04a0c506935ab40179267b2a",
+      "editableSHA256": "6aae30a40f101f11cd86afdb249fde75dc228d792dd01d1157268cf0f745c6c1",
+      "paragraphs": [
+        {
+          "text": "One two three.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three.",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            79.78,
+            100.768
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-single-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql Solitary\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "5a4bd8883bf73a2dab3237fccf5befaf9ed43deb42068cf1ef46a778b2e7352f",
+      "pdfSHA256": "751f5df835ddcc876b5dcb01caa673dd5810d657aa0f3d2905bd296475c49b10",
+      "editableSHA256": "027c58a58c27b65f619d657b5eb93883f2eac271eb704dc3d9a6f68184f681b6",
+      "paragraphs": [
+        {
+          "text": "Solitary",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "Solitary",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-single-distribute",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qd Solitary\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "d2620009a00cf327755581bc05c1c653cc4b9e21040d066fe408c5cbc85c7d92",
+      "pdfSHA256": "9b8c2d68396430eef314b3dbc68770ab5144411cdc4bb271e552294a92cbd764",
+      "editableSHA256": "ba647d92b3d899c5130c345abe8d0ed21f0dc3cb2278836cf92d865d0c89fadf",
+      "paragraphs": [
+        {
+          "text": "Solitary",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "Solitary",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-wrapped-left",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\ql One two three four five six seven eight nine ten eleven twelve.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "840c42587750ea91e663369e49a5b81603b552a3eb2d7e0b2971442a9cc450a1",
+      "pdfSHA256": "776caf88748ec4a1237298fc4e1333c9ee24105e6b481bf56bbb1887e725fefb",
+      "editableSHA256": "a4bff1de233126d785a8ce4760db65c8146422f64686757a6e7ab958e2f0995b",
+      "paragraphs": [
+        {
+          "text": "One two three four five six seven eight nine ten eleven twelve.",
+          "alignment": "left"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three four five six seven eight nine ten",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            79.78,
+            100.768,
+            127.72,
+            150.71200000000002,
+            172.34800000000004,
+            189.34000000000006,
+            219.64000000000007,
+            246.6040000000001,
+            270.2440000000001
+          ]
+        },
+        {
+          "text": "eleven twelve.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            91.072
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 95.5,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-wrapped-justify",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qj One two three four five six seven eight nine ten eleven twelve.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "e0e3f5f75baa3dff907d583a06362f0002309ef6baa8a6bb298454e03eca69dc",
+      "pdfSHA256": "4efc2ce5ff09190368ea4a277da08682d3481af6c5cca5b2275f34f92d18c79e",
+      "editableSHA256": "6c1d1354bae759fffc8bebd0b1784d95d92b5236beb49db75bc5d609789f86ff",
+      "paragraphs": [
+        {
+          "text": "One two three four five six seven eight nine ten eleven twelve.",
+          "alignment": "both"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three four five six seven eight nine ten",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            81.16,
+            103.51599999999999,
+            131.84799999999998,
+            156.22,
+            179.23600000000002,
+            197.59600000000003,
+            229.26400000000004,
+            257.6080000000001,
+            282.62800000000016
+          ]
+        },
+        {
+          "text": "eleven twelve.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            91.072
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 95.5,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-wrapped-distribute",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw7068\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\qd One two three four five six seven eight nine ten eleven twelve.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ql Second paragraph.\\par}",
+      "inputSHA256": "77db8e07b3e3e6aa8f39cf8b6bf60c8c15537ebc80a5d3337a27d8605209c031",
+      "pdfSHA256": "3738855f186a5f3a501a8afda7db28ef8d5f8cc43c17491a0695599de6eb4ec6",
+      "editableSHA256": "23ab6cd81f5512897c0b588d162fd09901c5c69637bdc1c78929bb9d32fd0e2c",
+      "paragraphs": [
+        {
+          "text": "One two three four five six seven eight nine ten eleven twelve.",
+          "alignment": "distribute"
+        },
+        {
+          "text": "Second paragraph.",
+          "alignment": "left"
+        }
+      ],
+      "lines": [
+        {
+          "text": "One two three four five six seven eight nine ten",
+          "baseline": 67.89999999999998,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            81.16,
+            103.51599999999999,
+            131.84799999999998,
+            156.22,
+            179.23600000000002,
+            197.59600000000003,
+            229.26400000000004,
+            257.6080000000001,
+            282.62800000000016
+          ]
+        },
+        {
+          "text": "eleven twelve.",
+          "baseline": 81.70000000000005,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            262.744
+          ]
+        },
+        {
+          "text": "Second paragraph.",
+          "baseline": 95.5,
+          "font": "BAAAAA+LiberationSerif",
+          "size": 12,
+          "words": [
+            56.8,
+            95.104
+          ]
+        }
+      ]
+    }
+  ]
+}

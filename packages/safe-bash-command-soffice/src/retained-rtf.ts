@@ -222,7 +222,7 @@ export class RetainedRtfText {
     let before = 0, after = 0, pageBreakBefore = false, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let direction: "ltr" | "rtl" = "ltr";
-    let alignment: "left" | "center" | "right" | "both" | undefined;
+    let alignment: "left" | "center" | "right" | "both" | "distribute" | undefined;
     let runCharacterStyle: number | undefined, runCharacterBoldReset: boolean | undefined;
     let runBoldReset: boolean | undefined;
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runSizeCs = 12, runRise = 0, runPosition = 0, runBold = false, runItalicCs = false, runBoldCs = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0, runShading = 0;
@@ -409,7 +409,7 @@ export class RetainedRtfText {
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak === "column" ? 4n : pageBreak === "before" ? 3n : pageBreak ? 1n : pageBreakBefore && !inRow ? 5n : 0n);
-      await target.set(row + 5n, (alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
+      await target.set(row + 5n, (alignment === "distribute" ? 5n : alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
       labelOffset = 0;
       firstRun = this.runCount; start = undefined;
       paragraphTabHead = undefined; paragraphStyle = undefined;
@@ -698,7 +698,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (story && step.kind === "text") {
-        const alignment = step.alignment === "both" ? "left" : step.alignment ?? "left";
+        const alignment = step.alignment === "both" || step.alignment === "distribute" ? "left" : step.alignment ?? "left";
         if (storyAlignment !== alignment || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
           storyAlignment = alignment; storyLineSpacing = step.lineSpacing;
           story.align(storyAlignment, storyLineSpacing);
@@ -1055,9 +1055,9 @@ export class RetainedRtfText {
   async widowControl(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.widows.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"left" | "center" | "right" | "both" | undefined> {
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"left" | "center" | "right" | "both" | "distribute" | undefined> {
     const alignment = (await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) & 7n;
-    return alignment === 4n ? "left" : alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+    return alignment === 5n ? "distribute" : alignment === 4n ? "left" : alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
   }
   async direction(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl"> {
     return (await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5)) ?? 0n) & 8n ? "rtl" : "ltr";

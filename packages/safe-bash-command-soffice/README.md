@@ -88,6 +88,9 @@ Labels use black 12pt Liberation Sans
 and remain right-aligned for multiple digits.
 DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.
+RTF distributed paragraphs (`\qd`, including `\qd0`) spread words across the final
+line in PDF and retain their alignment in DOCX and ODT. Single words keep their
+normal spacing, and `\ql` or `\pard` restores left alignment.
 RTF single-level decimal, bullet, and lowercase alphabetic lists stay editable in
 DOCX and ODT, and retain their labels in PDF and TXT. Authored starting values
 continue across items in the same list. Alphabetic labels repeat after z (aa, bb, …),

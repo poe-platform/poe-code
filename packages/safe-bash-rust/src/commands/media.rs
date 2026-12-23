@@ -7772,6 +7772,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         match a {
             "--warning-exit-0" => warning_exit_zero = true,
             "--no-warn" => no_warn = true,
+            "--optimize-images" => edits.optimize_images = true,
             "--remove-page-labels" => edits.page_labels = true,
             "--remove-info" => edits.info = true,
             "--remove-metadata" => edits.metadata = true,

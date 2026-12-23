@@ -215,6 +215,12 @@ fn coefficients(
 }
 
 pub(super) enum Input<'a> {
+    Samples {
+        width: usize,
+        height: usize,
+        data: &'a [u8],
+        components: usize,
+    },
     Raster(&'a Raster, f64, u32),
     Page {
         width: usize,
@@ -243,8 +249,18 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
             ..
         }
     );
-    let gray = matches!(input, Input::Page { color: "gray", .. });
-    let cmyk = matches!(input, Input::Page { color: "cmyk", .. });
+    let samples = match input {
+        Input::Samples { data, .. } => Some(data),
+        _ => None,
+    };
+    let gray = matches!(
+        input,
+        Input::Page { color: "gray", .. } | Input::Samples { components: 1, .. }
+    );
+    let cmyk = matches!(
+        input,
+        Input::Page { color: "cmyk", .. } | Input::Samples { components: 4, .. }
+    );
     let components = if gray {
         1
     } else if cmyk {
@@ -253,6 +269,7 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         3
     };
     let (w, h, pixels, quality, density, orientation) = match input {
+        Input::Samples { width, height, .. } => (width, height, &[][..], 75., [72; 2], None),
         Input::Raster(im, q, dpi) => (
             im.width,
             im.height,
@@ -434,8 +451,25 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
                 for bx in (0..w).step_by(8) {
                     let mut channels = [[0.; 64]; 4];
                     for i in 0..64 {
-                        let [r, g, b, a] =
-                            pixels[(by + i / 8).min(h - 1) * w + (bx + i % 8).min(w - 1)];
+                        let index = (by + i / 8).min(h - 1) * w + (bx + i % 8).min(w - 1);
+                        if let Some(data) = samples
+                            && (gray || cmyk)
+                        {
+                            for c in 0..components {
+                                channels[c][i] = f64::from(data[index * components + c]) - 128.;
+                            }
+                            continue;
+                        }
+                        let [r, g, b, a] = if let Some(data) = samples {
+                            [
+                                data[index * 3],
+                                data[index * 3 + 1],
+                                data[index * 3 + 2],
+                                255,
+                            ]
+                        } else {
+                            pixels[index]
+                        };
                         let a = if pdf { 1. } else { f64::from(a) / 255. };
                         let [r, g, b] = [r, g, b].map(|c| f64::from(c) * a + 255. * (1. - a));
                         if cmyk {

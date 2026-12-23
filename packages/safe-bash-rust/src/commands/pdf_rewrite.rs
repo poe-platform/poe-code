@@ -140,6 +140,7 @@ pub(in super::super) struct PageEdits<'a> {
     pub linearize: bool,
     pub qdf: bool,
     pub inline_images: Option<(u64,bool)>,
+    pub optimize_images: bool,
     pub prune_resources: bool,
     pub flatten_rotation: bool,
     pub coalesce_contents: bool,
@@ -311,7 +312,7 @@ pub(in super::super) fn rewrite(
     let mut first_new = objects.xref.keys().next_back().ok_or(INVALID)?.0.checked_add(1).ok_or(TOO_LARGE)?;
     let mut changed=BTreeMap::new();
     let mut edited_tree =
-        if edits.linearize || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || edits.coalesce_contents || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances {
+        if edits.optimize_images || edits.linearize || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || edits.coalesce_contents || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances {
             let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or(INVALID)?;
             if let Some(highest) = pages.iter().max() {
                 first_new = first_new.max(highest.0.checked_add(1).ok_or(TOO_LARGE)?);
@@ -428,6 +429,10 @@ pub(in super::super) fn rewrite(
         if edits.normalize_content || edits.compress_streams == Some(false) {state.normalize(&mut objects,&mut changed,&mut edit_limit)?;}
         state.finish(&mut changed, edit_limit)?;
     }
+    let image_ids = if edits.optimize_images {
+        let (pages, tree) = edited_tree.as_ref().ok_or(INVALID)?;
+        pdf_optimize_images::images(&mut objects, pages, tree)?
+    } else { BTreeSet::new() };
     let mut next_edit = first_new
         .checked_add(usize::from(edits.linearize))
         .ok_or(TOO_LARGE)?;
@@ -789,6 +794,11 @@ pub(in super::super) fn rewrite(
                 let mode = if normalize { Some(false) } else { edits.compress_streams.or_else(|| (edits.compress_unfiltered && dict.get(b"Filter").is_none()).then_some(true)) };
                 let original_dict = (!edits.qpdf && mode.is_some()).then(|| dict.clone());
                 let mut data=objects.raw_stream(id,&mut dict,cursor).ok_or(INVALID)?;
+                if image_ids.contains(&id) && pdf_optimize_images::write(&mut objects, &dict, &data, &mut out, limit)? {
+                    out.extend_from_slice(b"\nendobj\n\n");
+                    if out.len() > limit { return Err(TOO_LARGE.into()); }
+                    continue;
+                }
                 let mode = if mode == Some(true) && let Some(level) = edits.recompress_flate {
                     if dict.get(b"Filter").is_none() || objects.recompressible_flate(&dict, level).ok_or(INVALID)? { mode } else { None }
                 } else if edits.qpdf && (!objects.decodable_filters(&dict, edits.decode_level).ok_or(INVALID)?
@@ -1130,3 +1140,6 @@ mod pruning_tests {
         }
     }
 }
+
+#[path = "pdf_optimize_images.rs"]
+mod pdf_optimize_images;

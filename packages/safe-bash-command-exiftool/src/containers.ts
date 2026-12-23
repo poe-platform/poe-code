@@ -300,6 +300,20 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
             if (value === "true") tag.printValue = "Yes";
             else if (value === "false") tag.printValue = "No";
           }
+          if (office && !custom && element.localName === "TotalTime") {
+            // OOXML stores minutes; ExifTool's ConvertTimeSpan leaves zero and
+            // nonnumeric text unchanged. Keep value/raw for -n and # selectors.
+            resources.admit("work", value.length * 2 + 64);
+            resources.admit("decoded", 128);
+            resources.admit("retained", 256);
+            const minutes = Number(value), seconds = minutes * 60;
+            if (Number.isFinite(seconds) && minutes !== 0 && Number.parseFloat(value) === minutes) {
+              tag.printValue = seconds < 60 ? `${seconds} seconds`
+                : seconds < 3600 ? `${Math.trunc(minutes)} minute${seconds === 60 ? "" : "s"}`
+                  : seconds < 86400 ? `${(minutes / 60).toFixed(1)} hours`
+                    : `${(minutes / 1440).toFixed(1)} days`;
+            }
+          }
           tags.push(tag);
         }
       }

@@ -481,7 +481,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           await append(`{\\field${part.custom ? "\\fldlock" : ""}${part.formulaFromCache ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
         }
         await append(`{${properties} `);
-        await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : "1"}}}` : part.formulaFromCache ? "" : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
+        await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : part.numberFormat === "alphabetic" ? "a" : part.numberFormat === "ALPHABETIC" ? "A" : "1"}}}` : part.formulaFromCache ? "" : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
         await append("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined) ? "}}}" : "}");
       }
     }

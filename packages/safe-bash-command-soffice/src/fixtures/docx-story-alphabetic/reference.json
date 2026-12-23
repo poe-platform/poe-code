@@ -1,0 +1,121 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSHA256": "26b89e1b8c07c9fc5f36305ce3baaf82d7e64cd41abede53a215e087706483fa",
+  "reread": "ODT preserves section start 7: g/h/i then j (G/H/I then J). Reference RTF loses section start: a/b/c then d (A/B/C then D).",
+  "cases": [
+    {
+      "file": "header-page-alphabetic-simple.docx",
+      "sha256": "9e26ca777f15a7d0b4ec17f671a37393da3445b3cce34bcbf64c8d153614efcb",
+      "format": "alphabetic",
+      "pages": [
+        [
+          "Header field: g",
+          "Body page 1"
+        ],
+        [
+          "Header field: h",
+          "Body page 2"
+        ],
+        [
+          "Header field: i",
+          "Body page 3"
+        ]
+      ]
+    },
+    {
+      "file": "header-page-ALPHABETIC-simple.docx",
+      "sha256": "0e8c7f7030fe727296a79437904a3102afd00775f4715dd7693b8a63020617a7",
+      "format": "ALPHABETIC",
+      "pages": [
+        [
+          "Header field: G",
+          "Body page 1"
+        ],
+        [
+          "Header field: H",
+          "Body page 2"
+        ],
+        [
+          "Header field: I",
+          "Body page 3"
+        ]
+      ]
+    },
+    {
+      "file": "footer-page-alphabetic-simple.docx",
+      "sha256": "edc112ca3e0a7ca6736f0a16edd62e530af531c7ba3051059cab33d10b1f9882",
+      "format": "alphabetic",
+      "pages": [
+        [
+          "Footer field: g",
+          "Body page 1"
+        ],
+        [
+          "Footer field: h",
+          "Body page 2"
+        ],
+        [
+          "Footer field: i",
+          "Body page 3"
+        ]
+      ]
+    },
+    {
+      "file": "footer-page-ALPHABETIC-simple.docx",
+      "sha256": "18f4c4cae39c76a0216911d48acbd61c513083ce3faf1f052274dfe9b3d9fc06",
+      "format": "ALPHABETIC",
+      "pages": [
+        [
+          "Footer field: G",
+          "Body page 1"
+        ],
+        [
+          "Footer field: H",
+          "Body page 2"
+        ],
+        [
+          "Footer field: I",
+          "Body page 3"
+        ]
+      ]
+    },
+    {
+      "file": "header-page-alphabetic-complex.docx",
+      "sha256": "cd8df7e48d936522cb7a280f2de08b1df3978f1a707d4edb40fca5f152db9f0c",
+      "format": "alphabetic",
+      "pages": [
+        [
+          "Header field: g",
+          "Body page 1"
+        ],
+        [
+          "Header field: h",
+          "Body page 2"
+        ],
+        [
+          "Header field: i",
+          "Body page 3"
+        ]
+      ]
+    },
+    {
+      "file": "footer-page-alphabetic-complex.docx",
+      "sha256": "bd2cff856b9d50d307f0e94daede187fa4ef24de4f709189adfce4886e245d41",
+      "format": "alphabetic",
+      "pages": [
+        [
+          "Footer field: g",
+          "Body page 1"
+        ],
+        [
+          "Footer field: h",
+          "Body page 2"
+        ],
+        [
+          "Footer field: i",
+          "Body page 3"
+        ]
+      ]
+    }
+  ]
+}

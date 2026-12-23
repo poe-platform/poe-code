@@ -1,0 +1,165 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "conversion": "createConverter({wasmLoader}), default bundled fonts, inputFormat docx/rtf, outputFormat pdf",
+    "measurement": "@poe-platform/pdf-ast 0.0.76 evaluateDisplayList; x in points, y from page top; raw subset font names retained"
+  },
+  "history": {
+    "endnoteSourceCommit": "e322268ce27e33baffaa007146315047f3ca14a6",
+    "rtfSourceCommit": "232e43a1648c92790b14ffca7e01403bcc637377",
+    "sha256": "Historical source PDFs match the unchanged hashes in expanded.json. They are provenance, not the reference oracle."
+  },
+  "sourceRevision": "0e62e8436c03b2fc78a8274cd1aa4214c6875271",
+  "residuals": "Measured source X minus WASM X, in glyph order. These preserve separate portion-origin and generated-label differences; they do not widen reference tolerances. Font, size, color, text, page geometry, baseline and within-portion advances match WASM.",
+  "cases": [
+    {
+      "id": "endnote-Arial-office-default-black-red",
+      "qualification": "The command now preserves the reference 6.256pt advance across the color boundary (previously 6.23840625pt). Sync now preserves the reference 13.344pt o-to-f, 6.648pt f-to-i and 5.328pt i-to-c advances. Command note text retains a uniform +0.019pt origin residual; sync retains +0.024414pt black and +0.006445pt red portion origins. Body-reference label X retains -0.033pt command / -0.00752pt sync residuals. Other glyph properties match WASM.",
+      "inputSha256": "e58a49dab4a3fac41618ab58aef1037d4a466204db61b6227a02b90642844dfc",
+      "wasmPdfSha256": "4087fed1b482ca75b3672591818f65c47244205bc04cb284db1f4e6ae839754f",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {"text":"B","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+            {"text":"d","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":83.86999999999999,"y":82.70000000000005},
+            {"text":"y","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+            {"text":"i","font":"BAAAAA+Carlito","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.65,"y":78.14999999999998},
+            {"text":"i","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":121.45000000000005},
+            {"text":"o","font":"CAAAAA+LiberationSans","size":24,"color":{"r":0,"g":0,"b":0},"x":74.6,"y":121.45000000000005},
+            {"text":"f","font":"CAAAAA+LiberationSans","size":24,"color":{"r":0,"g":0,"b":0},"x":87.94399999999999,"y":121.45000000000005},
+            {"text":"f","font":"CAAAAA+LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":94.2,"y":121.45000000000005},
+            {"text":"i","font":"CAAAAA+LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":100.848,"y":121.45000000000005},
+            {"text":"c","font":"CAAAAA+LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":106.176,"y":121.45000000000005},
+            {"text":"e","font":"CAAAAA+LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":118.176,"y":121.45000000000005}
+          ]
+        }
+      ],
+      "before": {
+        "command": {
+          "sha256": "9003e5d60056444cd455320e3ed9a991a9053b9c9874add5ff6ad6e44a1b648f",
+          "pages": [
+            {
+              "width": 612,
+              "height": 792,
+              "glyphs": [
+                {"text":"B","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+                {"text":"o","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+                {"text":"d","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":83.86999999999999,"y":82.70000000000005},
+                {"text":"y","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+                {"text":"i","font":"Carlito-Regular","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.61699999999999,"y":78.15000000000009},
+                {"text":"i","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":121.45000000000005},
+                {"text":"o","font":"LiberationSans","size":24,"color":{"r":0,"g":0,"b":0},"x":74.619,"y":121.45000000000005},
+                {"text":"f","font":"LiberationSans","size":24,"color":{"r":0,"g":0,"b":0},"x":87.963,"y":121.45000000000005},
+                {"text":"f","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":94.20140624999999,"y":121.45000000000005},
+                {"text":"i","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":100.84940624999999,"y":121.45000000000005},
+                {"text":"c","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":106.17740624999999,"y":121.45000000000005},
+                {"text":"e","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":118.17740624999999,"y":121.45000000000005}
+              ]
+            }
+          ]
+        },
+        "sync": {
+          "sha256": "f8dc8833e27f0c446d943173d56b476c4eb2ae19544ff3129a60f16ef4745040",
+          "pages": [
+            {
+              "width": 612,
+              "height": 792,
+              "glyphs": [
+                {"text":"B","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+                {"text":"o","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+                {"text":"d","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":83.87,"y":82.70000000000005},
+                {"text":"y","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+                {"text":"i","font":"Carlito-Regular","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.64248,"y":78.14999999999998},
+                {"text":"i","font":"Carlito-Regular","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":121.45000000000005},
+                {"text":"o","font":"LiberationSans","size":24,"color":{"r":0,"g":0,"b":0},"x":74.624414,"y":121.45000000000005},
+                {"text":"f","font":"LiberationSans","size":24,"color":{"r":0,"g":0,"b":0},"x":87.97207,"y":121.45000000000005},
+                {"text":"f","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":94.206445,"y":121.45000000000005},
+                {"text":"i","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":100.874414,"y":121.45000000000005},
+                {"text":"c","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":106.206445,"y":121.45000000000005},
+                {"text":"e","font":"LiberationSans","size":24,"color":{"r":1,"g":0,"b":0},"x":118.206445,"y":121.45000000000005}
+              ]
+            }
+          ]
+        }
+      },
+      "xResiduals": {
+        "command": [
+          [0.0,0.0,0.0,0.0,-0.033,0.0,0.019,0.019,0.019,0.019,0.019,0.019]
+        ],
+        "sync": [
+          [0.0,0.0,0.0,0.0,-0.00752,0.0,0.024414,0.024414,0.006445,0.006445,0.006445,0.006445]
+        ]
+      }
+    },
+    {
+      "id": "rtf-Calibri-kern0-black-red-tracked",
+      "qualification": "Authored expndtw20 tracking was previously missing. Both routes now match reference within-portion advances: 13.632pt o-to-f, then 8.304pt f-to-i, 6.48pt i-to-c and 11.136pt c-to-e. The red portion retains a -0.032pt origin residual. No ffi ligature crosses the tracked color boundary.",
+      "inputSha256": "e00a5dd7c6959e6b6d270b5a4aaade8c462595c4ac840faecb65db5cf4729c57",
+      "wasmPdfSha256": "e2eb4c803db50c9af3299403acdba176b2667d9f154d5f1a20a07800826563af",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {"text":"o","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":95.29999999999995},
+            {"text":"f","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":85.73199999999999,"y":95.29999999999995},
+            {"text":"f","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":94.1,"y":95.29999999999995},
+            {"text":"i","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":102.40399999999998,"y":95.29999999999995},
+            {"text":"c","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":108.88399999999997,"y":95.29999999999995},
+            {"text":"e","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":120.01999999999997,"y":95.29999999999995}
+          ]
+        }
+      ],
+      "before": {
+        "command": {
+          "sha256": "458c62ef9baa77edfae7cd3fa8aebde8e240a1dc91dd074479840dd19ed48401",
+          "pages": [
+            {
+              "width": 612,
+              "height": 792,
+              "glyphs": [
+                {"text":"o","font":"Carlito-Regular","size":24,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":95.29999999999995},
+                {"text":"f","font":"Carlito-Regular","size":24,"color":{"r":0,"g":0,"b":0},"x":84.74799999999999,"y":95.29999999999995},
+                {"text":"f","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":92.1,"y":95.29999999999995},
+                {"text":"i","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":99.41999999999999,"y":95.29999999999995},
+                {"text":"c","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":104.91599999999998,"y":95.29999999999995},
+                {"text":"e","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":115.04399999999998,"y":95.29999999999995}
+              ]
+            }
+          ]
+        },
+        "sync": {
+          "sha256": "9869b9cdac767eaf51a8e8872d33ba755d7ef4a6c56e5b9abd8fab83e08e6ea6",
+          "pages": [
+            {
+              "width": 612,
+              "height": 792,
+              "glyphs": [
+                {"text":"o","font":"Carlito-Regular","size":24,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":95.29999999999995},
+                {"text":"f","font":"Carlito-Regular","size":24,"color":{"r":0,"g":0,"b":0},"x":84.748,"y":95.29999999999995},
+                {"text":"f","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":92.1,"y":95.29999999999995},
+                {"text":"i","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":99.42,"y":95.29999999999995},
+                {"text":"c","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":104.916,"y":95.29999999999995},
+                {"text":"e","font":"Carlito-Regular","size":24,"color":{"r":1,"g":0,"b":0},"x":115.044,"y":95.29999999999995}
+              ]
+            }
+          ]
+        }
+      },
+      "xResiduals": {
+        "command": [
+          [0.0,0.0,-0.032,-0.032,-0.032,-0.032]
+        ],
+        "sync": [
+          [0.0,0.0,-0.032,-0.032,-0.032,-0.032]
+        ]
+      }
+    }
+  ]
+}

@@ -7,9 +7,11 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-color-ligatures/expanded.json" with {type: "json"};
+import preservation from "./fixtures/docx-color-ligatures/preservation.json" with {type: "json"};
 
 // Recorded actual LibreOffice WASM 24.8.8 (Matbee 2.7.2). Genuine
-// feature boundaries and excluded hosts retain their pre-change PDF bytes.
+// feature boundaries and excluded hosts retain their pre-change PDF bytes,
+// except independently requalified cases with historical measurements retained.
 for (const sync of [false, true]) for (const expected of reference)
 it(`qualifies color-boundary selection and paint (${expected.id}, sync ${sync})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-color-ligatures/${expected.id}.${expected.extension}`, import.meta.url)));
@@ -27,6 +29,37 @@ it(`qualifies color-boundary selection and paint (${expected.id}, sync ${sync})`
     assert.deepEqual(input, original); assert.deepEqual(await readFuseFile(fs, path), original);
     const bytes = sync ? files.get(`/${expected.id}.pdf`)! : await readFuseFile(fs, `/${expected.id}.pdf`);
     const recorded = expected.outputs[sync ? "sync" : "command"];
+    const qualified = preservation.cases.find(sample => sample.id === expected.id);
+    if (qualified) {
+      assert.equal(expected.sha256, qualified.inputSha256);
+      assert.equal(recorded.sha256, qualified.before[sync ? "sync" : "command"].sha256);
+      const pdf = PdfDocument.load(bytes);
+      assert.equal(pdf.pageCount, qualified.pages.length);
+      for (const [p, wanted] of qualified.pages.entries()) {
+        const page = pdf.getPage(p), glyphs = page.evaluateDisplayList().glyphs;
+        assert.equal(page.width, wanted.width); assert.equal(page.height, wanted.height);
+        assert.deepEqual(glyphs.map(g => g.unicode), wanted.glyphs.map(g => g.text));
+        const residuals: number[] = qualified.xResiduals[sync ? "sync" : "command"][p]!;
+        assert.equal(residuals.length, glyphs.length);
+        for (const [index, glyph] of glyphs.entries()) {
+          const target = wanted.glyphs[index]!, context = `${expected.id} glyph ${index}, sync ${sync}`;
+          assert.equal(glyph.fontName.replace("-Regular", ""), target.font.split("+").at(-1), context);
+          assert.equal(glyph.fontSize, target.size, context); assert.deepEqual(glyph.color, target.color, context);
+          assert.ok(Math.abs(page.height - glyph.baselineY - target.y) < 0.0001, `${context}: baseline`);
+          // Keep measured portion/label origins explicit, separate from exact
+          // reference advances. Never refresh whole-PDF source hashes as truth.
+          assert.ok(Math.abs(glyph.matrix[4] - target.x - residuals[index]!) < 0.0001, `${context}: X residual`);
+          const previous = wanted.glyphs[index - 1];
+          if (previous && previous.font === target.font && previous.size === target.size
+            && previous.y === target.y && previous.color.r === target.color.r
+            && previous.color.g === target.color.g && previous.color.b === target.color.b) {
+            assert.ok(Math.abs(glyph.matrix[4] - glyphs[index - 1]!.matrix[4] - (target.x - previous.x)) < 0.0001,
+              `${context}: reference advance`);
+          }
+        }
+      }
+      return;
+    }
     if (recorded.sha256) {
       assert.equal(createHash("sha256").update(bytes).digest("hex"), recorded.sha256);
       return;

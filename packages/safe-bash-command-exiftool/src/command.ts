@@ -243,10 +243,12 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
         stdout = createOutputOperation(context, context.stdout);
         stderr = createOutputOperation(context, context.stderr);
         let latinOutput = false;
+        let report: string[] | undefined;
         const output = async (text: string, error = false): Promise<void> => {
           resources.admit("work", text.length * 2);
           resources.admit("output", shellValueByteLength(text));
-          resources.admit("retained", text.length * 5);
+          resources.admit("retained", text.length * 5 + (report && !error ? 64 : 0));
+          if (report && !error) { report.push(text); return; }
           await writeBytes(error ? stderr!.output : stdout!.output, (latinOutput && !error ? encodeLatin(text, resources) : new TextEncoder().encode(text)), context.signal);
         };
         if (context.args.length === 1 && ["--help", "-help", "-?"].includes(context.args[0]!)) {
@@ -286,6 +288,7 @@ Options:
   --             Remaining arguments are literal file names
   -              Read stdin once; edits write binary stdout unless -o is set
   -o PATH        Write to a VFS file, directory or %d%f%-c.%e format; - for stdout
+  -w EXT/FMT     Write a plain text report per file; refuse existing reports
   -@ FILE        Read arguments from a virtual UTF-8 file
   -listf         List supported extensions without files; -l adds descriptions
   -ver, --version  Report the reference ExifTool version
@@ -419,7 +422,7 @@ Limits:
         const importing = invocation.sources.some(source => source.format !== "copy");
         const writing = invalidNumeric || invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
         const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
-        let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0, textRead = 0;
+        let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0, textRead = 0, reports = 0;
         for (const [fileIndex, operand] of invocation.files.entries()) {
           let file = operand;
           await yieldTurn(context.signal);
@@ -427,6 +430,8 @@ Limits:
           let tags: readonly MetadataTag[] = [];
           let dump: string | undefined;
           try {
+            if (invocation.textOut !== undefined) resources.admit("retained", 64);
+            report = invocation.textOut === undefined ? undefined : [];
             if (invocation.sourceFile !== undefined) {
               file = outputPath(invocation.sourceFile, operand, 0, resources).path;
               if (file === "-") throw new Error("-srcfile requires an explicit VFS file");
@@ -590,6 +595,7 @@ Limits:
               tags = [...tags, ...[...system, ...metadata].map(tag => ({ ...tag, fileGroup: source.group }))];
             }
           } catch (error) {
+            report = undefined;
             if (budgetFailure) throw budgetFailure.reason;
             if (resources.memoryFailure) throw resources.memoryFailure.reason;
             context.signal.throwIfAborted();
@@ -662,7 +668,7 @@ Limits:
             resources.admit("retained", record.length * 2);
             json.push(record);
           } else {
-            if (!invocation.binary && !invocation.quiet && (invocation.files.length > 1 || invocation.progress)) await output("======== " + file + (invocation.progress ? " [" + (fileIndex + 1) + "/" + invocation.files.length + "]" : "") + "\n");
+            if (!report && !invocation.binary && !invocation.quiet && (invocation.files.length > 1 || invocation.progress)) await output("======== " + file + (invocation.progress ? " [" + (fileIndex + 1) + "/" + invocation.files.length + "]" : "") + "\n");
             for (const tag of chosen) {
               if (invocation.binary) {
                 // -b suppresses PrintConv, not ValueConv. tEXt's stored Latin-1
@@ -686,6 +692,28 @@ Limits:
             }
             if (!invocation.binary) textRead++;
           }
+          if (report) {
+            resources.admit("work", invocation.textOut!.length + 8);
+            resources.admit("retained", invocation.textOut!.length * 2 + 16);
+            const format = invocation.textOut!.includes("%") ? invocation.textOut! : "%d%f." + invocation.textOut;
+            const destination = outputPath(format, file, 0, resources).path;
+            const path = virtualPath(context.cwd, destination, resources);
+            resources.admit("work", report.length);
+            const length = report.reduce((total, text) => total + text.length, 0);
+            resources.admit("work", length * 2);
+            resources.admit("retained", length * 5);
+            const text = report.join("");
+            report = undefined;
+            const bytes = latinOutput ? encodeLatin(text, resources) : new TextEncoder().encode(text);
+            try {
+              await publication.publish(path, bytes, null, false);
+              reports++;
+            } catch (error) {
+              if (!(error instanceof FsError) || error.code !== "EEXIST") throw error;
+              errors++; read--; textRead--;
+              await output("Output file " + destination + " already exists for " + file + "\n", true);
+            }
+          }
         }
         if (invocation.json && !writing) await output("[" + json.join(",\n") + "]\n");
         if (invocation.php) {
@@ -705,7 +733,8 @@ Limits:
           if (!invocation.quiet && invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
         if (!invocation.quiet && textRead && invocation.files.length > 1) await output(String(textRead).padStart(5) + " image files read\n");
-        if (invocation.long && !invocation.json && !invocation.quiet && invocation.files.length > 1 && errors) await output(String(errors).padStart(5) + " files could not be read\n");
+        if (!invocation.quiet && errors && (invocation.textOut !== undefined || invocation.long && !invocation.json && invocation.files.length > 1)) await output(String(errors).padStart(5) + " files could not be read\n");
+        if (!invocation.quiet && invocation.textOut !== undefined) await output(String(reports).padStart(5) + " output files created\n");
         if (!invocation.quiet && directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
         if (!invocation.quiet && created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
         if (!invocation.quiet && copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
@@ -744,6 +773,7 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    if (invocation.textOut !== undefined) return undefined;
     // Alternate acquisition needs the bounded VFS path and its diagnostics.
     if (invocation.alternateFiles.length) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.

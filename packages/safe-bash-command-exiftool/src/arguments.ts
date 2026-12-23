@@ -17,6 +17,7 @@ export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   separator?: string;
   sourceFile?: string;
+  textOut?: string;
   readonly alternateFiles: { group: "File1" | "File2"; file: string }[];
   listJoin?: string;
   dateFormat?: string;
@@ -58,6 +59,12 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (arg === "-w" || option === "-textout") {
+      if (result.textOut !== undefined) throw new Error("Repeated -w options are not yet supported");
+      result.textOut = value();
+      if (!result.textOut || result.textOut === "-") throw new Error("-w requires an extension or VFS filename format");
+      continue;
+    }
     if (option === "-file1" || option === "-file2") {
       const group = option === "-file1" ? "File1" : "File2";
       const file = value();
@@ -228,6 +235,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.textOut !== undefined && (writing || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.files.includes("-"))) throw new Error("-w currently requires plain text extraction from explicit files");
   if (result.diff !== undefined) {
     if (writing || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.long || result.tagIds !== undefined || result.groupFamily === 4) throw new Error("Diff requires plain text extraction");
     if (result.diff === "-") throw new Error("Diff requires an explicit comparison file");

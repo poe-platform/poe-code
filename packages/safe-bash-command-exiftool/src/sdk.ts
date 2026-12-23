@@ -10,6 +10,8 @@ export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
   /** Read this VFS source instead of each operand; accepts filename formats such as %f.jpg (-srcfile). */
   readonly sourceFile?: string;
+  /** Write one plain text report per input, refusing existing files (-w / -textOut). */
+  readonly textOut?: string;
   /** Compare selected metadata with this virtual file (-diff). */
   readonly diff?: string;
   /** Additional VFS files, selected through File1:Tag / File2:Tag; accepts %f.jpg. */
@@ -84,7 +86,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "file1", "file2"];
+  const supported = ["progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "file1", "file2", "textOut"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -127,6 +129,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append("-fast2");
   }
   if (options.sourceFile !== undefined) { append("-srcfile"); append(options.sourceFile); }
+  if (options.textOut !== undefined) { append("-w"); append(options.textOut); }
   if (options.file1 !== undefined) { append("-file1"); append(options.file1); }
   if (options.file2 !== undefined) { append("-file2"); append(options.file2); }
   for (const message of options.echo ?? []) {

@@ -4,7 +4,7 @@ import { courierPdfFont } from "./courier-pdf-font.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { pdfaPart, writePdfa } from "./pdfa.js";
 import { useTaggedPdf, writePdfStructure } from "./pdf-tags.js";
-import { PdfDocument, dictGet, dictSet, dictDelete, cosName, cosDict, cosNumber, cosArray, embedTrueTypeFontInCos, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, dictGet, dictSet, dictDelete, cosName, cosDict, cosNumber, cosArray, cosString, embedTrueTypeFontInCos, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
 export function pdfPageIndices(range: string, pageCount: number): number[] {
@@ -87,6 +87,33 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
         };
         copyOutlines(dictGet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines"), 1);
         pdfDoc = filteredDoc;
+      }
+    }
+    const convertTargets = unwrap("ConvertOOoTargetToPDFTarget");
+    if (convertTargets === true || convertTargets === "true") {
+      for (const page of pdfDoc.getPages()) {
+        const annotations = pdfDoc.cos.resolveArray(dictGet(page.dict, "Annots"));
+        for (const annotation of annotations?.items ?? []) {
+          const dictionary = pdfDoc.cos.resolveDict(annotation);
+          const action = dictionary && pdfDoc.cos.resolveDict(dictGet(dictionary, "A"));
+          const type = action && dictGet(action, "S"), uri = action && dictGet(action, "URI");
+          if (!action || type?.kind !== "name" || type.decoded !== "URI" || uri?.kind !== "string") continue;
+          const target = decodePdfString(uri);
+          // Preserve authored URL spelling; inspect only the path suffix.
+          let end = target.length, schemeEnd = -1, lastSlash = -1, authority = false;
+          for (let index = 0; index < target.length; index++) {
+            const char = target[index];
+            if (char === "?" || char === "#") {end = index; break;}
+            if (char === ":" && lastSlash < 0) schemeEnd = index;
+            if (char === "/") {
+              authority = lastSlash === index - 1 && index === schemeEnd + 2;
+              lastSlash = index;
+            }
+          }
+          const suffix = target.slice(Math.max(0, end - 4), end).toLowerCase();
+          if (!authority && (suffix === ".odt" || suffix === ".odm"))
+            dictSet(action, "URI", cosString(target.slice(0, end - 3) + "pdf" + target.slice(end)));
+        }
       }
     }
     const initialView = unwrap("InitialView");

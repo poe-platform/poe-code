@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString, decodePDFRawStream } from "pdf-lib";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const reference = JSON.parse(await readFile(new URL("./fixtures/word-pdf-targets/reference.json", import.meta.url), "utf8")) as {
   cases: {format: string; option: string; inputSHA256: string; uris: string[]}[];
@@ -14,9 +14,9 @@ const reference = JSON.parse(await readFile(new URL("./fixtures/word-pdf-targets
 async function convert(source: Uint8Array, extension: string, option: unknown, route = "command") {
   const path = `/input.${extension}`, output = "/output/input.pdf";
   const args = ["--headless", "--convert-to", option === undefined ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify({ConvertOOoTargetToPDFTarget: option})}`, "--outdir", "/output", path];
-  if (route === "bytes") {
+  if (route === "bytes" || route === "sync") {
     const files = new Map([[path, source.slice()]]);
-    const result = await runSofficeCli(args, files);
+    const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(files.get(path), source);
     assert.deepEqual([...files.keys()].sort(), [path, output]);
@@ -50,19 +50,23 @@ function links(pdf: PDFDocument) {
   });
 }
 
-for (const extension of ["docx", "odt"]) it(`matches recorded ${extension} document-target options without changing page content or internal links`, async () => {
+for (const [extension, route] of [["docx", "command"], ["odt", "command"], ["docx", "sync"]] as const) it(`matches recorded ${extension} document-target options without changing page content or internal links (${route})`, async () => {
   const source = new Uint8Array(await readFile(new URL(`./fixtures/word-pdf-targets/source.${extension}`, import.meta.url)));
-  const baseline = await PDFDocument.load(await convert(source, extension, undefined));
+  const baseline = await PDFDocument.load(await convert(source, extension, undefined, route), {updateMetadata: false});
   for (const recorded of reference.cases.filter(row => row.format === extension)) {
     assert.equal(createHash("sha256").update(source).digest("hex"), recorded.inputSHA256);
     const option = recorded.option === "default" ? undefined : {type: "boolean", value: recorded.option === "convert-true" ? "true" : "false"};
-    const pdf = recorded.option === "default" ? baseline : await PDFDocument.load(await convert(source, extension, option));
+    const pdf = recorded.option === "default" ? baseline : await PDFDocument.load(await convert(source, extension, option, route), {updateMetadata: false});
     assert.equal(pdf.getPageCount(), baseline.getPageCount());
     assert.deepEqual(links(pdf).filter(link => link.uri !== undefined).map(link => link.uri), recorded.uris);
     assert.deepEqual(links(pdf).map(link => link.rect), links(baseline).map(link => link.rect));
     assert.deepEqual(links(pdf).filter(link => !link.uri), links(baseline).filter(link => !link.uri));
     assert.equal(pdf.catalog.get(PDFName.of("Names"))?.toString(), baseline.catalog.get(PDFName.of("Names"))?.toString());
     assert.equal(pdf.catalog.get(PDFName.of("Dests"))?.toString(), baseline.catalog.get(PDFName.of("Dests"))?.toString());
+    assert.equal(pdf.context.lookup(pdf.context.trailerInfo.Info)?.toString(), baseline.context.lookup(baseline.context.trailerInfo.Info)?.toString());
+    const streams = (document: PDFDocument) => document.context.enumerateIndirectObjects()
+      .flatMap(([, object]) => object instanceof PDFRawStream ? [decodePDFRawStream(object).decode()] : []);
+    assert.deepEqual(streams(pdf), streams(baseline));
     for (const [index, page] of pdf.getPages().entries()) {
       assert.deepEqual(page.getSize(), baseline.getPage(index).getSize());
       const body = page.node.lookup(PDFName.of("Contents"));
@@ -73,11 +77,11 @@ for (const extension of ["docx", "odt"]) it(`matches recorded ${extension} docum
   }
 });
 
-for (const route of ["file", "bytes"]) it(`accepts unwrapped document-target booleans through the ${route} API`, async () => {
-  const source = new Uint8Array(await readFile(new URL("./fixtures/word-pdf-targets/source.odt", import.meta.url)));
+for (const [route, extension] of [["file", "odt"], ["bytes", "odt"], ["sync", "docx"]] as const) it(`accepts unwrapped document-target booleans through the ${route} API`, async () => {
+  const source = new Uint8Array(await readFile(new URL(`./fixtures/word-pdf-targets/source.${extension}`, import.meta.url)));
   for (const option of [true, false]) {
-    const pdf = await PDFDocument.load(await convert(source, "odt", option, route));
-    assert.deepEqual(links(pdf).filter(link => link.uri).map(link => link.uri), reference.cases.find(row => row.format === "odt" && row.option === `convert-${option}`)!.uris);
+    const pdf = await PDFDocument.load(await convert(source, extension, option, route));
+    assert.deepEqual(links(pdf).filter(link => link.uri).map(link => link.uri), reference.cases.find(row => row.format === extension && row.option === `convert-${option}`)!.uris);
   }
 });
 
@@ -98,7 +102,7 @@ it("preserves explicitly exported named destinations while rewriting document li
   assert.deepEqual(links(converted!).filter(link => link.uri).map(link => link.uri), reference.cases.find(row => row.format === "odt" && row.option === "convert-true")!.uris);
 });
 
-it("rewrites only the URL path extension across retained-storage chunks", async () => {
+for (const route of ["command", "sync"]) it(`rewrites only the URL path extension across storage boundaries (${route})`, async () => {
   const long = "https://example.org/" + "é".repeat(2050);
   const pairs = [
     ["https://example.org/guide.ODM?next=other.odt#guide.odm", "https://example.org/guide.pdf?next=other.odt#guide.odm"],
@@ -113,7 +117,7 @@ it("rewrites only the URL path extension across retained-storage chunks", async 
     [`${long}.odm#é.odt`, `${long}.pdf#é.odt`]
   ];
   const source = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text>${pairs.map(([uri], index) => `<text:p><text:a xlink:href="${uri}">Link ${index}</text:a></text:p>`).join("")}</office:text></office:body></office:document-content>`)});
-  const pdf = await PDFDocument.load(await convert(source, "odt", true));
+  const pdf = await PDFDocument.load(await convert(source, "odt", true, route));
   assert.deepEqual(links(pdf).map(link => link.uri), pairs.map(pair => pair[1]));
 });
 

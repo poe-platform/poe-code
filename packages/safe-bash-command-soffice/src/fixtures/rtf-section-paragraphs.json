@@ -1,0 +1,179 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "notes": "Recorded WASM results. TXT excludes the UTF-8 signature. Paragraphs exclude DOCX section-property-only carrier paragraphs; no authored empty paragraphs are removed. PDF baselines are measured from the top of the page.",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "b59269238851ef597bd1fe620746aa9233d58d51c32a02cd0fda5fd2dc066d0c",
+      "paragraphs": [
+        "First section.",
+        "Second section."
+      ],
+      "text": "First section.\nSecond section.\n",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            },
+            {
+              "text": "Second section.",
+              "baseline": 96.1500244140625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-continuous",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\sect\\sectd\\sbknone\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "60c6e16e56f7690e98bc9b2c077857c35a593d0c91401f25a983b4dfcaeae247",
+      "paragraphs": [
+        "First section.",
+        "Second section."
+      ],
+      "text": "First section.\nSecond section.\n",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            },
+            {
+              "text": "Second section.",
+              "baseline": 96.1500244140625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-continuous-after-par",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\par\\sect\\sectd\\sbknone\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "5495e76180f96f176970e16450eed97960db967410f07e21c850e177e4b628f2",
+      "paragraphs": [
+        "First section.",
+        "Second section."
+      ],
+      "text": "First section.\nSecond section.\n",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            },
+            {
+              "text": "Second section.",
+              "baseline": 96.1500244140625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "3491cf987896c872a81d675e29dfec761970ece271dbbedebc5166a49ea622cf",
+      "paragraphs": [
+        "First section.",
+        "Second section."
+      ],
+      "text": "First section.\nSecond section.\n",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            },
+            {
+              "text": "Second section.",
+              "baseline": 81.70001220703125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-continuous",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\sect\\sectd\\sbknone\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "0f4a5b008c139729f16eb07ed7133267850c5ca06d67a618192abc452a02050a",
+      "paragraphs": [
+        "First section.",
+        "Second section."
+      ],
+      "text": "First section.\nSecond section.\n",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            },
+            {
+              "text": "Second section.",
+              "baseline": 81.70001220703125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-continuous-after-par",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\par\\sect\\sectd\\sbknone\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "965e8e4a6bc49c2a2a2bb0ed2416d72149915093aa3a34c73c4f0535ef5455d7",
+      "paragraphs": [
+        "First section.",
+        "Second section."
+      ],
+      "text": "First section.\nSecond section.\n",
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            },
+            {
+              "text": "Second section.",
+              "baseline": 81.70001220703125
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1216,6 +1216,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             if (pending) { yield pending; pending = undefined; }
             yield { kind: "page-break" };
           }
+          else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth && !paragraphStart) {
+            // A section closes its body paragraph, but an existing PAR already did so.
+            yield* text("\n", undefined, true);
+          }
           else if (word === "par" || word === "line") yield* text("\n", undefined, word === "par");
           else if (word === "tab") yield* text("\t");
         }

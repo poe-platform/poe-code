@@ -1,3 +1,4 @@
+import {resolveDocxLink} from "./retained-docx-link.js";
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import {retainedDocxTextFrame} from "./docx-text-frame.js";
 import {htmlNoteAnchor} from "./html-note.js";
@@ -73,7 +74,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext & {readonly inputPath?: string}, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal), linkTips = new SpanMap(storage, signal), linkFrames = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -88,6 +89,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const bytes = encoder.encode(text.slice(offset, end)); await storage.append(bytes); size += bytes.length; offset = end;
     }
     return { position, size };
+  };
+  const hyperlink = async (value: AsyncIterable<Uint8Array>) => {
+    const target = await retain(value);
+    return pdf && context.inputPath ? resolveDocxLink(storage, target, context.inputPath, signal) : target;
   };
   async function* read(span: SofficeSnapshot) {
     for (let offset = 0; offset < span.size; offset += 16384) { signal.throwIfAborted(); if (offset % (64 * 16384) === 0) await yieldTurn(signal); yield new Uint8Array(await storage.read(span.position + offset, Math.min(16384, span.size - offset))); }
@@ -213,7 +218,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           comments = Boolean(documentBlocks) && modeText !== "External" && typeText.endsWith("/comments");
           if (theme && (modeText === "External" || fontTheme)) throw new Error("Unsupported DOCX run font theme relationship");
           if (modeText === "External" && typeText.endsWith("/hyperlink"))
-            await hyperlinks.set(await retain(xml.xml.value(id, true)), await retain(xml.xml.value(target, true)));
+            await hyperlinks.set(await retain(xml.xml.value(id, true)), await hyperlink(xml.xml.value(target, true)));
         }
         let start = 0;
         for await (const bytes of read(raw)) { let index = 0; while (index < bytes.length && bytes[index] === 47) index++; start += index; if (index < bytes.length) break; }
@@ -2075,7 +2080,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const rel of linkRels.elements(0, linkRels.count, ["Relationship"], true)) {
                     if (await value(linkRels, rel, "TargetMode") !== "External" || !(await value(linkRels, rel, "Type"))?.endsWith("/hyperlink")) continue;
                     const id = await linkRels.attribute(rel, "Id"), target = await linkRels.attribute(rel, "Target");
-                    if (id && target) await storyLinks.set(await retain(linkRels.xml.value(id, true)), await retain(linkRels.xml.value(target, true)));
+                    if (id && target) await storyLinks.set(await retain(linkRels.xml.value(id, true)), await hyperlink(linkRels.xml.value(target, true)));
                   }
                 } finally { await linkRels.xml.close(); }
               }
@@ -2587,7 +2592,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for await (const rel of linkRels.elements(0, linkRels.count, ["Relationship"], true)) {
               if (await value(linkRels, rel, "TargetMode") !== "External" || !(await value(linkRels, rel, "Type"))?.endsWith("/hyperlink")) continue;
               const id = await linkRels.attribute(rel, "Id"), target = await linkRels.attribute(rel, "Target");
-              if (id && target) await noteLinks.set(await retain(linkRels.xml.value(id, true)), await retain(linkRels.xml.value(target, true)));
+              if (id && target) await noteLinks.set(await retain(linkRels.xml.value(id, true)), await hyperlink(linkRels.xml.value(target, true)));
             }
           } finally { await linkRels.xml.close(); }
         }

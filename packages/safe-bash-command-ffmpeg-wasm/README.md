@@ -54,7 +54,10 @@ resolution, and the main video passes through unchanged.
 Use `-init_hw_device vulkan=sw:0,linear_images=1 -filter_hw_device sw`
 with `-vf "hwupload,hwdownload,format=rgba"` for a software RGBA round trip.
 It preserves every byte including alpha without host GPU access or extra frame
-storage. Use any unique device name; software filters such as `hflip` and `vflip`
+storage. Use any unique device name and `linear_images=0` or `linear_images=1`.
+With multiple registrations, filters default to the last device and emit a warning;
+`-filter_hw_device NAME` selects a registered device explicitly and suppresses it.
+Software filters such as `hflip` and `vflip`
 can run before upload and after download. This profile supports adjacent
 upload/download pairs in `-vf` or `-filter:v`, followed by `format=rgba`.
 Physical devices and direct mapping are unsupported.

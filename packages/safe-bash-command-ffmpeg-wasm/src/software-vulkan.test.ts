@@ -7,6 +7,7 @@ import { createFfmpegCommand, preloadFfmpegWasm, type FfmpegCommandsOptions } fr
 
 before(() => preloadFfmpegWasm(new URL('../dist/runtime/', import.meta.url)));
 const device = ['-init_hw_device', 'vulkan=sw:0,linear_images=1', '-filter_hw_device', 'sw'];
+const dual = ['-init_hw_device', 'vulkan=a:0,linear_images=1', '-init_hw_device', 'vulkan=b:0,linear_images=0'];
 const transfer = 'hwupload,hwdownload,format=rgba';
 
 function pixels(width: number, height: number, frames: number) {
@@ -16,11 +17,11 @@ function pixels(width: number, height: number, frames: number) {
 }
 
 async function run(filter = transfer, width = 16, height = 16, frames = 1,
-  globalArgs = device, options?: FfmpegCommandsOptions, filterOption = '-vf') {
+  globalArgs = device, options?: FfmpegCommandsOptions, filterOption = '-vf', input = pixels(width, height, frames)) {
   const fs = createMemoryFuseFileSystem();
   let stderr = '', reserved = 0, peak = 0;
   try {
-    await writeFuseFile(fs, '/in', pixels(width, height, frames));
+    await writeFuseFile(fs, '/in', input);
     await writeFuseFile(fs, '/out', new TextEncoder().encode('KEEP'));
     const result = await createFfmpegCommand(options).execute({
       command: 'ffmpeg', args: ['-y', '-v', 'error', ...globalArgs, '-f', 'rawvideo', '-pixel_format', 'rgba',
@@ -33,6 +34,44 @@ async function run(filter = transfer, width = 16, height = 16, frames = 1,
     assert.equal(reserved, 0);
     return { ...result, stderr, bytes: await readFuseFile(fs, '/out'), peak };
   } finally { await fs.destroy(); }
+}
+
+// Recorded FFmpeg 7.0.2 Lavapipe two-frame chart and device-selection diagnostics.
+const chart = Buffer.from(Array.from({ length: 2048 }, (_, i) =>
+  (17 * (Math.floor(i / 4) % 16) + 9 * (Math.floor(i / 64) % 16) +
+    57 * (i % 4) + 13 * Math.floor(i / 1024)) % 256));
+const reverse = [...dual.slice(2), ...dual.slice(0, 2)];
+for (const [name, args, selected] of [
+  ['dual', dual, 'b'],
+  ['dual-reverse', reverse, 'a'],
+  ['dual-first', [...dual, '-filter_hw_device', 'a'], ''],
+  ['dual-last', [...dual, '-filter_hw_device', 'b'], ''],
+  ['reverse-first', [...reverse, '-filter_hw_device', 'b'], ''],
+  ['single', dual.slice(0, 2), ''],
+] as const) {
+  it(`matches recorded software device selection: ${name}`, async () => {
+    const result = await run(transfer, 16, 16, 2, ['-v', 'warning', ...args], {}, '-vf', chart);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(createHash('sha256').update(result.bytes).digest('hex'),
+      '29495019e73e8f9524d7ebfe1958419538d5511f05eb7dd0e55a200d5faac656');
+    const deviceWarnings = result.stderr.split('\n').filter(line => line.includes('hardware devices.'));
+    assert.deepEqual(deviceWarnings, selected ? [`There are 2 hardware devices. device ${selected} of type vulkan is picked for filters by default. Set hardware device explicitly with the filter_hw_device option if device ${selected} is not usable for filters.`] : []);
+  });
+}
+
+it('rejects an undefined selection with multiple registered devices', async () => {
+  const result = await run(transfer, 16, 16, 2, [...dual, '-filter_hw_device', 'missing']);
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(new TextDecoder().decode(result.bytes), 'KEEP');
+});
+
+for (const level of ['quiet', 'error', 'fatal', '-8', '16', 'repeat+error']) {
+  it(`suppresses the implicit device warning at loglevel ${level}`, async () => {
+    const result = await run(transfer, 16, 16, 1, [...dual, '-loglevel', level]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(Buffer.from(result.bytes), pixels(16, 16, 1));
+  });
 }
 
 it('resolves another device name and the filter:v alias', async () => {
@@ -81,7 +120,7 @@ it('keeps replay bounded and adds no frame storage to repeated transfers', async
   const peaks: number[] = [];
   for (const frames of [1, 32]) {
     const result = await run(`loop=loop=-1:size=1,${transfer},${transfer},trim=end_frame=${frames}`,
-      32, 32, 1, device, { limits: { memoryBytes: 64 * 1024 * 1024 } });
+      32, 32, 1, dual, { limits: { memoryBytes: 64 * 1024 * 1024 } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(Buffer.from(result.bytes), Buffer.concat(Array(frames).fill(pixels(32, 32, 1))));
     peaks.push(result.peak);
@@ -91,7 +130,7 @@ it('keeps replay bounded and adds no frame storage to repeated transfers', async
 });
 
 it('retains file limits during software transfers', async () => {
-  const result = await run(transfer, 32, 32, 3, device, { limits: { maxFileBytes: 1024 } });
+  const result = await run(transfer, 32, 32, 3, dual, { limits: { maxFileBytes: 1024 } });
   assert.notEqual(result.exitCode, 0);
   assert.ok(result.stderr.includes('limit'), result.stderr);
 });
@@ -105,7 +144,7 @@ it('releases admitted memory and preserves cancellation and admission rejection 
     try {
       await writeFuseFile(fs, '/in', pixels(16, 16, 1));
       const execution = createFfmpegCommand().execute({
-        command: 'ffmpeg', args: ['-v', 'error', ...device, '-f', 'rawvideo', '-pixel_format', 'rgba',
+        command: 'ffmpeg', args: ['-v', 'error', ...dual, '-f', 'rawvideo', '-pixel_format', 'rgba',
           '-video_size', '16x16', '-i', '/in', '-vf', `loop=loop=-1:size=1,${transfer}`,
           '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1'],
         fs, cwd: '/', env: {}, signal: controller.signal, stdin: (async function* () {})(),

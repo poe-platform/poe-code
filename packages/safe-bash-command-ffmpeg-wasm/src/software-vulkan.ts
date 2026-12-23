@@ -1,11 +1,30 @@
 /** A software upload/download pair shares pixels; it needs no host GPU or frame pool. */
-export function softwareVulkanArgs(args: readonly string[]): readonly string[] {
-  const init = args.indexOf('-init_hw_device'), select = args.indexOf('-filter_hw_device');
-  if (init < 0 || select < 0 || init !== args.lastIndexOf('-init_hw_device') ||
-      select !== args.lastIndexOf('-filter_hw_device')) return args;
-  const name = args[select + 1];
-  if (!name || name.trim() !== name || [...name].some(char => ':=,@'.includes(char)) ||
-      args[init + 1] !== `vulkan=${name}:0,linear_images=1`) return args;
+export function softwareVulkanArgs(args: readonly string[]): { args: readonly string[]; warning?: string } {
+  const devices = new Set<string>(), removed = new Set<number>();
+  let selected: string | undefined, last = '', logLevel = 32;
+  for (let i = 0; i < args.length; i++) {
+    const option = args[i];
+    if (option === '-v' || option === '-loglevel') {
+      const level = args[++i]?.split('+').at(-1) ?? '';
+      const named = ['quiet', 'panic', 'fatal', 'error', 'warning', 'info', 'verbose', 'debug', 'trace'].indexOf(level);
+      if (named >= 0) logLevel = (named - 1) * 8;
+      else if (level && Number.isFinite(Number(level))) logLevel = Number(level);
+    } else if (option === '-init_hw_device') {
+      const value = args[i + 1] ?? '', colon = value.indexOf(':');
+      const name = value.slice('vulkan='.length, colon);
+      if (!value.startsWith('vulkan=') || !name || name.trim() !== name ||
+          [...name].some(char => ':=,@'.includes(char)) || devices.has(name) ||
+          ![':0,linear_images=0', ':0,linear_images=1'].includes(value.slice(colon))) return { args };
+      devices.add(name);
+      last = name;
+      removed.add(i).add(++i);
+    } else if (option === '-filter_hw_device') {
+      if (selected !== undefined || !devices.has(args[i + 1] ?? '')) return { args };
+      selected = args[i + 1];
+      removed.add(i).add(++i);
+    }
+  }
+  if (!devices.size) return { args };
 
   const result = [...args];
   let transfers = 0;
@@ -23,7 +42,7 @@ export function softwareVulkanArgs(args: readonly string[]): readonly string[] {
         start = offset + 1;
       }
     }
-    if (quoted) return args;
+    if (quoted) return { args };
     filters.push(expression.slice(start));
     for (let index = 0; index + 2 < filters.length; index++) {
       if (filters[index]!.trim() !== 'hwupload' || filters[index + 1]!.trim() !== 'hwdownload' ||
@@ -35,6 +54,11 @@ export function softwareVulkanArgs(args: readonly string[]): readonly string[] {
     result[i] = filters.join(',');
   }
   // Unsupported devices, mappings and transfer graphs retain upstream validation.
-  return transfers ? result.filter((_, index) => index !== init && index !== init + 1 &&
-    index !== select && index !== select + 1) : args;
+  if (!transfers) return { args };
+  return {
+    args: result.filter((_, index) => !removed.has(index)),
+    ...(selected === undefined && devices.size > 1 && logLevel >= 24 ? {
+      warning: `There are ${devices.size} hardware devices. device ${last} of type vulkan is picked for filters by default. Set hardware device explicitly with the filter_hw_device option if device ${last} is not usable for filters.\n`
+    } : {})
+  };
 }

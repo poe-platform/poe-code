@@ -1,5 +1,6 @@
 import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
+import { writeBytes } from 'safe-bash-contracts/io';
 import { softwareVulkanArgs } from './software-vulkan.js';
 
 export type FfmpegLimits = MediaWasmLimits;
@@ -22,7 +23,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     async execute(context) {
       context.signal.throwIfAborted();
       const [runtime] = await preloadFfmpegWasm();
-      const result = await runMediaWasm({ ...context, env: { ...context.env, FONTCONFIG_FILE: context.env.FONTCONFIG_FILE ?? '/.media-runtime/fonts.conf' } }, runtime, limits, softwareVulkanArgs(context.args));
+      const software = softwareVulkanArgs(context.args);
+      const result = await runMediaWasm({ ...context, env: { ...context.env, FONTCONFIG_FILE: context.env.FONTCONFIG_FILE ?? '/.media-runtime/fonts.conf' } }, runtime, limits, software.args);
+      if (result.exitCode === 0 && software.warning) await writeBytes(context.stderr, new TextEncoder().encode(software.warning), context.signal);
       // FFmpeg returns negative errno: Emscripten and Linux use different numbers.
       switch (result.exitCode) {
         case 228: return { ...result, exitCode: 234 }; // EINVAL: 28 → 22.

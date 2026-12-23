@@ -73,7 +73,7 @@ for (const kind of ["header", "footer"]) it(`rejects unsupported ${kind} image e
     assert.deepEqual(files.get("/source.docx"), input);
   }
 });
-for (const format of ["pdf", "rtf"]) it(`keeps story cropping explicit outside ODT (${format})`, async () => {
+for (const format of ["rtf"]) it(`keeps story cropping explicit outside ODT (${format})`, async () => {
   const input = source("header", "crop-left"), saved = encode("previous output"), path = `/output/source.${format}`;
   const files = new Map([["/source.docx", input], [path, saved]]);
   const result = await runSofficeCli(["--convert-to", format, "--outdir", "/output", "/source.docx"], files);

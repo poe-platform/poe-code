@@ -2339,8 +2339,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       const attributes: Record<string, string | undefined> = {};
                       for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
                         attributes[key] = await value(story, item, key);
-                      // Only inline editable ODT stories currently retain crop metadata.
-                      if ((name !== "anchor" || !pagePosition) && (name !== "srcRect" || !documentBlocks.preserveTextCase || pagePosition))
+                      // Inline PDF and editable ODT stories preserve source cropping.
+                      if ((name !== "anchor" || !pagePosition) && (name !== "srcRect" || !pdf && !documentBlocks.preserveTextCase || pagePosition))
                         validateDocxStoryImageElement(name, key => attributes[key]);
                     }
                     if (inline !== (pagePosition ? 0 : 1) || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline or supported floating picture");
@@ -2367,7 +2367,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       if (descriptionRange) description = await retain(story.xml.value(descriptionRange, true));
                       break;
                     }
-                    const crop = documentBlocks.preserveTextCase && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
+                    const crop = (pdf || documentBlocks.preserveTextCase) && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
                     if (crop?.some(edge => edge < 0)) throw new Error("Unsupported DOCX header/footer image crop: negative source edge");
                     content.addImage(media, width, height, title, description, name, pagePosition, margins, crop);
                     index = drawing.end; break;

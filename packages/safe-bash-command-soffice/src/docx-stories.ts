@@ -69,7 +69,7 @@ export interface DocxStoryLine<Image> {
   spaceAfter?: number;
   /** Baseline below the line top; height also includes descent and spacing. */
   ascent?: number;
-  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
+  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number; crop?: RetainedImage["crop"]})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -372,7 +372,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       add(part.text.slice(start), part);
     }
     else if ("field" in part) lines.addField(fieldText(part), part);
-    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins); }
+    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins, part.crop); }
     else {
       finishParagraph();
       appendLines();
@@ -767,7 +767,7 @@ export class DocxStoryLines<Image = never> {
     this.add(text, style);
     this.flushText(); this.textX = this.width; this.previousCharacter = "";
   }
-  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins): void {
+  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins, crop?: RetainedImage["crop"]): void {
     this.changeBorder();
     if (this.overflowingSpace) this.endLine(undefined, true);
     const left = margins?.left ?? 0, right = margins?.right ?? 0;
@@ -775,7 +775,7 @@ export class DocxStoryLines<Image = never> {
     if (width > available) { height *= available / width; width = available; }
     if (this.width + left + width + right > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
-    this.runs.push({image, x: this.width + left, width, height});
+    this.runs.push({image, x: this.width + left, width, height, ...(crop ? {crop} : {})});
     this.previousCharacter = "";
     this.width += left + width + right; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");

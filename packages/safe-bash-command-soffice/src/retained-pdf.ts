@@ -5177,15 +5177,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await pdf.append("Q\n");
           } else {
-            const key = `${run.image.position}:${run.width}:${run.height}`;
+            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}`;
             let image = storyImages.get(key);
             if (!image) {
-              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height}, signal, losslessImages, imageQuality, maxImageResolution);
+              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height, ...(run.crop ? {crop: run.crop} : {})}, signal, losslessImages, imageQuality, maxImageResolution);
               if (!retained) throw new Error("Invalid referenced DOCX header/footer image");
               if (retained.jpeg && retained.position === run.image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
               image = retained; storyImages.set(key, image);
             }
-            await pdf.image(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height});
+            await pdf.image(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height}, run.crop);
           }
         }
         top -= line.height;

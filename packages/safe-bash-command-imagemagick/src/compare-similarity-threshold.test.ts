@@ -35,7 +35,7 @@ it("stops after a qualifying row, independently of the dissimilarity warning", a
                 const stopped = threshold === "0.1" || threshold === "10%";
                 expect(result.exitCode).toBe(stopped ? 1 : 0);
                 expect(result.stderr.split("compare:")[0]).toBe(stopped ? "3561.1 (0.0543388) @ 0,0 [0.0543388]" : "0 (0) @ 0,1 [0]");
-                expect(result.stderr.includes("images too dissimilar")).toBe(warning && stopped);
+                expect(result.stderr.includes("images too dissimilar")).toBe(warning);
                 if (output !== "null:") {
                     const expected = stopped ? "f1f1f1fff1f1f1ff000000ff000000ff" : "f1f1f1fff1f1f1ffffffffffffffffff";
                     expect([...await sharp(files.get("o-1.png")!).ensureAlpha().raw().toBuffer()]).toEqual([...Buffer.from(expected, "hex")]);

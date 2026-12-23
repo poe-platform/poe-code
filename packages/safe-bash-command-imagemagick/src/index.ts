@@ -25253,7 +25253,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
             + (metricExplicit ? (compared.value.channelMetrics ?? []).map(channel => `    ${channel.name}: ${channel.metric}\n`).join("") + `    all: ${metricStr}\n` : "")
             + `${refSpec}=>${outSpec} ${inferOutputFormat(outSpec, "png").format.toUpperCase()} ${width}x${height}\n`
         : metricStr;
-    const dissimilarityWarning = subimageSearch && (metricExplicit && !["ssim", "dssim", "ncc", "psnr"].includes(metric) ? searchScore > dissimilarityThreshold : searchScore < dissimilarityThreshold)
+    const dissimilarityWarning = subimageSearch && (metricExplicit && !["ssim", "dssim", "ncc", "psnr"].includes(metric) ? searchScore >= dissimilarityThreshold : searchScore < dissimilarityThreshold)
         ? `compare: images too dissimilar '${refSpec}'\n` : "";
     const warnings = colorWarnings + dissimilarityWarning + (compared.value.constantColor
         ? `compare: search metric is unreliable for constant-color images (${metric.toUpperCase()})\n` : "");

@@ -111,13 +111,13 @@ it("retains RTF spacing in bounded storage across nested groups and multiple inp
     assert.deepEqual(await text.lineSpacing(snapshot, 0), {line: 480, rule: "auto"});
     assert.deepEqual(await text.lineSpacing(snapshot, 1), {line: 480, rule: "exact"});
     assert.equal(await text.lineSpacing(snapshot, 2), undefined);
-    assert.deepEqual(await text.paragraphSpacing(snapshot, 0), {before: 12, after: 3});
-    assert.deepEqual(await text.paragraphSpacing(snapshot, 1), {before: 6, after: 10});
-    assert.deepEqual(await text.paragraphSpacing(snapshot, 2), {before: 0, after: 0});
+    assert.deepEqual(await text.paragraphSpacing(snapshot, 0), {before: 12, after: 3, context: {style: 0n, enabled: false}});
+    assert.deepEqual(await text.paragraphSpacing(snapshot, 1), {before: 6, after: 10, context: {style: 0n, enabled: false}});
+    assert.deepEqual(await text.paragraphSpacing(snapshot, 2), {before: 0, after: 0, context: {style: 0n, enabled: false}});
     const other = new TextEncoder().encode(document("Ordinary"));
     const second = await text.retain(await storage.append(other), other.length, true);
     assert.equal(await text.lineSpacing(second, 0), undefined);
-    assert.deepEqual(await text.paragraphSpacing(second, 0), {before: 0, after: 0});
+    assert.deepEqual(await text.paragraphSpacing(second, 0), {before: 0, after: 0, context: {style: 0n, enabled: false}});
   } finally { await storage.close(); await fs.destroy(); }
 });
 

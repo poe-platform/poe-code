@@ -134,12 +134,18 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     resources.admit("work", length * 4 + 32);
     args.push(parts.join(""));
   };
+  const userParams = new Map<string, string>();
+  for (const parameter of options.userParams ?? []) {
+    append("-userParam"); append(parameter);
+    const equals = parameter.indexOf("=");
+    userParams.set((equals < 0 ? parameter : parameter.slice(0, equals)).toLowerCase(), "");
+  }
   const tagName = (name: string, assignment: boolean): void => {
     if (typeof name !== "string") throw new TypeError("ExifTool tag names must be strings");
     resources.admit("work", name.length * 4 + 32);
     resources.admit("retained", name.length * 4 + 64);
     const selector = name.endsWith("#") ? name.slice(0, -1) : name;
-    if (!(assignment ? metadataTagName(selector) : selectorName(selector)) && selector !== "MissingTag" && !(assignment && selector === "all")) {
+    if (!(assignment ? metadataTagName(selector) : selectorName(selector, userParams)) && selector !== "MissingTag" && !(assignment && selector === "all")) {
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };
@@ -165,7 +171,6 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.sourceFile !== undefined) { append("-srcfile"); append(options.sourceFile); }
   if ((options.appendTextOut || options.overwriteTextOut) && options.textOut === undefined) throw new TypeError("Text report modes require textOut");
   if (options.textOut !== undefined) { append("-w", options.appendTextOut ? "+" : "", options.overwriteTextOut ? "!" : ""); append(options.textOut); }
-  for (const parameter of options.userParams ?? []) { append("-userParam"); append(parameter); }
   if (options.tagOut !== undefined) {
     const mode = options.tagOut.mode ?? "create";
     if (mode !== "create" && mode !== "overwrite" && mode !== "append") throw new TypeError("Unsupported ExifTool tag output mode");

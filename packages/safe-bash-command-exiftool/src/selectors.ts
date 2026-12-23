@@ -3,7 +3,7 @@ import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
 
 /** ExifTool tag globs, without regular expressions or executable selectors. */
-export function selectorName(input: string): string | undefined {
+export function selectorName(input: string, userParams?: ReadonlyMap<string, string>): string | undefined {
   const parts = input.split(":");
   if (parts.length > 2 || parts.some(part => !part)) return undefined;
   for (const part of parts) for (const char of part) {
@@ -12,7 +12,7 @@ export function selectorName(input: string): string | undefined {
   const name = parts.at(-1)!;
   const known = metadataTagName(name);
   // Custom Office property names are discovered from the document.
-  if (!known && !(parts.length === 2 && parts[0]!.toLowerCase() === "xml") && name.toLowerCase() !== "all" && !name.includes("*") && !name.includes("?") && name !== "MissingTag") return undefined;
+  if (!known && !userParams?.has(name.toLowerCase() + "#") && !(parts.length === 2 && parts[0]!.toLowerCase() === "xml") && name.toLowerCase() !== "all" && !name.includes("*") && !name.includes("?") && name !== "MissingTag") return undefined;
   return (parts.length === 2 ? parts[0] + ":" : "") + (known ?? name);
 }
 

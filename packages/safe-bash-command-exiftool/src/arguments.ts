@@ -14,6 +14,7 @@ export interface MetadataSource {
 export interface Invocation {
   readonly echo: EchoMessage[];
   readonly userParams: Map<string, string>;
+  readonly userParamTags: Map<string, string>;
   readonly tagExtensionFilters: { extension: string; include: boolean }[];
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
@@ -59,7 +60,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { echo, userParams: new Map(), tagExtensionFilters: [], alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { echo, userParams: new Map(), userParamTags: new Map(), tagExtensionFilters: [], alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, php: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -203,7 +204,6 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       const name = value();
       if (!name || name.startsWith("-")) throw new Error("Invalid exclusion for " + arg);
       const known = selectorName(name);
-      if (!known && name !== "MissingTag") throw new Error("ExifTool exclusion tag not yet supported: " + name);
       result.excludedTags.add((known ?? name).toLowerCase());
       continue;
     }
@@ -215,7 +215,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       const setting = value(), equals = setting.indexOf("=");
       const name = (equals < 0 ? setting : setting.slice(0, equals)).toLowerCase();
       if (!name) throw new Error("User parameter requires a name");
-      result.userParams.set(name, equals < 0 ? "1" : setting.slice(equals + 1));
+      const content = equals < 0 ? "1" : setting.slice(equals + 1);
+      result.userParams.set(name, content);
+      if (name.endsWith("#")) {
+        const tag = setting.slice(0, (equals < 0 ? setting.length : equals) - 1);
+        if (!tag) throw new Error("Invalid user parameter tag name");
+        for (const char of tag) if (!(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || char === "_")) throw new Error("Invalid user parameter tag name");
+        result.userParamTags.set(name.slice(0, -1), tag);
+      }
       continue;
     }
     if (option === "-api") {
@@ -274,7 +281,13 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const known = metadataTagName(name);
     if (equals >= 0) result.assignments.push({ name: known ?? name, operation, value: arg.slice(equals + 1), ...(numeric ? { numeric: true } : {}) });
     else if (selectorName(name)) (result.sources.at(-1)?.tags ?? result.tags).push(selectorName(name)!);
-    else throw new Error("ExifTool option/tag not yet supported: " + arg);
+    else result.tags.push(name);
+  }
+  for (const name of result.tags) {
+    if (!selectorName(name, result.userParams)) throw new Error("ExifTool option/tag not yet supported: -" + name);
+  }
+  for (const name of result.excludedTags) {
+    if (!selectorName(name, result.userParams)) throw new Error("ExifTool exclusion tag not yet supported: " + name);
   }
   const listing = result.listFormats || result.listGroups !== undefined;
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;

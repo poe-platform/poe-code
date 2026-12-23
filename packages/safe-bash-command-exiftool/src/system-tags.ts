@@ -23,6 +23,13 @@ export function systemTags(file: string, size: number, metadata: readonly Metada
   values.push(["FileSize", numeric ? String(size) : formatted, "System"]);
   const type = metadata.find(tag => tag.name === "FileType")?.value ?? (metadata.some(tag => tag.name === "PDFVersion") ? "PDF" : undefined);
   if (type) values.push(["FileTypeExtension", type === "JPEG" ? "jpg" : type.toLowerCase(), "File"]);
+  for (const [key, name] of invocation.userParamTags) {
+    const value = invocation.userParams.get(key + "#")!;
+    resources.admit("work", name.length + value.length * 4 + 128);
+    resources.admit("decoded", value.length * 2);
+    resources.admit("retained", (name.length + value.length) * 8 + 512);
+    values.push([name, value, "ExifTool"]);
+  }
   return values.map(([name, value, group]) => ({
     name, rawName: name, value, group, chunkType: "System", index: -1, instance: 0, offset: 0,
     raw: new TextEncoder().encode(value),

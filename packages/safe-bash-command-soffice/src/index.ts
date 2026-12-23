@@ -612,14 +612,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                 text += "\t"; lines?.addParagraphText("\t", {bold: inherited.bold, italic: inherited.italic, fontFamily, color: inherited.color, underline, underlineTab: !!underline, ...(size === undefined ? {} : {size}), ...runMetrics});
                 continue;
               }
-              if (node.localName !== "t") continue;
+              if (node.localName !== "t" && node.localName !== "softHyphen") continue;
+              const nodeText = node.localName === "softHyphen" ? "\u00ad" : node.text;
               const space = [node, run, paragraph, note, part].map(element => element.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
-              let start = 0, end = node.text.length;
+              let start = 0, end = nodeText.length;
               if (space !== "preserve") {
-                while (start < end && " \t\r\n".includes(node.text[start]!)) start++;
-                while (end > start && " \t\r\n".includes(node.text[end - 1]!)) end--;
+                while (start < end && " \t\r\n".includes(nodeText[start]!)) start++;
+                while (end > start && " \t\r\n".includes(nodeText[end - 1]!)) end--;
               }
-              const value = inherited.caps ? docxDisplayUppercase(node.text.slice(start, end), inherited.turkishCase) : node.text.slice(start, end);
+              const value = inherited.caps ? docxDisplayUppercase(nodeText.slice(start, end), inherited.turkishCase) : nodeText.slice(start, end);
               styles.push({smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, preserveSpace: space === "preserve", start: text.length, end: text.length + value.length, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, size, ...runMetrics, underline, highlight, color: inherited.color});
               text += value; lines?.addParagraphText(value, {smallCaps: inherited.smallCaps, turkishCase: inherited.turkishCase, bold: inherited.bold, italic: inherited.italic, strike: inherited.strike, fontFamily, color: inherited.color, highlight, underline, ...(size === undefined ? {} : {size}), ...runMetrics});
             }
@@ -2606,7 +2607,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const rotation = active?.rotation ? rotations.get(active.start) : undefined;
           const measuredBorder = bidi ? undefined : active?.border;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
-          const softHyphen = bodyPaint && char === "\u00ad";
+          const softHyphen = (bodyPaint || endnotePaint) && char === "\u00ad";
           const zeroWidthBreak = (bodyPaint || endnotePaint) && char === "\u200b";
           const invisible = softHyphen || zeroWidthBreak || (bodyPaint || endnotePaint) && (char === "\u00ad" || char === "\u2060" || char === "\ufeff");
           let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? (rtf ? pageNumberFormat : "decimal")) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
@@ -3983,7 +3984,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
               }
-              const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
+              const paintHyphen = (bodyPaint || endnotePaint) && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
               if ((bodyPaint || endnotePaint) && (text[offset] === "\u00ad" || text[offset] === "\u2060" || text[offset] === "\ufeff" || text[offset] === "\u200b")) {
                 // Common underline fonts span controls, but their painted strokes do not.
                 if (controlUnderline) finishJoinedUnderline();

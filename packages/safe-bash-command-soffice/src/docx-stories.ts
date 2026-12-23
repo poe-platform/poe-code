@@ -547,7 +547,7 @@ export class DocxStoryLines<Image = never> {
     this.previousCharacter = "";
   }
   private measureText(text: string, style: DocxStoryStyle): number {
-    if (text === "\u200b" || text === "\u2060" || text === "\ufeff") return 0;
+    if (text === "\u00ad" || text === "\u200b" || text === "\u2060" || text === "\ufeff") return 0;
     const size = style.size ?? 11, tracking = docxCharacterSpacing(style.characterSpacing, size);
     return this.measure(text, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * (style.horizontalScale ?? 100) / 100
       + docxTextTracking(text, tracking);
@@ -577,7 +577,9 @@ export class DocxStoryLines<Image = never> {
       if (char === "\u00ad") {
         // An unexpanded soft hyphen ends a paint portion without ink or advance.
         // DocxStoryContent keeps the authored character for editable exports.
-        this.flushText(); this.textX = this.width; this.previousCharacter = "";
+        this.flushText();
+        this.runs.push({...style, text: char, x: this.width});
+        this.textX = this.width; this.previousCharacter = "";
         continue;
       }
       if (this.overflowingSpace) {
@@ -714,11 +716,17 @@ export class DocxStoryLines<Image = never> {
       // when the next character belongs to another formatting run or chunk.
       while (hyphen >= 0 && ["-", "\u2010", "\u2060", "\ufeff"].includes(run.text[hyphen + 1] ?? following))
         hyphen = hyphen ? run.text.lastIndexOf("-", hyphen - 1) : -1;
+      const discretionary = run.text === "\u00ad" && following !== "\ufeff"
+        && run.x + measure("-") <= this.maximum - this.right;
       following = run.text[0] ?? following;
-      const boundary = Math.max(space, hyphen);
+      const boundary = Math.max(space, hyphen, discretionary ? 0 : -1);
       if (boundary < 0 || boundary === 0 && index === 0 && hyphen < 0) continue;
       const tail = this.runs.splice(index + 1), text = run.text.slice(boundary + 1);
-      if (text) {
+      if (discretionary) {
+        // Expand only the chosen break in this paint run. The story parts
+        // retain the authored soft hyphen for editable exports and reflow.
+        run.text = "-";
+      } else if (text) {
         tail.unshift({...run, text});
         run.text = run.text.slice(0, boundary + (hyphen === boundary ? 1 : 0));
         if (hyphen !== boundary) run.breakSpace = measure(" ");
@@ -726,7 +734,7 @@ export class DocxStoryLines<Image = never> {
       if (control) this.runs.pop();
       this.width = run.x + measure(run.text);
       this.lineHeight = this.runs.reduce((height, part) => Math.max(height,
-        "text" in part ? (part.text === "\u200b" || part.text === "\u2060" || part.text === "\ufeff") ? 0 : part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
+        "text" in part ? (part.text === "\u00ad" || part.text === "\u200b" || part.text === "\u2060" || part.text === "\ufeff") ? 0 : part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
       this.endLine(undefined, true);
       // Replay just the displaced word with its original styles. The normal
       // character loop also bounds words wider than an otherwise empty line.
@@ -759,7 +767,7 @@ export class DocxStoryLines<Image = never> {
     this.changeBorder();
     if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
-    this.runs = this.runs.filter(run => !("text" in run) || run.text !== "\u200b" && run.text !== "\u2060" && run.text !== "\ufeff");
+    this.runs = this.runs.filter(run => !("text" in run) || run.text !== "\u00ad" && run.text !== "\u200b" && run.text !== "\u2060" && run.text !== "\ufeff");
     for (const boundary of ["\u2011", "\u00a0"]) {
       if (boundary === "\u2011" ? !this.twipAlignment : !this.roundFootnotePortions) continue;
       this.runs = this.runs.flatMap(run => {

@@ -1968,7 +1968,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runHeight = frameMetrics
           ? frameMetrics.height
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading);
-        const softHyphen = discretionaryHyphens && character === "\u00ad";
+        const softHyphen = (discretionaryHyphens || endnotePaint) && character === "\u00ad";
         const zeroWidthBreak = (discretionaryHyphens || endnotePaint) && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || (discretionaryHyphens || endnotePaint) && (character === "\u00ad" || character === "\u2060" || character === "\ufeff");
         let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? (text instanceof RetainedRtfText || text instanceof RetainedOfficeBlocks && text.odtPageDimensions ? pageNumberFormat : "decimal")) : formatOdtPageField(pageNumber + storyPageCount - 1, storyPageCount, active.pageFieldFormat ?? pageNumberFormat, active.odtPageField)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;

@@ -1,0 +1,394 @@
+[
+  {
+    "file": "story-controls-footnote-narrow-space.docx",
+    "story": "footnote",
+    "font": "Courier New",
+    "kind": "space",
+    "width": 85,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-footnote-narrow-shy.docx",
+    "story": "footnote",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-endnote-narrow-space.docx",
+    "story": "endnote",
+    "font": "Courier New",
+    "kind": "space",
+    "width": 85,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-endnote-narrow-shy.docx",
+    "story": "endnote",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-header-Courier-New-narrow-space-physical.docx",
+    "story": "header",
+    "font": "Courier New",
+    "kind": "space",
+    "width": 85,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-header-Courier-New-narrow-shy-physical.docx",
+    "story": "header",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-footer-Courier-New-narrow-space-physical.docx",
+    "story": "footer",
+    "font": "Courier New",
+    "kind": "space",
+    "width": 85,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-footer-Courier-New-narrow-shy-physical.docx",
+    "story": "footer",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-header-Courier-New-narrow-shy-element.docx",
+    "story": "header",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-footer-Courier-New-narrow-shy-element.docx",
+    "story": "footer",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-footnote-Courier-New-narrow-shy-element.docx",
+    "story": "footnote",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-endnote-Courier-New-narrow-shy-element.docx",
+    "story": "endnote",
+    "font": "Courier New",
+    "kind": "shy",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-header-Arial-shy.docx",
+    "story": "header",
+    "font": "Arial",
+    "kind": "shy",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-header-Arial-space.docx",
+    "story": "header",
+    "font": "Arial",
+    "kind": "space",
+    "width": 75,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-header-Times-New-Roman-shy.docx",
+    "story": "header",
+    "font": "Times New Roman",
+    "kind": "shy",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-header-Times-New-Roman-space.docx",
+    "story": "header",
+    "font": "Times New Roman",
+    "kind": "space",
+    "width": 70,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footer-Arial-shy.docx",
+    "story": "footer",
+    "font": "Arial",
+    "kind": "shy",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footer-Arial-space.docx",
+    "story": "footer",
+    "font": "Arial",
+    "kind": "space",
+    "width": 75,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footer-Times-New-Roman-shy.docx",
+    "story": "footer",
+    "font": "Times New Roman",
+    "kind": "shy",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footer-Times-New-Roman-space.docx",
+    "story": "footer",
+    "font": "Times New Roman",
+    "kind": "space",
+    "width": 70,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footnote-Arial-shy.docx",
+    "story": "footnote",
+    "font": "Arial",
+    "kind": "shy",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footnote-Arial-space.docx",
+    "story": "footnote",
+    "font": "Arial",
+    "kind": "space",
+    "width": 75,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footnote-Times-New-Roman-shy.docx",
+    "story": "footnote",
+    "font": "Times New Roman",
+    "kind": "shy",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footnote-Times-New-Roman-space.docx",
+    "story": "footnote",
+    "font": "Times New Roman",
+    "kind": "space",
+    "width": 70,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-endnote-Arial-shy.docx",
+    "story": "endnote",
+    "font": "Arial",
+    "kind": "shy",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-endnote-Arial-space.docx",
+    "story": "endnote",
+    "font": "Arial",
+    "kind": "space",
+    "width": 75,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-endnote-Times-New-Roman-shy.docx",
+    "story": "endnote",
+    "font": "Times New Roman",
+    "kind": "shy",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-endnote-Times-New-Roman-space.docx",
+    "story": "endnote",
+    "font": "Times New Roman",
+    "kind": "space",
+    "width": 70,
+    "lines": [
+      "Keep Alpha",
+      "Beta",
+      "Reset",
+      "Keep Alpha",
+      "Beta"
+    ]
+  }
+]

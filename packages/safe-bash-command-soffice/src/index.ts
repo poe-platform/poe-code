@@ -5854,7 +5854,13 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
               if (height > 1) active.set(column, {end: rowNumber + height - 1, span});
               covered = span - 1;
               column += span;
-              values.push(text(cell).trim());
+              const paragraphs: string[] = [], pending = [cell];
+              while (pending.length) {
+                const element = pending.pop()!;
+                if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0" && (element.localName === "p" || element.localName === "h")) paragraphs.push(text(element));
+                else pending.push(...[...element.children].reverse());
+              }
+              values.push(paragraphs.join("\n"));
             }
           }
           return values;

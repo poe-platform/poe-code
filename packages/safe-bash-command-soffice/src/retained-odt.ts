@@ -2009,7 +2009,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (!opened && !docx && !options.plainText) continue;
         const repeat = Number(await tables?.repeats.get(BigInt(token.range.start)) ?? 1n);
         if (docx && cells + repeat > 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
-        const cell = docx || hasRuns || !opened || coveredCell || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
+        const cell = docx || hasRuns || options.plainText && names || !opened || coveredCell || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -2027,7 +2027,21 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         } else if (!structured) await add(tab);
         const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));
         const shading = fill ? `<w:shd w:val="clear" w:fill="${(fill - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "";
-        if (docx) {
+        if (options.plainText && names) {
+          let paragraphs = 0;
+          if (opened && !coveredCell) for (;;) {
+            signal.throwIfAborted();
+            const next = await tokens.next();
+            if (next.done) break;
+            const token = next.value, paragraphTag = await name(token);
+            if (token.kind === "end-name" && paragraphTag === tag) break;
+            if (token.kind !== "start-name" || paragraphTag !== "text:p" && paragraphTag !== "text:h") continue;
+            // Separate authored paragraphs, including empty ones, without a
+            // trailing line ending before the next cell's tab.
+            if (paragraphs++) await add(newline);
+            if (await opening()) await add(await retainXmlText(storage, textUntil(paragraphTag), signal, "odf"));
+          }
+        } else if (docx) {
           let bodyStart = 0, bodyEnd = 0;
           for (let occurrence = 0; occurrence < repeat; occurrence++) {
             signal.throwIfAborted();

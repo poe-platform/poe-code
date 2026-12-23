@@ -36,13 +36,11 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && tsc",
+    "build": "rm -rf dist && tsc && rm -rf dist/compile dist/types.compile-check.*",
     "test:unit": "cd ../.. && vitest run packages/poe-code-config/src"
   },
   "files": [
-    "dist",
-    "!dist/compile",
-    "!dist/types.compile-check.*"
+    "dist"
   ],
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.31",

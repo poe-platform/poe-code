@@ -216,7 +216,8 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
       if (value.kind !== "dict") return;
       const roleMap = roles ?? await resolve(dictGet(value, "RoleMap"));
       const mapping = roleMap?.kind === "dict" ? roleMap : cosDict({});
-      const type = await resolve(dictGet(value, "Type")), pageValue = await resolve(dictGet(value, "Pg"));
+      const type = await resolve(dictGet(value, "Type"));
+      const pageValue = options.includeText ? await resolve(dictGet(value, "Pg")) : undefined;
       const page = pageValue?.kind === "dict" ? pageValue : inheritedPage;
       if (type?.kind === "name" && type.decoded === "MCR") {
         const mcid = await resolve(dictGet(value, "MCID"));

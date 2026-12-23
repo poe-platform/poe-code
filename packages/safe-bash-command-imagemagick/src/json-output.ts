@@ -4,7 +4,7 @@ import { imageFormatDescriptions } from "./identify-verbose.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -44,6 +44,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             units: unit === "inch" ? "PixelsPerInch" : unit === "cm" || unit === "meter" ? "PixelsPerCentimeter" : "Undefined",
             colorspace: image.magickColorspace ?? (image.space === "cmyk" ? "CMYK" : image.space === "b-w" || image.space === "grey16" ? "Gray" : "sRGB"),
             type: properties.type,
+            orientation: ["Undefined", "TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"][image.orientation ?? 0] ?? "Undefined",
             depth: Number(properties["bit-depth"]),
             pixels: image.width * image.height,
             ...statistics,

@@ -1,3 +1,4 @@
+import {RetainedEndnoteTable} from "./retained-docx-endnote-table.js";
 import {resolveDocxLink} from "./retained-docx-link.js";
 import {retainDocxNoteTables} from "./retained-docx-note-tables.js";
 import {retainFootnoteTable, footnoteTableRow, type FootnoteCell} from "./docx-footnote-table.js";
@@ -425,6 +426,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
   const endnoteBookmarks = new SpanMap(storage, signal);
+  const endnoteTables = new SpanMap(storage, signal);
   const endnoteParagraphs = new SpanMap(storage, signal), endnoteReferences = new SpanMap(storage, signal);
   const emitEndnotes = async (sectionEnd: boolean) => {
     const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
@@ -435,6 +437,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
       const paragraphs = (await endnoteParagraphs.get(key))!;
       const marks = (await endnoteBookmarks.get(key))!;
+      const tables = await endnoteTables.get(key);
+      let tableOffset = 0, table: RetainedEndnoteTable | undefined;
+      const tableEvents = async () => {
+        while (tables && tableOffset < tables.size) {
+          signal.throwIfAborted();
+          const bytes = await storage.read(tables.position + tableOffset, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+          if (view.getFloat64(0) > paragraph) break;
+          const kind = view.getFloat64(8);
+          if (kind === 0) table = new RetainedEndnoteTable(JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(16), view.getFloat64(24)))), storage, signal, documentBlocks!);
+          else if (kind === 3) await table!.endCell();
+          else if (kind === 4) await table!.endRow();
+          else if (kind === 5) {await table!.finish(); table = undefined; first = documentBlocks!.snapshot().count;}
+          tableOffset += 32;
+        }
+      };
       let markOffset = 0;
       let start = 0, offset = 0, paragraph = 0, first = documentBlocks!.snapshot().count;
       let tabbed = false, firstLine = true;
@@ -443,7 +460,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (bytes[i] === 9) tabbed = true;
           if (bytes[i] !== 11 && bytes[i] !== 12 && bytes[i] !== 30) continue;
           const end = offset + i;
+          await tableEvents();
           const properties = await storage.read(paragraphs.position + paragraph * 104, 104), view = new DataView(properties.buffer, properties.byteOffset, 104);
+          if (table) {
+            if (bytes[i] !== 30) throw new Error("Unsupported DOCX endnote table page break");
+            await table.paragraph({position: note.position + start, size: end - start}, styles, start, properties);
+            paragraph++;
+            start = end + 1; first = documentBlocks!.snapshot().count; tabbed = false; firstLine = true;
+            continue;
+          }
           const alignment = view.getFloat64(32);
           const tabStops = await readDocxTabStops(storage, view.getFloat64(64));
           const firstBlock = documentBlocks!.snapshot().count;
@@ -484,6 +509,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         offset += bytes.length;
       }
+      await tableEvents();
     }
     await documentBlocks!.setEndnoteSeparator(firstEndnote, noteSeparatorHeight);
     if (sectionEnd) sectionEndnoteCount = 0;
@@ -2759,7 +2785,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(noteXml, note, "type") ?? "")) continue;
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
-            if (documentBlocks.preserveTextCase && !pdf) {
+            if (documentBlocks.preserveTextCase && !pdf || kind === "endnote" && pdf) {
               const tables = await retainDocxNoteTables(noteXml, note, storage, signal, tableElements, documentBlocks.pageSize.width - (documentBlocks.pageSize.margins?.left ?? 72) - (documentBlocks.pageSize.margins?.right ?? 72));
               if (tables.size) await noteTables.set(key, tables);
             }
@@ -3164,6 +3190,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const styles = await shifted.finish(), paragraphs = (await noteParagraphs.get(await literal(id)))!;
             await endnotes.set(key, content); await endnoteStyles.set(key, styles);
             await endnoteParagraphs.set(key, paragraphs);
+            const tables = await noteTables.get(await literal(id));
+            if (pdf && tables) await endnoteTables.set(key, tables);
             const marks = (await noteBookmarks.get(await literal(id)))!, shiftedMarks = new RetainedSpans(storage, signal);
             for (let offset = 0; offset < marks.size; offset += 32) {
               signal.throwIfAborted();

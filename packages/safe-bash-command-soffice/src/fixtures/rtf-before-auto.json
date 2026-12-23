@@ -1,0 +1,377 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (WASM), gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct RTF to PDF/DOCX/ODT, baselines in points from page top. Cohort names describe fonts/margins, not an editable round trip.",
+  "cases": [
+    {
+      "name": "docx-before-auto",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1 Third paragraph.\\par}",
+      "inputSHA256": "92f266922de046744eb6fac4077d35de9b481382c1fff000798d3c44093bc87a",
+      "pdfSHA256": "418eaec4a707e342f38c5a8f1cbe3c16815c2c96d6bc76ec5abd72b3c2de4e53",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 87.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 106.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 124.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "12bc0a7fe02eeb4052798fbb58f4fa7799866aaeaf11225d3aded056ce330473",
+      "spacing": [
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        }
+      ]
+    },
+    {
+      "name": "docx-before-auto-manual",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sbauto1 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sbauto1 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sbauto1 Third paragraph.\\par}",
+      "inputSHA256": "c67bbe88500afd2aab55aba643612a0f448c362ca786535d0d5514f73b47b236",
+      "pdfSHA256": "192181d4f83e4708f7b0b3f0035c1c8ebbb08b6e1d9998bf1eaf96297368d8cf",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 87.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 106.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 124.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "12bc0a7fe02eeb4052798fbb58f4fa7799866aaeaf11225d3aded056ce330473",
+      "spacing": [
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        }
+      ]
+    },
+    {
+      "name": "odt-before-auto",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1 Third paragraph.\\par}",
+      "inputSHA256": "bddc79a52fce6b3b578b07f72c2f6ec881d0af172a1e6491e4cd4f2de9629c52",
+      "pdfSHA256": "df73404a6be236ba5ea7735544c0d1648d83d8bf3c62d8cc6aa31d632f711372",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 72.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 91.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 110.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "dd50f9ff05108c8c79dcb9ff453ce8aeeadc608b355d08292615884185fd94be",
+      "margins": [
+        "0.0693in",
+        "0.0693in",
+        "0.0693in"
+      ]
+    },
+    {
+      "name": "odt-before-auto-manual",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sbauto1 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sbauto1 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sbauto1 Third paragraph.\\par}",
+      "inputSHA256": "ea0460f832bc3609ba0306203c6dc90ce5576ad687fcbcb25c447a995537e70a",
+      "pdfSHA256": "098410862c9ab24fac5ed7006c3285b1b368ed4e31081b7ad07e6a979d03423f",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 72.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 91.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 110.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "5439159a711174084c23c096892ae999eca921f175c7af7c9d6f5dc179388d29",
+      "margins": [
+        "0.0693in",
+        "0.0693in",
+        "0.0693in"
+      ]
+    },
+    {
+      "name": "docx-before-auto-htmautsp",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\htmautsp\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1 Third paragraph.\\par}",
+      "inputSHA256": "00bd17779fe364a6a53937d87f1df20c65325a7f7e53fe0a9fc9fb5a24a2eb62",
+      "pdfSHA256": "c8b4957b1b8f95c4d151b00bf7609ef9447e9a4b47f64f47b8d148b177cd6dec",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 82.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 110.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 137.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "b4e59f076f538b381ed816b90fb7a86f091aff00a6b0e0c9bc4072ca36100cee",
+      "spacing": [
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        }
+      ]
+    },
+    {
+      "name": "docx-before-auto-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sbauto1\\sbauto0 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sbauto1\\sbauto0 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240\\sbauto1\\sbauto0 Third paragraph.\\par}",
+      "inputSHA256": "9e733c5c32b83c5a8aa8c1df6ec08f89eb1cfcdb48b9ca21b1d32fbcae6b3255",
+      "pdfSHA256": "5301950243a34616aa625707d3f2a3d4bc3526a23b380fa8023b57baff1cc9ec",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 94.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 120.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 145.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "b839fc617d5e8b5747e83739fc142a9efe47c9fdfc005ec9256abbefcc207523",
+      "spacing": [
+        {
+          "beforeAutospacing": "0",
+          "before": "240",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "0",
+          "before": "240",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "0",
+          "before": "240",
+          "after": "0"
+        }
+      ]
+    },
+    {
+      "name": "docx-before-auto-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1\\pard First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1\\pard Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1\\pard Third paragraph.\\par}",
+      "inputSHA256": "b2cb6f4d1953e71ce324f14e9fc809137f2e70e5393cb62749c08b60cd7ca724",
+      "pdfSHA256": "32fc0b4d932905a9ce70a122f1de43e83ca6d03191740fd3a5631a5e9f99514d",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 82.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 96.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 109.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "5df5123f3d420b43ed3b660e7f394c2bf66db659219fd9ecaaa80e44eb27ec61",
+      "spacing": [
+        {},
+        {},
+        {}
+      ]
+    },
+    {
+      "name": "docx-before-auto-manual-later",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1\\sb240 First paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1\\sb240 Second paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sbauto1\\sb240 Third paragraph.\\par}",
+      "inputSHA256": "e58c7eb33a5c4b4247d08cb6c9c3883012dd527d0f15ab3e13b3ab1e8b6b472b",
+      "pdfSHA256": "bbb6c8705e6c6288d3110d83bb38f6693f09c0ed14f75dc9f47d9b639c791aa3",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 87.7
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 106.15
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 124.6
+        }
+      ],
+      "format": "docx",
+      "editableSHA256": "b4e59f076f538b381ed816b90fb7a86f091aff00a6b0e0c9bc4072ca36100cee",
+      "spacing": [
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        },
+        {
+          "beforeAutospacing": "1",
+          "after": "0"
+        }
+      ]
+    },
+    {
+      "name": "odt-before-auto-htmautsp",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\htmautsp\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1 Third paragraph.\\par}",
+      "inputSHA256": "c703a4f400993b8bf85ca58e12ad512dd9ad50f26d3d5ee7e26bb6d23e16e97f",
+      "pdfSHA256": "4a4bb05003953f8302334564577646d56abcbdf9524d6af1847a9cd13088c77d",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 67.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 95.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 123.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "ea75dc81b6bc46471c7c999d330d1203a0eac26fb932f49ee9938ebcf0851297",
+      "margins": [
+        "0in",
+        "0.1945in",
+        "0.1945in"
+      ]
+    },
+    {
+      "name": "odt-before-auto-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sbauto1\\sbauto0 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sbauto1\\sbauto0 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240\\sbauto1\\sbauto0 Third paragraph.\\par}",
+      "inputSHA256": "7107957c796569bab4af8222198c5b1904309465e786c61e98a6d5b1712ef132",
+      "pdfSHA256": "fa81dc35c47e2d44644869b77e225308946fed3c05c1dd756c7eab85d6579032",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 79.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 105.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 131.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "911c463ddcd373fe114c529a0f7c4f1583ba49be0e2a86f15513ee5741e002d8",
+      "margins": [
+        "0.1665in",
+        "0.1665in",
+        "0.1665in"
+      ]
+    },
+    {
+      "name": "odt-before-auto-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1\\pard First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1\\pard Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1\\pard Third paragraph.\\par}",
+      "inputSHA256": "71a8a8dae3c8e239f429648bce4a45fd94006a9f956f0d85788e89ed2fa31de5",
+      "pdfSHA256": "3463de7133778c04e6e7cd713808f5a1e99f8b19cb9c3c7df99f8e53bf60cd10",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 67.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 81.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 95.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "272081594e5ad1ecb8752e2b26a437b5fe4ee4971ac9e8aa6c96d8cc29d34a73",
+      "margins": [
+        "0in",
+        "0in",
+        "0in"
+      ]
+    },
+    {
+      "name": "odt-before-auto-manual-later",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1\\sb240 First paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1\\sb240 Second paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sbauto1\\sb240 Third paragraph.\\par}",
+      "inputSHA256": "ceb4835a33e44f2afa23ee56124d032b9bc4c730e3ec31095a64be718806a4cd",
+      "pdfSHA256": "afe8f53dfd52b90d2959fb58c2bce2c116c05b0510c51797f8cfba0d2a7ed421",
+      "lines": [
+        {
+          "text": "First paragraph.",
+          "y": 72.9
+        },
+        {
+          "text": "Second paragraph.",
+          "y": 91.7
+        },
+        {
+          "text": "Third paragraph.",
+          "y": 110.5
+        }
+      ],
+      "format": "odt",
+      "editableSHA256": "c5cb8cf9eb236da26b92728f32855b295eddff182b852e3c5fdf9126491d8328",
+      "margins": [
+        "0.0693in",
+        "0.0693in",
+        "0.0693in"
+      ]
+    }
+  ]
+}

@@ -57,6 +57,7 @@ export interface DocBlock {
   paragraphBox?: import("./retained-blocks.js").RetainedParagraphBox | undefined;
   paragraphFill?: string | undefined;
   spaceBefore?: number;
+  beforeAuto?: boolean;
   spacingContext?: {style: string; enabled: boolean};
   spaceAfter?: number;
   endnoteSeparator?: number;

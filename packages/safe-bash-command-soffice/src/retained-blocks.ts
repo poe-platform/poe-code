@@ -111,7 +111,7 @@ export interface RetainedTextBlocks {
   dropCap?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedDropCap | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   endnoteSeparator?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
-  paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined; context?: {style: bigint; enabled: boolean} | undefined}>;
+  paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; beforeAuto?: boolean | undefined; after: number | undefined; context?: {style: bigint; enabled: boolean} | undefined}>;
   paragraphFont?(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number | undefined; bold: boolean; italic: boolean; sourceFontFamily?: string | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number, width: number): Promise<DocxTabStop[]>;

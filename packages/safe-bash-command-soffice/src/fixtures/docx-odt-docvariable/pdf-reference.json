@@ -1,0 +1,143 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "runtime": "LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "body-complex-case-variant",
+      "inputSHA256": "b44b1f1e7449d575135824dbb950f439a150a1e5bca51086cbf636c1be5f8aef",
+      "outputSHA256": "64fb2c2051f442b6d666762a9e2e66ac5ad048e3bcf9dc86a44d4d37ed03d23d",
+      "pages": [
+        {
+          "text": "Project: Approved plan End.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Body page two.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body-complex-matched",
+      "inputSHA256": "899187975629d7d8bf03ede5670de2898912c27818b2d9f0fe337780a4dd2a8b",
+      "outputSHA256": "04dafa93dafc0b27c5f064c05d752e49ff7b0e0e66dfa8fc7f3b9f46429abbe3",
+      "pages": [
+        {
+          "text": "Project: Approved plan End.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Body page two.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body-simple-matched",
+      "inputSHA256": "018697151682468afce843de57ff04bf22de023bb0ba50046489373c362c113c",
+      "outputSHA256": "c21a7769011cb9785af516cda3fb2d4f2fa6e47181c760f81994ed7bbbfafee7",
+      "pages": [
+        {
+          "text": "Project: Approved plan End.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Body page two.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body-simple-missing",
+      "inputSHA256": "8c791adfd2e107e5fb75596f73524b6392438f366bd467ad57a5c644db790aae",
+      "outputSHA256": "b234083de6868f80655ef9b853127fa0b9baca477f6e3d0e07fe01dd99dd7563",
+      "pages": [
+        {
+          "text": "Project: Old variable End.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        },
+        {
+          "text": "Body page two.",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "font": "LiberationSans",
+          "fontSize": 12.0,
+          "origin": [
+            90.0999984741211,
+            83.25
+          ]
+        }
+      ]
+    }
+  ]
+}

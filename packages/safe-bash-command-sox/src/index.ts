@@ -437,7 +437,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--help-format") {
             const name = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!name) throw new Error("Missing --help-format name");
-            const help = formatHelp.get(name.toLowerCase());
+            const help = name === "all"
+              ? [...new Set(formatHelp.values())].sort().join("\n")
+              : formatHelp.get(name.toLowerCase());
             if (!help) throw new Error(`Format help is unavailable for ${name}`);
             const bytes = new TextEncoder().encode(help);
             if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");

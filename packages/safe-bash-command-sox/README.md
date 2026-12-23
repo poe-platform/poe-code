@@ -25,7 +25,7 @@ flowchart LR
 | Task                       | Command                                                                     |
 | -------------------------- | --------------------------------------------------------------------------- |
 | Show effect syntax         | `sox --help-effect speed`; use `sox --help-effect all` to list every supported effect alphabetically (both accept `--help-effect=NAME`; no audio is read) |
-| Show format capabilities   | `sox --help-format raw` (WAV, raw, AIFF, AU, FLAC, Ogg/Vorbis; also `--help-format=RAW`; names are case-insensitive, no audio is read) |
+| Show format capabilities   | `sox --help-format raw` (WAV, raw, AIFF, AU, FLAC, Ogg/Vorbis; also `--help-format=RAW`; names are case-insensitive); use `sox --help-format all` or `sox --help-format=all` to list available formats alphabetically without reading audio |
 | Trim and normalize         | `sox input.wav output.wav trim 1 2 norm -3`                                 |
 | Reduce gain                | `sox input.wav output.wav gain -6`                                          |
 | Add overdrive              | `sox input.wav output.wav overdrive 20 0`                                  |

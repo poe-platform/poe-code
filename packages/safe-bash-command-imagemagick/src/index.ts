@@ -15810,8 +15810,10 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             continue;
         }
         if (["-red-primary", "-green-primary", "-blue-primary", "-white-point", "+red-primary", "+green-primary", "+blue-primary", "+white-point"].includes(t)) {
-            const chromaticity = parseMagickChromaticity(t, t.startsWith("-") ? tokens[++i] : undefined);
-            state.optionProperties = { ...state.optionProperties, [t.slice(1)]: t.startsWith("-") ? tokens[i]! : "0.0" };
+            const value = t.startsWith("-") ? tokens[++i] : undefined, image = stack[0];
+            const expanded = image && value !== undefined ? yield* formatMagickPropertyStringSteps(value, image, () => image, { ...(image as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: 0, optionProperties: state.optionProperties }) : value;
+            const chromaticity = parseMagickChromaticity(t, expanded);
+            state.optionProperties = { ...state.optionProperties, [t.slice(1)]: expanded ?? "0.0" };
             state.chromaticity = { ...state.chromaticity, ...chromaticity };
             stack = yield* mapMagickImagesSteps(stack, function* (image) { yield; return { ...image, chromaticity: { ...image.chromaticity, ...chromaticity } }; });
             i++;
@@ -19846,6 +19848,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             continue;
         }
         if (!operandsOnly && ["-red-primary", "-green-primary", "-blue-primary", "-white-point", "+red-primary", "+green-primary", "+blue-primary", "+white-point"].includes(token)) {
+            // Resolve expressions sequentially before later inputs capture the setting.
+            if (token.startsWith("-") && tokens[i + 1]?.includes("%")) return;
             const chromaticity = parseMagickChromaticity(token, token.startsWith("-") ? tokens[++i] : undefined);
             state.optionProperties = { ...state.optionProperties, [token.slice(1)]: token.startsWith("-") ? tokens[i]! : "0.0" };
             state.chromaticity = { ...state.chromaticity, ...chromaticity };

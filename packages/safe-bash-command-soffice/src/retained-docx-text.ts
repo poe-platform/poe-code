@@ -2380,9 +2380,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const crop = (pdf || documentBlocks.preserveTextCase) && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
                     if (crop?.some(edge => edge < 0)) throw new Error("Unsupported DOCX header/footer image crop: negative source edge");
                     if (rotation && (crop?.some(edge => edge !== 0) || flipHorizontal || flipVertical)) throw new Error("Unsupported DOCX header/footer combined image effect and rotation");
-                    const shadow = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical
-                      ? (await docxImageEffects(story, drawing, 0)).shadow : undefined;
-                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation);
+                    const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical
+                      ? await docxImageEffects(story, drawing, 0) : undefined;
+                    const shadow = effects?.shadow;
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

@@ -53,7 +53,8 @@ function inspect(output: Uint8Array, input: Uint8Array, test: Case) {
     const property = properties.attributes.find(attribute => attribute.localName === name);
     if (property) assert.equal(property.name, `${name === "stroke" ? "draw" : "svg"}:${name}`);
   }
-  assert.equal(attr(properties, "run-through"), test.width === undefined ? undefined : "foreground");
+  // Rotated Draw pictures retain foreground ordering even without a stroke.
+  assert.equal(attr(properties, "run-through"), "foreground");
   assert.ok(properties.attributes.filter(attribute => attribute.localName === "run-through").length <= 1);
   assert.equal(attr(properties, "vertical-pos"), "top"); assert.equal(attr(properties, "vertical-rel"), "baseline");
   assert.deepEqual(["left", "top", "right", "bottom"].map(side => attr(properties, `margin-${side}`)), test.rotation === 90 ? ["9.05pt", "0pt", "9.05pt", "0pt"] : ["4.85pt", "0pt", "4.9pt", "0pt"]);

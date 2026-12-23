@@ -189,7 +189,7 @@ export interface RetainedImage {
   readonly drawShadow?: import("./odt-picture-draw-shadow.js").OdtPictureDrawShadow | undefined;
   readonly frameBorders?: import("./odp-cell-borders.js").OdpCellBorders | undefined;
   readonly framePadding?: import("./odt-image.js").OdtImageMargins | undefined;
-  /** Constant PDF alpha, independent of the picture's decoded pixels. */
+  /** Picture opacity from 0 to 1, independent of the decoded pixels. */
   readonly opacity?: number | undefined;
   readonly gamma?: number | undefined;
   /** DrawingML contrast in thousandths of a percent. */

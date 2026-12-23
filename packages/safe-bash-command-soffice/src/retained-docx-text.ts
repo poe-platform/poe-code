@@ -3383,7 +3383,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const image = await literal(JSON.stringify({...media, monochromeThreshold, brightness, contrast, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage({...media, name, monochromeThreshold, brightness, contrast}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
+            } else await documentBlocks.addImage({...media, name, monochromeThreshold, brightness, contrast, opacity: effects?.opacity}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

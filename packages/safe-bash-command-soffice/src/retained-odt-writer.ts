@@ -145,6 +145,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (image.colorMode) graphicProperties += ` draw:color-mode="${image.colorMode}"`;
     if (image.brightness !== undefined) graphicProperties += ` draw:luminance="${Math.trunc(image.brightness / 1000)}%"`;
     if (image.contrast !== undefined) graphicProperties += ` draw:contrast="${Math.trunc(image.contrast / 1000)}%"`;
+    if (image.opacity !== undefined && image.opacity !== 1) graphicProperties += ` draw:image-opacity="${Math.round(image.opacity * 100)}%"`;
     const margins = rotation ? odtPictureMargins(image) : image.margins;
     for (const side of ["left", "top", "right", "bottom"] as const) {
       const margin = margins && (margins[side] ?? 0);

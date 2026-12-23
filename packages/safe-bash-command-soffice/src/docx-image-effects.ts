@@ -11,12 +11,12 @@ export const docxPictureDashes = {
 } as const;
 
 /** Rotation retains glow on Draw shapes; glow alone never changes Writer identity. */
-export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, rotation: number): Promise<Pick<RetainedImage, "shadow" | "softEdgeRadius" | "glow" | "border" | "stroke">> {
-  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]; border?: RetainedImage["border"]; stroke?: RetainedImage["stroke"]} = {};
+export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, rotation: number): Promise<Pick<RetainedImage, "shadow" | "softEdgeRadius" | "glow" | "border" | "stroke" | "opacity">> {
+  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]; border?: RetainedImage["border"]; stroke?: RetainedImage["stroke"]; opacity?: number} = {};
   const attribute = async (element: OfficeElement, name: string) => {
     const range = await xml.attribute(element, name);
     if (!range) return undefined;
-    if (range.length > 64) throw new Error(`Invalid DOCX picture ${name === "rad" ? "effect" : "shadow"} attribute`);
+    if (range.length > 64) throw new Error(`Invalid DOCX picture ${name === "amt" ? "opacity" : name === "rad" ? "effect" : "shadow"} attribute`);
     let value = "";
     for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
     return value.trim();
@@ -27,9 +27,17 @@ export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, r
     const digits = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
     const value = Number(text);
     if (!digits || [...digits].some(c => c < "0" || c > "9") || !Number.isSafeInteger(value))
-      throw new Error(`Invalid DOCX picture ${name === "rad" ? "effect" : "shadow"} geometry`);
+      throw new Error(`Invalid DOCX picture ${name === "amt" ? "opacity" : name === "rad" ? "effect" : "shadow"} geometry`);
     return value;
   };
+  // Rotated inline pictures retain Draw transparency. Plain Writer graphics
+  // discard alphaModFix; the other DrawingML alpha effects are ignored too.
+  if (rotation) for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
+    for await (const alpha of xml.elements(blip.open + 1, blip.end, ["alphaModFix"], true)) {
+      const amount = await integer(alpha, "amt", 100000);
+      if (amount < 0 || amount > 100000) throw new Error("Invalid DOCX picture opacity");
+      result.opacity = Math.trunc(amount / 1000) / 100;
+    }
   for await (const properties of xml.elements(drawing.open + 1, drawing.end, ["spPr"], true))
     for await (const effects of xml.elements(properties.open + 1, properties.end, ["effectLst"]))
       for await (const shadow of xml.elements(effects.open + 1, effects.end, rotation ? ["glow"] : ["outerShdw", "softEdge"], true)) {

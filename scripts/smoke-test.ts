@@ -298,6 +298,8 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
 async function runFuseConsumerSmoke(sdkProjectDir: string, installer: string): Promise<boolean> {
   await verifyInstalledDependencySources(fs, sdkProjectDir, installer, "poe-code");
   await verifyInstalledRuntimeTree(fs, path.join(sdkProjectDir, "node_modules"));
+  writeFileSync(path.join(sdkProjectDir, "packed-root-smoke.mjs"),
+    readFileSync(new URL("./fixtures/packed-root-smoke.mjs", import.meta.url)));
   writeFileSync(path.join(sdkProjectDir, "root-fuse-consumer.mts"),
     readFileSync(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url)));
   writeFileSync(path.join(sdkProjectDir, "tsconfig.json"), JSON.stringify({
@@ -345,7 +347,9 @@ ${["poe-code/safe-fs", "poe-code/safe-fs/core", "@poe-platform/safe-fs", "@poe-p
     ["FUSE emitted consumer declarations", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir,
       path.join(sdkProjectDir, "node_modules/typescript/bin/tsc6"), "-p", "tsconfig.declarations.json"]],
     ["FUSE consumer Node runtime", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]],
-    ["FUSE consumer Bun runtime", "bun", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]]
+    ["FUSE consumer Bun runtime", "bun", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]],
+    ["Packed search Node runtime", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "packed-root-smoke.mjs")]],
+    ["Packed search Bun runtime", "bun", [path.join(sdkProjectDir, "packed-root-smoke.mjs")]]
   ] as const) {
     const result = spawnSync(binary, args, {
       cwd: sdkProjectDir, encoding: "utf8", timeout: 30_000

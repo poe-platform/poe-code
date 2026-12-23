@@ -1,5 +1,7 @@
 import * as esbuild from "esbuild";
 import path from "node:path";
+import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { resolveGithubWorkflowAssetCopies } from "./bundle-assets.mjs";
@@ -11,6 +13,7 @@ import { collectPackageFiles, findBundleIssues, canonicalFs, collectCanonicalDec
 import { publishDeclarations } from "./publish-declarations.mjs";
 import { resolveCanonicalFsBuilds } from "./bundle-fs.mjs";
 import { publishedExportFiles } from "./published-package-exports.mjs";
+import { selectConditionalTarget } from "./package-export-target.mjs";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(currentDir, "..");
@@ -51,14 +54,45 @@ const {
 // aliases bypass package exports and otherwise pull desktop OAuth into Workers.
 const portableWorkspaceGraph = await resolveBundleGraph(rootDir, packageJsons, undefined, ["workerd", "browser"]);
 const portableConsumerGraph = resolveConsumerGraph(portableWorkspaceGraph, canonicalFs, sharedWorkspaces);
+workspaceAliases["safe-bash-command-rg"] = "#poe-code-search";
+portableConsumerGraph.alias["safe-bash-command-rg"] = "#poe-code-search";
 const consumerBuildOptions = {
   alias: workspaceAliases,
-  external: externalDeps,
+  external: [...externalDeps.filter(name => name !== "safe-bash-command-rg"), "#poe-code-search"],
   absWorkingDir: rootDir,
   metafile: true,
+  minify: true,
+  keepNames: true,
   plugins: sharedRuntimePlugins
 };
 const consumerBuilds = [];
+// Search keeps one portable runtime; unused shell engines stay out of the package.
+// Use rg's selected runtime pins throughout the bundle, as in its owning build.
+const searchManifestPath = path.join(rootDir, "node_modules/safe-bash-command-rg/package.json");
+const searchManifest = JSON.parse(await readFile(searchManifestPath, "utf8"));
+const searchRequire = createRequire(searchManifestPath);
+const searchAliases = { ...workspaceAliases };
+for (const name of Object.keys(searchManifest.dependencies).filter(name => name.startsWith("safe-bash-"))) {
+  const directory = searchRequire.resolve.paths(name).map(parent => path.join(parent, name))
+    .find(directory => existsSync(path.join(directory, "package.json")));
+  const manifest = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8"));
+  for (const [key, target] of Object.entries(manifest.exports)) {
+    const entry = selectConditionalTarget(target, new Set(["workerd", "browser", "import", "default"]));
+    if (typeof entry === "string") searchAliases[name + (key === "." ? "" : key.slice(1))] = path.join(directory, entry);
+  }
+  if (name === "safe-bash-regex-engine") {
+    await mkdir(path.join(rootDir, "dist/shared"), { recursive: true });
+    await copyFile(path.join(directory, "UNICODE-LICENSE.txt"), path.join(rootDir, "dist/shared/search-UNICODE-LICENSE.txt"));
+  }
+}
+consumerBuilds.push(await esbuild.build({
+  entryPoints: [path.join(rootDir, "node_modules/safe-bash-command-rg/dist/index.js")],
+  bundle: true, platform: "neutral", mainFields: ["module", "main"],
+  format: "esm", target: "es2022", minify: true, keepNames: true,
+  alias: searchAliases, external: [canonicalFs.specifier],
+  absWorkingDir: rootDir, metafile: true,
+  outfile: path.join(rootDir, packageJson.imports["#poe-code-search"])
+}));
 for (const workspace of sharedWorkspaces.filter(workspace => workspace.specifier)) {
   await mkdir(workspace.outdir, { recursive: true });
   for (const target of Object.values(workspace.pkg.exports)) {

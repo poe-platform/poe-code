@@ -1,3 +1,4 @@
+import {rtfDocxSection} from "./rtf-docx-section.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, rtfDocxStyleMetadata, type RtfStyle} from "./rtf-styles.js";
 import {rtfRevisionDate, rtfRevisionAttributes, type RtfRevision} from "./rtf-revisions.js";
 import {rtfListDefinition, rtfListMetadata, type RtfList} from "./rtf-lists.js";
@@ -6007,6 +6008,14 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         // Writer keeps its 1.25cm document default (709 twips) when RTF settings are not applied.
         defaultTabStop = step.value > 0 ? step.value : 709 / 20;
       }
+      else if (step.kind === "section-end") {
+        paragraph();
+        pageSize = {...pageSize, margins: {...pageSize.margins}};
+      }
+      else if (step.kind === "section-start") {
+        table = undefined;
+        if (blocks.length) blocks.push({kind: "pageBreakBefore", pageSize});
+      }
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "page-size") Object.assign(pageSize, step.value);
       else if (step.kind === "font-exists") {next = steps.next(Number(fonts.has(step.index))); continue;}
@@ -6129,12 +6138,17 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
 function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>, comments?: RtfDocxComments, trackRevisions = false, namedStyles?: readonly RtfStyle[]): Uint8Array {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
+  const storyReferences = rtfDocxStories(rtf ? stories : undefined, metadata);
   const bodyParts: string[] = [];
+  const hasSections = rtf && blocks.some(block => block.kind === "pageBreakBefore");
   const bookmarkIds = new Map<string, number>();
   let relationships = "", linkCount = 0, imageCount = 0;
   const media: Record<string, Uint8Array> = {};
   for (let block = 0; block < blocks.length; block++) {
     const b = blocks[block]!;
+    if (rtf && b.kind === "pageBreakBefore") continue;
+    const section = rtf && blocks[block + 1]?.kind === "pageBreakBefore" ? rtfDocxSection(b.pageSize, stories, storyReferences, true) : "";
     let bookmarkIndex = 0, textTag = "t";
     const markedText = (value: string, offset: number, opening: string): string => {
       const body = (value: string, offset: number) => comments ? comments.text(block, value, offset, opening).replaceAll("<w:t ", `<w:${textTag} `).replaceAll("<w:t>", `<w:${textTag}>`).replaceAll("</w:t>", `</w:${textTag}>`)
@@ -6304,10 +6318,9 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const fill = rtf ? b.paragraphFill : undefined;
       const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark({...b.styles[0]!, hidden: b.paragraphMarkHidden}) : rtf && b.paragraphMarkHidden ? "<w:rPr><w:vanish/></w:rPr>" : "";
-      bodyParts.push(`<w:p>${b.paragraphStyle || borders || fill || rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.paragraphStyle ? `<w:pStyle w:val="RtfStyle${b.paragraphStyle.index}"/>` : ""}${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment || b.paragraphStyle ? `<w:jc w:val="${alignment ?? "left"}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
+      bodyParts.push(`<w:p>${section || b.paragraphStyle || borders || fill || rtl || tabs || b.list || mark || b.outline || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.paragraphStyle ? `<w:pStyle w:val="RtfStyle${b.paragraphStyle.index}"/>` : ""}${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${b.list ? `<w:numPr><w:ilvl w:val="${b.list.level}"/><w:numId w:val="${b.list.id}"/></w:numPr>` : ""}${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment || b.paragraphStyle ? `<w:jc w:val="${alignment ?? "left"}"/>` : ""}${b.list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${b.list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${b.list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${b.outline ? `<w:outlineLvl w:val="${b.outline.level - 1}"/>` : ""}${mark}${section}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
-  const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
   if (namedStyles?.length) {
     rtfDocxStyleMetadata(metadata);
     metadata["word/styles.xml"] = rtfDocxStylesPrefix + namedStyles.map(rtfDocxStyle).join("") + "</w:styles>";
@@ -6323,18 +6336,9 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     metadata["[Content_Types].xml"] = metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>');
     relationships += '<Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>';
   }
-  const storyReferences = rtfDocxStories(rtf ? stories : undefined, metadata);
   for (const kind of ["footnote", "endnote"] as const) if (notesXml?.[kind]) { docxNotesMetadata(metadata, kind); metadata[`word/${kind}s.xml`] = notesXml[kind]; }
   if (relationships) metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", relationships + "</Relationships>");
-  const pageSize = rtf ? blocks[0]?.pageSize : undefined;
-  if (pageSize) {
-    const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
-    const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
-    const size = width !== 12240 || height !== 15840 ? `<w:pgSz w:w="${width}" w:h="${height}"/>` : "";
-    const margins = pageSize.margins;
-    const margin = margins && (storyReferences || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${stories?.header.length ? ` w:header="${Math.round(stories.margins.header * 20)}"` : ""}${stories?.footer.length ? ` w:footer="${Math.round(stories.margins.footer * 20)}"` : ""}/>` : "";
-    if (size || margin || storyReferences) bodyParts.push(`<w:sectPr>${storyReferences}${size}${margin}</w:sectPr>`);
-  }
+  bodyParts.push(rtfDocxSection(rtf ? blocks.at(-1)?.pageSize : undefined, stories, storyReferences, hasSections));
   const enc = new TextEncoder();
   return createStoredZipArchive({
     ...Object.fromEntries(Object.entries(metadata).map(([name, text]) => [name, enc.encode(text)])),

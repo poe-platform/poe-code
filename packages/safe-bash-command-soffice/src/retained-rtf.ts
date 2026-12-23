@@ -73,6 +73,7 @@ export class RetainedRtfText {
   private readonly indents: IntegerTable;
   private readonly runs: IntegerTable;
   private readonly margins: IntegerTable;
+  private readonly sectionGeometry: IntegerTable;
   private readonly images: IntegerTable;
   private readonly inlineImages: IntegerTable;
   private readonly storySections: IntegerTable;
@@ -122,6 +123,7 @@ export class RetainedRtfText {
     this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
+    this.sectionGeometry = new IntegerTable(storage);
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
     this.inlineImages = new IntegerTable(storage);
     this.uris = new IntegerTable(storage);
@@ -170,6 +172,15 @@ export class RetainedRtfText {
     const bookmarkNames = new RetainedSpans(storage, signal), bookmarkPoints = new RetainedSpans(storage, signal);
     let firstBookmarkName = 0, firstBookmarkPoint = 0;
     const firstPage = this.page, firstBlock = this.count;
+    let sectionBlock = firstBlock, pageOrientation = 0n;
+    const saveSection = async () => {
+      const at = BigInt(sectionBlock * 3);
+      await this.pageSizes.set(at, BigInt(Math.round(pageWidth * 20)));
+      await this.pageSizes.set(at + 1n, BigInt(Math.round(pageHeight * 20)));
+      await this.pageSizes.set(at + 2n, pageOrientation);
+      for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries())
+        await this.margins.set(BigInt(sectionBlock * 7 + index), BigInt(Math.round(margins[side] * 20)));
+    };
     let pageNumberStart: number | undefined;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
@@ -286,7 +297,7 @@ export class RetainedRtfText {
     const styleProperties = new IntegerTable(storage);
     let selectedStyle = 0, paragraphStyle: number | undefined;
     let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = 0, paragraphTabHead: number | undefined;
-    const paragraph = async (pageBreak = false, paragraphMarkHidden = false) => {
+    const paragraph = async (pageBreak: boolean | "before" = false, paragraphMarkHidden = false) => {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
@@ -361,10 +372,11 @@ export class RetainedRtfText {
         await this.bookmarkRecords.attach(this.count, await bookmarkPoints.finish(firstBookmarkPoint), 0);
         firstBookmarkPoint = bookmarkPoints.count;
       }
+      if (!inRow) await this.sectionGeometry.set(BigInt(this.count), BigInt(sectionBlock));
       const row = BigInt((inRow ? this.cellCount++ : this.count++) * 6);
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
-      await target.set(row + 4n, pageBreak ? 1n : 0n);
+      await target.set(row + 4n, pageBreak === "before" ? 3n : pageBreak ? 1n : 0n);
       await target.set(row + 5n, (alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
       labelOffset = 0;
       firstRun = this.runCount; start = undefined;
@@ -610,13 +622,20 @@ export class RetainedRtfText {
         next = steps.next(value ? Number(value - 1n) : undefined);
       }
       else if (step.kind === "paragraph-style-select") {if (!story) selectedStyle = step.index; next = steps.next();}
+      else if (step.kind === "section-end") {
+        await paragraph(); await saveSection();
+        sectionBlock = this.count;
+        next = steps.next();
+      }
+      else if (step.kind === "section-start") {
+        tableBlock = undefined;
+        if (this.count > firstBlock) await paragraph("before");
+        next = steps.next();
+      }
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else if (step.kind === "page-size") {
         pageWidth = step.value.width; pageHeight = step.value.height;
-        const at = BigInt(firstBlock * 3);
-        await this.pageSizes.set(at, BigInt(Math.round(step.value.width * 20)));
-        await this.pageSizes.set(at + 1n, BigInt(Math.round(step.value.height * 20)));
-        await this.pageSizes.set(at + 2n, step.value.orientation === "landscape" ? 1n : 0n);
+        pageOrientation = step.value.orientation === "landscape" ? 1n : 0n;
         next = steps.next();
       }
       else if (step.kind === "color-read") {
@@ -676,6 +695,7 @@ export class RetainedRtfText {
         inRow = true; rowFirst = this.cellCount; columnCount = 0; edge = 0;
         if (tableBlock === undefined) {
           tableBlock = this.count++;
+          await this.sectionGeometry.set(BigInt(tableBlock), BigInt(sectionBlock));
           await blocks.set(BigInt(tableBlock * 6), BigInt(rowFirst));
           await blocks.set(BigInt(tableBlock * 6 + 4), 2n);
         }
@@ -821,7 +841,7 @@ export class RetainedRtfText {
       await this.noteParts.set(at, BigInt(part.position));
       await this.noteParts.set(at + 1n, BigInt(part.size));
     }
-    for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries()) await this.margins.set(BigInt(firstBlock * 7 + index), BigInt(Math.round(margins[side] * 20)));
+    await saveSection();
     const storyBytes = encoder.encode(JSON.stringify(stories)), storyPosition = storage.allocate(storyBytes.length);
     await storage.write(storyPosition, storyBytes);
     await this.storySections.set(BigInt(firstBlock * 2), BigInt(storyPosition));
@@ -918,8 +938,9 @@ export class RetainedRtfText {
     return size ? {position: Number(await this.noteParts.get(at)), size} : undefined;
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index = 0) {
-    const at = BigInt(snapshot.firstBlock * 7);
-    const size = BigInt(snapshot.firstBlock * 3);
+    const section = Number(await this.sectionGeometry.get(BigInt(snapshot.firstBlock + index)) ?? BigInt(snapshot.firstBlock));
+    const at = BigInt(section * 7);
+    const size = BigInt(section * 3);
     const endnote = await this.endnoteBlocks.get(BigInt(snapshot.firstBlock + index));
     const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
     return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
@@ -933,8 +954,9 @@ export class RetainedRtfText {
     const start = index === 0 ? await this.margins.get(BigInt(snapshot.firstBlock * 7 + 6)) : undefined;
     return start === undefined ? undefined : Number(start);
   }
-  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
-    return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 1n ? "always" : undefined;
+  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined> {
+    const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4));
+    return kind === 1n ? "always" : kind === 3n ? "before" : undefined;
   }
   async keepNext(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptNext.get(BigInt(snapshot.firstBlock + index)) === 1n;

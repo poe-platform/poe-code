@@ -1,0 +1,266 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "name": "docx-next",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "6bab749ee648b2ebd4a84ffd7b9cd06e122a85b61a3cd2364f5cee5c5bcb3d48",
+      "section": true,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-next-after-par",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\par\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "aa69b1b18b74ffc8a7fae731c9fc09a7786516664060f42ee1627c1e9ca72c04",
+      "section": true,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-sect-default",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\sect\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "db2f7adfea33e3761ff0acfc76d181e0af2df0e434b16c66416cb5e3aa3f461b",
+      "section": true,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-page-control",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbkpage\\pard\\plain\\f0\\fs22\\kerning1 First section.\\page\\pard\\plain\\f0\\fs22\\kerning1 Second section.\\par}",
+      "inputSHA256": "80f56a36d22df8883b7adaf83129534fa22b49f7b4abdd887024fb67b676b2f1",
+      "section": false,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 82.70001220703125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-next",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "b0ef69d76a133979abe4a5c26730db556cee972f8ba9b2064cd41e5e6b2c7c74",
+      "section": true,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-next-after-par",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\par\\sect\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "df4c2ab249601874ab8a244e40d5fec810c09cea541a1ebb16828792535bdc84",
+      "section": true,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-sect-default",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\sect\\sectd\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "7c7b5b3b501ac78bba5476ecc8f2fd453f0bc9ae523c28e40c6a7e708b5a1e97",
+      "section": true,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-page-control",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\sbkpage\\pard\\plain\\f0\\fs24\\kerning0 First section.\\page\\pard\\plain\\f0\\fs24\\kerning0 Second section.\\par}",
+      "inputSHA256": "cdb73d824603e1f3c9668ef56fd5d68372b74717b3a395b8a8208cf877028187",
+      "section": false,
+      "pages": [
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "First section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        },
+        {
+          "size": [
+            612.0,
+            792.0
+          ],
+          "lines": [
+            {
+              "text": "Second section.",
+              "baseline": 67.9000244140625
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

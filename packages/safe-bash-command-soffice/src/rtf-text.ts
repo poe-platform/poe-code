@@ -55,6 +55,7 @@ export type RtfTextStep =
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
+  | { readonly kind: "section-end" | "section-start" }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "default-tab-stop"; readonly value: number }
@@ -257,6 +258,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let legacyAfter: string | undefined;
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", listText = "";
+  let pendingSection = false, nextPageSection = true;
+  function* startSection(): Generator<RtfTextStep, void, number | undefined> {
+    // The incoming section controls follow SECT; apply them when its body starts.
+    if (!storyDepth && !noteDepth && pendingSection) {
+      pendingSection = false;
+      if (nextPageSection && (pdf || editable)) yield {kind: "section-start"};
+    }
+  }
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   let pendingSpace: Extract<RtfTextStep, {kind: "text"}> | undefined;
   function* finishSpace(): Generator<RtfTextStep, void, number | undefined> {
@@ -371,6 +380,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "default-tab-stop", value: defaultTabStop};
       defaultTabStop = undefined;
     }
+    yield* startSection();
     let label = "";
     if (!storyDepth && paragraphStart) {
       paragraphStart = false; paragraphList = undefined;
@@ -627,6 +637,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             defaultTabStop = undefined;
           }
           if (pending) { yield pending; pending = undefined; }
+          yield* startSection();
           yield {kind: "picture", format: picture.format, position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height, scaleX: picture.scaleX, scaleY: picture.scaleY, crop: picture.crop};
         }
         picture = undefined;
@@ -1061,6 +1072,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             yield {kind: "margin", side, value: parameter / 20};
           }
           else if (word === "trowd" || word === "cell" || word === "row") {
+            if (word === "trowd") yield* startSection();
             inRow = word !== "row";
             if (pending) { yield pending; pending = undefined; }
             yield {kind: word === "trowd" ? "row-start" : word === "cell" ? "cell-end" : "row-end"};
@@ -1216,10 +1228,15 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             if (pending) { yield pending; pending = undefined; }
             yield { kind: "page-break" };
           }
-          else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth && !paragraphStart) {
+          else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth) {
             // A section closes its body paragraph, but an existing PAR already did so.
-            yield* text("\n", undefined, true);
+            if (!paragraphStart) yield* text("\n", undefined, true);
+            yield {kind: "section-end"};
+            pendingSection = true;
           }
+          else if (word === "sectd") nextPageSection = true;
+          else if (word === "sbkpage") nextPageSection = true;
+          else if (word === "sbknone" || word === "sbkodd" || word === "sbkeven") nextPageSection = false;
           else if (word === "par" || word === "line") yield* text("\n", undefined, word === "par");
           else if (word === "tab") yield* text("\t");
         }

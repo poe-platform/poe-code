@@ -13,7 +13,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
 import { docxMetadata, docxTabMetadata, docxRecordChanges, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
-import { docxPageDimension } from "./docx-page-size.js";
+import {rtfDocxSection} from "./rtf-docx-section.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
 import {docxNotesMetadata} from "./rtf-docx-notes.js";
 
@@ -54,8 +54,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   const images = new IntegerTable(storage);
   return retainOfficeXml(storage, (async function* () {
     yield encoder.encode(docxDocumentPrefix);
+    let hasSections = false;
     for (let block = 0; block < snapshot.count; block++) {
       signal.throwIfAborted();
+      if (await text.pageBreak?.(snapshot, block) === "before") {hasSections = true; continue;}
       if (await text.pageBreak?.(snapshot, block) === "always") {
         yield encoder.encode('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
         continue;
@@ -130,6 +132,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const before = spacing?.before, after = spacing?.after;
       const line = await text.lineSpacing?.(snapshot, block);
       const pageSize = await text.pageSizeAt?.(snapshot, block);
+      const section = block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "before" ? rtfDocxSection(pageSize, stories, storyReferences, true) : "";
       const width = (pageSize?.width ?? 612) - (pageSize?.margins?.left ?? 72) - (pageSize?.margins?.right ?? 72);
       const tabs = (text.defaultTabStop === 36 ? await text.tabStops?.(snapshot, block, width) ?? [] : []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("");
 
@@ -186,7 +189,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         if (run.length === 0 && !run.documentField && !run.pageField) mark = docxParagraphMark({...run, hidden: paragraphMarkHidden});
         if (run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.border || run.borderNone || run.trackedChange || run.languageAsian || run.languageCs || run.language || run.position || run.hidden !== undefined || run.outline !== undefined || run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.shading !== undefined || run.highlight || (run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "sequence" || run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
-      yield encoder.encode(`<w:p>${paragraphStyle || borders || fill || rtl || tabs || list || mark || heading || paragraphOutline || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${paragraphStyle ? `<w:pStyle w:val="RtfStyle${paragraphStyle.index}"/>` : ""}${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${list ? `<w:numPr><w:ilvl w:val="${list.level}"/><w:numId w:val="${list.id}"/></w:numPr>` : ""}${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment || paragraphStyle ? `<w:jc w:val="${alignment ?? "left"}"/>` : ""}${list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${paragraphOutline ? `<w:outlineLvl w:val="${paragraphOutline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}`);
+      yield encoder.encode(`<w:p>${section || paragraphStyle || borders || fill || rtl || tabs || list || mark || heading || paragraphOutline || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${paragraphStyle ? `<w:pStyle w:val="RtfStyle${paragraphStyle.index}"/>` : ""}${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${list ? `<w:numPr><w:ilvl w:val="${list.level}"/><w:numId w:val="${list.id}"/></w:numPr>` : ""}${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment || paragraphStyle ? `<w:jc w:val="${alignment ?? "left"}"/>` : ""}${list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${paragraphOutline ? `<w:outlineLvl w:val="${paragraphOutline.level - 1}"/>` : ""}${mark}${section}</w:pPr>` : ""}`);
       let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
@@ -322,15 +325,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       }
       yield encoder.encode("</w:p>");
     }
-    const pageSize = await text.pageSizeAt?.(snapshot, 0);
-    if (pageSize) {
-      const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
-      const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
-      const size = width !== 12240 || height !== 15840 ? `<w:pgSz w:w="${width}" w:h="${height}"/>` : "";
-      const margins = pageSize.margins;
-      const margin = margins && (storyReferences || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${stories?.header.length ? ` w:header="${Math.round(stories.margins.header * 20)}"` : ""}${stories?.footer.length ? ` w:footer="${Math.round(stories.margins.footer * 20)}"` : ""}/>` : "";
-      if (size || margin || storyReferences) yield encoder.encode(`<w:sectPr>${storyReferences}${size}${margin}</w:sectPr>`);
-    }
+    yield encoder.encode(rtfDocxSection(await text.pageSizeAt?.(snapshot, snapshot.count - 1), stories, storyReferences, hasSections));
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
     if (hasLists) yield {name: "word/numbering.xml", source: (async function* () {

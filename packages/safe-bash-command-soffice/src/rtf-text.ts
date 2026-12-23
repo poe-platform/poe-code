@@ -158,7 +158,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listLegal = false, listFollow = 0, listAlignment = 0;
   let listFirstLine: number | undefined, listLeft: number | undefined;
   let listSelection = 0, listLevel = 0, paragraphStart = true;
-  let legacyDepth = 0, legacyBody = false, legacyDecimal = false, legacySelected = false;
+  let legacyDepth = 0, legacyBody = false, legacyDecimal = false, legacyBullet = false, legacySelected = 0;
+  let bulletId = 1, bulletText = "", bulletFont: number | undefined;
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", listText = "";
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
@@ -216,7 +217,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       paragraphStart = false; paragraphList = undefined;
       // Each list reserves a bounded record: header plus nine 266-slot levels.
       // Override and scoped-selection slots remain separate from definition data.
-      const id = legacySelected ? 1 : listSelection ? (yield {kind: "list-read", index: listSelection * 4096 + 1}) ?? 0 : 0;
+      const id = legacySelected || (listSelection ? (yield {kind: "list-read", index: listSelection * 4096 + 1}) ?? 0 : 0);
       const count = id ? (yield {kind: "list-read", index: id * 4096}) ?? 0 : 0;
       if (listLevel < count) {
         const levels: RtfListLevel[] = [], numbers: number[] = [];
@@ -327,12 +328,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * 23 + 19, value: highlight};
       yield {kind: "group-write", index: depth * 23 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
       yield {kind: "list-write", index: depth * 4096 + 3, value: listSelection * 16 + listLevel};
-      yield {kind: "list-write", index: depth * 4096 + 7, value: legacySelected ? 1 : 0};
+      yield {kind: "list-write", index: depth * 4096 + 7, value: legacySelected};
       depth++;
     } else if (byte === 125) {
       if (levelTextDepth && depth === levelTextDepth) {
         const label = levelText.slice(1, -1);
-        listText = levelText.endsWith(";") && levelText.charCodeAt(0) === label.length ? label : "";
+        listText = legacyDepth ? levelText : levelText.endsWith(";") && levelText.charCodeAt(0) === label.length ? label : "";
         levelTextDepth = 0;
       }
       if (listLevelDepth && depth === listLevelDepth) {
@@ -368,21 +369,30 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       if (depth === overrideTableDepth) overrideTableDepth = 0;
       const selection = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 4096 + 3}) ?? 0;
       listSelection = Math.floor(selection / 16); listLevel = selection % 16;
-      legacySelected = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 4096 + 7}) === 1;
+      legacySelected = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 4096 + 7}) ?? 0;
       if (legacyDepth && depth === legacyDepth) {
         legacyDepth = 0;
-        legacySelected = legacyBody && legacyDecimal;
+        legacySelected = legacyBody && legacyDecimal ? 1 : 0;
+        if (legacyBullet && [...listText].length === 1 && listText.codePointAt(0)! > 31) {
+          // Odd IDs hold legacy definitions; even IDs hold modern list IDs.
+          // Repeated bullets share a definition without rewriting earlier labels.
+          if (listText !== bulletText || listFont !== bulletFont) {
+            bulletId += 2; bulletText = listText; bulletFont = listFont;
+          }
+          legacySelected = bulletId;
+        }
         if (legacySelected) {
           listSelection = listLevel = 0;
-          // Modern list IDs encode to >= 2. Reserve definition 1 for legacy PN,
-          // retaining its counter across repeated paragraph-local definitions.
-          if (!(yield {kind: "list-read", index: 4096})) {
-            yield {kind: "list-write", index: 4096, value: 1};
-            yield {kind: "list-write", index: 4096 + 8, value: 1};
-            yield {kind: "list-write", index: 4096 + 9, value: 0};
-            yield {kind: "list-write", index: 4096 + 11, value: 2};
-            yield {kind: "list-write", index: 4096 + 12, value: 0};
-            yield {kind: "list-write", index: 4096 + 13, value: 46};
+          const row = legacySelected * 4096, label = legacyBullet ? listText : "\u0000.";
+          // Definition 1 keeps the decimal counter across paragraph-local PN groups.
+          if (!(yield {kind: "list-read", index: row})) {
+            yield {kind: "list-write", index: row, value: 1};
+            yield {kind: "list-write", index: row + 8, value: 1};
+            yield {kind: "list-write", index: row + 9, value: legacyBullet ? 23 : 0};
+            yield {kind: "list-write", index: row + 11, value: label.length};
+            if (legacyBullet) yield {kind: "list-write", index: row + 8 + 259, value: (listFont ?? font) + 1};
+            for (let char = 0; char < label.length; char++)
+              yield {kind: "list-write", index: row + 12 + char, value: label.charCodeAt(char)};
           }
         }
       }
@@ -566,13 +576,17 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (word === "pn" && !legacyDepth && !storyDepth && !noteDepth && depth &&
             !(yield {kind: "group-read", index: (depth - 1) * 23})) {
-          legacyDepth = depth; legacyBody = legacyDecimal = false; hidden = true;
+          legacyDepth = depth; legacyBody = legacyDecimal = legacyBullet = false; hidden = true;
+          listText = ""; listFont = font;
         }
         if (legacyDepth) {
           if (depth === legacyDepth && word === "pnlvlbody") legacyBody = true;
           if (depth === legacyDepth && word === "pndec") legacyDecimal = true;
-          if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
-          continue;
+          if (depth === legacyDepth && word === "pnlvlblt") legacyBullet = true;
+          if (depth === legacyDepth && word === "pnf" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = parameter;
+          if (legacyBullet && word === "pntxtb" && depth === legacyDepth + 1) {levelTextDepth = depth; levelText = "";}
+          if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) {position += parameter; continue;}
+          if (!levelTextDepth && word !== "uc") continue;
         }
         if (word === "listtable") {listTableDepth = depth; hidden = true;}
         if (word === "listoverridetable") {overrideTableDepth = depth; hidden = true;}
@@ -604,7 +618,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (["listid", "levelstartat", "levelnfc", "ls"].includes(word)) {
             if (!hasParameter || !Number.isInteger(parameter) || Math.abs(parameter) > 2147483647 || word !== "listid" && parameter < 0)
               throw new RangeError("Invalid RTF list value");
-            if (word === "listid") listId = Math.abs(parameter) * 2 + (parameter < 0 ? 1 : 2);
+            if (word === "listid") listId = Math.abs(parameter) * 4 + (parameter < 0 ? 2 : 4);
             else if (word === "levelstartat") {
               if (overrideDepth) overrideStart = parameter + 1;
               else listStart = parameter;
@@ -615,7 +629,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         } else if (!hidden && (word === "ls" || word === "ilvl")) {
           if (!hasParameter || !Number.isInteger(parameter) || parameter < 0 || parameter > (word === "ilvl" ? 8 : 2147483647))
             throw new RangeError("Invalid RTF list selection");
-          if (word === "ls") {listSelection = parameter; legacySelected = false;} else listLevel = parameter;
+          if (word === "ls") {listSelection = parameter; legacySelected = 0;} else listLevel = parameter;
         }
         if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;
@@ -773,7 +787,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "keepn") keepNext = true;
           else if (word === "widctlpar") widowControl = true;
           else if (word === "nowidctlpar") widowControl = false;
-          else if (word === "pard") { legacySelected = false; listSelection = listLevel = 0; yield {kind: "tab-control", control: word}; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
+          else if (word === "pard") { legacySelected = 0; listSelection = listLevel = 0; yield {kind: "tab-control", control: word}; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
           else if (word === "qj") alignment = "both";
           else if (word === "ql") alignment = undefined;
           else if (word === "li" || word === "fi" || word === "ri") {

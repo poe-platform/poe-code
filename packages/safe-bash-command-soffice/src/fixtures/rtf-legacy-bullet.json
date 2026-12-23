@@ -1,0 +1,42 @@
+[
+  {
+    "target": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlblt\\pnf0\\pnstart1{\\pntxtb\\u8226?}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlblt\\pnf0\\pnstart1{\\pntxtb\\u8226?}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "inputSHA256": "351627e06d44b85f140c58feec1fe5b5ac0fd4c9011b9d9f951695031512eb3e",
+    "referenceSHA256": "625e78864f7b5509fe478aa1357c45d44c36c2e67d35bae5de742bbd7f582ab3",
+    "label": "•",
+    "font": "Calibri",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlblt\\pnf0\\pnstart1{\\pntxtb\\u8226?}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlblt\\pnf0\\pnstart1{\\pntxtb\\u8226?}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "inputSHA256": "1884be130fa0f2a58dc90761631402a811b004fb0b345abd8a4e8c164ecee8b7",
+    "referenceSHA256": "be737804ce86b870ad2c348fe64c726fe3a5e615ba3cb5cdfd33778b78023d66",
+    "label": "•",
+    "font": "Times New Roman",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "pdf",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlblt\\pnf0\\pnstart1{\\pntxtb\\u8226?}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlblt\\pnf0\\pnstart1{\\pntxtb\\u8226?}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "inputSHA256": "f6439c08ad46b366fb08c2a4dd1676d64ac8ed8ef4bf38b2e61a39524fbbb2d2",
+    "referenceSHA256": "a3e8a9e209d241b07e0115ab5a0c0565811ede73afbb994f99d86c70e63d5967",
+    "label": "•",
+    "font": "Times New Roman",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ],
+    "text": "•Firstitem.•Seconditem.AFTER."
+  }
+]

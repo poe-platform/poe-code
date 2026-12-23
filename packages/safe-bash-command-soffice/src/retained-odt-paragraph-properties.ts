@@ -10,13 +10,13 @@ import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 /** Resolve paragraph alignment, indentation and breaks with style names and cached results in caller storage. */
 export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, noteDefaults?: (name: {position: number; size: number}) => Promise<boolean>) {
   const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
-  const snapping = new IntegerTable(storage), textAlignments = new IntegerTable(storage), boxes = new IntegerTable(storage), lastAlignments = new IntegerTable(storage), keeps = new IntegerTable(storage), keepLines = new IntegerTable(storage), widows = new IntegerTable(storage);
+  const snapping = new IntegerTable(storage), textAlignments = new IntegerTable(storage), boxes = new IntegerTable(storage), lastAlignments = new IntegerTable(storage), keeps = new IntegerTable(storage), keepLines = new IntegerTable(storage), widows = new IntegerTable(storage), hyphenation = new IntegerTable(storage);
   let defaultBox: RetainedParagraphBox = {borders: {}, padding: {}};
   const pageLayout = styles ? await retainOdfPageLayouts(styles, storage, signal) : undefined;
   const masterBreaks = new IntegerTable(storage), pageStarts = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
   let defaultLeft: number | undefined, defaultRight = 0, defaultFirstLine: number | undefined;
-  let defaultSnap = 1n, defaultBackground = 0n, defaultAlignment = 0n, defaultTextAlignment = 0n, defaultLastAlignment = 0n, defaultBreak = 0n, defaultPageStart = 0n, defaultKeep = 0n, defaultTogether = 0n, defaultWidow = 0n, count = 0;
+  let defaultSnap = 1n, defaultBackground = 0n, defaultAlignment = 0n, defaultTextAlignment = 0n, defaultLastAlignment = 0n, defaultBreak = 0n, defaultPageStart = 0n, defaultKeep = 0n, defaultTogether = 0n, defaultWidow = 0n, defaultHyphenate = 0n, count = 0;
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -29,7 +29,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     return value;
   };
   const properties = async (owner: OfficeXml, style: OfficeElement) => {
-    let snap: bigint | undefined, background: bigint | undefined, alignment: bigint | undefined, textAlignment: bigint | undefined, lastAlignment: bigint | undefined, pageBreak: bigint | undefined, pageStart: bigint | undefined, keepNext: bigint | undefined, together: bigint | undefined, widow: bigint | undefined, left: number | undefined, right: number | undefined, firstLine: number | undefined;
+    let snap: bigint | undefined, background: bigint | undefined, alignment: bigint | undefined, textAlignment: bigint | undefined, lastAlignment: bigint | undefined, pageBreak: bigint | undefined, pageStart: bigint | undefined, keepNext: bigint | undefined, together: bigint | undefined, widow: bigint | undefined, hyphenate: bigint | undefined, left: number | undefined, right: number | undefined, firstLine: number | undefined;
     const box: RetainedParagraphBox = {borders: {}, padding: {}};
     for await (const properties of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
       const attributes = new Map<string, string>();
@@ -80,7 +80,12 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       // direction from a parent. Cache none (0), page before (1), page after (2), or column before (3).
       if (before !== undefined || after !== undefined) pageBreak = before === "page" ? 1n : before === "column" ? 3n : after === "page" ? 2n : 0n;
     }
-    return {snap, background, alignment, textAlignment, lastAlignment, pageBreak, pageStart, keepNext, together, widow, left, right, firstLine, box};
+    for await (const properties of owner.elements(style.open + 1, style.end, ["text-properties"], true)) {
+      const value = await small(owner, properties, "hyphenate");
+      if (value === "true" || value === "1") hyphenate = 1n;
+      else if (value === "false" || value === "0") hyphenate = 0n;
+    }
+    return {hyphenate, snap, background, alignment, textAlignment, lastAlignment, pageBreak, pageStart, keepNext, together, widow, left, right, firstLine, box};
   };
   for (const owner of [styles, content]) if (owner) {
     for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
@@ -98,6 +103,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         defaultKeep = value.keepNext ?? defaultKeep;
         defaultTogether = value.together ?? defaultTogether;
         defaultWidow = value.widow ?? defaultWidow;
+        defaultHyphenate = value.hyphenate ?? defaultHyphenate;
         defaultLeft = value.left ?? defaultLeft;
         defaultRight = value.right ?? defaultRight;
         defaultFirstLine = value.firstLine ?? defaultFirstLine;
@@ -115,7 +121,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     let boxResolved = false;
     let snap: bigint | undefined, background: bigint | undefined, masterBreak: bigint | undefined;
     let left: number | undefined, right: number | undefined, firstLine: number | undefined;
-    let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, textAlignment: bigint | undefined, lastAlignment: bigint | undefined, pageBreak: bigint | undefined, pageStart: bigint | undefined, keepNext: bigint | undefined, together: bigint | undefined, widow: bigint | undefined, first: number | undefined;
+    let name = await key(owner, paragraph, "style-name"), value: bigint | undefined, textAlignment: bigint | undefined, lastAlignment: bigint | undefined, pageBreak: bigint | undefined, pageStart: bigint | undefined, keepNext: bigint | undefined, together: bigint | undefined, widow: bigint | undefined, hyphenate: bigint | undefined, first: number | undefined;
     const hanging = noteDefaults && (!name || await noteDefaults(name));
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -141,13 +147,14 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       keepNext ??= await keeps.get(BigInt(span.position));
       together ??= await keepLines.get(BigInt(span.position));
       widow ??= await widows.get(BigInt(span.position));
+      hyphenate ??= await hyphenation.get(BigInt(span.position));
       masterBreak ??= await masterBreaks.get(BigInt(span.position));
       const cached = await indents.get(BigInt(span.position));
       if (cached !== undefined) {
         const bytes = await storage.read(Number(cached), 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         left ??= view.getFloat64(0); firstLine ??= view.getFloat64(8); right ??= view.getFloat64(16);
       }
-      if (snap !== undefined && boxResolved && value !== undefined && textAlignment !== undefined && lastAlignment !== undefined && pageBreak !== undefined && pageStart !== undefined && keepNext !== undefined && together !== undefined && widow !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
+      if (snap !== undefined && boxResolved && value !== undefined && textAlignment !== undefined && lastAlignment !== undefined && pageBreak !== undefined && pageStart !== undefined && keepNext !== undefined && together !== undefined && widow !== undefined && hyphenate !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
       const owner = span.position >= offset ? content : styles!;
       const start = span.position - (owner === content ? offset : 0);
       name = undefined;
@@ -172,10 +179,11 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         keepNext ??= direct.keepNext;
         together ??= direct.together;
         widow ??= direct.widow;
+        hyphenate ??= direct.hyphenate;
         left ??= direct.left; right ??= direct.right; firstLine ??= direct.firstLine;
-        if (snap === undefined || !boxResolved || value === undefined || textAlignment === undefined || lastAlignment === undefined || pageBreak === undefined || pageStart === undefined || keepNext === undefined || together === undefined || widow === undefined || left === undefined || right === undefined || firstLine === undefined || background === undefined || masterBreak === undefined) name = await key(owner, style, "parent-style-name");
+        if (snap === undefined || !boxResolved || value === undefined || textAlignment === undefined || lastAlignment === undefined || pageBreak === undefined || pageStart === undefined || keepNext === undefined || together === undefined || widow === undefined || hyphenate === undefined || left === undefined || right === undefined || firstLine === undefined || background === undefined || masterBreak === undefined) name = await key(owner, style, "parent-style-name");
       }
-      if (snap !== undefined && boxResolved && value !== undefined && textAlignment !== undefined && lastAlignment !== undefined && pageBreak !== undefined && pageStart !== undefined && keepNext !== undefined && together !== undefined && widow !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
+      if (snap !== undefined && boxResolved && value !== undefined && textAlignment !== undefined && lastAlignment !== undefined && pageBreak !== undefined && pageStart !== undefined && keepNext !== undefined && together !== undefined && widow !== undefined && hyphenate !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
     }
     box = {borders: {...defaultBox.borders, ...box.borders}, padding: {...defaultBox.padding, ...box.padding}};
     snap ??= defaultSnap;
@@ -188,6 +196,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
     keepNext ??= defaultKeep;
     together ??= defaultTogether;
     widow ??= defaultWidow;
+    hyphenate ??= defaultHyphenate;
     left ??= defaultLeft ?? (hanging ? 17 : 0);
     firstLine ??= defaultFirstLine ?? (hanging ? -17 : 0);
     right ??= defaultRight;
@@ -205,11 +214,12 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       await keeps.set(BigInt(first), keepNext);
       await keepLines.set(BigInt(first), together);
       await widows.set(BigInt(first), widow);
+      await hyphenation.set(BigInt(first), hyphenate);
       await masterBreaks.set(BigInt(first), masterBreak ?? 0n);
       const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {pageNumberStart: pageStart ? Number(pageStart) : undefined, snapToGrid: snap === 1n, box, textAlignment, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, columnBreakBefore: pageBreak === 3n && !masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
+    return {pageNumberStart: pageStart ? Number(pageStart) : undefined, hyphenate: hyphenate === 1n, snapToGrid: snap === 1n, box, textAlignment, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, columnBreakBefore: pageBreak === 3n && !masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
   };
 }

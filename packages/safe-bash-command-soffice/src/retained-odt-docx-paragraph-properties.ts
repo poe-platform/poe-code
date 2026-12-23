@@ -21,6 +21,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const borderPositions = new IntegerTable(storage), borderSizes = new IntegerTable(storage);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const textAlignment = new IntegerTable(storage), alignment = new IntegerTable(storage), breaks = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
+  const hyphenation = new IntegerTable(storage);
   const ordinary = new IntegerTable(storage), snapToGrid = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h", "table", "list"], true)) {
     if (await content.name(paragraph.name) === "p") await ordinary.set(BigInt(paragraph.name.start), 1n);
@@ -28,7 +29,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage), widowControl = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true, true)) {
-    const {alignment: value, textAlignment: vertical, snapToGrid: snap, box, background, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
+    const {hyphenate, alignment: value, textAlignment: vertical, snapToGrid: snap, box, background, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
     let borders = "";
     for (const edge of ["top", "left", "bottom", "right"] as const) {
       const border = box.borders[edge];
@@ -46,6 +47,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
       const twips = BigInt(Math.round(value * 20));
       await table.set(BigInt(paragraph.name.start), twips < 0n ? -twips * 2n - 1n : twips * 2n);
     }
+    await hyphenation.set(BigInt(paragraph.name.start), hyphenate ? 1n : 0n);
     await snapToGrid.set(BigInt(paragraph.name.start), snap ? 1n : 0n);
     await textAlignment.set(BigInt(paragraph.name.start), vertical);
     await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : value === "both" ? 3n : value === "distribute" ? 4n : 0n);
@@ -73,5 +75,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {cellFills, ordinary, snapToGrid, textAlignment, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, borderPositions, borderSizes, defaultTabDistance: tabs.defaultDistance};
+  return {hyphenation, cellFills, ordinary, snapToGrid, textAlignment, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, borderPositions, borderSizes, defaultTabDistance: tabs.defaultDistance};
 }

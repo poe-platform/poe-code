@@ -3688,11 +3688,19 @@ export function hlsAst(): MediaAstPlugin {
     },
     probe(bytes, options) {
       const doc = this.parse(bytes, options);
-      return buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "playlist.m3u8", {
+      const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "playlist.m3u8", {
         ...options,
         formatName: "hls",
         formatLongName: "Apple HTTP Live Streaming"
       });
+      return {
+        ...probe,
+        format: { ...probe.format, nb_programs: 1 },
+        programs: [{
+          program_id: 0, program_num: 0, nb_streams: probe.streams.length,
+          pmt_pid: 0, pcr_pid: 0, tags: {}, streams: probe.streams
+        }]
+      };
     },
     concat(docs, options) {
       return concatMp4(docs, options);

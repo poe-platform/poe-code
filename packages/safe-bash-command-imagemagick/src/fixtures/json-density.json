@@ -1,0 +1,164 @@
+[
+  {
+    "args": [
+      "-units",
+      "PixelsPerInch",
+      "-density",
+      "144x72",
+      "/in.ppm"
+    ],
+    "image": {
+      "units": "PixelsPerInch",
+      "resolution": {
+        "x": 144,
+        "y": 72
+      },
+      "printSize": {
+        "x": 0.0208333,
+        "y": 0.0277778
+      },
+      "geometry": {
+        "width": 3,
+        "height": 2,
+        "x": 0,
+        "y": 0
+      },
+      "channelStatistics": {
+        "red": {
+          "min": 0,
+          "max": 150,
+          "mean": 75,
+          "median": 60,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        },
+        "green": {
+          "min": 10,
+          "max": 160,
+          "mean": 85,
+          "median": 70,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        },
+        "blue": {
+          "min": 20,
+          "max": 170,
+          "mean": 95,
+          "median": 80,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        }
+      }
+    }
+  },
+  {
+    "args": [
+      "-units",
+      "PixelsPerCentimeter",
+      "-density",
+      "50x25",
+      "/in.ppm"
+    ],
+    "image": {
+      "units": "PixelsPerCentimeter",
+      "resolution": {
+        "x": 50,
+        "y": 25
+      },
+      "printSize": {
+        "x": 0.06,
+        "y": 0.08
+      },
+      "geometry": {
+        "width": 3,
+        "height": 2,
+        "x": 0,
+        "y": 0
+      },
+      "channelStatistics": {
+        "red": {
+          "min": 0,
+          "max": 150,
+          "mean": 75,
+          "median": 60,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        },
+        "green": {
+          "min": 10,
+          "max": 160,
+          "mean": 85,
+          "median": 70,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        },
+        "blue": {
+          "min": 20,
+          "max": 170,
+          "mean": 95,
+          "median": 80,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        }
+      }
+    }
+  },
+  {
+    "args": [
+      "/in.ppm"
+    ],
+    "image": {
+      "units": "Undefined",
+      "geometry": {
+        "width": 3,
+        "height": 2,
+        "x": 0,
+        "y": 0
+      },
+      "channelStatistics": {
+        "red": {
+          "min": 0,
+          "max": 150,
+          "mean": 75,
+          "median": 60,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        },
+        "green": {
+          "min": 10,
+          "max": 160,
+          "mean": 85,
+          "median": 70,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        },
+        "blue": {
+          "min": 20,
+          "max": 170,
+          "mean": 95,
+          "median": 80,
+          "standardDeviation": 56.1249,
+          "kurtosis": -1.79762,
+          "skewness": 0,
+          "entropy": 1
+        }
+      }
+    }
+  }
+]

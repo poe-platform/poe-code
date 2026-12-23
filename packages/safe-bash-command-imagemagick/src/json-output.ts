@@ -3,7 +3,7 @@ import type { RgbaImage } from "@poe-code/image-ast/portable";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties"> & HueMetadata & { [magickInput]?: MagickFormatContext };
+type DescriptionImage = Pick<RgbaImage, "width" | "height" | "format" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution"> & HueMetadata & { [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -22,6 +22,9 @@ export function imageDescriptionOutput(spec: string): ImageDescriptionOutput | u
 export function imageDescription(image: DescriptionImage, properties: Record<string, string>, channelStatistics: Record<string, Record<string, number>>, depth?: number, format: ImageDescriptionOutput["format"] = "json"): string {
     const source = image[magickInput];
     const filePath = source?.filePath ?? "";
+    const unit = image.resolution?.unit ?? image.magickUnits ?? (image.format === "tiff" ? "inch" : undefined);
+    const scale = unit === "meter" ? 100 : 1;
+    const x = (image.resolution?.x ?? 0) / scale, y = (image.resolution?.y ?? 0) / scale;
     const description = {
         version: format === "json" ? "1.0" : 1.0,
         image: {
@@ -30,6 +33,11 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             format: source?.inputFormat ?? image.format.toUpperCase(),
             class: image.isPalette ? "PseudoClass" : "DirectClass",
             geometry: { width: image.width, height: image.height, x: 0, y: 0 },
+            ...(x && y ? {
+                resolution: { x: Number(x.toPrecision(6)), y: Number(y.toPrecision(6)) },
+                printSize: { x: Number((image.width / x).toPrecision(6)), y: Number((image.height / y).toPrecision(6)) }
+            } : {}),
+            units: unit === "inch" ? "PixelsPerInch" : unit === "cm" || unit === "meter" ? "PixelsPerCentimeter" : "Undefined",
             colorspace: image.magickColorspace ?? (image.space === "cmyk" ? "CMYK" : image.space === "b-w" || image.space === "grey16" ? "Gray" : "sRGB"),
             type: properties.type,
             depth: Number(properties["bit-depth"]),

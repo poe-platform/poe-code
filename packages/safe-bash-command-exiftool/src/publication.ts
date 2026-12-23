@@ -1,5 +1,5 @@
 import type { CommandContext } from "safe-bash-contracts/command";
-import {resolveFuseParent, statFusePath, mkdirFusePath, toByteSource, type FuseStat} from "@poe-code/safe-fs/core";
+import {resolveFuseParent, statFusePath, readFuseFileStream, mkdirFusePath, toByteSource, type FuseStat} from "@poe-code/safe-fs/core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { outputPath, virtualPath } from "./paths.js";
 import type { Resources } from "./resources.js";
@@ -10,6 +10,7 @@ export class Publication {
   readonly #pending = new Set<Promise<unknown>>();
   readonly #sequence = { file: -1, directory: -1 };
   readonly #directorySequences = new Map<string, number>();
+  readonly reports = new Map<string, "created" | "appended">();
   #closed = false;
   #cleanupFailure: {reason: unknown} | undefined;
   #closing: Promise<void> | undefined;
@@ -61,6 +62,37 @@ export class Publication {
           if (!formatted.numbered) throw new Error("'" + formatted.path + "' already exists");
         }
       }
+    });
+  }
+  async report(path: string, report: Uint8Array, append: boolean, overwrite: boolean, resources: Resources): Promise<void> {
+    await this.track(async () => {
+      const { fs, signal } = this.#context;
+      let original: FuseStat | null = null;
+      try { original = await statFusePath(fs, path, { signal, followFinal: false }); }
+      catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+      if (original && original.type !== "file") throw new Error("Only regular VFS report files are admitted");
+      if (original && !append && !overwrite) throw new FsError("EEXIST");
+      const keep = original && append && (!overwrite || this.reports.has(path));
+      const previousSize = keep ? Number(original!.size) : 0;
+      if (!Number.isSafeInteger(previousSize)) throw new RangeError("ExifTool report size exceeds supported address space");
+      resources.admit("work", path.length + 1);
+      const size = report.length + previousSize;
+      resources.admit("output", previousSize);
+      resources.admit("input", previousSize);
+      resources.admit("work", size);
+      resources.admit("retained", size + previousSize + path.length * 2 + 128);
+      const bytes = new Uint8Array(size);
+      let position = 0;
+      if (keep) for await (const chunk of readFuseFileStream(fs, path, { signal })) {
+        resources.admit("work", chunk.length + 64);
+        if (chunk.length > previousSize - position) throw new Error("ExifTool report grew beyond admitted size");
+        bytes.set(chunk, position);
+        position += chunk.length;
+      }
+      if (position !== previousSize) throw new Error("ExifTool report changed during append");
+      bytes.set(report, position);
+      await this.publish(path, bytes, original, false);
+      if (!this.reports.has(path)) this.reports.set(path, keep ? "appended" : "created");
     });
   }
   async publish(path: string, bytes: Uint8Array, expected: FuseStat | null, inPlace: boolean, mtimeNs?: bigint): Promise<void> {

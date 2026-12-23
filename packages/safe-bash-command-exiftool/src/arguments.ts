@@ -18,6 +18,8 @@ export interface Invocation {
   separator?: string;
   sourceFile?: string;
   textOut?: string;
+  appendTextOut?: boolean;
+  overwriteTextOut?: boolean;
   tagOut?: { readonly format: string; readonly mode: "create" | "overwrite" | "append" };
   readonly alternateFiles: { group: "File1" | "File2"; file: string }[];
   listJoin?: string;
@@ -67,9 +69,11 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       result.tagOut = { format, mode: arg.endsWith("!") ? "overwrite" : arg.endsWith("+") ? "append" : "create" };
       continue;
     }
-    if (arg === "-w" || option === "-textout") {
+    if (["-w", "-w+", "-w!", "-w+!", "-w!+"].includes(arg) || ["-textout", "-textout+", "-textout!", "-textout+!", "-textout!+"].includes(option)) {
       if (result.textOut !== undefined) throw new Error("Repeated -w options are not yet supported");
       result.textOut = value();
+      result.appendTextOut = arg.includes("+");
+      result.overwriteTextOut = arg.includes("!");
       if (!result.textOut || result.textOut === "-") throw new Error("-w requires an extension or VFS filename format");
       continue;
     }

@@ -288,7 +288,7 @@ Options:
   --             Remaining arguments are literal file names
   -              Read stdin once; edits write binary stdout unless -o is set
   -o PATH        Write to a VFS file, directory or %d%f%-c.%e format; - for stdout
-  -w EXT/FMT     Write a plain text report per file; refuse existing reports
+  -w[+][!] EXT/FMT  Write text reports; + appends, ! replaces, +! truncates once
   -@ FILE        Read arguments from a virtual UTF-8 file
   -listf         List supported extensions without files; -l adds descriptions
   -ver, --version  Report the reference ExifTool version
@@ -424,10 +424,12 @@ Limits:
         const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
         let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0, textRead = 0, reports = 0, appended = 0;
         const inputPaths = new Set<string>();
-        if (invocation.tagOut) for (const operand of invocation.files) {
+        if (invocation.tagOut || invocation.textOut !== undefined) for (const operand of invocation.files) {
           const source = invocation.sourceFile === undefined ? operand : outputPath(invocation.sourceFile, operand, 0, resources).path;
           resources.admit("retained", 64);
           inputPaths.add(virtualPath(context.cwd, source, resources));
+          resources.admit("retained", 64);
+          inputPaths.add(virtualPath(context.cwd, operand, resources));
           for (const alternate of invocation.alternateFiles) {
             resources.admit("retained", 64);
             inputPaths.add(virtualPath(context.cwd, outputPath(alternate.file, source, 0, resources).path, resources));
@@ -767,8 +769,12 @@ Limits:
             report = undefined;
             const bytes = latinOutput ? encodeLatin(text, resources) : new TextEncoder().encode(text);
             try {
-              await publication.publish(path, bytes, null, false);
-              reports++;
+              if (inputPaths.has(path)) {
+                errors++; read--; textRead--;
+                await output("Error: Text output would overwrite an input file - " + file + "\n", true);
+                continue;
+              }
+              await publication.report(path, bytes, invocation.appendTextOut ?? false, invocation.overwriteTextOut ?? false, resources);
             } catch (error) {
               if (!(error instanceof FsError) || error.code !== "EEXIST") throw error;
               errors++; read--; textRead--;
@@ -796,6 +802,10 @@ Limits:
         if (!invocation.quiet && textRead && invocation.files.length > 1) await output(String(textRead).padStart(5) + " image files read\n");
         if (!invocation.quiet && invocation.tagOut && errors && read) await output(String(read).padStart(5) + " image files read\n");
         if (!invocation.quiet && errors && (invocation.tagOut !== undefined || invocation.textOut !== undefined || invocation.long && !invocation.json && invocation.files.length > 1)) await output(String(errors).padStart(5) + " files could not be read\n");
+        if (invocation.textOut !== undefined) {
+          resources.admit("work", publication.reports.size);
+          for (const kind of publication.reports.values()) { if (kind === "created") reports++; else appended++; }
+        }
         if (!invocation.quiet && (invocation.textOut !== undefined || invocation.tagOut !== undefined)) await output(String(reports).padStart(5) + " output files created\n");
         if (!invocation.quiet && appended) await output(String(appended).padStart(5) + " output files appended\n");
         if (!invocation.quiet && directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);

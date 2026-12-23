@@ -12,6 +12,10 @@ export interface ExiftoolInvocationOptions {
   readonly sourceFile?: string;
   /** Write one plain text report per input, refusing existing files (-w / -textOut). */
   readonly textOut?: string;
+  /** Append to existing text reports (-w+). */
+  readonly appendTextOut?: boolean;
+  /** Replace reports (-w!); with append, truncate each destination only once. */
+  readonly overwriteTextOut?: boolean;
   /** Write one plain text file per tag (-W); %f, %t and %s select stem, tag and extension. */
   readonly tagOut?: { readonly format: string; readonly mode?: "create" | "overwrite" | "append" };
   /** Compare selected metadata with this virtual file (-diff). */
@@ -88,7 +92,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -131,7 +135,8 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append("-fast2");
   }
   if (options.sourceFile !== undefined) { append("-srcfile"); append(options.sourceFile); }
-  if (options.textOut !== undefined) { append("-w"); append(options.textOut); }
+  if ((options.appendTextOut || options.overwriteTextOut) && options.textOut === undefined) throw new TypeError("Text report modes require textOut");
+  if (options.textOut !== undefined) { append("-w", options.appendTextOut ? "+" : "", options.overwriteTextOut ? "!" : ""); append(options.textOut); }
   if (options.tagOut !== undefined) {
     const mode = options.tagOut.mode ?? "create";
     if (mode !== "create" && mode !== "overwrite" && mode !== "append") throw new TypeError("Unsupported ExifTool tag output mode");

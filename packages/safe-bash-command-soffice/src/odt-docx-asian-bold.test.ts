@@ -10,18 +10,18 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(output: Uint8Array, expected: [string, boolean][]) {
+function inspect(output: Uint8Array, expected: [string, boolean, boolean?][]) {
   const parts = readZipArchiveEntries(output);
   for (const [name, bytes] of parts) if (name.endsWith(".xml") || name.endsWith(".rels")) parseXml(decode(bytes));
   const runs = [...elements(parseXml(decode(parts.get("word/document.xml"))))].filter(node => node.localName === "r");
-  const actual: [string, boolean][] = [];
+  const actual: [string, boolean, boolean | undefined][] = [];
   for (const run of runs) {
     const properties = run.children.find(node => node.localName === "rPr");
     const text = [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join("");
-    assert.equal(properties?.children.find(node => node.localName === "bCs"), undefined);
-    actual.push(...Array.from(text, character => [character, !!properties?.children.find(node => node.localName === "b" && !["0", "false", "off"].includes(attr(node, "val") ?? "true"))] as [string, boolean]));
+    const complexBold = properties?.children.find(node => node.localName === "bCs");
+    actual.push(...Array.from(text, character => [character, !!properties?.children.find(node => node.localName === "b" && !["0", "false", "off"].includes(attr(node, "val") ?? "true")), complexBold === undefined ? undefined : !["0", "false", "off"].includes(attr(complexBold, "val") ?? "true")] as [string, boolean, boolean | undefined]));
   }
-  assert.deepEqual(actual, expected.flatMap(([text, bold]) => Array.from(text, character => [character, bold])));
+  assert.deepEqual(actual, expected.flatMap(([text, bold, complexBold]) => Array.from(text, character => [character, bold, complexBold])));
 }
 async function convert(input: Uint8Array, failure?: "output limit" | "cancellation") {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), scratch = new Set<unknown>();
@@ -71,7 +71,7 @@ it("inherits weights independently and restores nested spans and paragraphs", as
   const input = document('<text:p>甲A</text:p><text:p text:style-name="Child">乙B<text:span text:style-name="Asian">丙C<text:span text:style-name="Western">丁D</text:span>戊E</text:span>己F<text:span text:style-name="Asian"/>庚G</text:p><text:p>辛H</text:p>',
     style("Child", "paragraph", "", "Parent") + style("Asian", "text", 'style:font-weight-asian="normal"') + style("Western", "text", 'fo:font-weight="bold"'),
     '<style:default-style style:family="paragraph"><style:text-properties fo:font-weight="normal" style:font-weight-asian="normal" style:font-weight-complex="bold"/></style:default-style>' + style("Parent", "paragraph", 'style:font-weight-asian="bold"'));
-  inspect(await convert(input), [["甲A", false], ["乙", true], ["B丙C丁", false], ["D", true], ["戊E", false], ["己", true], ["F", false], ["庚", true], ["G辛H", false]]);
+  inspect(await convert(input), [["甲A", false, true], ["乙", true, true], ["B丙C丁", false, true], ["D", true, true], ["戊E", false, true], ["己", true, true], ["F", false, true], ["庚", true, true], ["G辛H", false, true]]);
 });
 it("keeps CJK neutral when only Western weight is authored", async () => {
   inspect(await convert(document('<text:p text:style-name="P">中文AB</text:p>', style("P", "paragraph", 'fo:font-weight="bold"'))), [["中文", false], ["AB", true]]);

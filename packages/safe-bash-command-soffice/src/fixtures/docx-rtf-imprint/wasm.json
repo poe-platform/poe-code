@@ -1,0 +1,128 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOffice 24.8.8.0.0 Emscripten",
+  "archiveSha256": "513e82d496ab54277d16a528ebb87b4b48be5bb67f97e6f51e81f912bcff17a8",
+  "source": "b29a1c98a41888923ba70a7db141ffde9cf0e7a2",
+  "oracleLimitation": "The reference RTF exporter incorrectly reintroduces inherited imprint after a direct reset. Direct DOCX and ODT controls establish plain text; these three RTF exports are not correctness oracles.",
+  "cases": [
+    {
+      "name": "editable-story-relief-imprint-body-on",
+      "story": "body",
+      "mode": "on",
+      "enabled": true,
+      "sha256": "b84d7096fccfd6867770c4b29853fd0283117de3f95b14b80d1e8d62ff349380",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\impr\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "editable-story-relief-imprint-body-off",
+      "story": "body",
+      "mode": "off",
+      "enabled": false,
+      "sha256": "85d9ab68078c5fac59eccbd0134bd1b0ad9c2a2cccc42770228a0cd995800475",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": false
+    },
+    {
+      "name": "editable-story-relief-imprint-body-inherited",
+      "story": "body",
+      "mode": "inherited",
+      "enabled": true,
+      "sha256": "d56017ae02c45e10461cae5a4f67f551f5059ff7e5351fdfed61fb4ea43534ff",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\impr\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "editable-story-relief-imprint-body-inherited-reset",
+      "story": "body",
+      "mode": "inherited-reset",
+      "enabled": false,
+      "sha256": "d2ebdc513552985ff11a9be1214f51d2fdc26687a7b20c9e2099cb05d4b285e1",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\impr\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": false
+    },
+    {
+      "name": "editable-story-relief-imprint-header-on",
+      "story": "header",
+      "mode": "on",
+      "enabled": true,
+      "sha256": "c3fd7ac6d4fa5ca94141e0d703d94393126e4dbb922e3fdd6127798affe8b243",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\impr\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "editable-story-relief-imprint-header-off",
+      "story": "header",
+      "mode": "off",
+      "enabled": false,
+      "sha256": "060e031ba16da6790777cf37997643dc1ad6557ab53f0f49a5048f18fc4c7e89",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": false
+    },
+    {
+      "name": "editable-story-relief-imprint-header-inherited",
+      "story": "header",
+      "mode": "inherited",
+      "enabled": true,
+      "sha256": "33bec3668b3308e6eaa3333047040acd557dc29b08d6ba5357dd908a1effdca3",
+      "referenceRun": "{\\rtlch\\af7 \\ltrch\\hich\\af5\\loch\\cs15\\loch\\impr\\cf17\\fs36\\f5\\dbch\\af7\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "editable-story-relief-imprint-header-inherited-reset",
+      "story": "header",
+      "mode": "inherited-reset",
+      "enabled": false,
+      "sha256": "df8a99834d4be8d2e8acd4ecfaaa5e28a7502168ba36a4b5a62901f481a5649a",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\impr\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": false
+    },
+    {
+      "name": "editable-story-relief-imprint-footer-on",
+      "story": "footer",
+      "mode": "on",
+      "enabled": true,
+      "sha256": "dbf830a8cab29ba308e5f024a7366e1566d4678279003a836dce7d96064f1ae2",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\impr\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "editable-story-relief-imprint-footer-off",
+      "story": "footer",
+      "mode": "off",
+      "enabled": false,
+      "sha256": "fab85da63e7d7f9dc20f3a5ce8702300508bc3c9ff986e26eac5b29d22f0ae4d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": false
+    },
+    {
+      "name": "editable-story-relief-imprint-footer-inherited",
+      "story": "footer",
+      "mode": "inherited",
+      "enabled": true,
+      "sha256": "59a88fdef2ba143b3990a520a8e9f4a50903a38cde336ae69855c1147ab01da9",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\impr\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": true
+    },
+    {
+      "name": "editable-story-relief-imprint-footer-inherited-reset",
+      "story": "footer",
+      "mode": "inherited-reset",
+      "enabled": false,
+      "sha256": "c97b27899da391ddb19c80e1e5b2d96792c0d74033e02e5defeaf5d4c04be6f4",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\impr\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "previousSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n",
+      "propertyOnlyRepairFullPageExact": false
+    }
+  ]
+}

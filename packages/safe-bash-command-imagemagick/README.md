@@ -248,6 +248,8 @@ Lossy WebP supports `-define webp:partition-limit=0..100` to reduce 4×4 predict
 
 XCF input accepts `.xcf` files or `XCF:path` for GIMP v0 images with one visible, full-opacity RGB or RGBA layer covering the canvas and RLE tiles. Conversion preserves partial alpha and transparent pixel colors; masks, multiple layers, indexed colors, and newer precision variants are unsupported.
 
+DJVU input reads local single-page files with a full-size JPEG background (BGjp), by signature or the `DJVU:` prefix. Wavelet backgrounds, foreground layers, rotation, external references, and multipage documents are unsupported.
+
 Scitex CT RGB and grayscale inputs accept `SCT:path` or `.sct` filenames, including padded odd-width rows. CMYK and other Scitex record types are unsupported.
 
 AVS input and output (`image.avs` or `avs:image`) use big-endian dimensions followed by

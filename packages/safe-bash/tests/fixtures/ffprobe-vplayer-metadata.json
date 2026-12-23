@@ -1,0 +1,50 @@
+{
+  "input": "0:00:01:Hello world\n0:00:03:Second line\n0:00:05:\n",
+  "expected": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "vplayer",
+        "codec_type": "subtitle",
+        "time_base": "1/100",
+        "start_pts": 100,
+        "start_time": "1.000000",
+        "nb_read_packets": "3"
+      }
+    ],
+    "format": {
+      "format_name": "vplayer"
+    },
+    "packets": [
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 100,
+        "pts_time": "1.000000",
+        "duration": 200,
+        "duration_time": "2.000000",
+        "size": "11"
+      },
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 300,
+        "pts_time": "3.000000",
+        "duration": 200,
+        "duration_time": "2.000000",
+        "size": "11"
+      },
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 500,
+        "pts_time": "5.000000",
+        "duration": -1,
+        "duration_time": "-0.010000",
+        "size": "0"
+      }
+    ]
+  }
+}

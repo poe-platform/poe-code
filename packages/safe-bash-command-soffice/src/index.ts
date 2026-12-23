@@ -6591,12 +6591,12 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   let relationships = "", linkCount = 0, imageCount = 0;
   const media: Record<string, Uint8Array> = {};
   const styledRuns = (text: string, styles: DocBlock["styles"]): string | undefined => {
-    if (rtf || !styles?.some(style => (style.bold || style.italic || style.underline === 1 || style.underline === 0 || typeof style.strike === "boolean") && style.end > style.start)) return undefined;
+    if (rtf || !styles?.some(style => (style.size !== undefined || style.bold || style.italic || style.underline === 1 || style.underline === 0 || typeof style.strike === "boolean") && style.end > style.start)) return undefined;
     let runs = "", offset = 0;
     for (const style of styles) {
-      if ((!style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
+      if ((style.size === undefined && !style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
       if (style.start > offset) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset, style.start))}</w:t></w:r>`;
-      runs += `<w:r><w:rPr>${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
+      runs += `<w:r><w:rPr>${style.size !== undefined ? `<w:sz w:val="${style.size * 2}"/>` : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
       offset = style.end;
     }
     if (offset < text.length) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset))}</w:t></w:r>`;

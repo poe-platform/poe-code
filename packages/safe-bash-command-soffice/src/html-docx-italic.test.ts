@@ -23,7 +23,7 @@ function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(parts.get("word/document.xml"))))];
   const characters = nodes.filter(n => n.name === "w:r").flatMap(run => {
     const props = run.children.find(n => n.name === "w:rPr");
-    assert.ok(props?.children.every(n => n.name === "w:i" || n.name === "w:b" || n.name === "w:lang" || n.name === "w:u" && n.attributes.some(a => a.localName === "val" && a.value === "none")) ?? true);
+    assert.ok(props?.children.every(n => n.name === "w:sz" && n.attributes.some(a => a.localName === "val" && a.value === "24") || n.name === "w:i" || n.name === "w:b" || n.name === "w:lang" || n.name === "w:u" && n.attributes.some(a => a.localName === "val" && a.value === "none")) ?? true);
     const italic = props?.children.some(n => n.name === "w:i" && !n.attributes.some(a => a.localName === "val" && ["0", "false", "off"].includes(a.value))) ?? false;
     return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, italic})));
   });
@@ -43,7 +43,7 @@ for (const sample of cases) it(`preserves recorded HTML DOCX italic ${sample.nam
   const result = runSofficeCliSync(["--headless", "--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   check(files.get("/input.docx")!, sample);
-  if (sample.name === "plain" || sample.name === "i-reset") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "fb4a6263fec0a51c1d5980789e61d7882ec2fcaf522a018a19a4567e5d85a220", "unchanged plain document XML");
+  if (sample.name === "plain" || sample.name === "i-reset") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "ed6938c2eb02a2a2ad6f330f8da733e260ba79a221788f13f99b1c449b35d4bf", "plain document XML with resolved 12pt size");
   assert.deepEqual(input, original);
 });
 

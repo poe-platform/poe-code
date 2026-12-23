@@ -1410,6 +1410,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await bookmarkBlocks.set(BigInt(lastParagraph * 2 + 1), BigInt(span.bookmarks.size));
       }
       await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list ? {...list.indent, firstLine: list.indent.firstLine - span.labelOffset} : {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
+      if (!presentation) await blocks.setTextAlignment(lastParagraph, blocks.snapshot().count, properties.textAlignment);
       if (!presentation && first === element.open + 1) await dropCaps(element, lastParagraph);
       if (blocks.ignoreTabsAndBlanksForLineCalculation && !presentation && !textFrame) {
         // An all-blank first line falls back to its paragraph font, not the span.

@@ -1,3 +1,4 @@
+import { docxTextAlignments } from "./docx-text-alignment.js";
 import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import {odtSoftEdgeRadius, softEdgePicture} from "./odt-picture-soft-edge.js";
 import {odtPictureGlow} from "./odt-picture-glow.js";
@@ -120,12 +121,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       flipHorizontal: (mirror ?? (defaults && attribute(defaults, "mirror"))) === "horizontal"
     };
   };
-  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "addExternalLeading" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
+  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "addExternalLeading" | "defaultTabStop" | "tabStops" | "indent" | "alignment" | "textAlignment"> => {
     if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
     let lineSpacing: DocBlock["lineSpacing"];
+    let textAlignment: DocBlock["textAlignment"];
     let alignment: "left" | "center" | "right" | "justify" | undefined;
     let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], left: number | undefined, right: number | undefined, firstLine: number | undefined;
     while (true) {
@@ -134,6 +136,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
       const align = properties && attribute(properties, "text-align");
       if (alignment === undefined && (align === "left" || align === "center" || align === "right" || align === "justify")) alignment = align;
+      const vertical = properties && attribute(properties, "vertical-align");
+      textAlignment ??= docxTextAlignments.find(value => value === (vertical === "middle" ? "center" : vertical));
       const top = properties && attribute(properties, "margin-top"), bottom = properties && attribute(properties, "margin-bottom");
       if (!spacing && (top !== undefined || bottom !== undefined || !name)) {
         // Writer imports vertical margins as a pair. A missing half uses
@@ -190,7 +194,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             ...(leaderStyle && leaderStyle !== "none" && (leaderText === "." || leaderText === "_" || leaderText === "-" || leaderText === "·") ? {leader: leaderText === "." ? "dot" as const : leaderText === "_" ? "underscore" as const : leaderText === "-" ? "hyphen" as const : "middleDot" as const} : {})});
         }
       }
-      if (!name) return {...spacing, lineSpacing, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
+      if (!name) return {...spacing, lineSpacing, textAlignment, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };

@@ -13,5 +13,6 @@ export function docxTextAlignmentRise(alignment: DocxTextAlignment | undefined, 
   if (alignment === "top") return top / 20;
   const portionDescent = docxFontHeight(size, bold, italic, family, undefined, addExternalLeading) - portionAscent;
   const bottom = Math.round((portionDescent - descent) * 20);
-  return (alignment === "bottom" ? bottom : Math.trunc((top + bottom) / 2)) / 20;
+  // Writer centers the portion height with integer division, then adds its ascent.
+  return (alignment === "bottom" ? bottom : top - Math.trunc((top - bottom) / 2)) / 20;
 }

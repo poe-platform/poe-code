@@ -18832,7 +18832,7 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         if (ubrl) {
             let text = "";
             for (const frame of stack) {
-                const prepared = yield* prepareMagickOutput(frame, "pbm");
+                const prepared = yield* prepareMagickOutput(frame, "brf");
                 for (const part of ubrlText(prepared, ubrl.cellHeight)) { yield; text += part; }
             }
             if (!ubrl.path || ubrl.path === "-") return { exitCode: 0, stdout: text, stderr: "" };
@@ -23170,7 +23170,7 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
                     await yieldTurn(signal);
                     const frame = (await stack.get(index))!;
                     if (sparse) { yield* storedSparseColor(frame, backend.storage, signal, state.precision); continue; }
-                    if (ubrl) { yield* storedUbrlText(await prepareStoredMagickOutput(frame, "pbm", backend, signal), backend.storage, signal, ubrl.cellHeight); continue; }
+                    if (ubrl) { yield* storedUbrlText(await prepareStoredMagickOutput(frame, "brf", backend, signal), backend.storage, signal, ubrl.cellHeight); continue; }
                     if (ftxt) { yield* storedFtxt(frame, backend.storage, signal, state.ftxtFormat, state.precision, state.ftxtChannelSeparator); continue; }
                     if (text) { yield* storedPixelEnumeration(frame, backend.storage, signal, state.inputDepth); continue; }
                     if (histogramComment) { yield* storedHistogram(frame, backend.storage, signal, state.precision); continue; }

@@ -19,14 +19,17 @@ function header(image: Pick<RgbaImage, "width" | "height" | "properties" | "virt
         + `Width: ${image.width + image.width % 2}\nHeight: ${image.height}\n\n`;
 }
 
-function* cells(data: Uint8Array, width: number, rows: number): Generator<string> {
+function* cells(data: Uint8Array, width: number, rows: number, hasAlpha: boolean): Generator<string> {
     const bits = [[0, 3], [1, 4], [2, 5], [6, 7]];
     let text = "";
     for (let x = 0; x < width; x += 2) {
         let cell = 0;
         for (let y = 0; y < rows; y++) for (let dx = 0; dx < 2 && x + dx < width; dx++) {
-            // Q16-HDRI's braille writer advances through half of the bilevel cache stride.
-            const pixel = Math.ceil((y * width + x + dx) / 2);
+            // Q16-HDRI advances by the active channels while the cache also stores an index.
+            // Alpha-bearing caches contain gray, opaque alpha, index; alpha never selects a dot.
+            const sample = (y * width + x + dx + 1) * (hasAlpha ? 2 : 1);
+            if (hasAlpha && sample % 3 === 1) continue;
+            const pixel = Math.floor(sample / (hasAlpha ? 3 : 2));
             if (data[pixel * 4] === 0) cell |= 1 << bits[y]![dx]!;
         }
         text += String.fromCharCode(0x2800 + cell);
@@ -38,7 +41,7 @@ function* cells(data: Uint8Array, width: number, rows: number): Generator<string
 export function* ubrlText(image: RgbaImage, cellHeight: number): Generator<string> {
     yield header(image);
     for (let y = 0; y < image.height; y += cellHeight) {
-        yield* cells(image.data.subarray(y * image.width * 4), image.width, Math.min(cellHeight, image.height - y));
+        yield* cells(image.data.subarray(y * image.width * 4), image.width, Math.min(cellHeight, image.height - y), image.hasAlpha);
     }
 }
 
@@ -48,6 +51,6 @@ export async function* storedUbrlText(image: StoredRgbaImage, storage: PagedStor
         await yieldTurn(signal);
         const rows = Math.min(cellHeight, image.height - y);
         const data = await storage.read(image.position + y * image.width * 4, rows * image.width * 4);
-        for (const text of cells(data, image.width, rows)) { await yieldTurn(signal); yield text; }
+        for (const text of cells(data, image.width, rows, image.hasAlpha)) { await yieldTurn(signal); yield text; }
     }
 }

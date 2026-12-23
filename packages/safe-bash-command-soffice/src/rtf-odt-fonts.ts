@@ -130,7 +130,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
                 const suffix = last === undefined ? "" : level.text.slice(level.text.lastIndexOf(last) + 1);
                 const properties = level.format === 23 ? `text:bullet-char="${escape(level.text)}"` : `style:num-format="${level.format === 1 ? "I" : level.format === 4 ? "a" : "1"}"${level.format === 4 ? ' style:num-letter-sync="true"' : ""} style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}" text:start-value="${level.start}" text:display-levels="${placeholders.length}"`;
                 const family = level.sourceFontFamily;
-                const labelProperties = family || level.size ? `<style:text-properties${family ? ` fo:font-family="${escape(family)}"` : ""}${level.size ? ` fo:font-size="${level.size}pt"` : ""}/>` : "";
+                const labelProperties = family || level.size || level.bold !== undefined ? `<style:text-properties${level.bold === undefined ? "" : ` fo:font-weight="${level.bold ? "bold" : "normal"}"`}${family ? ` fo:font-family="${escape(family)}"` : ""}${level.size ? ` fo:font-size="${level.size}pt"` : ""}/>` : "";
                 let labelStyle = textFormats.get(labelProperties);
                 if (labelProperties && !labelStyle) {
                   let serial = textFormats.size;

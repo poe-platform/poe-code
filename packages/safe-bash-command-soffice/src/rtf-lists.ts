@@ -1,12 +1,12 @@
 import {escapeHtmlText as escape} from "./html-escape.js";
 
-export interface RtfListLevel {start: number; format: number; text: string; isLegal: boolean; font?: number | undefined; sourceFontFamily?: string | undefined; size?: number | undefined}
+export interface RtfListLevel {start: number; format: number; text: string; isLegal: boolean; font?: number | undefined; sourceFontFamily?: string | undefined; size?: number | undefined; bold?: boolean | undefined}
 export interface RtfList {id: number; level: number; number: number; levels: RtfListLevel[]}
 
 export function rtfListDefinition(list: RtfList): string {
   return `<w:abstractNum w:abstractNumId="${list.id}"><w:multiLevelType w:val="${list.levels.length === 1 ? "singleLevel" : "multilevel"}"/>${list.levels.map((level, index) => {
     const text = [...level.text].map(char => char.charCodeAt(0) < 9 ? `%${char.charCodeAt(0) + 1}` : char).join("");
-    return `<w:lvl w:ilvl="${index}"><w:start w:val="${level.start}"/><w:numFmt w:val="${level.format === 23 ? "bullet" : level.format === 1 ? "upperRoman" : level.format === 4 ? "lowerLetter" : "decimal"}"/>${level.isLegal ? "<w:isLgl/>" : ""}<w:lvlText w:val="${escape(text)}"/><w:lvlJc w:val="left"/>${level.sourceFontFamily || level.size ? `<w:rPr>${level.sourceFontFamily ? `<w:rFonts w:ascii="${escape(level.sourceFontFamily)}" w:hAnsi="${escape(level.sourceFontFamily)}"/>` : ""}${level.size ? `<w:sz w:val="${level.size * 2}"/>` : ""}</w:rPr>` : ""}</w:lvl>`;
+    return `<w:lvl w:ilvl="${index}"><w:start w:val="${level.start}"/><w:numFmt w:val="${level.format === 23 ? "bullet" : level.format === 1 ? "upperRoman" : level.format === 4 ? "lowerLetter" : "decimal"}"/>${level.isLegal ? "<w:isLgl/>" : ""}<w:lvlText w:val="${escape(text)}"/><w:lvlJc w:val="left"/>${level.sourceFontFamily || level.size || level.bold !== undefined ? `<w:rPr>${level.bold === undefined ? "" : level.bold ? "<w:b/>" : '<w:b w:val="0"/>'}${level.sourceFontFamily ? `<w:rFonts w:ascii="${escape(level.sourceFontFamily)}" w:hAnsi="${escape(level.sourceFontFamily)}"/>` : ""}${level.size ? `<w:sz w:val="${level.size * 2}"/>` : ""}</w:rPr>` : ""}</w:lvl>`;
   }).join("")}</w:abstractNum>`;
 }
 

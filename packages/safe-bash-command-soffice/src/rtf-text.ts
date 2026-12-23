@@ -154,7 +154,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listTableDepth = 0, overrideTableDepth = 0, listDepth = 0, overrideDepth = 0;
   let listId = 0, listStart = 1, listFormat = 0, listLevelDepth = 0, overrideId = 0;
   let listLevels: RtfListLevel[] = [];
-  let overrideStart = 0, listFont: number | undefined, listSize: number | undefined;
+  let overrideStart = 0, listFont: number | undefined, listSize: number | undefined, listBold: boolean | undefined;
   let listLegal = false;
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let paragraphList: RtfList | undefined;
@@ -212,14 +212,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     let label = "";
     if (!storyDepth && paragraphStart) {
       paragraphStart = false; paragraphList = undefined;
-      // Each list reserves a bounded record: header plus nine 262-slot levels.
+      // Each list reserves a bounded record: header plus nine 263-slot levels.
       // Override and scoped-selection slots remain separate from definition data.
       const id = listSelection ? (yield {kind: "list-read", index: listSelection * 4096 + 1}) ?? 0 : 0;
       const count = id ? (yield {kind: "list-read", index: id * 4096}) ?? 0 : 0;
       if (listLevel < count) {
         const levels: RtfListLevel[] = [], numbers: number[] = [];
         for (let index = 0; index < count; index++) {
-          const row = id * 4096 + 8 + index * 262;
+          const row = id * 4096 + 8 + index * 263;
           let start = (yield {kind: "list-read", index: row})!;
           const next = yield {kind: "list-read", index: row + 2};
           // The first used override seeds the definition; later overrides continue it.
@@ -237,15 +237,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           const labelFont = yield {kind: "list-read", index: row + 259};
           const labelSize = yield {kind: "list-read", index: row + 260};
           const isLegal = (yield {kind: "list-read", index: row + 261}) === 1;
-          levels.push({start, format, text, isLegal, font: labelFont ? labelFont - 1 : undefined, size: labelSize ? labelSize / 2 : undefined});
+          const labelBold = yield {kind: "list-read", index: row + 262};
+          levels.push({start, format, text, isLegal, bold: labelBold ? labelBold === 2 : undefined, font: labelFont ? labelFont - 1 : undefined, size: labelSize ? labelSize / 2 : undefined});
           numbers.push(index === listLevel ? next ?? start : next === undefined ? start : next - 1);
         }
         const number = numbers[listLevel]!;
         if (number > 2147483647) throw new RangeError("RTF list counter exceeds numbering range");
         paragraphList = {id, level: listLevel, number, levels};
-        yield {kind: "list-write", index: id * 4096 + 8 + listLevel * 262 + 2, value: number + 1};
+        yield {kind: "list-write", index: id * 4096 + 8 + listLevel * 263 + 2, value: number + 1};
         for (let child = listLevel + 1; child < count; child++)
-          yield {kind: "list-write", index: id * 4096 + 8 + child * 262 + 2, value: levels[child]!.start};
+          yield {kind: "list-write", index: id * 4096 + 8 + child * 263 + 2, value: levels[child]!.start};
         if (pdf || txt) {
           let marker = "";
           for (const char of levels[listLevel]!.text) {
@@ -271,7 +272,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield previous;
     }
     const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", list: storyDepth ? undefined : paragraphList, ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: ruby?.size ?? fontSize / 2, baselineRise: 0, value } as const;
-    if (label) yield {...step, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, formField: undefined};
+    if (label) yield {...step, bold: paragraphList?.levels[listLevel]?.bold ?? step.bold, font: paragraphList?.levels[listLevel]?.font ?? step.font, size: paragraphList?.levels[listLevel]?.size ?? step.size, value: label, paragraphEnd: false, pageField: undefined, formField: undefined};
     if (!storyDepth && paragraphEnd) paragraphStart = true;
     // Retain one lookahead character; importers materialize legacy spaces after resolving the font.
     if (longerSpaceSequence && value === " ") {
@@ -329,21 +330,22 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         levelTextDepth = 0;
       }
       if (listLevelDepth && depth === listLevelDepth) {
-        listLevels.push({start: listStart, format: listFormat, isLegal: listLegal, font: listFont, size: listSize, text: listText || (listFormat === 23 ? "" : `${String.fromCharCode(listLevels.length)}.`)});
+        listLevels.push({start: listStart, format: listFormat, isLegal: listLegal, font: listFont, size: listSize, bold: listBold, text: listText || (listFormat === 23 ? "" : `${String.fromCharCode(listLevels.length)}.`)});
         listLevelDepth = 0;
       }
       if (listDepth && depth === listDepth) {
         const supported = listLevels.every(level => level.format === 0 || level.format === 1 || level.format === 4 || level.format === 23 && [...level.text].length === 1 && level.text.codePointAt(0)! > 31);
         yield {kind: "list-write", index: listId * 4096, value: supported ? listLevels.length : 0};
         if (supported) for (const [index, level] of listLevels.entries()) {
-          const row = listId * 4096 + 8 + index * 262;
+          const row = listId * 4096 + 8 + index * 263;
           yield {kind: "list-write", index: row, value: level.start};
           yield {kind: "list-write", index: row + 1, value: level.format};
           yield {kind: "list-write", index: row + 3, value: level.text.length};
-          // Label text occupies slots 4..258, followed by its font, half-point size and legal flag.
+          // Label text occupies slots 4..258, followed by its font, half-point size, legal flag and explicit weight.
           yield {kind: "list-write", index: row + 259, value: level.font === undefined ? 0 : level.font + 1};
           yield {kind: "list-write", index: row + 260, value: (level.size ?? 0) * 2};
           yield {kind: "list-write", index: row + 261, value: level.isLegal ? 1 : 0};
+          yield {kind: "list-write", index: row + 262, value: level.bold === undefined ? 0 : level.bold ? 2 : 1};
           for (let char = 0; char < level.text.length; char++) yield {kind: "list-write", index: row + 4 + char, value: level.text.charCodeAt(char)};
         }
         listDepth = 0;
@@ -543,10 +545,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = overrideStart = 0;}
           if (word === "listlevel" && listDepth) {
             if (listLevels.length >= 9 || listLevelDepth) throw new RangeError("RTF lists support at most nine levels");
-            listLevelDepth = depth; listStart = 1; listFormat = 0; listText = ""; listFont = listSize = undefined; listLegal = false;
+            listLevelDepth = depth; listStart = 1; listFormat = 0; listText = ""; listFont = listSize = undefined; listLegal = false; listBold = undefined;
           }
           if (word === "levellegal" && listLevelDepth === depth) listLegal = !hasParameter || parameter !== 0;
           if (word === "f" && listLevelDepth === depth && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = parameter;
+          if (word === "b" && listLevelDepth === depth) listBold = !hasParameter || parameter !== 0;
           if (word === "fs" && listLevelDepth === depth && hasParameter && Number.isSafeInteger(parameter) && parameter > 0) listSize = parameter / 2;
           if (word === "leveltext" && listDepth) {levelTextDepth = depth; levelText = "";}
           if (["listid", "levelstartat", "levelnfc", "ls"].includes(word)) {

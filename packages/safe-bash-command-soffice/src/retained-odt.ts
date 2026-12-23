@@ -1797,11 +1797,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if (inRuby) rubySize ??= halfPoints || 24;
     const italic = asianItalic ?? (format & 2n ? true : format & 4n ? false : undefined);
     let languages = "";
-    for (const [slot, attribute] of [[0, "val"], [4, "eastAsia"]] as const) {
-      const languageSize = Number(await runs?.locales.get(BigInt(offset * 8 + slot + 1)) ?? 0n);
-      const countrySize = Number(await runs?.locales.get(BigInt(offset * 8 + slot + 3)) ?? 0n);
-      const language = languageSize ? decoder.decode(await storage.read(Number(await runs!.locales.get(BigInt(offset * 8 + slot))), languageSize)) : "";
-      const country = countrySize ? decoder.decode(await storage.read(Number(await runs!.locales.get(BigInt(offset * 8 + slot + 2))), countrySize)) : "";
+    for (const [slot, attribute] of [[0, "val"], [4, "eastAsia"], [8, "bidi"]] as const) {
+      const languageSize = Number(await runs?.locales.get(BigInt(offset * 12 + slot + 1)) ?? 0n);
+      const countrySize = Number(await runs?.locales.get(BigInt(offset * 12 + slot + 3)) ?? 0n);
+      const language = languageSize ? decoder.decode(await storage.read(Number(await runs!.locales.get(BigInt(offset * 12 + slot))), languageSize)) : "";
+      const country = countrySize ? decoder.decode(await storage.read(Number(await runs!.locales.get(BigInt(offset * 12 + slot + 2))), countrySize)) : "";
       if (language && language !== "none") languages += ` w:${attribute}="${escapeHtmlText(language + (country && country !== "none" ? `-${country}` : ""))}"`;
     }
     const properties = (asianBold === false ? '<w:b w:val="0"/>' : (asianBold ?? Boolean(format & 1n)) ? "<w:b/>" : "") + (italic === undefined ? "" : italic ? "<w:i/>" : '<w:i w:val="0"/>') +

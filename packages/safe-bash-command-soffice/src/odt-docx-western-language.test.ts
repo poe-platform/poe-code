@@ -17,7 +17,6 @@ function inspect(output: Uint8Array, expected: string[][][], regionless = false)
   const paragraphs = [...elements(parseXml(decode(parts.get("word/document.xml"))))].filter(node => node.localName === "p");
   const actual = paragraphs.map(paragraph => [...elements(paragraph)].filter(node => node.localName === "r").flatMap(run => {
     const language = run.children.find(node => node.localName === "rPr")?.children.find(node => node.localName === "lang");
-    assert.equal(attr(language, "bidi"), undefined);
     const locale = attr(language, "val") ?? "en-US";
     const text = [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join("");
     return Array.from(text, character => [character, regionless ? new Intl.Locale(locale).maximize().toString() : locale]);

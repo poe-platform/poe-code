@@ -41,7 +41,7 @@ export interface Invocation {
   quiet: number;
   progress?: boolean;
   listFormats?: true | "writable";
-  listGroups?: 0 | 1;
+  listGroups?: 0 | 1 | "deletable";
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
@@ -127,6 +127,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-progress") { result.progress = true; continue; }
     if (option === "-scanforxmp") { result.scanForXMP = true; continue; }
     if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }
+    if (option === "-listd") { result.listGroups = "deletable"; continue; }
     if (option === "-listg" || option === "-listg0" || option === "-listg1") { result.listGroups = option === "-listg1" ? 1 : 0; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-listwf") { result.listFormats = "writable"; continue; }

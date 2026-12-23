@@ -85,8 +85,16 @@ const groups = [
   ],
 ] as const;
 
-export function* listGroups(family: 0 | 1, resources: Resources): Generator<string> {
-  for (const line of groups[family]) {
+// Groups removed by the JPEG/PNG/PDF -all= writers. Adobe and JFIF survive;
+// reference-only groups must not be advertised as deletion capabilities.
+const deletableGroups = [
+  "Deletable groups:",
+  "  EXIF ExifIFD GPS ICC_Profile IFD0 IFD1 InteropIFD IPTC MakerNotes PDF",
+  "  Photoshop PNG XMP",
+] as const;
+
+export function* listGroups(family: 0 | 1 | "deletable", resources: Resources): Generator<string> {
+  for (const line of family === "deletable" ? deletableGroups : groups[family]) {
     const extent = line.length + 1;
     resources.admit("work", extent);
     resources.admit("retained", extent * 2);

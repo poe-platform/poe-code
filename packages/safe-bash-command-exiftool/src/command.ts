@@ -272,6 +272,7 @@ Examples:
   exiftool -j -- --help
   exiftool -listg
   exiftool -listg1
+  exiftool -listd
 
 Formats:
   PBM/PGM/PPM: binary Netpbm header dimensions only; no pixel decoding or writing.
@@ -300,6 +301,7 @@ Options:
   -w[+][!] EXT/FMT  Write text reports; + appends, ! replaces, +! truncates once
   -@ FILE        Read arguments from a virtual UTF-8 file
   -listf         List supported extensions without files; -l adds descriptions
+  -listd         List supported deletable metadata groups without files
   -listwf        List writable extensions without files; -l adds descriptions
   -ver, --version  Report the reference ExifTool version
 

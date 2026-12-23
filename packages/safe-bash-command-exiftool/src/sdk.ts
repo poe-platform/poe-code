@@ -47,8 +47,8 @@ export interface ExiftoolInvocationOptions {
   readonly unknown?: boolean;
   /** List admitted extensions (-listf), or only writable ones (-listwf), without opening operands. */
   readonly listFormats?: boolean | "writable";
-  /** List ExifTool group names in family 0 or 1 without opening operands (-listg/-listg1). */
-  readonly listGroups?: 0 | 1;
+  /** List family 0/1 names (-listg/-listg1), or supported deletable groups (-listd), without opening operands. */
+  readonly listGroups?: 0 | 1 | "deletable";
   /** 1 suppresses informational messages; 2 also suppresses warnings. */
   readonly quiet?: 0 | 1 | 2;
   /** Add one-based file numbers and the operand count to text headings (-progress). */
@@ -230,8 +230,8 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append(options.tagIds === "decimal" ? "-D" : "-H");
   }
   if (options.listGroups !== undefined) {
-    if (options.listGroups !== 0 && options.listGroups !== 1) throw new TypeError("Unsupported ExifTool group family");
-    append("-listg" + options.listGroups);
+    if (options.listGroups !== 0 && options.listGroups !== 1 && options.listGroups !== "deletable") throw new TypeError("Unsupported ExifTool group family");
+    append(options.listGroups === "deletable" ? "-listd" : "-listg" + options.listGroups);
   }
   if (options.listFormats) append(options.listFormats === "writable" ? "-listwf" : "-listf");
   if (options.latin) append("-L");

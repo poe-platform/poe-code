@@ -1,0 +1,10 @@
+{
+  "source": "ExifTool 13.59",
+  "args": [
+    "-listd"
+  ],
+  "files": {},
+  "exitCode": 0,
+  "stdout": "Deletable groups:\n  Adobe AFCP APP0 APP1 APP10 APP11 APP12 APP13 APP14 APP15 APP2 APP3 APP4 APP5\n  APP6 APP7 APP8 APP9 AROT Audio AudioKeys Author Camera CanonVRD CIFF Document\n  Ducky EXIF ExifIFD ExifTool File FlashPix FotoStation GlobParamIFD GPS\n  ICC_Profile IFD0 IFD1 Image Insta360 InteropIFD IPTC ItemList iTunes JFIF\n  Jpeg2000 JUMBF Keys Location MakerNotes Meta MetaIFD Microsoft MIE MPF\n  Nextbase NikonApp NikonCapture Other PDF PDF-update PhotoMechanic Photoshop\n  PNG PNG-pHYs Preview PrintIM Printing QuickTime RMETA RSRC SEAL SubIFD Time\n  Trailer UserData Video VideoKeys Vivo XML XML-* XMP XMP-*\n",
+  "stderr": ""
+}

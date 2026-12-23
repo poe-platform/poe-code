@@ -1,0 +1,362 @@
+[
+  {
+    "file": "Courier-New-12-2008.odt",
+    "inputSHA256": "54b9df3cc61bb2beb5074b01b36ad7f6e5f6a4b1a59b5032eaed5f05c1415551",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 728,
+        "width": 7.200000000000003,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 61.300000000000004,
+        "y": 728,
+        "width": 7.199999999999996,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 68.5,
+        "y": 728,
+        "width": 7.200000000000003,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "file": "Courier-New-24-2008.odt",
+    "inputSHA256": "8e882809417cf0219daeb366f0f69bf69df50c99c1b886d3913c0a8d1d082227",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 718,
+        "width": 14.399999999999999,
+        "font": "LiberationMono",
+        "size": 24
+      },
+      {
+        "text": " ",
+        "x": 68.5,
+        "y": 718,
+        "width": 14.400000000000006,
+        "font": "LiberationMono",
+        "size": 24
+      },
+      {
+        "text": "B",
+        "x": 82.9,
+        "y": 718,
+        "width": 14.400000000000006,
+        "font": "LiberationMono",
+        "size": 24
+      }
+    ]
+  },
+  {
+    "file": "Arial-12-2008.odt",
+    "inputSHA256": "45f76bfbf8b26a3c33648349780dbceabe496c832ea95b54685c24d8e13d411a",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 726.75,
+        "width": 7.991999999999997,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 62.092,
+        "y": 726.75,
+        "width": 3.323999999999998,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 65.416,
+        "y": 726.75,
+        "width": 7.992000000000004,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "file": "Arial-24-2008.odt",
+    "inputSHA256": "3beb5bcf6174a690373a40c344050c525d46c1bfffdd346ed20d52ae73800aa0",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 715.45,
+        "width": 15.984000000000002,
+        "font": "LiberationSans",
+        "size": 24
+      },
+      {
+        "text": " ",
+        "x": 70.084,
+        "y": 715.45,
+        "width": 6.647999999999996,
+        "font": "LiberationSans",
+        "size": 24
+      },
+      {
+        "text": "B",
+        "x": 76.732,
+        "y": 715.45,
+        "width": 15.983999999999995,
+        "font": "LiberationSans",
+        "size": 24
+      }
+    ]
+  },
+  {
+    "file": "Times-New-Roman-12-2008.odt",
+    "inputSHA256": "88a03875010d67cee6833dcf2448a7630076d1dbc423532101b80f59093bd9f4",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 726.8,
+        "width": 8.664000000000001,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 62.764,
+        "y": 726.8,
+        "width": 3.000000000000007,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 65.76400000000001,
+        "y": 726.8,
+        "width": 7.992000000000004,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "file": "Times-New-Roman-24-2008.odt",
+    "inputSHA256": "37dc2e8ed396415be90e0ba9ec4c1a7585b8dc4ed8bc1366f5bface31481599b",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 715.6,
+        "width": 17.327999999999996,
+        "font": "LiberationSerif",
+        "size": 24
+      },
+      {
+        "text": " ",
+        "x": 71.428,
+        "y": 715.6,
+        "width": 6,
+        "font": "LiberationSerif",
+        "size": 24
+      },
+      {
+        "text": "B",
+        "x": 77.428,
+        "y": 715.6,
+        "width": 15.983999999999995,
+        "font": "LiberationSerif",
+        "size": 24
+      }
+    ]
+  },
+  {
+    "file": "Courier-New-12-2008.docx",
+    "inputSHA256": "af38864e2be56d60f82c99936f3ab6acb7e58a287eed08dd82a256bdbba0b97d",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 728,
+        "width": 7.200000000000003,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 61.300000000000004,
+        "y": 728,
+        "width": 7.199999999999996,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 68.5,
+        "y": 728,
+        "width": 7.200000000000003,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "file": "Courier-New-24-2008.docx",
+    "inputSHA256": "0ceafe97bc1ab5dd1770284e2e20823cc409316c50ceabb27aa2650ec5b33dc2",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 718,
+        "width": 14.399999999999999,
+        "font": "LiberationMono",
+        "size": 24
+      },
+      {
+        "text": " ",
+        "x": 68.5,
+        "y": 718,
+        "width": 14.400000000000006,
+        "font": "LiberationMono",
+        "size": 24
+      },
+      {
+        "text": "B",
+        "x": 82.9,
+        "y": 718,
+        "width": 14.400000000000006,
+        "font": "LiberationMono",
+        "size": 24
+      }
+    ]
+  },
+  {
+    "file": "Arial-12-2008.docx",
+    "inputSHA256": "b215ff5109088acafcc7ea9b683abd577b88a34d2e6cf87bdff9e6246d0aa991",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 726.75,
+        "width": 7.991999999999997,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 62.092,
+        "y": 726.75,
+        "width": 3.323999999999998,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 65.416,
+        "y": 726.75,
+        "width": 7.992000000000004,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "file": "Arial-24-2008.docx",
+    "inputSHA256": "9782b394af56bc0687d888fe12d89dc8e084262ef05a6c027bd23a006d8dd978",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 715.45,
+        "width": 15.984000000000002,
+        "font": "LiberationSans",
+        "size": 24
+      },
+      {
+        "text": " ",
+        "x": 70.084,
+        "y": 715.45,
+        "width": 6.647999999999996,
+        "font": "LiberationSans",
+        "size": 24
+      },
+      {
+        "text": "B",
+        "x": 76.732,
+        "y": 715.45,
+        "width": 15.983999999999995,
+        "font": "LiberationSans",
+        "size": 24
+      }
+    ]
+  },
+  {
+    "file": "Times-New-Roman-12-2008.docx",
+    "inputSHA256": "da4acb0c0ad85445b3f9b8b08daaa6953b2f6ed63fb802699e5f061f5140d9c2",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 726.8,
+        "width": 8.664000000000001,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 62.764,
+        "y": 726.8,
+        "width": 3.000000000000007,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 65.76400000000001,
+        "y": 726.8,
+        "width": 7.992000000000004,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "file": "Times-New-Roman-24-2008.docx",
+    "inputSHA256": "5b2fad1a9d08e7f9d71ecb52372bd668c66381c10efd1b2616fa197f81b70c55",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 54.1,
+        "y": 715.6,
+        "width": 17.327999999999996,
+        "font": "LiberationSerif",
+        "size": 24
+      },
+      {
+        "text": " ",
+        "x": 71.428,
+        "y": 715.6,
+        "width": 6,
+        "font": "LiberationSerif",
+        "size": 24
+      },
+      {
+        "text": "B",
+        "x": 77.428,
+        "y": 715.6,
+        "width": 15.983999999999995,
+        "font": "LiberationSerif",
+        "size": 24
+      }
+    ]
+  }
+]

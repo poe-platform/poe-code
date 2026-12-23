@@ -1,0 +1,197 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 WASM; common Effect edited as a complete two-line item.",
+  "cases": [
+    {
+      "name": "combine-inherited",
+      "sha256": "8322094f4cee3b889a2c4ba49a52602374b2591750c24b3c7faadbd585b58063",
+      "common": [
+        "lines",
+        "",
+        ""
+      ],
+      "edited": [
+        "none",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "combine-child",
+      "sha256": "1aa99037a01f759ecc954c6a2e52270be42471def251709c32e02557d549786c",
+      "common": [
+        "lines",
+        "",
+        ""
+      ],
+      "edited": [
+        "none",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "combine-direct-same",
+      "sha256": "c0476b67898c5cdcc54627ee580e33f02a9fb7469922bf5bf61e76c97e22246f",
+      "common": [
+        "lines",
+        "",
+        ""
+      ],
+      "edited": [
+        "none",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "combine-direct-off",
+      "sha256": "e82f177727469384adbd446a727bb1516c6451ddca5285e90110708d6b2de88d",
+      "common": [
+        "lines",
+        "",
+        ""
+      ],
+      "edited": [
+        "none",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-round-inherited",
+      "sha256": "5e1ddbb50636b690f0595bcfdd6c2a6f21a6405655465edf4f0adbc76d858c46",
+      "common": [
+        "lines",
+        "(",
+        ")"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-round-child",
+      "sha256": "7fff7c8e2d08ec9fb5af195a1de1f5c61e9b240f3f53bc1899ae8aab5a55a09e",
+      "common": [
+        "lines",
+        "(",
+        ")"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-round-direct-same",
+      "sha256": "d289201986bf67378081e490c3a81a724739e24161e4e0749a1a044465ff439b",
+      "common": [
+        "lines",
+        "(",
+        ")"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-round-direct-off",
+      "sha256": "4c136d3b8bf7d8cdd91f09963ba13b131d62664a88f18f6b998350b87845684a",
+      "common": [
+        "lines",
+        "(",
+        ")"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-square-inherited",
+      "sha256": "c6fd8eeadf65902e553e0e5e8c1289db6257bc17fa2f8182d3ef73d09ee603b5",
+      "common": [
+        "lines",
+        "[",
+        "]"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-square-child",
+      "sha256": "09ee13c0e926f95e995ba0b6a5396665cf0c4e976d1b26f26bd6bd6fd9de7b75",
+      "common": [
+        "lines",
+        "[",
+        "]"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-square-direct-same",
+      "sha256": "58ff73181054515fad885bfc0c792f3eda25830eb428d6f0ab7b7ed711b265f3",
+      "common": [
+        "lines",
+        "[",
+        "]"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    },
+    {
+      "name": "bracket-square-direct-off",
+      "sha256": "35e059179cac1cf5a41b7f45ca795d40db8b0a5b42ede7fe8c6da05b57b8a79a",
+      "common": [
+        "lines",
+        "[",
+        "]"
+      ],
+      "edited": [
+        "lines",
+        "",
+        ""
+      ],
+      "repairedOriginalPixelsExact144dpi": true,
+      "repairedEditedPixelsExact144dpi": true
+    }
+  ]
+}

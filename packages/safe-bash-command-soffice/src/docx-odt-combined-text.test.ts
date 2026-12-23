@@ -37,11 +37,26 @@ function inspect(output: Uint8Array) {
   }
   assert.equal(content.filter(node => node.localName === "p").length, 1);
   assert.equal(content.filter(node => node.localName === "line-break").length, 0);
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), combine: attr(properties, "text-combine"), properties};
-  });
+  const combineNames = ["text-combine", "text-combine-start-char", "text-combine-end-char"];
+  const definitions = [...content, ...styles].filter(node => node.localName === "style");
+  function item(style: XmlElement | undefined): XmlElement | undefined {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    if (properties && combineNames.some(name => attr(properties, name) !== undefined)) return properties;
+    return item(definitions.find(node => attr(node, "name") === attr(style, "parent-style-name")));
+  }
+  function* runs(node: XmlElement, inherited?: XmlElement): Generator<{text: string; combine: string | undefined; properties: XmlElement}> {
+    const style = definitions.find(style => attr(style, "name") === attr(node, "style-name"));
+    const combined = item(style) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      const properties = style!.children.find(node => node.localName === "text-properties")!;
+      yield {text: text(node), combine: combined && attr(combined, "text-combine"), properties: {...properties,
+        attributes: [...properties.attributes.filter(attribute => !combineNames.includes(attribute.localName)),
+          ...(combined?.attributes.filter(attribute => combineNames.includes(attribute.localName)) ?? [])]
+      }};
+    } else for (const child of node.children) yield* runs(child, combined);
+  }
+  return [...runs(content.find(node => node.localName === "body")!)];
 }
 
 function bracketed(combine: number, brackets: string) {

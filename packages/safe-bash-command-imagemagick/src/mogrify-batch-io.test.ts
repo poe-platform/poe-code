@@ -97,7 +97,7 @@ it("does not continue a mogrify batch after cancellation during a file failure",
     await writeFuseFile(fs, "/a.ppm", bytes);
     const failure = new Error("cancel batch");
     const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "getattr") return () => { controller.abort(failure); throw new FsError("EIO"); };
+        if (key === "lookup") return () => { controller.abort(failure); throw new FsError("EIO"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });

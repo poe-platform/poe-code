@@ -23505,7 +23505,7 @@ const flagsWithoutArgs = new Set([
     "+virtual-pixel", "+gravity", "+sampling-factor", "+dither", "+clone", "+insert", "+swap", "+delete", "+dispose"
 ]);
 
-function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target: string; identify: boolean; verbose: boolean; regardWarnings: boolean; args: (target: string) => string[] } | ImageMagickCliResult)[], void> {
+function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target: string; directory: string | undefined; identify: boolean; verbose: boolean; regardWarnings: boolean; args: (target: string) => string[] } | ImageMagickCliResult)[], void> {
     const listResult = tryHandleMagickListOption(argv);
     if (listResult) return [listResult];
     const optionArgs = argv.slice(0, argv.indexOf("--") < 0 ? argv.length : argv.indexOf("--"));
@@ -23519,7 +23519,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
     if (optionArgs.includes("-version") || optionArgs.includes("--version")) {
         return [{ exitCode: 0, stdout: `Version: ${MAGICK_VERSION}\n`, stderr: "" }];
     }
-    const plans: ({ target: string; identify: boolean; verbose: boolean; regardWarnings: boolean; args: (target: string) => string[] } | ImageMagickCliResult)[] = [];
+    const plans: ({ target: string; directory: string | undefined; identify: boolean; verbose: boolean; regardWarnings: boolean; args: (target: string) => string[] } | ImageMagickCliResult)[] = [];
     let cooperativeWork = 63;
     let identify = false, verbose = false, regardWarnings = false;
     let outFormatExt: string | undefined;
@@ -23570,7 +23570,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
             const colon = baseToken.indexOf(":");
             const prefix = colon > 0 && isInputCoder(baseToken.slice(0, colon)) ? baseToken.slice(0, colon + 1) : "";
             const suffix = t.slice(baseToken.length);
-            plans.push({ target: baseToken.slice(prefix.length), identify, verbose, regardWarnings, args(target) {
+            plans.push({ target: baseToken.slice(prefix.length), directory, identify, verbose, regardWarnings, args(target) {
                 const baseName = target.slice(target.lastIndexOf("/") + 1);
                 const dot = baseName.lastIndexOf(".");
                 const stem = dot < 0 || dot === baseName.length - 1 ? baseName : baseName.slice(0, dot);
@@ -23590,6 +23590,7 @@ function* runMogrifyCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
             if (!files.has(target)) {
                 combined.exitCode = 1;
                 combined.stderr += `mogrify: unable to open image '${target}': No such file or directory\n`;
+                if (plan.directory === undefined) return combined;
                 continue;
             }
             const args = plan.args(target);
@@ -23640,13 +23641,14 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
                 try { exists = (await statFusePath(files.filesystem, resolvePath(files.cwd, name), { signal: active })).type === "file"; }
                 catch (error) {
                     active.throwIfAborted();
-                    if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM"].includes(error.code)) throw error;
+                    if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EISDIR"].includes(error.code)) throw error;
                 }
                 if (!exists) {
                     const stderr = `mogrify: unable to open image '${name}': No such file or directory\n`;
                     if (files.stderr) await writeIdentifyText(files.stderr, stderr, active);
                     combined.exitCode = 1;
                     if (!files.stderr) combined.stderr += stderr;
+                    if (plan.directory === undefined) return combined;
                     continue;
                 }
                 if (plan.verbose) {

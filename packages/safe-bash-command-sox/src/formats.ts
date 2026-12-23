@@ -92,10 +92,11 @@ export function readFormat(
     const chunks = [];
     let count = 0;
     for (const frame of decodeVorbisFrames(track)) {
-      count += frame.channelData[0]!.length;
-      bound(count);
-      if (count > frames) charge(frame.channelData[0]!.length * channels);
-      chunks.push(frame.channelData);
+      // Vorbis overlap windows can extend past the final Ogg granule.
+      const length = Math.min(frame.channelData[0]!.length, frames - count);
+      chunks.push(frame.channelData.map(channel => channel.subarray(0, length)));
+      count += length;
+      if (count === frames) break;
     }
     const channelData = Array.from({ length: channels }, () => new Float64Array(count));
     let offset = 0;

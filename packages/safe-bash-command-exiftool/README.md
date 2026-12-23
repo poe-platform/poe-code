@@ -139,7 +139,7 @@ BMP Windows V3 headers expose `ImageWidth` and absolute `ImageHeight`, including
 
 Binary Netpbm PBM (P4), PGM (P5), and PPM (P6) expose `ImageWidth` and `ImageHeight` from headers, including comments, without decoding pixels. Headers are limited to 64 KiB; Netpbm editing is not supported.
 
-JPEG 2000 (`.jp2` and `.jpeg2000`) exposes `ImageWidth` and `ImageHeight` from the JP2 image header without decoding the codestream; JPEG 2000 editing is not supported.
+JPEG 2000 exposes `ImageWidth` and `ImageHeight` from boxed JP2 headers (`.jp2` and `.jpeg2000`) or raw codestream SIZ headers (`.j2c`, `.j2k`, and `.jpc`), accounting for image origins without decoding pixels. Raw codestreams report `FileType: J2C`, `FileTypeExtension: j2c`, and `MIMEType: image/x-j2c`. JPEG 2000 editing is not supported.
 
 `-XMPToolkit` (SDK: `tags: ["XMPToolkit"]`) reads the toolkit identifier stored in the XMP packet wrapper. `-G1` identifies its group as `XMP-x`; packets without the attribute omit the tag.
 

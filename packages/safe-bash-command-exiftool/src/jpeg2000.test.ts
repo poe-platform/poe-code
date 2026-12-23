@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createExiftoolCommand, type ExiftoolCommandOptions } from "./command.js";
 import { createExiftoolArguments } from "./sdk.js";
-import { inspectJpeg2000 } from "./jpeg2000.js";
+import { inspectJpeg2000, inspectJpeg2000Codestream } from "./jpeg2000.js";
 import { Resources } from "./resources.js";
 
 const signal = new AbortController().signal;
@@ -127,4 +127,99 @@ test("JP2 parsing cost is independent of the codestream and honors parser budget
     assert.throws(() => inspectJpeg2000(fixture, new Resources({ signal, [limit]: usages[0]![kind] - 1 }), true), /budget exceeded/);
   }
   assert.equal(inspectJpeg2000(fixture, new Resources({ signal }), false).some(tag => tag.name === "ImageSize"), false);
+});
+
+// SOC followed by a one-component SIZ marker; no compressed pixels are needed.
+function codestream(width = 64, height = 64, x = 0, y = 0): Uint8Array {
+  const bytes = new Uint8Array(45);
+  bytes.set([0xff, 0x4f, 0xff, 0x51, 0, 41]);
+  const view = new DataView(bytes.buffer);
+  for (const [offset, value] of [[8, width + x], [12, height + y], [16, x], [20, y], [24, width + x], [28, height + y]] as const) {
+    view.setUint32(offset, value);
+  }
+  view.setUint16(40, 1);
+  bytes.set([7, 1, 1], 42);
+  return bytes;
+}
+
+test("raw JPEG 2000 reads selected dimensions and J2C identity by signature", async () => {
+  for (const file of ["chart.j2k", "chart.j2c", "chart.jpc", "chart.bin"]) {
+    const bytes = codestream();
+    assert.deepEqual(await invoke(bytes, file, ["-j", "-ImageWidth", "-ImageHeight"]), {
+      exitCode: 0, stdout: `[{\n  "SourceFile": "${file}",\n  "ImageWidth": 64,\n  "ImageHeight": 64\n}]\n`, stderr: "",
+    });
+    assert.deepEqual(await invoke(bytes, file, ["-s", "-ImageWidth", "-ImageHeight"]), {
+      exitCode: 0, stdout: "ImageWidth                      : 64\nImageHeight                     : 64\n", stderr: "",
+    });
+    assert.deepEqual(await invoke(bytes, file, ["-j", "-FileType", "-FileTypeExtension", "-MIMEType"]), {
+      exitCode: 0, stdout: `[{\n  "SourceFile": "${file}",\n  "FileType": "J2C",\n  "FileTypeExtension": "j2c",\n  "MIMEType": "image/x-j2c"\n}]\n`, stderr: "",
+    });
+  }
+});
+
+test("raw JPEG 2000 subtracts unsigned SIZ origins and preserves SDK selector order", async () => {
+  const bytes = codestream(0x80000001, 0x01020304, 17, 23);
+  const args = createExiftoolArguments({ files: ["offset.j2k"], tags: ["ImageHeight", "ImageWidth"], format: "json" }, { signal }).args;
+  const result = await invoke(bytes, "offset.j2k", args.slice(0, -1));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "offset.j2k", ImageHeight: 16909060, ImageWidth: 2147483649 }]);
+  assert.equal((await invoke(bytes, "offset.j2k", ["-s3", "-ImageSize"])).stdout, "2147483649x16909060\n");
+});
+
+test("raw JPEG 2000 rejects truncated SIZ, invalid lengths and invalid dimensions", async () => {
+  const damaged = Array.from({ length: 45 }, (_, length) => codestream().subarray(0, length));
+  for (const [offset, value] of [[0, 0], [2, 0xff52], [4, 0], [4, 40], [4, 44], [40, 0], [40, 2], [40, 65535]] as const) {
+    const bytes = codestream();
+    new DataView(bytes.buffer).setUint16(offset, value);
+    damaged.push(bytes);
+  }
+  damaged.push(codestream(0, 64), codestream(64, 0), codestream(-1, 64, 1), codestream(64, -1, 0, 1));
+  for (const bytes of damaged) {
+    const result = await invoke(bytes, "invalid.j2k", ["-j", "-ImageWidth"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "[]\n");
+    assert.match(result.stderr, bytes.length ? /JPEG 2000/ : /File is empty/);
+  }
+});
+
+test("raw JPEG 2000 preserves resource admission, cancellation and read-only behavior", async () => {
+  const bytes = codestream(), args = ["-s3", "-ImageWidth", "-ImageHeight"];
+  const result = await invoke(bytes, "chart.j2k", args);
+  assert.equal(result.stdout, "64\n64\n");
+  assert.deepEqual(await invoke(bytes, "chart.j2k", args, { limits: { maxInputBytes: bytes.length, maxOutputBytes: 6 } }), result);
+  for (const limits of [{ maxInputBytes: bytes.length - 1 }, { maxWork: 1 }, { maxDecodedBytes: 1 }, { maxRetainedBytes: 1 }, { maxOutputBytes: 5 }]) {
+    await assert.rejects(invoke(bytes, "chart.j2k", args, { limits }), /exceeded/);
+  }
+  await assert.rejects(invoke(bytes, "chart.j2k", args, undefined, AbortSignal.abort(new Error("cancelled"))), /cancelled/);
+  for (const assignment of ["-ImageWidth=20", "-Title=Changed", "-all="]) {
+    const result = await invoke(bytes, "chart.j2k", [assignment]);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /writer not yet supported/);
+  }
+});
+
+test("raw JPEG 2000 parser admits storage and work independently of compressed pixels", () => {
+  const header = codestream();
+  const bytes = new Uint8Array(100_000);
+  bytes.set(header);
+  const usages = [header, bytes].map(input => {
+    const resources = new Resources({ signal });
+    inspectJpeg2000Codestream(input, resources, true);
+    return resources.usage;
+  });
+  assert.deepEqual(usages[0], usages[1]);
+  for (const [kind, limit] of [["work", "maxWork"], ["decoded", "maxDecodedBytes"], ["retained", "maxRetainedBytes"]] as const) {
+    const amount = usages[0]![kind];
+    assert.equal(inspectJpeg2000Codestream(header, new Resources({ signal, [limit]: amount }), true).length, 5);
+    assert.throws(() => inspectJpeg2000Codestream(header, new Resources({ signal, [limit]: amount - 1 }), true), /budget exceeded/);
+  }
+  const controller = new AbortController();
+  const resources = new Resources({ signal: controller.signal });
+  controller.abort(new Error("cancel parser"));
+  assert.throws(() => inspectJpeg2000Codestream(header, resources, true), /cancel parser/);
+  assert.equal(inspectJpeg2000Codestream(header, new Resources({ signal }), false).some(tag => tag.name === "ImageSize"), false);
+  const embedded = new Uint8Array(header.length + 7);
+  embedded.set(header, 7);
+  assert.deepEqual(inspectJpeg2000Codestream(embedded.subarray(7), new Resources({ signal }), false),
+    inspectJpeg2000Codestream(header, new Resources({ signal }), false));
 });

@@ -34,6 +34,7 @@ export const exiftoolRegistry = Object.freeze({
     DOCX: Object.freeze({ extensions: Object.freeze(["DOCX"]), description: "Office Open XML document", reader: "selected-zip-metadata" }),
     EPUB: Object.freeze({ extensions: Object.freeze(["EPUB"]), description: "Electronic Publication", reader: "selected-zip-metadata" }),
     GIF: Object.freeze({ extensions: Object.freeze(["GIF"]), description: "Graphics Interchange Format", reader: "logical-screen-dimensions" }),
+    J2C: Object.freeze({ extensions: Object.freeze(["J2C", "J2K", "JPC"]), description: "JPEG 2000 (raw codestream)", reader: "siz-header-dimensions" }),
     JPEG2000: Object.freeze({ extensions: Object.freeze(["JP2", "JPEG2000"]), description: "JPEG 2000 (boxed JP2)", reader: "image-header-dimensions" }),
     JPEG: Object.freeze({ extensions: Object.freeze(["JPEG", "JPG"]), description: "Joint Photographic Experts Group", reader: "frame-exif-gps-makernotes-iptc-xmp-icc-thumbnail", writer: "ifd0-exififd-selected-tags" }),
     ODP: Object.freeze({ extensions: Object.freeze(["ODP"]), description: "OpenDocument Presentation", reader: "selected-zip-metadata" }),

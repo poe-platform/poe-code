@@ -1,0 +1,47 @@
+{
+  "input": "[ti:Two lines]\n[ar:Local fixture]\n[00:01.25]Hello world\n[00:03.00]Second line\n",
+  "expected": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "text",
+        "codec_type": "subtitle",
+        "time_base": "1/1000000",
+        "start_pts": 1250000,
+        "start_time": "1.250000",
+        "nb_read_packets": "2"
+      }
+    ],
+    "format": {
+      "format_name": "lrc",
+      "tags": {
+        "title": "Two lines",
+        "artist": "Local fixture"
+      }
+    },
+    "packets": [
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 1250000,
+        "pts_time": "1.250000",
+        "duration": 1750000,
+        "duration_time": "1.750000",
+        "size": "12",
+        "data_hash": "MD5:f0ef7081e1539ac00ef5b761b4fb01b3"
+      },
+      {
+        "codec_type": "subtitle",
+        "stream_index": 0,
+        "pts": 3000000,
+        "pts_time": "3.000000",
+        "duration": -1,
+        "duration_time": "-0.000001",
+        "size": "12",
+        "data_hash": "MD5:079f623a4fb47200feeacaac94e97e70"
+      }
+    ]
+  }
+}

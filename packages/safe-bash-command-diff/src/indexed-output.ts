@@ -35,7 +35,7 @@ export async function renderEd(next: IndexedDocument, count: number, group: Grou
 
 async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, tabsize: number, indent?: () => Promise<void>): Promise<number> {
   const bounds = await document.line(position);
-  let column = 0, pending = "", truncated = false;
+  let column = 0, inputColumn = 0, pending = "";
   outer: for await (const text of documentText(document, bounds.start, bounds.end, utf8)) {
     for (const character of text) {
       if (character === "\n") break outer;
@@ -44,12 +44,13 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
         pending = "";
         await indent?.();
         column = 0;
-        truncated = false;
+        inputColumn = 0;
         continue;
       }
-      if (truncated) continue;
-      const next = character === "\t" ? column + tabsize - column % tabsize : column + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
-      if (next > width) { truncated = true; continue; }
+      // Retain the input cursor beyond the edge so backspaces can return into view.
+      const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+      inputColumn = next;
+      if (next > width || (character === "\b" && next >= column)) continue;
       pending += character === "\t" && expand ? " ".repeat(next - column) : character;
       column = next;
       if (pending.length >= 4096) { await append(encodeBytes(pending, utf8 ? "utf8" : "latin1")); pending = ""; }

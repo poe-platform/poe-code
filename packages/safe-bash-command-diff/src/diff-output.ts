@@ -78,18 +78,19 @@ export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = I
 }
 
 function clipped(line: string, width: number, expand: boolean, tabsize: number, indent = ""): { text: string; column: number } {
-  let column = 0, text = "", truncated = false;
+  let column = 0, inputColumn = 0, text = "";
   for (const character of line) {
     if (character === "\n") break;
     if (character === "\r") {
       text += character + indent;
       column = 0;
-      truncated = false;
+      inputColumn = 0;
       continue;
     }
-    if (truncated) continue;
-    const next = character === "\t" ? column + tabsize - column % tabsize : column + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
-    if (next > width) { truncated = true; continue; }
+    // Retain the input cursor beyond the edge so backspaces can return into view.
+    const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+    inputColumn = next;
+    if (next > width || (character === "\b" && next >= column)) continue;
     text += character === "\t" && expand ? " ".repeat(next - column) : character;
     column = next;
   }

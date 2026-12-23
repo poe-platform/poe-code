@@ -3,7 +3,7 @@ import { encodeWav } from "@poe-code/audio-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
-import reference from "./endian-aliases.json";
+import reference from "./endian-aliases.json" with { type: "json" };
 
 vi.mock("@poe-code/audio-ast", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@poe-code/audio-ast")>();

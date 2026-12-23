@@ -1,3 +1,4 @@
+import { isDcmBytes, readDcmFromSource } from "./dcm-input.js";
 import { isXcfBytes, readXcfFromSource } from "./xcf-input.js";
 import { isJbigBytes, readJbigHeader } from "./jbig-input.js";
 import { readPixMetadata } from "./pix-input.js";
@@ -125,7 +126,8 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!(borrowed instanceof Uint8Array)||borrowed.length!==length)throw new Error("Truncated image metadata source");
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
- if(options?.format === "sf3" || isSf3Bytes(prefix))metadata=readSf3Metadata(prefix,source.size);
+ if(options?.format === "dcm" || isDcmBytes(prefix))metadata=(await readDcmFromSource(source,signal,options)).metadata;
+ else if(options?.format === "sf3" || isSf3Bytes(prefix))metadata=readSf3Metadata(prefix,source.size);
  else if(isXcfBytes(prefix))metadata=(await readXcfFromSource(source,signal,options)).metadata;
  else if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
  else if(isSunBytes(prefix))metadata=(await readSunFromSource(source,signal,options)).metadata;

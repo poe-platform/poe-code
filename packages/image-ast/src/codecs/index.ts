@@ -1,3 +1,4 @@
+import { isDcmBytes, readDcmHeader, decodeDcmImage } from "./dcm-input.js";
 import { isXcfBytes, readXcfHeader, decodeXcfImage } from "./xcf-input.js";
 import { isJbigBytes, readJbigHeader, decodeJbigImage } from "./jbig-input.js";
 import { readPixMetadata, decodePixImage } from "./pix-input.js";
@@ -115,6 +116,7 @@ import {
 
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
+  if (isDcmBytes(bytes)) return "dcm";
   if (isXcfBytes(bytes)) return "xcf";
   if (isSf3Bytes(bytes)) return "sf3";
   if (isMatBytes(bytes)) return "mat";
@@ -263,6 +265,7 @@ export function readImageMetadata(
       meta = readTgaMetadata(bytes);
       break;
     case "palm": meta = readPalmHeader(bytes).metadata; break;
+    case "dcm": meta = readDcmHeader(bytes, options).metadata; break;
     case "wbmp": meta = readWbmpHeader(bytes).metadata; break;
     case "xbm": meta = readXbmImage(bytes, options, true); break;
     case "xpm": meta = readXpmImage(bytes, options, true); break;
@@ -546,6 +549,7 @@ export function decodeImage(
       decoded = decodeTgaImage(bytes, options);
       break;
     case "palm": decoded = decodePalmImage(bytes, options); break;
+    case "dcm": decoded = decodeDcmImage(bytes, options); break;
     case "wbmp": decoded = decodeWbmpImage(bytes, options); break;
     case "xbm": decoded = readXbmImage(bytes, options); break;
     case "xpm": decoded = readXpmImage(bytes, options); break;

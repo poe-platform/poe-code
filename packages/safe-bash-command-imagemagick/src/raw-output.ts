@@ -3,6 +3,7 @@ import { encodeMatImageSteps, encodeMatFromStorage } from "./mat-output.js";
 import { encodeRgfImageSteps, encodeRgfFromStorage } from "./rgf-output.js";
 import { encodePictImageSteps, encodePictFromStorage } from "./pict-output.js";
 import { encodeAvsImageSteps, encodeAvsFromStorage } from "./avs-output.js";
+import { encodeBayerImageSteps, encodeBayerFromStorage } from "./bayer-output.js";
 import { encodePcdImageSteps, encodePcdFromStorage } from "./pcd-output.js";
 import { encodeDpxImageSteps, encodeDpxFromStorage } from "./dpx-output.js";
 import { mpcHeader, mpcPixels, mpcStoredPixels } from "./mpc.js";
@@ -26,7 +27,7 @@ export type RawImage = RgbaImage & { [magickInput]?: MagickFormatContext; rawFra
 export type StoredRawImage = StoredRgbaImage & { [magickInput]?: MagickFormatContext; rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "bayer" | "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; sgiRle?: boolean; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 export function pngSourceOptions(image: Pick<RgbaImage, "properties">, options: OutputEncodeOptions): OutputEncodeOptions {
@@ -135,6 +136,7 @@ function* encodeAaiImageSteps(image: RawImage): Generator<void, Uint8Array> {
 }
 
 export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.format === "bayer") return { data: yield* encodeBayerImageSteps(image, options), format: "raw", channels: 1 };
     if (options.format === "dds") return { data: yield* encodeDdsImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
     if (options.format === "cip") return { data: yield* encodeCipImageSteps(image, options), format: "raw", channels: 1 };
     if (options.format === "rgf") return { data: yield* encodeRgfImageSteps(image), format: "raw", channels: 1 };
@@ -212,6 +214,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data: next.value, format: "raw", channels: 1 };
     }
     const format = options.format;
+    if (format === "bayer") {
+        const steps = encodeBayerImageSteps(image, options);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: 1 };
+    }
     if (format === "rgf") {
         const steps = encodeRgfImageSteps(image);
         let next = steps.next();
@@ -572,6 +580,11 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
     if (options.format === "brf") {
         let size = 0;
         for await (const chunk of encodeBrfFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
+        return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
+    }
+    if (options.format === "bayer") {
+        let size = 0;
+        for await (const chunk of encodeBayerFromStorage(image, storage, signal, options)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
     }
     if (options.format === "avs") {

@@ -227,6 +227,12 @@ AVS input and output (`image.avs` or `avs:image`) use big-endian dimensions foll
 8-bit alpha, red, green and blue samples, preserving transparent pixel colors.
 Conversion and identification read concatenated frames with bounded retained reads.
 
+BAYER output (`BAYER:image` or `.bayer`) writes one unsigned 8-bit or 16-bit sample
+per pixel in repeating red/green, green/blue rows. Select the sample depth with
+`-depth 8` or `-depth 16`; `-endian MSB` selects big-endian 16-bit samples.
+BAYERA uses the same mosaic and omits alpha. Raw files need their original
+dimensions and depth when read by ImageMagick; BAYER input decoding is not supported here.
+
 MATLAB output (`image.mat` or `mat:image`) writes MATLAB 5.0 arrays with
 8-bit column-major grayscale or RGB samples. Alpha is omitted. Retained
 conversions transpose bounded tiles in virtual scratch storage.

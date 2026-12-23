@@ -9086,6 +9086,9 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "pict";
     case "avs":
       return "avs";
+    case "bayer":
+    case "bayera":
+      return "bayer";
     case "mtv":
       return "mtv";
     case "hrz":

@@ -16,14 +16,14 @@ export function virtualPath(cwd: string, input: string, resources: Resources): s
 }
 
 /** Filename substitutions only; no tag expressions or host path access. */
-export function outputPath(format: string, file: string, copy: number, resources: Resources, sequence = { file: 0, directory: 0 }, tagName?: string): { path: string; numbered: boolean } {
+export function outputPath(format: string, file: string, copy: number, resources: Resources, sequence = { file: 0, directory: 0 }, tagName?: string, extension = "txt"): { path: string; numbered: boolean } {
   resources.admit("work", format.length + file.length);
   resources.admit("retained", (format.length + file.length) * 4);
   const slash = file.lastIndexOf("/");
   const directory = file.slice(0, slash + 1);
   const name = file.slice(slash + 1);
   const dot = name.lastIndexOf(".");
-  const values: Readonly<Record<string, string>> = { d: directory, D: directory.slice(0, -1), f: dot < 0 ? name : name.slice(0, dot), F: name, e: dot < 0 ? "" : name.slice(dot + 1), E: dot < 0 ? "" : name.slice(dot), ...(tagName === undefined ? {} : { t: tagName, s: "txt" }) };
+  const values: Readonly<Record<string, string>> = { d: directory, D: directory.slice(0, -1), f: dot < 0 ? name : name.slice(0, dot), F: name, e: dot < 0 ? "" : name.slice(dot + 1), E: dot < 0 ? "" : name.slice(dot), ...(tagName === undefined ? {} : { t: tagName, s: extension }) };
   let path = "", numbered = false;
   for (let index = 0; index < format.length; index++) {
     resources.admit("work", 1);

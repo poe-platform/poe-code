@@ -13,6 +13,7 @@ export interface MetadataSource {
 }
 export interface Invocation {
   readonly echo: EchoMessage[];
+  readonly tagExtensionFilters: { extension: string; include: boolean }[];
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   errorFile?: { file: string; overwrite: boolean };
@@ -52,7 +53,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { echo, alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { echo, tagExtensionFilters: [], alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, php: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -90,6 +91,11 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       if (result.sourceFile !== undefined) throw new Error("Repeated -srcfile options are not yet supported");
       result.sourceFile = value();
       if (!result.sourceFile || result.sourceFile === "-") throw new Error("-srcfile requires an explicit VFS file");
+      continue;
+    }
+    if (option === "-wext" || option === "--wext") {
+      const extension = value();
+      result.tagExtensionFilters.push({ extension: (extension.startsWith(".") ? extension.slice(1) : extension).toLowerCase(), include: option === "-wext" });
       continue;
     }
     if (["-ext", "-extension", "--ext", "--extension"].includes(option)) {
@@ -252,7 +258,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
-  if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires plain text extraction from explicit files");
+  if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires text or binary extraction from explicit files");
   if (result.textOut !== undefined && (writing || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.files.includes("-"))) throw new Error("-w currently requires plain text extraction from explicit files");
   if (result.diff !== undefined) {
     if (writing || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.long || result.tagIds !== undefined || result.groupFamily === 4) throw new Error("Diff requires plain text extraction");

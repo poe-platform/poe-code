@@ -1,3 +1,4 @@
+import { tagOutputExtension } from "./tag-output.js";
 import { renderDiff } from "./diff.js";
 import { importRecords } from "./imports.js";
 import { matchesTag } from "./selectors.js";
@@ -638,7 +639,9 @@ Limits:
             let fileErrors = false;
             for (const tag of chosen) {
               await yieldTurn(context.signal);
-              const destination = outputPath(invocation.tagOut.format, file, 0, resources, undefined, tag.name).path;
+              const extension = tagOutputExtension(tag, invocation.tagExtensionFilters, resources);
+              if (extension === undefined) continue;
+              const destination = outputPath(invocation.tagOut.format, file, 0, resources, undefined, tag.name, extension).path;
               const path = virtualPath(context.cwd, destination, resources);
               if (inputPaths.has(path)) {
                 fileErrors = true;
@@ -656,14 +659,18 @@ Limits:
               if (original && original.type !== "file") throw new Error("Only regular VFS output files are admitted");
               resources.admit("work", (tag.name.length + tag.value.length) * 4);
               resources.admit("retained", (tag.name.length + tag.value.length) * 8 + 256);
-              const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, { ...resources.limits, signal: context.signal, quoteScalars: invocation.quoteScalars });
-              const text = textTagGroup(tag, invocation) + textTagId(tag, invocation, resources) + textTagLabel(tag.name, invocation, resources, tag.group) + value + "\n";
-              const length = latinOutput ? text.length : shellValueByteLength(text);
+              const raw = invocation.binary && (tag.binary || !invocation.latin && tag.chunkType === "iTXt");
+              let text = tag.value;
+              if (!invocation.binary) {
+                const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, { ...resources.limits, signal: context.signal, quoteScalars: invocation.quoteScalars });
+                text = textTagGroup(tag, invocation) + textTagId(tag, invocation, resources) + textTagLabel(tag.name, invocation, resources, tag.group) + value + "\n";
+              }
+              const length = raw ? tag.raw.length : latinOutput ? text.length : shellValueByteLength(text);
               const previousSize = original && invocation.tagOut.mode === "append" ? Number(original.size) : 0;
               resources.admit("output", previousSize + length);
               resources.admit("work", previousSize + length * 2);
               resources.admit("retained", previousSize + length * 2);
-              const bytes = latinOutput ? encodeLatin(text, resources) : new TextEncoder().encode(text);
+              const bytes = raw ? tag.raw : latinOutput ? encodeLatin(text, resources) : new TextEncoder().encode(text);
               let contents = bytes;
               if (original && invocation.tagOut.mode === "append") {
                 const previous = await acquire(destination);

@@ -92,7 +92,11 @@ export function readFormat(
     )
       throw new Error("Audio sample limit exceeded");
   };
-  const frames = Math.round((track.duration * sampleRate) / track.timescale);
+  // AIFF COMM may contain SoX's nonseekable length placeholder. The parser
+  // decodes complete SSND frames, so budget that payload rather than COMM.
+  const frames = format.id === "aiff" && description.codecName.startsWith("pcm_")
+    ? track.samples.reduce((frames, sample) => frames + sample.duration, 0)
+    : Math.round((track.duration * sampleRate) / track.timescale);
   bound(frames);
   charge(frames * channels);
   // Decode scratch includes the native sample representation and its copied

@@ -1,0 +1,122 @@
+[
+  {
+    "name": "paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.mark {font-family:Arial;}</style></head><body><p class=\"mark\">Before Target After.</p></body></html>",
+    "inputSHA256": "ac9fa706015dd209ded01ae648b92188890c2abe1897b5132bebcd96370ee43f",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Arial\">Before Target After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "font": "LiberationSans"
+      }
+    ]
+  },
+  {
+    "name": "span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {font-family:Courier New;}</style></head><body><p>Before <span class=\"mark\">Target</span> After.</p></body></html>",
+    "inputSHA256": "74d76e06f1d8146c03687416dcee011e23dce37d6812334b40cf82b59983ca25",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"font-family:Courier New\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "Target",
+        "font": "LiberationMono"
+      },
+      {
+        "text": " After.",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.mark {font-family:Courier New;}</style></head><body><p class=\"mark\">Before <span style=\"font-family:Arial\">Target</span> After.</p></body></html>",
+    "inputSHA256": "b05da4ccb283fc1d267c3c18a3e5429dfae69efd821ed86b1e3898e294e956bd",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Courier New\">Before <span style=\"font-family:Arial\">Target</span> After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "font": "LiberationMono"
+      },
+      {
+        "text": "Target",
+        "font": "LiberationSans"
+      },
+      {
+        "text": " After.",
+        "font": "LiberationMono"
+      }
+    ]
+  },
+  {
+    "name": "inline-override",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.mark {font-family:Courier New;}</style></head><body><p class=\"mark\" style=\"font-family:Arial\">Before Target After.</p></body></html>",
+    "inputSHA256": "dac63dca091d682b5496956d5555be9b19e0878eda7e50c6aeb0065e3f73433b",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Arial\">Before Target After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "font": "LiberationSans"
+      }
+    ]
+  },
+  {
+    "name": "unmatched",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.mark {font-family:Arial;}</style></head><body><p class=\"other\">Before Target After.</p></body></html>",
+    "inputSHA256": "199c8a878bb31a479e8d8c670629cb44d606ec40e3e8afa5f1be6a6f07d063bf",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "last-declaration",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.mark {font-family:Arial;font-family:Courier New;}</style></head><body><p class=\"mark\">Before Target After.</p></body></html>",
+    "inputSHA256": "f1f07c0b547e6cb1e872c86addc810f9225e335fe895689a55c3cb9fdfad0b67",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Courier New\">Before Target After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "font": "LiberationMono"
+      }
+    ]
+  },
+  {
+    "name": "cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.mark {font-family:Courier New;}</style></head><body><table border=\"0\"><tr><td>Before <span class=\"mark\">Target</span> After.</td></tr></table></body></html>",
+    "inputSHA256": "6b883b92b7ed540ef11a8f7d5a1ab34da9e3f6c67e9dea965f80769aca14acd5",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before <span style=\"font-family:Courier New\">Target</span> After.</td></tr></table></body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "Target",
+        "font": "LiberationMono"
+      },
+      {
+        "text": " After.",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "explicit-serif",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.mark {font-family:Times New Roman;}</style></head><body><p class=\"mark\">Before Target After.</p></body></html>",
+    "inputSHA256": "454f09a5db59d508a0577447ebdcf25384ab18ff9935627a8b161d238528f921",
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-family:Times New Roman\">Before Target After.</p></body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "font": "LiberationSerif"
+      }
+    ]
+  }
+]

@@ -178,6 +178,28 @@ function cssDecoration(values: CssNode[]): Pick<InlineStyle, "underline" | "stri
   return result;
 }
 
+function cssFontFamily(values: CssNode[]): Pick<InlineStyle, "fontFamily"> | undefined {
+  const families: string[] = [];
+  let name: string[] = [];
+  for (const part of values) {
+    if (part.type === "Identifier") name.push(ident.decode(part.name));
+    else if (part.type === "String" && !name.length) name.push(part.value);
+    else if (part.type === "Operator" && part.value === "," && name.length) {
+      families.push(name.join(" ")); name = [];
+    } else return;
+  }
+  if (!name.length) return;
+  families.push(name.join(" "));
+  for (const family of families) {
+    const generic = family.toLowerCase();
+    try {
+      return {fontFamily: generic === "serif" ? "Times-Roman" : generic === "sans-serif" ? "Helvetica" :
+        generic === "monospace" ? "Courier" : docxRunFont(family)};
+    } catch { /* Try the next author fallback without accessing host fonts. */ }
+  }
+  return {};
+}
+
 function inlineStyle(style: string, inherited: InlineStyle, tag: string): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
   const result = { ...inherited }, important = new Set<string>();
@@ -188,25 +210,9 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
     if (important.has(property) && !declaration.important) return;
     const values = declaration.value.children.toArray(), value = values[0];
     if (property === "font-family") {
-      const families: string[] = [];
-      let name: string[] = [];
-      for (const part of values) {
-        if (part.type === "Identifier") name.push(ident.decode(part.name));
-        else if (part.type === "String" && !name.length) name.push(part.value);
-        else if (part.type === "Operator" && part.value === "," && name.length) {
-          families.push(name.join(" ")); name = [];
-        } else return;
-      }
-      if (!name.length) return;
-      families.push(name.join(" "));
-      for (const family of families) {
-        const generic = family.toLowerCase();
-        try {
-          result.fontFamily = generic === "serif" ? "Times-Roman" : generic === "sans-serif" ? "Helvetica" :
-            generic === "monospace" ? "Courier" : docxRunFont(family);
-          break;
-        } catch { /* Try the next author fallback without accessing host fonts. */ }
-      }
+      const fontFamily = cssFontFamily(values);
+      if (!fontFamily) return;
+      Object.assign(result, fontFamily);
       if (declaration.important) important.add(property);
       return;
     }
@@ -381,6 +387,11 @@ function htmlStyles(document: Node) {
           const property = ident.decode(declaration.property).toLowerCase();
           // Writer applies the last valid stylesheet declaration, including after !important.
           const style = styles.get(key) ?? {};
+          if (property === "font-family" && !id && !body) {
+            const fontFamily = cssFontFamily(declaration.value.children.toArray());
+            if (fontFamily) styles.set(key, {...style, ...fontFamily});
+            return;
+          }
           if (property === "text-decoration" && !id && !body) {
             const decoration = cssDecoration(declaration.value.children.toArray());
             if (decoration) styles.set(key, {...style, ...decoration});

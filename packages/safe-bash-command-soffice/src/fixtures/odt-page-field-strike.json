@@ -1,0 +1,1866 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 actual WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Direct PDF and reference RTF reread: nonspace glyph midpoint strike coverage only; independent font and story geometry are excluded.",
+  "cases": [
+    {
+      "name": "odt-story-field-effects-strike-span-field",
+      "inputBase64": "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",
+      "inputSHA256": "0f2ca27c0e1cf4312ea9cc347cfd29bb031dbedc9d4c7c32dc33b5ff9b019295",
+      "field": "PAGE",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "1801b39789d186a352f26fe750627358d02d7fcce901d296ce85742ed184f46a",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[2]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[2]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-field-effects-strike-span-literal",
+      "inputBase64": "UEsDBBQAAAAAAMYJk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAxgmTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAMYJk10L3JW69gEAAD4HAAAKAAAAc3R5bGVzLnhtbM1VTY+bMBD9K8h3h1DtqhUiSCtVqz1Wu71VPThgwJLtsWzThv76GmwIX9Gm0h56weR5Zt4bvzHJoKpYQdMSilZQabGxHacmugguTVrBCbVapkAMM6kkgprUFikoKseE1EdeDMcV4AKEIpadOU2TwxGFMp7j3lJB0Sx/0HRv+hA8z7b0Yu9N7mN9blDxi2rDQJ5QcviE8iyg/pDyzHMNz8i/98VP6M2C7r5pOFMU8IoIxrsTUkSTWhPVoDG7p8RKOzHaMnfyFbhjd0aMGU+aEY4m2LA/jiBJlEVRnGfxTMJtPc+M8vKtB9Z6evabUmYoZ5Ji22ho6wYHPwxwVqKbUbZTfRCTdU/7b1pfqaH2I7VKkHsi4pWh4SdpLQg3xwVeOq1ITTEnHbR2oVmJBO3ErGwddn6z0jYn9OXwyCSa0IayurG9rwEVRNdMYk4rhx4Pnx+XuAW1B2tfZbtxBus6uu7Eo9qGkpJqvPAkYBWAdcuyB+GKTWIf+iHckiTH5XDucYTiH8I7HMaadEkQb7y5er81O2wIYqYS0wgEsK+0uvJElkRP92E+Btsh8a3m2fC9UdGwDDt48wHJX76+/vCBRhG5jZ1d7jzJ4iky//lulr9meTSs89ToqXJdBkStnFx6eF8Tz9//myZG2fHG0OtMrKyP9/8l879QSwMEFAAAAAgAxgmTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAxgmTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAxgmTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAxgmTXQvclbr2AQAAPgcAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACADGCZNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAHXAwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAMIEAAAAAA==",
+      "inputSHA256": "563622bdf90d7af742c1a4b2152dcd1218640273ba906bcf0d73e898385ba2d1",
+      "field": "",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "892044d4972cb5e0889a0c5bed281d6cdba57cce359def96d42e6dd1feb66367",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-field-effects-strike-paragraph-field",
+      "inputBase64": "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",
+      "inputSHA256": "ef83e5d354711d772f439fcd672fc889a81c66bf4a410b37d9a4c4934593cb2c",
+      "field": "PAGE",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "095756eebbf8c7a78607bdab1622f58526c99c6185ae0fc0dc6f13aa5d876066",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[2]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "text": "FTR[2]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[3]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-field-effects-strike-paragraph-literal",
+      "inputBase64": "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",
+      "inputSHA256": "c83843634a41910ca349f87ae73cbf1d14f38bc869014cc10e037f3b48db468d",
+      "field": "",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "97c24fb5b4a18b91cec8061d2f01337776900220750a959eed5cab07ddf42bd8",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-field-effects-default-span-field",
+      "inputBase64": "UEsDBBQAAAAAAMYJk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAxgmTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAMYJk12X/Yka9QEAAE8HAAAKAAAAc3R5bGVzLnhtbN1Vy27bMBD8FYF3WVbQoI0gEQhQBD0WSW9FD7S0sgjwBZJq7X59SZGS9XAQF+0pF8se7s4sh0O5lG1LaygaWfcchE2NPTMwyYkzYYpWVqjXopDEUFMIwsEUti6kAjE2FKHyZFjayrSWXBFLDwyKfLdHkSZo3EoVJ5r1DzPd2j4Uz7stnOytzb429MYpfoI2VIoK5bs7hMuIBpNwGbSGzyR89+QVerFSn79qeQAU8ZZwys4VUkSToyaqQ2O3l0yVdsNoS53zrXS2u4MYOx41JQxNsKG/nUCeK4uSDJfZbITX53miwJoXD6zn8eqvjvJ3/M9gwP4bf7byN/4kvZXcxapOl8YrcoSUkbPs7WIcxXN0pWbl8rDyiza2q9Cn3T0VaEI7oMfOepsjyok+UpEyaB263328X+JWqmuwDizbhYO0bkeXlWyctgPSgE4XdkesldK6x3IP3JFNw37wmdiK5PtlVq5pRPL/ojuYsRZdCmSbs7mc/faw4wInZqKYIhBBz7S6gUQ0RDdjHucx2IYkbBWXw/VXyfAYVtLNfcZfPj9/D4VGEbGtnd21kdBri54fQMdyYFDbYegK1b3W7gWE8MNDma3rcYS8FP7xpmy4gjgZnvPW5LF1No38qygsQ3CbC0/f3o8L476zTaQuqVyFL7v+t4n/AFBLAwQUAAAACADGCZNdqvDCPLgAAAC+AQAAFQAAAE1FVEEtSU5GL21hbmlmZXN0LnhtbJWRwQ6CMAyGX4X0DlNPZmFw8wn0AZZRdMnWLawYeXuBRMQYE7ytWf/va9OyfniX3bFLNpCCfbGDDMmExtJVweV8yo9QV6XXZFtMLF+PbIxRWkoFfUcy6GSTJO0xSTYyRKQmmN4jsfzsl7NoqVb+A6xsrXWYj+luePe2vXN51HxTIFYIj43VOQ8RFegYnTWaR6S4U1PMcxXrcQrGB4PYrjKBeMqNa/yQTkQxff9BTTw4TBuh4usI1RNQSwECFAMUAAAAAADGCZNdXsYyDCcAAAAnAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAACADGCZNdeYxaIEMBAACyAwAACwAAAAAAAAAAAAAAgAFNAAAAY29udGVudC54bWxQSwECFAMUAAAACADGCZNdl/2JGvUBAABPBwAACgAAAAAAAAAAAAAAgAG5AQAAc3R5bGVzLnhtbFBLAQIUAxQAAAAIAMYJk12q8MI8uAAAAL4BAAAVAAAAAAAAAAAAAACAAdYDAABNRVRBLUlORi9tYW5pZmVzdC54bWxQSwUGAAAAAAQABADqAAAAwQQAAAAA",
+      "inputSHA256": "cc86d6fb2c5e542b8203f53dcbea8c182fd3c9b245c5bc58bc0d1804fc085fbc",
+      "field": "PAGE",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "4a57aa3f2abba37d3ade9c641064cfd54603a2db4105f6895507360cd14434bc",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[2]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[2]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-field-effects-default-span-literal",
+      "inputBase64": "UEsDBBQAAAAAAMYJk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAxgmTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAMYJk13AjAmW2QEAAM0GAAAKAAAAc3R5bGVzLnhtbM1VyW7bMBD9FYF3WlbRoIEgETBQBD0WSW5BDrREWgS4gaRbu18fiqRkLQ7iIj30YtpvZt682eBKUcoaUraqOQoiHbTuzInNToJLW1JVg6ORpcKW2VJiQWzpmlJpIoeAMnqeLIdUwUYJjR3bc1IWmy1INDHHrVRJ0SQ+aLo1PDhPox05uVuDe98Ym1T8IsYyJWtQbL4AVCU0NglVMVf4zOL3nrwGT06Z80+j9gQknGLB+LkGGht8MFh3YIjuU0JtvBjjmO88Vb7tfhBDxM4wzMEIW/bHJygK7UCWoyqfSHhfzwMjvH3qgaWePvu7Uv6O/5FY4j7Hny/6m37io1PCr1UD543X+EAgx2d1dDM5WhTgis+iy8Hym7Wuq8H95o5JMKIdYYfO9W1OqMDmwCTkhHp0u/l2N8ed0tdgE1nWhr1yvqKLJR/UdgS3xMBZuxNGlXL+mdcgPNko9mu/E+skxXa+K9dyJPJ/kjc0Y5l0niBfzeYy+/Wwk0FgO1KMK5DAnmlxgVi22LTDPk7XYL0ksVRUhfPXWXiCBa7uGf34/vgSHa3Gcu07uTVUVPnoiV4/jIoXhLLwTkOzHfVVJkQvJjmf4W1FPDz/N0UMsvPVQC87sRh9fv1PC70BUEsDBBQAAAAIAMYJk12q8MI8uAAAAL4BAAAVAAAATUVUQS1JTkYvbWFuaWZlc3QueG1slZHBDoIwDIZfhfQOU09mYXDzCfQBllF0ydYtrBh5e4FExBgTvK1Z/+9r07J+eJfdsUs2kIJ9sYMMyYTG0lXB5XzKj1BXpddkW0wsX49sjFFaSgV9RzLoZJMk7TFJNjJEpCaY3iOx/OyXs2ipVv4DrGytdZiP6W5497a9c3nUfFMgVgiPjdU5DxEV6BidNZpHpLhTU8xzFetxCsYHg9iuMoF4yo1r/JBORDF9/0FNPDhMG6Hi6wjVE1BLAQIUAxQAAAAAAMYJk11exjIMJwAAACcAAAAIAAAAAAAAAAAAAACAAQAAAABtaW1ldHlwZVBLAQIUAxQAAAAIAMYJk115jFogQwEAALIDAAALAAAAAAAAAAAAAACAAU0AAABjb250ZW50LnhtbFBLAQIUAxQAAAAIAMYJk13AjAmW2QEAAM0GAAAKAAAAAAAAAAAAAACAAbkBAABzdHlsZXMueG1sUEsBAhQDFAAAAAgAxgmTXarwwjy4AAAAvgEAABUAAAAAAAAAAAAAAIABugMAAE1FVEEtSU5GL21hbmlmZXN0LnhtbFBLBQYAAAAABAAEAOoAAAClBAAAAAA=",
+      "inputSHA256": "27656f82fb8c763c2d5db0d166aba8fea704fc42030df9c4cd7be005da40b3fa",
+      "field": "",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "ecb65d4e1dc51ecdca23680d967186bd14d0544848c155afaf94045706a72af6",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "HDR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-strike-span-field",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk12NYbkB8wEAAJ0GAAAKAAAAc3R5bGVzLnhtbK1VTY+bMBD9K8h3h1B11S4CpL3sudrtrerBAQOWbI9lmzb019cGQ/iKmkp7icPzzHvPM2PIoK5ZSdMKyk5QabGxPacmugouTVpDjjotUyCGmVQSQU1qyxQUlVNCOkZeDcc14BKEIpZdOE2T0xkFmlHjUargaJE/eHo0fQheZlt6tY8m+9gxN7j4RbVhIHOUnD6hIgvoWKQiG7WG32j878lz9G5B9980XCgKeE0E432OFNGk0US1aMr2klhpZ0Zb5ipfgyu7a8SU8aIZ4WiGDfvjBJJEWRTFRRYvLNz388oor949sPXj1e9aWaCcSYptq6FrWhz6YYCzCt2Nsr3yQUw2Xvb/vL5RQ+1HepUgj0zEm4aGR9JZEG6OS7zutCINxZz00NmVZyUSdBCzaeuw85tVts3R19MTk2hGW8qa1vq+BlQQ3TCJOa0dej59eVrjFtQRrEeW/cYFrDvRbSee3LaUVFTjVU8CVgNYt6zPIBzZbPazH8K9SHJeD+eRRiD/EN2hGFvRtUC8682t9/tmhw1BzEwxj0AAPdPmyhNZET3fh+UY7IdkdFdkw/tGRcMy7ODdC6R4/f72Yww0ish97OJyT4Reu4RO2uL5OYu3WEA8W/Hzn8zjVSyiYV2mRi+1O8NEvyn8/Lio163km8rGxx+h4i9QSwMEFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAgAqTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAgAqTXY1huQHzAQAAnQYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACACACpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAHUAwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAL8EAAAAAA==",
+      "inputSHA256": "01959dd86d116ad50736549497c2a0508540473f2704b1cac554fbf63dc85484",
+      "field": "NUMPAGES",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "1a10f33fa62614de5272c00681789840be1737cb6df2acff5ec61473ac2194f9",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "format": "rtf",
+          "pdfSHA256": "3c381118f61248d7720139c77b63bede0e1e1ee381240dbf6a7f1ad7e03c17a1",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-strike-span-literal",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk11QLPvL6QEAAHkGAAAKAAAAc3R5bGVzLnhtbK1VTY+bMBD9K8h3h9B21QoB0l72XO32VvXggAFLtseyTRv662tjh/CRaFNpLxieZ+Y95o2hgLZlNc0bqAdBpcXGjpya5Cy4NHkLJRq0zIEYZnJJBDW5rXNQVF4S8hB5Nhy3gGsQilh24jTPDkcUywSOR0tFRYv8SdOj6VPwMtvSs3002ceG3KjiN9WGgSxRdviEqiKioUlVEbimaxLuffESvVnQ43cNJ4oi3hLB+FgiRTTpNFE9umR7Sqy0E6Mtc51vwbXdGXHJeNaMcDTDhv11BFmmLErSqkgXEu7reWGUN28e2Orx7HelLFDOJMW21zB0PY5+GOCsQXej7Kh8EJOdp/0/ra/UUPuRWiXIWyLSjaHxkQwWhJvjGq+dVqSjmJMRBrvSrESGbsRsbJ12/rDG9iX6dnhiEs1oT1nXW+9rRAXRHZOY09ahx8PXpzVuQd2Cdaiy3ziBdW903UkvantKGqrxypOItQDWLet3EK7YLPaLH8I9SXZcD+ctjlj8Q3inZmxJ1wTpzpur93uz44YgZi4xj0AEfaXNkSeyIXo+D8sx2A9JUFcV0/dGJdMy7eDdB6R6+fH6MwQaReQ+dnG4q89FOkdWv97NCsesSqZ1mZo8t05fRNSmqfPjohfXdm66lt7+wVT/AFBLAwQUAAAACACACpNdqvDCPLgAAAC+AQAAFQAAAE1FVEEtSU5GL21hbmlmZXN0LnhtbJWRwQ6CMAyGX4X0DlNPZmFw8wn0AZZRdMnWLawYeXuBRMQYE7ytWf/va9OyfniX3bFLNpCCfbGDDMmExtJVweV8yo9QV6XXZFtMLF+PbIxRWkoFfUcy6GSTJO0xSTYyRKQmmN4jsfzsl7NoqVb+A6xsrXWYj+luePe2vXN51HxTIFYIj43VOQ8RFegYnTWaR6S4U1PMcxXrcQrGB4PYrjKBeMqNa/yQTkQxff9BTTw4TBuh4usI1RNQSwECFAMUAAAAAACACpNdXsYyDCcAAAAnAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAACACACpNdeYxaIEMBAACyAwAACwAAAAAAAAAAAAAAgAFNAAAAY29udGVudC54bWxQSwECFAMUAAAACACACpNdUCz7y+kBAAB5BgAACgAAAAAAAAAAAAAAgAG5AQAAc3R5bGVzLnhtbFBLAQIUAxQAAAAIAIAKk12q8MI8uAAAAL4BAAAVAAAAAAAAAAAAAACAAcoDAABNRVRBLUlORi9tYW5pZmVzdC54bWxQSwUGAAAAAAQABADqAAAAtQQAAAAA",
+      "inputSHA256": "ac81e79840a218653441b289f372168ec0c4df98dffdf247edd3f84ab1aa2eb3",
+      "field": "",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "dd4d27fad4d4ef4acc5683e9775c58683f0004aac226a67d6a0386e11b10c93f",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "format": "rtf",
+          "pdfSHA256": "03df58654db5f6a0f1f3e4ae4a456068a0c9aca7df9036a618c0e25c19d178d2",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-default-span-field",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk101VD2A1QEAACwGAAAKAAAAc3R5bGVzLnhtbK1VTW/jIBT8KxZ34ni1VbeWjdRLz1Xb22oPxIYYiS8BbpP++gWDHX+k2qx2LyEe3psZDw+5UpSyhpStanpBpIPWnTmx2UlwaUuqatAbWSpsmS0lFsSWrimVJnJsKGPlyXJIFWyU0NixAydlsduDRBM1bqVKjmb9g6db24fiebcjJ3drc6iNvcnFOzGWKVmDYvcNoCqhMSRURa3hN4v/A3kNXp0y52ejDgQknGLB+LkGGht8NFh3YOwOklAbb8Y45pOnysfuD2LseDQMczDBln16gaLQDmQ5qvKZha/9PDHC29cArP0E9S+t/B3/C7HE/Rt/vso3PeLeKeHHqoHL4DU+EsjxWfVuYUeLAlypWaU87Hyw1nU1+LG7YxJMaEfYsXMh5oQKbI5MQk6oR/e7+7sl7pS+BpvIst04KOff6LKTj247glti4CLuhFGlnF+W7yA82WT2e5iJrUixX87KNY1E/l90hzDWokuBfHM2l7PfHnbaENhOFNMIJDAwrW4gli027TiP8zHYDkl0h6rh+utsWIYduLnP6Ont5WcstBrLbe3sro2EQbtRvXTo4aHK11hCAhv69UfmeMtQNqzz1uyR+ncY6VfBT4+zvC6Rr5LNr38T0G9QSwMEFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAgAqTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAgAqTXTVUPYDVAQAALAYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACACACpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAG2AwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAKEEAAAAAA==",
+      "inputSHA256": "d400338fc5a062a98ae2e18358622fb466fbcf9a6e6fae331161f89f40263bfa",
+      "field": "NUMPAGES",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "b174ac801d7798517d264d9b4e4a14768a6079844afe27f7f7e596e4902308ee",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "format": "rtf",
+          "pdfSHA256": "4c998bdbec67637e36a11aa8d831a978b457b8878355e6b93daa2d1249fede26",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-default-span-literal",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk133qfqVygEAAAgGAAAKAAAAc3R5bGVzLnhtbK1UTW/jIBD9KxZ34ni7VSvLRsql56rdW9UDsSFG4ktAdpP99YsBO/5I1VTdS4jfzLx5fsy4UpSyhpStao6CSAetO3Nis5Pg0pZU1eBoZKmwZbaUWBBbuqZUmsihoIyZJ8shVbBRQmPH9pyUxWYLEk3scStVUjSpD5puLQ/J02pHTu7W4j431iYVv4mxTMkaFJsfAFUJjSahKvYKv1n835PX4NUpc342ak9AwikWjJ9roLHBB4N1B4bqviXUxosxjnnnqfK2+4sYKnaGYQ5G2LK/vkFRaAeyHFX5RMLHep4Y4e1rDyz19N0/lPI1/hdiifsef77wNz3io1PCj1UD58ZrfCCQ47M6upkcLQpwJWfhcoj8Ya3ravC4uWcSjGhH2KFzvc0JFdgcmIScUI9uNw/3c9wpfQ02kWUd2Cvn3+gSyQe1HcEtMXBmd8KoUs4f83cQnmwU+7OfiXWTYjuflWs9Evl/6RvMWDadN8hXd3O5+/Vlp4DAdqQYRyCBPdNiA7FssWmHeZyOwXpIojpUhfXXWThCBK72GT39enmLiVZjuc6d7Bq6q/IxE71/WhU3CGXhnJZmO+r1JUQvTB0fJ15c7Fy4ll//3qN/UEsDBBQAAAAIAIAKk12q8MI8uAAAAL4BAAAVAAAATUVUQS1JTkYvbWFuaWZlc3QueG1slZHBDoIwDIZfhfQOU09mYXDzCfQBllF0ydYtrBh5e4FExBgTvK1Z/+9r07J+eJfdsUs2kIJ9sYMMyYTG0lXB5XzKj1BXpddkW0wsX49sjFFaSgV9RzLoZJMk7TFJNjJEpCaY3iOx/OyXs2ipVv4DrGytdZiP6W5497a9c3nUfFMgVgiPjdU5DxEV6BidNZpHpLhTU8xzFetxCsYHg9iuMoF4yo1r/JBORDF9/0FNPDhMG6Hi6wjVE1BLAQIUAxQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAAAAAAAAAAACAAQAAAABtaW1ldHlwZVBLAQIUAxQAAAAIAIAKk115jFogQwEAALIDAAALAAAAAAAAAAAAAACAAU0AAABjb250ZW50LnhtbFBLAQIUAxQAAAAIAIAKk133qfqVygEAAAgGAAAKAAAAAAAAAAAAAACAAbkBAABzdHlsZXMueG1sUEsBAhQDFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAAAAAAAAAAAAAIABqwMAAE1FVEEtSU5GL21hbmlmZXN0LnhtbFBLBQYAAAAABAAEAOoAAACWBAAAAAA=",
+      "inputSHA256": "15f717328c7dfeb6c0f57701fd766c047d7bf41408e2d94eba3df039175e6e42",
+      "field": "",
+      "outputs": [
+        {
+          "format": "pdf",
+          "pdfSHA256": "70a5abbe0666c1e11c75b768dcc017510a9a16ac0edcecb979df46f715282d22",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "format": "rtf",
+          "pdfSHA256": "cd3b8614bf09704e68e2de6352f126c07aa449977e77544a8c95d8bd84024725",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-page-rtf-styles-strike-span-field",
+      "inputBase64": "UEsDBBQAAAAAAKsKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAqwqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAKsKk13GHs7gAgIAALoGAAAKAAAAc3R5bGVzLnhtbK1VTY+bMBD9K8h3h1B11S4CpL3sudrtrerBgQEs+Uu2aUN/fW0whK+oqbSXODzPzHvMG5tM1jUtIa1k2XEQFhvbMzDRlTNh0lrmqNMilcRQkwrCwaS2TKUCMSWkY+TVMFxLXEquiKUXBmlyOqNQZuR4tFRQtMgfND2aPgQvsy1c7aPJPnbMDSp+gTZUihwlp0+oyAI6NqnIRq7hNxr/++I5erdS99+0vAAKeE04ZX2OFNGk0US1aMr2lFhpJ0Zb6jpfS9d2Z8SU8aIpYWiGDf3jCJJEWRTFRRYvJNzX80qBVe8e2Orx7HelLFBGBWDbatk1LQ5+GMlohe5G2V75ICoaT/t/Wt/AgP1IrUKKIxHxxtDwSDoruZvjEq+dVqQBzEgvO7vSrHiCDmI2tg47v2ll2xx9PT1RgWa0Bdq01vsaUE50QwVmUDv0fPrytMatVEewHqvsNy7Suje67cST2hZIBRqvPAlYLaV1y/oduCs2i/3sh3BPkpzXw3nEEYp/CO/QjC3pmiDeeXPzfm922ODEzCXmEQigr7Q58kRURM/nYTkG+yEZ1RXZcN+oaFiGHby7QIrX728/xkCjiNjHLg73VNBzi45fQIdwYFDaQXSOyk5rd+Oh4vk5i7fxRYA8VfHzn7TjOS2iYV2mRi+1e8Gp/saV+XHRzJsfm7bHx1+o4i9QSwMEFAAAAAgAqwqTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAqwqTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAqwqTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAqwqTXcYezuACAgAAugYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACACrCpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAHjAwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAM4EAAAAAA==",
+      "inputSHA256": "c60ca05e9d3e520497ca418b73ecf9b696b09f2e67b8c94f4d8a70b308f3b4ca",
+      "field": "PAGE",
+      "outputs": [
+        {
+          "format": "rtf",
+          "pdfSHA256": "92624a5d2f86cb274a5c88bf3019a0ec1bb0e8bd72f4a2309dae876716eb7391",
+          "pages": [
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[1]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[2]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "size": [
+                612,
+                792
+              ],
+              "stories": [
+                {
+                  "text": "FTR[3]ResetAfter",
+                  "struck": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

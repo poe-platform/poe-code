@@ -17,6 +17,7 @@ export function spectrogram(
 ): { name: string; bytes: Uint8Array } {
   let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
   let density: number | undefined, duration: number | undefined;
+  let adjustment = 0;
   let slack = false;
   let start = 0;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
@@ -42,6 +43,9 @@ export function spectrogram(
       const frames = Math.round(value * pcm.sampleRate);
       if (value < 0 || !Number.isSafeInteger(frames)) throw new Error("Invalid spectrogram -d");
       duration = frames / pcm.sampleRate;
+    } else if (option === "-W") {
+      adjustment = numeric(args[++index], "spectrogram -W");
+      if (adjustment < -10 || adjustment > 10) throw new Error("Invalid spectrogram -W");
     } else if (option === "-X") {
       density = numeric(args[++index], "spectrogram -X");
       if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
@@ -79,7 +83,7 @@ export function spectrogram(
     storage.push(scratch);
     const window = scratch.subarray(0, size), real = scratch.subarray(size, 2 * size);
     const imaginary = scratch.subarray(2 * size, 3 * size), power = scratch.subarray(3 * size);
-    const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, charge, signal);
+    const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, adjustment, charge, signal);
     // Slack overlap uses sqrt(density * N), rounded before fitting an
     // integral number of transforms into each pixel, as in SoX.
     const windowStep = Math.max(1, Math.round(slack ? Math.sqrt(windowDensity * size) : windowDensity));
@@ -113,7 +117,7 @@ export function spectrogram(
         if (end !== lastEnd) {
           lastEnd = end;
           const span = size - Math.abs(end), offset = Math.max(0, end);
-          const sum = fillSpectrogramWindow(window, windowKind, span, offset, charge, signal);
+          const sum = fillSpectrogramWindow(window, windowKind, span, offset, adjustment, charge, signal);
           const scale = sum ? 2 / sum * (span / size) ** 2 : 0;
           for (let i = 0; i < size; i++) window[i] = window[i]! * scale;
         }

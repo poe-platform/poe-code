@@ -6,7 +6,7 @@ type Window = typeof spectrogramWindows[number];
 // Fill the available part of SoX's N+1 point window. The final point lies
 // outside the N-point transform unless the window is truncated at EOF.
 export function fillSpectrogramWindow(
-  window: Float64Array, kind: Window, span: number, offset: number,
+  window: Float64Array, kind: Window, span: number, offset: number, adjustment: number,
   charge: (work: number) => void, signal?: AbortSignal
 ): number {
   signal?.throwIfAborted();
@@ -14,7 +14,7 @@ export function fillSpectrogramWindow(
   window.fill(0);
   if (!span) return 0;
   if (kind === "Dolph") {
-    const beta = Math.cosh(Math.acosh(10 ** ((120 * 1.005 + 6) / 20)) / span);
+    const beta = Math.cosh(Math.acosh(10 ** ((120 * (1.005 + adjustment / 50) + 6) / 20)) / span);
     const c = 1 - 1 / (beta * beta);
     let normalization = 0;
     for (let i = Math.floor(span / 2); i >= 0; i--) {
@@ -34,7 +34,7 @@ export function fillSpectrogramWindow(
       if (offset + span - i < window.length) window[offset + span - i] = value;
     }
   } else {
-    const beta = kind === "Kaiser" ? kaiserBeta(120 * 1.1, .2, 1) : 0;
+    const beta = kind === "Kaiser" ? kaiserBeta(120 * (1.1 + adjustment / 50), .2, 1) : 0;
     const normalization = kind === "Kaiser" ? bessel(beta) : 1;
     for (let i = 0; i <= span && offset + i < window.length; i++) {
       const phase = 2 * Math.PI * i / span;

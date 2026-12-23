@@ -9738,8 +9738,8 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         const image = yield* createGradientImageSteps(state.sizeWidth, state.sizeHeight, c1, c2, radial, state.gradientDirection, state.gradientAngle, state.gradientVector, state.gradientBoundingBox, state.gradientCenter, state.gradientRadii, state.gradientExtent);
         return yield* applyMod([Object.assign(image, { [magickInput]: { filePath: c1Str || "white", inputFormat: baseToken.slice(0, baseToken.indexOf(":")).toUpperCase() } })]);
     }
-    if (lower.startsWith("plasma:")) {
-        const spec = baseToken.slice(7), fractal = spec.toLowerCase() === "fractal";
+    if (lower.startsWith("plasma:") || lower.startsWith("fractal:")) {
+        const spec = baseToken.slice(baseToken.indexOf(":") + 1), fractal = spec.toLowerCase() === "fractal";
         const [first, last] = fractal ? [] : spec.split("-");
         const metadata = { width: state.sizeWidth, height: state.sizeHeight, format: "png" as const, channels: 3 as const, depth: "ushort" as const, space: "srgb" as const, density: 72, hasAlpha: false, [magickInput]: { filePath: fractal ? spec : first || "white" } };
         return yield* applyMod([yield* applyMagickRasterSteps({ ...metadata, data: new Uint8Array() }, plasmaPixelSteps(metadata.width, metadata.height, parseColor(first || (fractal ? "#808080" : "white")), parseColor(last || "black"), fractal, state.seed ?? 0n))]);
@@ -24491,8 +24491,8 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
    const lab = color.lab;
    image = await transformStoredMagickPixels(image, backend, { end: 0, apply: image => fillLabPixels(image, lab) }, signal);
   }
- }else if(lower.startsWith("plasma:")){
-  const spec=baseToken.slice(7),fractal=spec.toLowerCase()==="fractal",[first,last]=fractal?[]:spec.split("-");
+ }else if(lower.startsWith("plasma:")||lower.startsWith("fractal:")){
+  const spec=baseToken.slice(baseToken.indexOf(":")+1),fractal=spec.toLowerCase()==="fractal",[first,last]=fractal?[]:spec.split("-");
   const metadata={width:state.sizeWidth,height:state.sizeHeight,format:"png" as const,channels:3 as const,depth:"ushort" as const,space:"srgb" as const,density:72,hasAlpha:false,[magickInput]:{filePath:fractal?spec:first||"white"}};
   image=await transformStoredMagickRaster({...metadata,position:0},backend,plasmaPixelSteps(metadata.width,metadata.height,parseColor(first||(fractal?"#808080":"white")),parseColor(last||"black"),fractal,state.seed??0n),signal);
  }else if(lower.startsWith("gradient:")||lower.startsWith("radial-gradient:")||lower.startsWith("pattern:")){

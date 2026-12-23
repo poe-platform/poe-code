@@ -1,0 +1,141 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "file": "external-body-element.docx",
+      "inputSHA256": "f9ef0c5a0a07ad582e0e59424446a6dadf367e54de7f9a5120dcf1e9f3b1cdd0",
+      "outputSHA256": "2d5a20c2c7f0be340080e890dbfa923390b505d1d2af62bc64768633de9b9549",
+      "pages": [
+        {
+          "text": "Before Open guide after.\n",
+          "labelRects": [
+            [
+              128.8000030517578,
+              72.38999938964844,
+              190.8159942626953,
+              85.78199768066406
+            ]
+          ],
+          "links": [
+            {
+              "kind": 2,
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "page": null,
+              "to": null,
+              "rect": [
+                128.6929931640625,
+                72.0,
+                190.8070068359375,
+                85.79998779296875
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before target Destination after target.\n",
+          "labelRects": [],
+          "links": []
+        }
+      ]
+    },
+    {
+      "file": "external-body-simple.docx",
+      "inputSHA256": "2915fb9150b38b9bec25ce715529405e10ce50dedecffdb00a3bf0faa496023c",
+      "outputSHA256": "83ab03dbb108caf2266bea53f0dc9e3bfc8119e7beebf629099ff45ccab41397",
+      "pages": [
+        {
+          "text": "Before Open guide after.\n",
+          "labelRects": [
+            [
+              128.8000030517578,
+              72.38999938964844,
+              190.8159942626953,
+              85.78199768066406
+            ]
+          ],
+          "links": [
+            {
+              "kind": 2,
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "page": null,
+              "to": null,
+              "rect": [
+                128.6929931640625,
+                72.0,
+                190.8070068359375,
+                85.79998779296875
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before target Destination after target.\n",
+          "labelRects": [],
+          "links": []
+        }
+      ]
+    },
+    {
+      "file": "external-body-complex.docx",
+      "inputSHA256": "6e09843aafdb2de54ac93a8fe71577ec1644313a733812880967ef91c41bbf96",
+      "outputSHA256": "40855ebd0aca73f8c47bfbe0cbe2e1850024e3a435f13d41c4a5a5058a905239",
+      "pages": [
+        {
+          "text": "Before Open guide after.\n",
+          "labelRects": [
+            [
+              128.8000030517578,
+              72.38999938964844,
+              190.8159942626953,
+              85.78199768066406
+            ]
+          ],
+          "links": [
+            {
+              "kind": 2,
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "page": null,
+              "to": null,
+              "rect": [
+                128.6929931640625,
+                72.0,
+                190.8070068359375,
+                85.79998779296875
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before target Destination after target.\n",
+          "labelRects": [],
+          "links": []
+        }
+      ]
+    },
+    {
+      "file": "plain-body-plain.docx",
+      "inputSHA256": "16338654c51de4c585dc2b75b87054cb008546ad434b231c073ac897652634b1",
+      "outputSHA256": "a4c70f375ec8107903861fb99fbfd9a11a3f932e48d3b94ff76ba28106d59932",
+      "pages": [
+        {
+          "text": "Before Open guide after.\n",
+          "labelRects": [
+            [
+              128.7519989013672,
+              72.38999938964844,
+              190.7679901123047,
+              85.78199768066406
+            ]
+          ],
+          "links": []
+        },
+        {
+          "text": "Before target Destination after target.\n",
+          "labelRects": [],
+          "links": []
+        }
+      ]
+    }
+  ]
+}

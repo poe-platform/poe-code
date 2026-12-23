@@ -72,6 +72,8 @@ HTML paragraphs with `page-break-before:always` start at the normal top margin o
 new PDF page; `auto` clears the break, and an initial break adds no blank page.
 DOCX-to-ODT preserves simple and complex body `HYPERLINK` fields as clickable links,
 including exact URL queries and fragments, local bookmarks, and styled labels.
+Asynchronous DOCX-to-PDF also preserves external body `HYPERLINK` fields, making only
+the field's displayed label clickable while keeping the exact URL query and fragment.
 External HYPERLINK fields in headers and footers retain their destinations and styled
 result labels in ODT, with adjacent text kept outside the link.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,

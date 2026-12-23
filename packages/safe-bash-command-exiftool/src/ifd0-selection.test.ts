@@ -48,7 +48,7 @@ test("IFD0 group reads reject exhausted budgets before publishing or changing fi
     await writeFuseFile(fs, "/image.jpg", input);
     for (const limits of [{ maxWork: 1 }, { maxRetainedBytes: 1 }, { maxOutputBytes: 1 }]) {
       let writes = 0;
-      await assert.rejects(createExiftoolCommand({ limits }).execute({ command: "exiftool", args: recorded.args,
+      await assert.rejects(async () => createExiftoolCommand({ limits }).execute({ command: "exiftool", args: recorded.args,
         fs, cwd: "/", env: {}, signal, stdin: (async function* () {})(),
         stdout: { async write() { writes++; } }, stderr: { async write() { writes++; } },
       }), /budget exceeded|output bytes exceeded/);

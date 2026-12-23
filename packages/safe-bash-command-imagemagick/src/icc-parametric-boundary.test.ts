@@ -96,7 +96,7 @@ it("preserves the other four ICC parametric curve equations", () => {
       ["source.icc", base], ["srgb.icc", srgb],
     ]);
 
-    const args = ["input.ppm", "-profile", "source.icc", "-profile", "srgb.icc", "output.png"];
+    const args = ["input.ppm", "-profile", "source.icc", "-profile", "srgb.icc", "PNG24:output.png"];
     const stderr = "";
     const result = runConvertCliSync(args, files);
     expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);

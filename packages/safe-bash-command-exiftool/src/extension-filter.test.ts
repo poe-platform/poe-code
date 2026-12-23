@@ -41,7 +41,8 @@ test("extension filters select explicit files before either execution path reads
     const fs = createMemoryFuseFileSystem();
     for (const file of selected) await writeFuseFile(fs, "/" + file, file === "b.jpg" ? jpeg : png);
     const args = [...flags, "-s3", "-FileName", ...files];
-    const expected = selected.join("\n") + "\n";
+    const expected = selected.length === 1 ? selected[0] + "\n"
+      : selected.map(file => "======== " + file + "\n" + file + "\n").join("") + String(selected.length).padStart(5) + " image files read\n";
     assert.deepEqual(await invoke(args, fs), { exitCode: 0, stdout: expected, stderr: "" });
     const reads: string[] = [];
     assert.equal(evalSyncExiftool(undefined, args, file => { reads.push(file); assert.ok(selected.some(selectedFile => selectedFile === file)); return file === "b.jpg" ? jpeg : png; }), expected);

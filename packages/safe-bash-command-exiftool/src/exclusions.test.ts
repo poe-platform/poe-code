@@ -117,7 +117,7 @@ test("argument files preserve exclusions and literal lowercase and uppercase ope
   await writeFuseFile(fs, "/-X", png);
   await writeFuseFile(fs, "/args", new TextEncoder().encode("-s3\n-x\nTitle\n-Description\n--\n-x\n-X\n"));
   const result = await invoke(["-@", "args"], fs);
-  assert.deepEqual(result, { exitCode: 0, stdout: "World\nWorld\n", stderr: "" });
+  assert.deepEqual(result, { exitCode: 0, stdout: "======== -x\nWorld\n======== -X\nWorld\n    2 image files read\n", stderr: "" });
 });
 
 test("tag copying excludes Title while copying Description and preserves the backup", async () => {

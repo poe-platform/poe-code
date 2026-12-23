@@ -31,7 +31,7 @@ test("file order sorts explicit filenames and preserves caller order without the
     [["-FILEORDER", "-filename"], ["a.png", "b.png"], "b.png\na.png\n"],
     [["-fileOrder", "FileName#"], ["image10.png", "image2.png"], "image2.png\nimage10.png\n"],
   ] as const) {
-    const args = [...flags, "-s3", "-FileName", ...files];
+    const args = ["-q", ...flags, "-s3", "-FileName", ...files];
     assert.deepEqual(await invoke(args, fs), { exitCode: 0, stdout: expected, stderr: "" });
     const reads: string[] = [];
     assert.equal(evalSyncExiftool(undefined, args, file => { reads.push(file); return png; }), expected);
@@ -61,12 +61,12 @@ test("filename sorting never adds file reads and retains execution limits", asyn
   let bytesRead = 0;
   fs.read = async (...args) => { const bytes = await read(...args); bytesRead += bytes.length; return bytes; };
   const args = ["-fileOrder", "FileName", "-s3", "-FileName", "b.png", "a.png"];
-  assert.deepEqual(await invoke(args, fs, { limits: { maxInputBytes: png.length * 2 } }), { exitCode: 0, stdout: "a.png\nb.png\n", stderr: "" });
+  assert.deepEqual(await invoke(args, fs, { limits: { maxInputBytes: png.length * 2 } }), { exitCode: 0, stdout: "======== a.png\na.png\n======== b.png\nb.png\n    2 image files read\n", stderr: "" });
   assert.equal(bytesRead, png.length * 2);
   for (const limits of [{ maxInputBytes: png.length * 2 - 1 }, { maxRetainedBytes: 1 }, { maxWork: 1 }, { maxDecodedBytes: 1 }]) {
     await assert.rejects(invoke(args, fs, { limits }), /budget exceeded/);
   }
-  await assert.rejects(invoke(args, fs, { limits: { maxOutputBytes: 1 } }), /output bytes exceeded/);
+  await assert.rejects(invoke(args, fs, { limits: { maxOutputBytes: 1 } }), /output.*exceeded/);
   for (const limits of [{ maxFiles: 1 }, { maxArguments: 5 }]) {
     const result = await invoke(args, fs, { limits });
     assert.equal(result.exitCode, 1);

@@ -415,7 +415,7 @@ Limits:
         const importing = invocation.sources.some(source => source.format !== "copy");
         const writing = invalidNumeric || invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
         const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
-        let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0;
+        let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0, textRead = 0;
         for (const file of invocation.files) {
           await yieldTurn(context.signal);
           context.signal.throwIfAborted();
@@ -600,6 +600,7 @@ Limits:
             resources.admit("retained", record.length * 2);
             json.push(record);
           } else {
+            if (!invocation.binary && !invocation.quiet && invocation.files.length > 1) await output("======== " + file + "\n");
             for (const tag of chosen) {
               if (invocation.binary) {
                 // -b suppresses PrintConv, not ValueConv. tEXt's stored Latin-1
@@ -621,6 +622,7 @@ Limits:
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
               if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources) : name).padEnd(32) + ": ") + "-\n");
             }
+            if (!invocation.binary) textRead++;
           }
         }
         if (invocation.json && !writing) await output("[" + json.join(",\n") + "]\n");
@@ -636,6 +638,7 @@ Limits:
           await writeBytes(stdout!.output, (invocation.latin ? encodeLatin(csv.render(), resources) : new TextEncoder().encode(csv.render())), context.signal);
           if (!invocation.quiet && invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
+        if (!invocation.quiet && textRead && invocation.files.length > 1) await output(String(textRead).padStart(5) + " image files read\n");
         if (!invocation.quiet && directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
         if (!invocation.quiet && created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
         if (!invocation.quiet && copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
@@ -719,7 +722,7 @@ export function evalSyncExiftool(
     const json: string[] = [];
     const xml: string[] = [];
     const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
-    let updated = 0, created = 0, unchanged = 0;
+    let updated = 0, created = 0, unchanged = 0, textRead = 0;
     const pendingWrites: Array<{ path: string; bytes: Uint8Array }> = [];
 
     for (const file of invocation.files) {
@@ -825,6 +828,7 @@ export function evalSyncExiftool(
         }
         json.push("{\n" + entries.join(",\n") + "\n}");
       } else {
+        if (!invocation.quiet && invocation.files.length > 1) emit("======== " + file + "\n");
         for (const tag of chosen) {
           const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
           const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
@@ -835,6 +839,7 @@ export function evalSyncExiftool(
             if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources) : name).padEnd(32) + ": ") + "-\n");
           }
         }
+        textRead++;
       }
     }
     if (pendingWrites.length > 0) {
@@ -849,6 +854,7 @@ export function evalSyncExiftool(
     if (invocation.json && !writing) emit("[" + json.join(",\n") + "]\n");
     if (invocation.xml) emit(xmlHeader + xml.join("") + "</rdf:RDF>\n");
     if (csv) emit(csv.render());
+    if (!invocation.quiet && textRead && invocation.files.length > 1) emit(String(textRead).padStart(5) + " image files read\n");
     if (!invocation.quiet && (updated || unchanged)) emit(String(updated).padStart(5) + " image files updated\n");
     if (!invocation.quiet && created) emit(String(created).padStart(5) + " image files created\n");
     if (!invocation.quiet && unchanged) emit(String(unchanged).padStart(5) + " image files unchanged\n");

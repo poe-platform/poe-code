@@ -25,7 +25,10 @@ function checkMiff(output: Uint8Array, name: string, expected: number[]) {
   const header = new TextDecoder().decode(output.subarray(0, end));
   const fields = Object.fromEntries(header.trim().split(/\s+/).map(word => word.split("=")));
   expect(fields).toMatchObject({ columns: "2", rows: "2", depth: "8", class: "DirectClass", matte: "True", compression: "None" });
-  expect(fields[name]!.split(",").map(Number)).toEqual(expected);
+  // Native MIFF omits all chromaticity fields when the white point's x is zero.
+  if (name === "white-point" && expected[0] === 0) {
+    for (const field of setters) expect(fields[field]).toBeUndefined();
+  } else expect(fields[name]!.split(",").map(Number)).toEqual(expected);
   expect(Buffer.from(output.subarray(end + 1)).toString("hex")).toBe(pixels);
 }
 

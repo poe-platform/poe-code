@@ -19,6 +19,7 @@ flowchart LR
 | Rasterize a PDF CropBox   | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
 | Preserve PDF transparency | `magick -background none /input.pdf /transparent.png`                  |
 | Apply an affine matrix    | `magick /input.png -affine 2,0,0,2,0,0 -transform /scaled.png`           |
+| Export a base64 data URI  | `magick /input.png INLINE:/image.txt` (preserves the input encoding) |
 | Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
 | Read numbered inputs      | `convert '/frame-%02d.png[0-2]' -depth 8 RGB:/frames.raw`               |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |

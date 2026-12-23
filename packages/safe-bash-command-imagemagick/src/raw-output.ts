@@ -1,3 +1,4 @@
+import { InlineBase64, inlineHeader } from "./inline-output.js";
 import { encodeJbigImageSteps, encodeJbigFromStorage } from "./jbig-output.js";
 import { encodeCipImageSteps, encodeCipFromStorage } from "./cip-output.js";
 import { encodeMatImageSteps, encodeMatFromStorage } from "./mat-output.js";
@@ -30,7 +31,7 @@ export type StoredRawImage = StoredRgbaImage & { [magickInput]?: MagickFormatCon
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
 export type ImageFormat = "jbig" | "strimg" | "sf3" | "bayer" | "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
-export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; sgiRle?: boolean; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
+export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; inline?: boolean | undefined; sgiRle?: boolean; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 export function pngSourceOptions(image: Pick<RgbaImage, "properties">, options: OutputEncodeOptions): OutputEncodeOptions {
     // PNG00 uses the source coder's storage layout, independently of pixel depth
@@ -138,6 +139,17 @@ function* encodeAaiImageSteps(image: RawImage): Generator<void, Uint8Array> {
 }
 
 export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.inline) {
+        const header = inlineHeader(options.format);
+        const encoded = yield* encodeImageSteps(image, { ...options, inline: false });
+        const data = new Uint8Array(header.length + 4 * Math.ceil(encoded.data.length / 3));
+        data.set(header);
+        const base64 = new InlineBase64();
+        let offset = header.length;
+        for (const chunk of base64.write(encoded.data)) { yield; data.set(chunk, offset); offset += chunk.length; }
+        data.set(base64.finish(), offset);
+        return { ...encoded, data };
+    }
     if (options.format === "sf3") return { data: yield* encodeSf3ImageSteps(image, options.netpbmDepth), format: "raw", channels: 3 };
     if (options.format === "bayer") return { data: yield* encodeBayerImageSteps(image, options), format: "raw", channels: 1 };
     if (options.format === "dds") return { data: yield* encodeDdsImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
@@ -458,6 +470,18 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
+    if (options.inline) {
+        const header = inlineHeader(options.format), base64 = new InlineBase64();
+        let size = header.length;
+        yield header;
+        for await (const bytes of encodeStoredImage(image, storage, signal, { ...options, inline: false })) {
+            for (const chunk of base64.write(bytes)) { await yieldTurn(signal); size += chunk.length; yield chunk; }
+        }
+        await yieldTurn(signal);
+        const tail = base64.finish();
+        yield tail;
+        return { format: "raw", width: image.width, height: image.height, channels: image.channels, premultiplied: false, size: size + tail.length };
+    }
     // STRIMG always writes headerless, row-major 8-bit grayscale samples.
     if (options.format === "strimg") options = { format: "gray", netpbmDepth: 8 };
     if (options.format === "pnm" && image.storedNetpbmPages?.length) {

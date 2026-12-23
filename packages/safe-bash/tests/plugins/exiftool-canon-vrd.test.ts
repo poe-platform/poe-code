@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { Shell } from "../../src/shell/shell.js";
+import { exiftoolCommands } from "../../src/commands/exiftool/index.js";
+
+test("bundled exiftool redirects the complete CanonVRD trailer as exact binary bytes", async t => {
+  const trailer = new Uint8Array(104), view = new DataView(trailer.buffer);
+  const signature = new TextEncoder().encode("CANON OPTIONAL DATA\0");
+  trailer.set(signature);
+  trailer.set(signature, 40);
+  view.setUint32(24, 12);
+  view.setUint32(60, 12);
+  view.setUint32(28, 0xffff00f4);
+  view.setUint32(32, 4);
+  trailer.set([0, 128, 255, 10], 36);
+  trailer.set([255, 217], 102);
+  const jpeg = new Uint8Array([255, 216, 255, 217, ...trailer]);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/frame.jpg", jpeg);
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("exiftool -b -CanonVRD /frame.jpg > /recipe.vrd");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/recipe.vrd"), trailer);
+  assert.deepEqual(await readFuseFile(fs, "/frame.jpg"), jpeg);
+});

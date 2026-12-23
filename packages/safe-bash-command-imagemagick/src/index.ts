@@ -9935,6 +9935,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stderr: ""
                 };
             }
+            if (listType === "noise") {
+                return { exitCode: 0, stdout: "Gaussian\nImpulse\nLaplacian\nMultiplicative\nPoisson\nRandom\nUniform\n", stderr: "" };
+            }
             if (listType === "threshold") {
                 return { exitCode: 0, stdout: listOrderedDitherMaps(), stderr: "" };
             }

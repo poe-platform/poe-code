@@ -16460,7 +16460,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const writePath = state.filenameLiteral ? writeTemplate : expandFilenameProperties(writeTemplate, stack[0]!.properties, state.optionProperties);
             const descriptionOutput = imageDescriptionOutput(writePath);
             if (descriptionOutput !== undefined) {
-                const result = yield* writeDescriptionOutputSteps(stack, descriptionOutput, files, state.inputDepth, state.precision);
+                const result = yield* writeDescriptionOutputSteps(stack, descriptionOutput, files, state);
                 analysis.text += result.stdout;
                 analysis.debug.coder("Write", writePath);
                 i++;
@@ -18659,14 +18659,18 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
     return stack;
 }
 
-function* writeDescriptionOutputSteps(stack: readonly RgbaImage[], { path, format }: ImageDescriptionOutput, files: Map<string, Uint8Array>, depth?: number, precision?: number): Generator<void, ImageMagickCliResult, void> {
+function* writeDescriptionOutputSteps(stack: readonly RgbaImage[], { path, format }: ImageDescriptionOutput, files: Map<string, Uint8Array>, { inputDepth: depth, precision, scene, loop }: Pick<MagickState, "inputDepth" | "precision" | "scene" | "loop">): Generator<void, ImageMagickCliResult, void> {
+    const first = (stack[0] as MagickImage | undefined)?.[magickInput];
+    const firstScene = scene ?? first?.outputScene ?? first?.sceneIdx ?? 0;
     let text = format === "json" ? "[\n" : "";
     for (let index = 0; index < stack.length; index++) {
         yield;
         if (index && format === "json") text += ",\n";
         const image = stack[index]!, properties = yield* magickPixelPropertiesSteps({ ...image, readMask: undefined });
         const statistics = yield* jsonStatisticsSteps(image, depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8), precision);
-        text += imageDescription(image, properties, statistics, depth, format, precision);
+        text += imageDescription(image, properties, statistics, {
+            scene: firstScene + index, scenes: stack.length, delay: image.delay?.[(image as MagickImage)[magickInput]?.sceneIdx ?? 0] ?? 0, iterations: loop?.value ?? image.loop ?? 0
+        }, depth, format, precision);
     }
     if (format === "json") text += "\n]\n";
     if (!path || path === "-") return { exitCode: 0, stdout: text, stderr: "" };
@@ -18674,7 +18678,9 @@ function* writeDescriptionOutputSteps(stack: readonly RgbaImage[], { path, forma
     return { exitCode: 0, stdout: "", stderr: "" };
 }
 
-async function writeStoredDescriptionOutput(stack: StoredImageStack, { path, format }: ImageDescriptionOutput, input: ConvertFileInput, backend: CompareFileSession, signal: AbortSignal, depth?: number, intermediate = false, precision?: number): Promise<ImageMagickCliResult> {
+async function writeStoredDescriptionOutput(stack: StoredImageStack, { path, format }: ImageDescriptionOutput, input: ConvertFileInput, backend: CompareFileSession, signal: AbortSignal, { inputDepth: depth, precision, scene, loop }: Pick<MagickState, "inputDepth" | "precision" | "scene" | "loop">, intermediate = false): Promise<ImageMagickCliResult> {
+    const first = (await stack.get(0))?.[magickInput];
+    const firstScene = scene ?? first?.outputScene ?? first?.sceneIdx ?? 0;
     async function* descriptions(): AsyncGenerator<string> {
         if (format === "json") yield "[\n";
         for (let index = 0; index < stack.length; index++) {
@@ -18683,7 +18689,10 @@ async function writeStoredDescriptionOutput(stack: StoredImageStack, { path, for
             const image = (await stack.get(index))!, load = loadIdentifyPixels.bind(undefined, { image, storage: backend.storage }, signal);
             const properties = await drainIdentifySteps(magickPixelPropertiesSteps({ ...image, readMask: undefined }, load), signal);
             const statistics = await drainIdentifySteps(jsonStatisticsSteps(image, depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8), precision, load), signal);
-            yield imageDescription(image, properties, statistics, depth, format, precision);
+            const sourceIndex = image[magickInput]?.sceneIdx ?? 0;
+            yield imageDescription(image, properties, statistics, {
+                scene: firstScene + index, scenes: stack.length, delay: await image.storedDelay?.at(sourceIndex, { signal }) ?? image.delay?.[sourceIndex] ?? 0, iterations: loop?.value ?? image.loop ?? 0
+            }, depth, format, precision);
         }
         if (format === "json") yield "\n]\n";
     }
@@ -18970,7 +18979,7 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
             return { exitCode: 0, stdout: "", stderr: "" };
         }
         const descriptionOutput = imageDescriptionOutput(outSpec);
-        if (descriptionOutput !== undefined) return yield* writeDescriptionOutputSteps(stack, descriptionOutput, files, state.inputDepth, state.precision);
+        if (descriptionOutput !== undefined) return yield* writeDescriptionOutputSteps(stack, descriptionOutput, files, state);
         if (outLower === "null:" || outLower.startsWith("mpr:")) return { exitCode: 0, stdout: "", stderr: "" };
         if (outLower.startsWith("info:")) {
             const source = (stack[0] as MagickImage)[magickInput];
@@ -21706,7 +21715,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const path = filenameLiteral ? writeTemplate : expandFilenameProperties(writeTemplate, (await stack.get(0))!.properties, settings.optionProperties);
                 const descriptionOutput = imageDescriptionOutput(path);
                 if (descriptionOutput !== undefined) {
-                    const result = await writeStoredDescriptionOutput(stack, descriptionOutput, input, backend, signal, netpbmDepth, true, settings.precision);
+                    const result = await writeStoredDescriptionOutput(stack, descriptionOutput, input, backend, signal, settings, true);
                     analysis.text += result.stdout;
                     analysis.debug.coder("Write", path);
                     return stack;
@@ -23372,7 +23381,7 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
             image = (await stack.get(stack.length - 1))!;
         }
         const descriptionOutput = imageDescriptionOutput(outSpec);
-        if (descriptionOutput !== undefined) return writeStoredDescriptionOutput(stack, descriptionOutput, input, backend, signal, state.inputDepth, false, state.precision);
+        if (descriptionOutput !== undefined) return writeStoredDescriptionOutput(stack, descriptionOutput, input, backend, signal, state);
         if (outSpec.toLowerCase() === "null:" || outSpec.toLowerCase().startsWith("mpr:")) { if (!intermediate) await backend.publishPending(); return { exitCode: 0, stdout: "", stderr: "" }; }
         const lower = outSpec.toLowerCase(), info = lower.startsWith("info:");
         if (lower.startsWith("iptc:")) {

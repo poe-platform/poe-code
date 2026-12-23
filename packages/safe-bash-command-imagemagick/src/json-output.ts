@@ -5,7 +5,7 @@ import type { HueMetadata } from "./colorspace-hue.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 import { formatSignificantMetric } from "./compare-kernel.js";
 
-type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "orientation" | "gamma" | "chromaticity" | "renderingIntent"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
+type DescriptionImage = Pick<RgbaImage, "backgroundColor" | "width" | "height" | "format" | "tiffCompression" | "tgaCompression" | "isProgressive" | "space" | "bitsPerSample" | "depth" | "isPalette" | "virtualCanvas" | "properties" | "resolution" | "disposal" | "ticksPerSecond" | "delayTicks" | "orientation" | "gamma" | "chromaticity" | "renderingIntent"> & HueMetadata & { matteColor?: RgbaColor; [magickInput]?: MagickFormatContext; magickUnits?: "inch" | "cm" | "unknown" };
 
 export interface ImageDescriptionOutput {
     path: string;
@@ -36,7 +36,7 @@ function formatSize(size: number, precision: number): string {
     return `${formatSignificantMetric(size, precision)}${units[unit]}`;
 }
 
-export function imageDescription(image: DescriptionImage, properties: Record<string, string>, statistics: Record<string, Record<string, Record<string, number>>>, depth?: number, format: ImageDescriptionOutput["format"] = "json", precision = 6): string {
+export function imageDescription(image: DescriptionImage, properties: Record<string, string>, statistics: Record<string, Record<string, Record<string, number>>>, animation: { scene: number; scenes: number; delay: number; iterations: number }, depth?: number, format: ImageDescriptionOutput["format"] = "json", precision = 6): string {
     const source = image[magickInput];
     const filePath = source?.filePath ?? "";
     const inputFormat = source?.inputFormat ?? image.format.toUpperCase();
@@ -55,6 +55,9 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
         const [x, y] = image.chromaticity?.[key] ?? (gray || linear ? [0, 0] : [defaultX, defaultY]);
         return [name, { x, y }];
     }));
+    const ticksPerSecond = source?.ticksPerSecond ?? image.ticksPerSecond ?? 100;
+    const delay = source?.delayTicks ?? image.delayTicks ?? Math.round(animation.delay * ticksPerSecond / 1000);
+    const disposal = typeof image.disposal === "number" ? image.disposal : image.disposal?.[source?.sceneIdx ?? 0];
     const description = {
         version: format === "json" ? "1.0" : 1.0,
         image: {
@@ -89,6 +92,10 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),
             pageGeometry: image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 },
             compose: image.properties?.compose ?? "Over",
+            ...(animation.scenes > 1 ? { scene: animation.scene, scenes: animation.scenes } : {}),
+            dispose: ["Undefined", "None", "Background", "Previous"][disposal ?? 0] ?? "Undefined",
+            ...(delay ? { delay: `${delay}x${ticksPerSecond}` } : {}),
+            iterations: animation.iterations,
             ...(image.properties ? { properties: image.properties } : {})
         }
     };

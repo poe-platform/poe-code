@@ -61,6 +61,6 @@ it.each([
     { width: 999999, numberPixels: "999999" },
     { width: 1000000, numberPixels: "1M" }
 ])("formats large pixel counts from metadata alone ($width)", ({ width, numberPixels }) => {
-    const description = imageDescription({ width, height: 1, format: "ppm", space: "srgb", depth: "uchar" }, {}, {});
+    const description = imageDescription({ width, height: 1, format: "ppm", space: "srgb", depth: "uchar" }, {}, {}, { scene: 0, scenes: 1, delay: 0, iterations: 0 });
     expect(JSON.parse(description).image).toMatchObject({ filesize: "0B", numberPixels });
 });

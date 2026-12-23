@@ -86,7 +86,9 @@ it(`preserves split gap styles at width ${width}, scale ${scale}, tracking ${tra
     spaces.forEach((glyph, index) => {
       const link = page.annotations[index]!;
       assert.equal(link.uri, `https://example.org/${index ? "0000FF" : "FF0000"}`);
-      assert.ok(Math.abs(link.rect[0] - glyph.matrix[4]) < 0.001);
+      // Selection bounds use physical layout metrics, independently of PDF
+      // glyph rounding. The link must still contain its owned blank's origin.
+      assert.ok(link.rect[0] <= glyph.matrix[4] && link.rect[2] > glyph.matrix[4]);
       assert.ok(link.rect[2] > link.rect[0]);
     });
     assert.ok(spaces[1]!.matrix[4] > spaces[0]!.matrix[4]);

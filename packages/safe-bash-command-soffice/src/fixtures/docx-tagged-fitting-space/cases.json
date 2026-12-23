@@ -289,7 +289,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "449066168ac8092948f4406f101795cf71d61fc8de895fa111047fe44bdf3204",
+      "sync": "ffb92c28f390ba837ad9f20ea66c166931aeac6984085923e9fb11be862a179b"
+    }
   },
   {
     "group": "primary",
@@ -610,7 +614,31 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "group": "primary",
@@ -902,7 +930,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "0ce119d27d4d649ca558cfc42780ce78ab314779043735053ac48b2ddce71522",
+      "sync": "a8eca82e2076e9580ccc09ff0a23565ea07447a5976ad4f9f188c1b12b633f97"
+    }
   },
   {
     "group": "primary",
@@ -1223,7 +1255,31 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "group": "primary",
@@ -1608,7 +1664,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "e59b624cb22c1d14e6c92479774c98af2b8f59023bcce03d4a83926545ddd24e",
+      "sync": "10e7479ecd663f572260ae1da227d30d8e345a6a3d8583b910a4ec905fa6527a"
+    }
   },
   {
     "group": "primary",
@@ -2001,7 +2061,11 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "d6e334b70c62c386a4e61d96cf7fcd08f1643c0259b7cc7755f29ec6dfbdfdf1",
+      "sync": "95180daa98c4ff21d48110fb888196219319eaf9b62126494031e08f623ebcbf"
+    }
   },
   {
     "group": "primary",
@@ -2386,7 +2450,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "886f67bc5ca1f8ff06e6d980610e085e77358094946e10fc23cdad5bfaa1f7c6",
+      "sync": "00a940ed95287007ce36a897668cdf79509985c954b328ff11ca191db8185c0e"
+    }
   },
   {
     "group": "primary",
@@ -2779,7 +2847,11 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "c05351f3786c8f8eaf8c3855d1d8309501de2c9a78c64f8a96e55209594f789a",
+      "sync": "d489d92ea643e7877353549302a288d58bd09d3f7b5089a27406e129672d04f4"
+    }
   },
   {
     "group": "primary",
@@ -3172,7 +3244,10 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "a7dff43bb6e5ec19dc190c210044136152da24434917175634445b53632f9225"
+    }
   },
   {
     "group": "primary",
@@ -3565,7 +3640,11 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "aa7c9f02c673c0335e0fa1f4b53747951d0476f0d89f2e2237716ffc7be3fb22",
+      "sync": "eea7f8dba179a42d6adc0b6f3f10a9aec89aa139d10d45e26128de36a97320dc"
+    }
   },
   {
     "group": "primary",
@@ -3958,7 +4037,10 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "c40c950570656c23374db7baa87a78a1edbd0443cd06d1c1c2b9ea87d3c5c192"
+    }
   },
   {
     "group": "primary",
@@ -4351,7 +4433,11 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "04c322ad1002ae3d69c85b129029251f093f1fddac2f1c6f1a9b8fa306f87230",
+      "sync": "3a699fb078d532f2f645e1101ca47fab77edc06e7adebfcd422d99097971fc93"
+    }
   },
   {
     "group": "primary",
@@ -5187,7 +5273,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "0ce119d27d4d649ca558cfc42780ce78ab314779043735053ac48b2ddce71522",
+      "sync": "1a679d625fd32bc24eb008c7015ff675a84bf705d63d6f2033c8a7b6d130c801"
+    }
   },
   {
     "group": "primary",
@@ -6110,7 +6200,31 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "group": "threshold",
@@ -6402,7 +6516,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "449066168ac8092948f4406f101795cf71d61fc8de895fa111047fe44bdf3204",
+      "sync": "8a7cc1087695559413efa163951a3ed22d5a40bf59fbc5d22ff1b0a87afd3106"
+    }
   },
   {
     "group": "threshold",
@@ -6694,7 +6812,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "449066168ac8092948f4406f101795cf71d61fc8de895fa111047fe44bdf3204",
+      "sync": "5ca5a4f8a67f4c8dd7f8c112c3f1223d50892d20d636aa7a3d0ec30c7e05718f"
+    }
   },
   {
     "group": "threshold",
@@ -7183,7 +7305,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "0ce119d27d4d649ca558cfc42780ce78ab314779043735053ac48b2ddce71522",
+      "sync": "2c104ed418df87745de6f8b3a552bcc55f0d8fc4ae65b61160ea47944bc7d05f"
+    }
   },
   {
     "group": "threshold",
@@ -7730,7 +7856,31 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "group": "styled",
@@ -8277,7 +8427,31 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "group": "portion",
@@ -8974,7 +9148,31 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.993,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "group": "portion",
@@ -9370,6 +9568,20 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": null
+    }
   }
 ]

@@ -9,6 +9,7 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./fixtures/docx-tagged-fitting-space/cases.json" with {type: "json"};
 import negativeBoundary from "./fixtures/docx-tagged-fitting-space/negative-boundary.json" with {type: "json"};
 import wholeBoundary from "./fixtures/docx-tagged-fitting-space/whole-boundary.json" with {type: "json"};
+import tracking from "./fixtures/docx-wrapped-tracking/reference.json" with {type: "json"};
 
 function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: string[][] = []): string[][] {
   for (const node of nodes) {
@@ -49,7 +50,9 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     // admission corrections. Historical before/reference records remain intact.
     if (sample.syntheticIndex === null || "preserveRoutes" in sample && Array.isArray(sample.preserveRoutes) && sample.preserveRoutes.includes(route)) {
       assert.equal(createHash("sha256").update(output).digest("hex"),
-        route === "command" && "qualifiedCommandOutputSHA256" in sample ? sample.qualifiedCommandOutputSHA256 : before.outputSHA256);
+        tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
+          ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
+          ?? (route === "command" && "qualifiedCommandOutputSHA256" in sample ? sample.qualifiedCommandOutputSHA256 : before.outputSHA256));
       return;
     }
     assert.equal(sample.taggedPDF, true);
@@ -71,7 +74,8 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     // This comparison does not qualify the other glyphs' raw origin residuals.
     assert.equal(Math.round(blank.matrix[4]! * 20), Math.round(expected.origin[0]! * 20));
     assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})),
-      before.annotations.map(link => ({uri: link.uri, rect: link.rect})));
+      ("qualifiedLineBoxAnnotations" in sample ? sample.qualifiedLineBoxAnnotations?.[route] : undefined)
+        ?? before.annotations.map(link => ({uri: link.uri, rect: link.rect})));
     assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
   } finally {await fs.destroy();}
 });

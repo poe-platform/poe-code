@@ -4757,7 +4757,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             ? "Times New Roman" : active?.fontFamily;
           let next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
           // Identical XML seams do not end a paint portion; URI changes do.
-          if (!emitSpaces) while (next < limit && followingStyle && !followingStyle.done && followingStyle.value.start === next
+          while (next < limit && followingStyle && !followingStyle.done && followingStyle.value.start === next
             && sameDocxRunProperties(active, followingStyle.value) && active?.uri?.position === followingStyle.value.uri?.position) {
             precedingStyle = style && !style.done ? style.value : precedingStyle;
             style = followingStyle; followingStyle = await styles!.next();
@@ -4790,6 +4790,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             : offset;
           if (paintEnd > offset && !active?.math && !active?.image) {
             if (kern) spaceX = Math.round((spaceX + kern) * 20) / 20;
+            const spaceLeft = spaceX;
             paintedCharacter = " ";
             const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
             const scale = (active?.horizontalScale ?? 100) / 100;
@@ -4809,6 +4810,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const deviceSize = text.roundBodyFontHeight && !active?.verticalAlign && active?.escapementSize === undefined && !active?.smallCaps ? Math.round(paintSize * 10) / 10 : undefined;
               spaceX += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint, deviceSize) * scale + tracking;
             }
+            // Negative tracking joins glyphs inside a portion, not the next
+            // resolved style/URI. Equivalent XML seams keep their tracking.
+            const following = active && style && !style.done && next < style.value.start + style.value.length ? active
+              : active ? followingStyle && !followingStyle.done ? followingStyle.value : undefined
+              : style && !style.done ? style.value : undefined;
+            if (emitSpaces && tracking < 0 && (!sameDocxRunProperties(active, following) || active?.uri?.position !== following?.uri?.position))
+              spaceX = spaceLeft + Math.round(portionWidth * 20) / 20;
             if (link) link.right = bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + (text instanceof RetainedRtfText ? bodyTextOriginOffset : textOriginOffset);
             await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             if (!emitSpaces) {

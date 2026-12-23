@@ -13,6 +13,7 @@ import styledBoundary from "./fixtures/docx-fitting-first-space/styled-boundary.
 import singleRun from "./fixtures/docx-fitting-first-space/single-run.json" with {type: "json"};
 import prefix from "./fixtures/docx-fitting-first-space/prefix.json" with {type: "json"};
 import threshold from "./fixtures/docx-fitting-first-space/threshold.json" with {type: "json"};
+import tracking from "./fixtures/docx-wrapped-tracking/reference.json" with {type: "json"};
 
 function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: string[][] = []): string[][] {
   for (const node of nodes) {
@@ -56,7 +57,9 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     // qualified hash for the synthetic blank, never authored red paint.
     if (sample.width === 385 || sample.width === 226 && sample.kern === "0" || "authoredBlankFits" in sample && !sample.authoredBlankFits) {
       assert.equal(createHash("sha256").update(output).digest("hex"),
-        "qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route] : before.outputSHA256);
+        tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
+          ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
+          ?? ("qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route] : before.outputSHA256));
       return;
     }
     const pdf = PdfDocument.load(output);

@@ -4584,7 +4584,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // when the following no-break portion turns it into a Writer hole.
             if (emitSpaces && (text[gapEnd] === "\u2060" || text[gapEnd] === "\ufeff")) offset = gapEnd;
             const borderGapFits = runBox && x + layoutLoss + gapWidth + runBox.border.width + runBox.border.space <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0);
-            let backgroundX = x + layoutLoss, spaceX = x;
+            let backgroundX = x + layoutLoss, spaceX = x, spacePortionX = x, spacePortionStart = offset;
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
@@ -4642,7 +4642,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   drawStrike(active, x, x + width, width, paintSize, rise, spaceColor,
                     docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100);
                 }
-                spaceX += font.widthOfTextAtSize(" ", paintSize) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(active?.characterSpacing, paintSize);
+                const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+                const following = active && offset + 1 < active.end ? active : styles[styleIndex + (active ? 1 : 0)];
+                // A completed style/URI portion has no outgoing negative
+                // tracking; same-portion blanks retain their internal spacing.
+                spaceX += font.widthOfTextAtSize(" ", paintSize) * (active?.horizontalScale ?? 100) / 100 + tracking;
+                if (!sameDocxRunProperties(active, following) || active?.uri !== following?.uri) {
+                  const spaces = offset + 1 - spacePortionStart;
+                  if (emitSpaces && tracking < 0) spaceX = spacePortionX + Math.round(Math.max(0,
+                    fitSpaceWidth * spaces + docxFitSpacing(active?.characterSpacing, paintSize) * (spaces - 1)) * 20) / 20;
+                  spacePortionX = spaceX;
+                  spacePortionStart = offset + 1;
+                }
                 if (taggedGap) { taggedSpaceX = fitX; taggedSpaceStyle = active; }
                 if (link) link.right = bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset;
               }

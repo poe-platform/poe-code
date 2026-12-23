@@ -328,7 +328,11 @@
         "tags": []
       }
     ],
-    "qualifiedCommandOutputSHA256": "65b1e4c199db8d1b65eaae7a5dab05cf7a8e40961e8cb6ebe197dee13c33bdef"
+    "qualifiedCommandOutputSHA256": "65b1e4c199db8d1b65eaae7a5dab05cf7a8e40961e8cb6ebe197dee13c33bdef",
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "449066168ac8092948f4406f101795cf71d61fc8de895fa111047fe44bdf3204",
+      "sync": "27030a281e3f4e5cf23f80c6c830b33ed94f0c147acca50c75667957c6a6898f"
+    }
   },
   {
     "group": "whole",
@@ -690,7 +694,24 @@
         ]
       }
     ],
-    "qualifiedCommandOutputSHA256": "b4891278071cf3a03c2c37a2e585eeaa1f0903322cfd8b619cac96eb053ab500"
+    "qualifiedCommandOutputSHA256": "b4891278071cf3a03c2c37a2e585eeaa1f0903322cfd8b619cac96eb053ab500",
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "6822e29f59d0567ac686b3c0a2fbcb8babc08a32274365ec8c7fec72ba5e5201"
+    },
+    "qualifiedLineBoxAnnotations": {
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "command": null
+    }
   },
   {
     "group": "whole",
@@ -1077,7 +1098,11 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "e59b624cb22c1d14e6c92479774c98af2b8f59023bcce03d4a83926545ddd24e",
+      "sync": "f447096760143a5309143e4fc55864b99ba7769dca2ed8f41cd0a2444136894e"
+    }
   },
   {
     "group": "whole",
@@ -1472,6 +1497,10 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "d6e334b70c62c386a4e61d96cf7fcd08f1643c0259b7cc7755f29ec6dfbdfdf1",
+      "sync": "cce73588160897b753d7bd55331ca8af83d8035d5c81fdabffd67c5568ea8972"
+    }
   }
 ]

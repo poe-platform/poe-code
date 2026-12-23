@@ -544,6 +544,20 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            522.057,
+            702
+          ]
+        }
+      ],
+      "sync": null
+    }
   }
 ]

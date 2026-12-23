@@ -228,6 +228,10 @@
     "qualifiedFittingOutputSHA256": {
       "command": "65b1e4c199db8d1b65eaae7a5dab05cf7a8e40961e8cb6ebe197dee13c33bdef",
       "sync": "3f69d2e89c7b2a2a7b8609239f7a38d1f224ebc2cca9525aeed10f760dc7c3b5"
+    },
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "449066168ac8092948f4406f101795cf71d61fc8de895fa111047fe44bdf3204",
+      "sync": "ffb92c28f390ba837ad9f20ea66c166931aeac6984085923e9fb11be862a179b"
     }
   },
   {
@@ -490,6 +494,10 @@
     "qualifiedTaggedOutputSHA256": {
       "command": "b4891278071cf3a03c2c37a2e585eeaa1f0903322cfd8b619cac96eb053ab500",
       "sync": "90f5bcffb8daa37bca3017023645d51cb6bfff18ff458edf3c4c59beb5fe5da4"
+    },
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "6822e29f59d0567ac686b3c0a2fbcb8babc08a32274365ec8c7fec72ba5e5201",
+      "sync": "43cc189e4ecfef401de3adb2bbd9b43d404be6e57b450d2341191497655aafba"
     }
   },
   {
@@ -721,6 +729,10 @@
     "qualifiedFittingOutputSHA256": {
       "command": "ac8ebaea4f1c2e93d616ce07340a9afa117c0d46e514028c3d9e1dcc9c158879",
       "sync": "6d9f67181b2339140f4b6f2c0b0a6f44232037a6a74a26976214c5b8c9925735"
+    },
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "0ce119d27d4d649ca558cfc42780ce78ab314779043735053ac48b2ddce71522",
+      "sync": "a8eca82e2076e9580ccc09ff0a23565ea07447a5976ad4f9f188c1b12b633f97"
     }
   },
   {
@@ -983,6 +995,10 @@
     "qualifiedTaggedOutputSHA256": {
       "command": "aa7adb43604ae86882cf38fe7eae42876d7fb0175a3d11d89e9d687d1ab42301",
       "sync": "40de2d3d4f0884618ceedbaee620a67a50e80c05dcaa353452a71ab70af12f33"
+    },
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "1ba220b6d6b1e1ac7b4be25be91a4558b21b12d7214a8dfa2927f884553c6b04",
+      "sync": "e7bc840344bac1ff587b155495b9b84653ce32cb0fa54720c273eb39b7a73579"
     }
   },
   {
@@ -1383,7 +1399,49 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            100.707,
+            702
+          ]
+        },
+        {
+          "uri": "https://example.org/0000FF",
+          "rect": [
+            100.643,
+            684,
+            104.007,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            100.757,
+            702
+          ]
+        },
+        {
+          "uri": "https://example.org/0000FF",
+          "rect": [
+            100.693,
+            684,
+            104.107,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "id": "width385-scale100-tracking0-valid-opc-tagged",
@@ -1783,7 +1841,49 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            100.707,
+            702
+          ]
+        },
+        {
+          "uri": "https://example.org/0000FF",
+          "rect": [
+            100.643,
+            684,
+            104.007,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            100.757,
+            702
+          ]
+        },
+        {
+          "uri": "https://example.org/0000FF",
+          "rect": [
+            100.693,
+            684,
+            104.107,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "id": "width385-scale100-tracking0-valid-opc-kern0-untagged",
@@ -2183,7 +2283,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "886f67bc5ca1f8ff06e6d980610e085e77358094946e10fc23cdad5bfaa1f7c6",
+      "sync": "00a940ed95287007ce36a897668cdf79509985c954b328ff11ca191db8185c0e"
+    }
   },
   {
     "id": "width385-scale100-tracking0-valid-opc-kern0-tagged",
@@ -2583,7 +2687,11 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "c05351f3786c8f8eaf8c3855d1d8309501de2c9a78c64f8a96e55209594f789a",
+      "sync": "d489d92ea643e7877353549302a288d58bd09d3f7b5089a27406e129672d04f4"
+    }
   },
   {
     "id": "width385-scale150-tracking-20-valid-opc",
@@ -3383,7 +3491,49 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxAnnotations": {
+      "command": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            102.707,
+            702
+          ]
+        },
+        {
+          "uri": "https://example.org/0000FF",
+          "rect": [
+            102.643,
+            684,
+            108.007,
+            702
+          ]
+        }
+      ],
+      "sync": [
+        {
+          "uri": "https://example.org/FF0000",
+          "rect": [
+            97.343,
+            684,
+            102.757,
+            702
+          ]
+        },
+        {
+          "uri": "https://example.org/0000FF",
+          "rect": [
+            102.693,
+            684,
+            108.107,
+            702
+          ]
+        }
+      ]
+    }
   },
   {
     "id": "width385-scale150-tracking-20-valid-opc-kern0",
@@ -4183,6 +4333,10 @@
           }
         ]
       }
-    ]
+    ],
+    "qualifiedLineBoxOutputSHA256": {
+      "command": "04c322ad1002ae3d69c85b129029251f093f1fddac2f1c6f1a9b8fa306f87230",
+      "sync": "3a699fb078d532f2f645e1101ca47fab77edc06e7adebfcd422d99097971fc93"
+    }
   }
 ]

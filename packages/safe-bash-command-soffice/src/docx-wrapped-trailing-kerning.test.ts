@@ -8,10 +8,10 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-wrapped-trailing-kerning/reference.json" with {type: "json"};
 
-// Recorded LibreOffice WASM references retain all raw origins. The disabled
-// kerning portion endpoints and the styled second-space widths still differ;
-// only the preceding character's contribution is qualified here.
-for (const sample of reference) for (const route of ["command", "sync"] as const)
+// Recorded LibreOffice WASM references retain all raw origins. Negative-tracking
+// cases now live in docx-wrapped-tracking.test.ts, which checks both raw origins
+// and the completed portion interval instead of preserving the old spacing bug.
+for (const sample of reference.filter(sample => sample.tracking >= 0)) for (const route of ["command", "sync"] as const)
 it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-wrapped-trailing-kerning/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
@@ -33,8 +33,9 @@ it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async 
     // Qualified fitting outputs are separate from the historical before arrays.
     if (sample.width === 227 || sample.kern === "0") {
       assert.equal(createHash("sha256").update(output).digest("hex"),
-        "qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route]
-          : sample.width === 227 ? sample.qualifiedFittingOutputSHA256![route] : before.outputSHA256);
+        ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
+          ?? ("qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route]
+            : sample.width === 227 ? sample.qualifiedFittingOutputSHA256![route] : before.outputSHA256));
       return;
     }
     const pdf = PdfDocument.load(output);
@@ -60,7 +61,8 @@ it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async 
     // Source hyperlinks remain present; raw reference exports have none, so
     // they do not qualify annotation horizontal bounds. Full arrays are kept.
     assert.deepEqual(display.annotations.map(link => ({uri: link.uri, bottom: link.rect[1], top: link.rect[3]})),
-      before.pages[0]!.annotations.map(link => ({uri: link.uri, bottom: link.rect[1], top: link.rect[3]})));
+      (("qualifiedLineBoxAnnotations" in sample ? sample.qualifiedLineBoxAnnotations?.[route] : undefined)
+        ?? before.pages[0]!.annotations).map(link => ({uri: link.uri, bottom: link.rect[1], top: link.rect[3]})));
     assert.ok(Math.abs(glyphs[1]!.matrix[4]! - sample.reference[1]!.matrix[4]!) < 0.012,
       `first wrapped blank: ${glyphs[1]!.matrix[4]} versus reference ${sample.reference[1]!.matrix[4]}`);
     const disabled = reference.find(row => row.width === sample.width && row.kern === "0"

@@ -9803,6 +9803,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "interlace") {
                 return { exitCode: 0, stdout: "Line\nNone\nPlane\nPartition\nGIF\nJPEG\nPNG\n", stderr: "" };
             }
+            if (listType === "intent") {
+                return { exitCode: 0, stdout: "Absolute\nPerceptual\nRelative\nSaturation\n", stderr: "" };
+            }
             if (listType === "endian") {
                 return { exitCode: 0, stdout: "LSB\nMSB\n", stderr: "" };
             }

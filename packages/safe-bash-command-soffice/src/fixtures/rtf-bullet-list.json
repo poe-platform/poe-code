@@ -1,0 +1,200 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM, recorded RTF conversions",
+  "cases": [
+    {
+      "target": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc23\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'01\\u8226 ?;}{\\levelnumbers;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+      "inputSHA256": "c166432e7004c2e58cbabb688334fb43b1eee8b74193b924b2d4a5bd016d4685",
+      "referenceSHA256": "bd2b501fdb96aeb18a87d7bc5a05a6602158c7c35a084ef526fe5bb02ca253a6",
+      "paragraphs": [
+        "First item.",
+        "Second item.",
+        "AFTER."
+      ],
+      "format": "bullet",
+      "label": "•"
+    },
+    {
+      "target": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc23\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'01\\u8226 ?;}{\\levelnumbers;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+      "inputSHA256": "ccd75c62dbeca5ccee3dbf5f7151bab5dd2ada33550433d193db44a3ec340bd9",
+      "referenceSHA256": "7589ee82c44304ae4ac1bbccb41044ea96ea8eb684dffc571766248d098560cc",
+      "paragraphs": [
+        "First item.",
+        "Second item.",
+        "AFTER."
+      ],
+      "label": "•"
+    },
+    {
+      "target": "pdf",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc23\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'01\\u8226 ?;}{\\levelnumbers;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+      "inputSHA256": "3812cb0e1f4dd32d91f7715bc999a56b4f93ea16973574eebab19ac5159b7013",
+      "referenceSHA256": "2aab3e1eb603d6386fdf2ec3eb8207a0291158fc915c6c6248390abac286a3dd",
+      "glyphs": [
+        {
+          "c": "•",
+          "x": 90.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "F",
+          "x": 108.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "i",
+          "x": 114.77200317382812,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "r",
+          "x": 118.09600067138672,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "s",
+          "x": 122.09200286865234,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "t",
+          "x": 126.76000213623047,
+          "y": 83.20001220703125
+        },
+        {
+          "c": " ",
+          "x": 130.08399963378906,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "i",
+          "x": 133.08399963378906,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "t",
+          "x": 136.4080047607422,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "e",
+          "x": 139.7320098876953,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "m",
+          "x": 145.04800415039062,
+          "y": 83.20001220703125
+        },
+        {
+          "c": ".",
+          "x": 154.37200927734375,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "•",
+          "x": 90.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "S",
+          "x": 108.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "e",
+          "x": 114.77200317382812,
+          "y": 97.0
+        },
+        {
+          "c": "c",
+          "x": 120.08800506591797,
+          "y": 97.0
+        },
+        {
+          "c": "o",
+          "x": 125.40400695800781,
+          "y": 97.0
+        },
+        {
+          "c": "n",
+          "x": 131.4040069580078,
+          "y": 97.0
+        },
+        {
+          "c": "d",
+          "x": 137.4040069580078,
+          "y": 97.0
+        },
+        {
+          "c": " ",
+          "x": 143.4040069580078,
+          "y": 97.0
+        },
+        {
+          "c": "i",
+          "x": 146.4040069580078,
+          "y": 97.0
+        },
+        {
+          "c": "t",
+          "x": 149.72801208496094,
+          "y": 97.0
+        },
+        {
+          "c": "e",
+          "x": 153.05201721191406,
+          "y": 97.0
+        },
+        {
+          "c": "m",
+          "x": 158.36801147460938,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 167.6920166015625,
+          "y": 97.0
+        },
+        {
+          "c": "A",
+          "x": 72.0999984741211,
+          "y": 110.79998779296875
+        },
+        {
+          "c": "F",
+          "x": 80.76399993896484,
+          "y": 110.79998779296875
+        },
+        {
+          "c": "T",
+          "x": 87.43600463867188,
+          "y": 110.79998779296875
+        },
+        {
+          "c": "E",
+          "x": 94.7560043334961,
+          "y": 110.79998779296875
+        },
+        {
+          "c": "R",
+          "x": 102.07600402832031,
+          "y": 110.79998779296875
+        },
+        {
+          "c": ".",
+          "x": 110.06800079345703,
+          "y": 110.79998779296875
+        }
+      ]
+    },
+    {
+      "target": "txt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc23\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'01\\u8226 ?;}{\\levelnumbers;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+      "inputSHA256": "c166432e7004c2e58cbabb688334fb43b1eee8b74193b924b2d4a5bd016d4685",
+      "referenceSHA256": "cc15ac4c882eab3cd7721d666d00928e0cd7d7973a8706ba511933ea886c676a",
+      "text": "    • First item.\n    • Second item.\nAFTER.\n"
+    }
+  ]
+}

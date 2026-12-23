@@ -154,12 +154,19 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listId = 0, listStart = 1, listFormat = 0, listLevels = 0, overrideId = 0;
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let paragraphList: RtfList | undefined;
+  let levelTextDepth = 0, levelText = "", levelTextOverflow = false, listBullet = 0;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   let pendingSpace: Extract<RtfTextStep, {kind: "text"}> | undefined;
   function* finishSpace(): Generator<RtfTextStep, void, number | undefined> {
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
   function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number, ruby?: DocxRuby): Generator<RtfTextStep, void, number | undefined> {
+    if (levelTextDepth) {
+      // A single bullet needs only the length byte, one Unicode scalar and ';'.
+      if (levelText.length + value.length <= 4) levelText += value;
+      else levelTextOverflow = true;
+      return;
+    }
     if (commentDepth && commentDestination === "atndate") {if (commentText.length <= 64) commentText += value; return;}
     if (annotationDepth || commentDepth) {
       if (paragraphEnd && !commentDepth) {yield* flushComment(); yield {kind: "comment-paragraph"}; return;}
@@ -201,14 +208,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     let label = "";
     if (!storyDepth && paragraphStart) {
       paragraphStart = false; paragraphList = undefined;
-      const id = listSelection && listLevel === 0 ? (yield {kind: "list-read", index: listSelection * 4 + 1}) ?? 0 : 0;
-      const storedStart = id ? (yield {kind: "list-read", index: id * 4}) ?? 0 : 0;
+      const id = listSelection && listLevel === 0 ? (yield {kind: "list-read", index: listSelection * 6 + 1}) ?? 0 : 0;
+      const storedStart = id ? (yield {kind: "list-read", index: id * 6}) ?? 0 : 0;
       if (storedStart) {
-        const start = storedStart - 1, number = (yield {kind: "list-read", index: id * 4 + 2}) ?? start;
+        const start = storedStart - 1, number = (yield {kind: "list-read", index: id * 6 + 2}) ?? start;
         if (number > 2147483647) throw new RangeError("RTF list counter exceeds numbering range");
-        paragraphList = {id, start, number};
-        yield {kind: "list-write", index: id * 4 + 2, value: number + 1};
-        if (pdf || txt) label = `${txt ? "    " : ""}${number}.${txt ? " " : "\t"}`;
+        const format = (yield {kind: "list-read", index: id * 6 + 4}) ?? 0;
+        const bullet = format === 23 ? String.fromCodePoint((yield {kind: "list-read", index: id * 6 + 5})!) : undefined;
+        paragraphList = {id, start, number, format, bullet};
+        yield {kind: "list-write", index: id * 6 + 2, value: number + 1};
+        if (pdf || txt) label = `${txt ? "    " : ""}${bullet ?? `${number}.`}${txt ? " " : "\t"}`;
       }
     }
     const unit = value.charCodeAt(0);
@@ -273,20 +282,27 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * 23 + 21, value: (lineMultiple ? 1 : 0) | (keepLines ? 2 : 0) | (keepNext ? 4 : 0) | (widowControl ? 8 : 0)};
       yield {kind: "group-write", index: depth * 23 + 19, value: highlight};
       yield {kind: "group-write", index: depth * 23 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
-      yield {kind: "list-write", index: depth * 4 + 3, value: listSelection * 16 + listLevel};
+      yield {kind: "list-write", index: depth * 6 + 3, value: listSelection * 16 + listLevel};
       depth++;
     } else if (byte === 125) {
+      if (levelTextDepth && depth === levelTextDepth) {
+        const label = levelText.slice(1, -1);
+        listBullet = !levelTextOverflow && levelText.endsWith(";") && levelText.charCodeAt(0) === label.length && [...label].length === 1 ? label.codePointAt(0)! : 0;
+        levelTextDepth = 0;
+      }
       if (depth === listDepth) {
-        yield {kind: "list-write", index: listId * 4, value: listLevels === 1 && listFormat === 0 ? listStart + 1 : 0};
+        yield {kind: "list-write", index: listId * 6, value: listLevels === 1 && (listFormat === 0 || listFormat === 23 && listBullet > 31) ? listStart + 1 : 0};
+        yield {kind: "list-write", index: listId * 6 + 4, value: listFormat};
+        yield {kind: "list-write", index: listId * 6 + 5, value: listBullet};
         listDepth = 0;
       }
       if (depth === overrideDepth) {
-        yield {kind: "list-write", index: overrideId * 4 + 1, value: listId};
+        yield {kind: "list-write", index: overrideId * 6 + 1, value: listId};
         overrideDepth = 0;
       }
       if (depth === listTableDepth) listTableDepth = 0;
       if (depth === overrideTableDepth) overrideTableDepth = 0;
-      const selection = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 4 + 3}) ?? 0;
+      const selection = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 6 + 3}) ?? 0;
       listSelection = Math.floor(selection / 16); listLevel = selection % 16;
       if (commentDepth === depth) {
         if (commentDestination === "atndate") {
@@ -410,11 +426,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
-      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (skip) skip--; else if (!hidden || uriInstructionDepth) yield* text(latin1[symbol]!); }
+      else if (symbol === 92 || symbol === 123 || symbol === 125) { if (skip) skip--; else if (!hidden || uriInstructionDepth || levelTextDepth) yield* text(latin1[symbol]!); }
       else if (symbol === 39) {
         const first = hex(yield { kind: "read", position: position++ });
         const second = hex(yield { kind: "read", position: position++ });
-        if (skip) skip--; else if ((!hidden || uriInstructionDepth) && first >= 0 && second >= 0) yield* text(latin1[first * 16 + second]!);
+        if (skip) skip--; else if ((!hidden || uriInstructionDepth || levelTextDepth) && first >= 0 && second >= 0) yield* text(latin1[first * 16 + second]!);
       } else if (letter(symbol)) {
         let word = String.fromCharCode(symbol!), next = yield { kind: "read", position };
         while (letter(next)) {
@@ -470,9 +486,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (word === "listoverridetable") {overrideTableDepth = depth; hidden = true;}
         if (word === "listtext") hidden = true;
         if (listTableDepth || overrideTableDepth) {
-          if (word === "list" && listTableDepth) {listDepth = depth; listId = 0; listStart = 1; listFormat = 0; listLevels = 0;}
+          if (word === "list" && listTableDepth) {listDepth = depth; listId = 0; listStart = 1; listFormat = 0; listLevels = 0; listBullet = 0;}
           if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = 0;}
           if (word === "listlevel" && listDepth) listLevels++;
+          if (word === "leveltext" && listDepth) {levelTextDepth = depth; levelText = ""; levelTextOverflow = false;}
           if (["listid", "levelstartat", "levelnfc", "ls"].includes(word)) {
             if (!hasParameter || !Number.isInteger(parameter) || Math.abs(parameter) > 2147483647 || word !== "listid" && parameter < 0)
               throw new RangeError("Invalid RTF list value");
@@ -540,17 +557,17 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           }
         }
         if (word === "uc" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) unicodeFallback = parameter;
-        if (word === "bullet" && (!hidden || uriInstructionDepth)) yield* text("\u2022");
-        if (word === "emdash" && (!hidden || uriInstructionDepth)) yield* text("\u2014");
+        if (word === "bullet" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2022");
+        if (word === "emdash" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2014");
         if (word === "u" && hasParameter && Number.isInteger(parameter) && parameter >= -32768 && parameter <= 65535) {
-          if (!hidden || uriInstructionDepth) yield* text(String.fromCharCode(parameter & 0xffff));
+          if (!hidden || uriInstructionDepth || levelTextDepth) yield* text(String.fromCharCode(parameter & 0xffff));
           skip = unicodeFallback;
         }
-        if (word === "ldblquote" && (!hidden || uriInstructionDepth)) yield* text("\u201c");
-        if (word === "rdblquote" && (!hidden || uriInstructionDepth)) yield* text("\u201d");
-        if (word === "lquote" && (!hidden || uriInstructionDepth)) yield* text("\u2018");
-        if (word === "endash" && (!hidden || uriInstructionDepth)) yield* text("\u2013");
-        if (word === "rquote" && (!hidden || uriInstructionDepth)) yield* text("\u2019");
+        if (word === "ldblquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u201c");
+        if (word === "rdblquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u201d");
+        if (word === "lquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2018");
+        if (word === "endash" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2013");
+        if (word === "rquote" && (!hidden || uriInstructionDepth || levelTextDepth)) yield* text("\u2019");
         if (word === "colortbl") { colorTableDepth = depth; colorIndex = 0; red = green = blue = 0; }
         if (colorTableDepth && ["red", "green", "blue"].includes(word)) {
           if (!hasParameter || !Number.isInteger(parameter) || parameter < 0 || parameter > 255) throw new Error("Invalid RTF color component");
@@ -690,9 +707,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "tab") yield* text("\t");
         }
       } else if (skip && symbol !== 13 && symbol !== 10) skip--;
-      else if ((!hidden || uriInstructionDepth) && symbol === 126) yield* text("\u00a0");
-      else if ((!hidden || uriInstructionDepth) && symbol === 95) yield* text("\u2011");
-      else if ((!hidden || uriInstructionDepth) && symbol === 45) yield* text("\u00ad");
+      else if ((!hidden || uriInstructionDepth || levelTextDepth) && symbol === 126) yield* text("\u00a0");
+      else if ((!hidden || uriInstructionDepth || levelTextDepth) && symbol === 95) yield* text("\u2011");
+      else if ((!hidden || uriInstructionDepth || levelTextDepth) && symbol === 45) yield* text("\u00ad");
     } else if (picture?.depth === depth && byte !== 32 && byte !== 9 && byte !== 13 && byte !== 10) {
       if (picture.binary) throw new Error("Invalid RTF picture trailing payload");
       if (picture.position < 0) picture.position = position - 1;
@@ -713,7 +730,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield { kind: "font-write", index: font, value: family, name: fontName.trim() };
         fontName = "";
       } else if (byte !== 13 && byte !== 10 && fontName.length < 128) fontName += latin1[byte]!;
-    } else if ((!hidden || uriInstructionDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
+    } else if ((!hidden || uriInstructionDepth || levelTextDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   yield* finishSpace();
   if (annotationDepth || commentDepth) throw new Error("Truncated RTF annotation");

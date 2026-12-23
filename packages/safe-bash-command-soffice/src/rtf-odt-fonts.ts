@@ -121,7 +121,11 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           }
           if (block.list) {
             paragraphLists.set(node, block.list);
-            if (!listStyles.has(block.list.id)) listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="." text:start-value="${block.list.start}"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></text:list-level-style-number></text:list-style>`);
+            if (!listStyles.has(block.list.id)) {
+              const tag = block.list.format === 23 ? "text:list-level-style-bullet" : "text:list-level-style-number";
+              const properties = block.list.format === 23 ? `text:bullet-char="${escape(block.list.bullet!)}"` : `style:num-format="1" style:num-suffix="." text:start-value="${block.list.start}"`;
+              listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}"><${tag} text:level="1" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}></text:list-style>`);
+            }
           }
           bodyParts.push(node);
         }

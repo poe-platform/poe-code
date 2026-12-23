@@ -189,9 +189,11 @@ export class RetainedRtfText {
       }
       if (!inRow && !pageBreak) {
         if (list) {
-          await this.lists.set(BigInt(this.count * 3), BigInt(list.id));
-          await this.lists.set(BigInt(this.count * 3 + 1), BigInt(list.start));
-          await this.lists.set(BigInt(this.count * 3 + 2), BigInt(list.number));
+          await this.lists.set(BigInt(this.count * 5), BigInt(list.id));
+          await this.lists.set(BigInt(this.count * 5 + 1), BigInt(list.start));
+          await this.lists.set(BigInt(this.count * 5 + 2), BigInt(list.number));
+          await this.lists.set(BigInt(this.count * 5 + 3), BigInt(list.format));
+          await this.lists.set(BigInt(this.count * 5 + 4), BigInt(list.bullet?.codePointAt(0) ?? 0));
         }
         if (paragraphTabHead) await this.paragraphTabs.set(BigInt(this.count), BigInt(paragraphTabHead));
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
@@ -601,8 +603,10 @@ export class RetainedRtfText {
     return [...stops.values()].sort((a, b) => a.position - b.position);
   }
   async list(snapshot: RetainedTextSnapshot, index: number): Promise<RtfList | undefined> {
-    const row = BigInt((snapshot.firstBlock + index) * 3), id = await this.lists.get(row);
-    return id === undefined ? undefined : {id: Number(id), start: Number(await this.lists.get(row + 1n)), number: Number(await this.lists.get(row + 2n))};
+    const row = BigInt((snapshot.firstBlock + index) * 5), id = await this.lists.get(row);
+    if (id === undefined) return undefined;
+    const bullet = Number(await this.lists.get(row + 4n));
+    return {id: Number(id), start: Number(await this.lists.get(row + 1n)), number: Number(await this.lists.get(row + 2n)), format: Number(await this.lists.get(row + 3n)), bullet: bullet ? String.fromCodePoint(bullet) : undefined};
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
     const position = Number(await this.storySections.get(BigInt(index * 2)));

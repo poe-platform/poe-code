@@ -88,8 +88,8 @@ Labels use black 12pt Liberation Sans
 and remain right-aligned for multiple digits.
 DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.
-RTF single-level decimal lists stay editable in DOCX and ODT, and retain generated
-numbering in PDF and TXT. Authored starting values continue across items in the
+RTF single-level decimal and bullet lists stay editable in DOCX and ODT, and retain
+their labels in PDF and TXT. Authored starting values continue across items in the
 same list. Cached list labels are ignored.
 RTF HTML exports preserve footnote references and their separate note bodies,
 with links in both directions that Writer reopens as editable footnotes.

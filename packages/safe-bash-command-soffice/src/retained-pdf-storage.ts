@@ -772,7 +772,7 @@ export class RetainedPdf {
     }
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y + this.bitmapOriginOffset)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
-  async save(options: {writerPageGeometry?: boolean | undefined; subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
+  async save(options: {inputPath?: string | undefined; writerPageGeometry?: boolean | undefined; subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, lastDestination, links, pageLinks, widgets, pageWidgets} = this;
     const {storage, context, signal, encoder, pages, forms, formCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, pageShadings, standardFonts, embeddedFonts, outlines, tags} = this;
@@ -791,7 +791,7 @@ export class RetainedPdf {
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
   let magnification: unknown, zoom: unknown;
-  let convertDocumentTargets = false;
+  let convertDocumentTargets = false, exportRelativeFileLinks = false;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
     let filter: Record<string, unknown> | undefined;
@@ -804,6 +804,8 @@ export class RetainedPdf {
       zoom = unwrap("Zoom");
       const convertTargets = unwrap("ConvertOOoTargetToPDFTarget");
       convertDocumentTargets = convertTargets === true || convertTargets === "true";
+      const relativeLinks = unwrap("ExportLinksRelativeFsys");
+      exportRelativeFileLinks = relativeLinks === undefined || relativeLinks === true || relativeLinks === "true";
       const initialView = unwrap("InitialView");
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
@@ -827,6 +829,9 @@ export class RetainedPdf {
       else if (requestedVersion === 20 || requestedVersion === "20") version = "2.0";
     }
   }
+  const sourceDirectory = exportRelativeFileLinks && options.inputPath
+    ? encoder.encode(`file://${options.inputPath.slice(0, options.inputPath.lastIndexOf("/") + 1).split("/").map(encodeURIComponent).join("/")}`)
+    : undefined;
   const archival = pdfaPart(filterOptions);
   if (archival === 1) version = "1.4";
   const object = (objectNumber: number, value: PdfRetainedOutputObject["value"]): PdfRetainedOutputObject => ({ objectNumber, generationNumber: 0, value });
@@ -998,6 +1003,22 @@ export class RetainedPdf {
           if (suffix === ".odt" || suffix === ".odm") extension = pathEnd - 3;
         }
       }
+      let uriStart = 0, parentDirectories = 0;
+      if (sourceDirectory && !internal && size >= 8 &&
+          new TextDecoder().decode(await storage.read(position, 8)).toLowerCase() === "file:///") {
+        // Compare only the source directory, retaining the arbitrarily long
+        // target in storage. A shared prefix must end at a directory boundary.
+        uriStart = 8;
+        compare: for (let at = 8; at < Math.min(size, sourceDirectory.length); at += 4096) {
+          signal.throwIfAborted();
+          const bytes = await storage.read(position + at, Math.min(4096, size - at, sourceDirectory.length - at));
+          for (let index = 0; index < bytes.length; index++) {
+            if (bytes[index] !== sourceDirectory[at + index]) break compare;
+            if (bytes[index] === 47) uriStart = at + index + 1;
+          }
+        }
+        for (let at = uriStart; at < sourceDirectory.length; at++) if (sourceDirectory[at] === 47) parentDirectories++;
+      }
       async function* body() {
         const rect: number[] = [];
         for (let field = 2; field < 6; field++) rect.push(Number(await links.get(BigInt(row * 6 + field))) / 1_000_000);
@@ -1007,8 +1028,10 @@ export class RetainedPdf {
         if (targetDestination) yield encoder.encode(`/S /GoTo /D ${targetDestination}`);
         else {
           yield encoder.encode("/S /URI /URI <FEFF");
+          if (parentDirectories) yield encoder.encode("002e002e002f".repeat(parentDirectories));
+          else if (uriStart > 0 && uriStart === size) yield encoder.encode("002e002f");
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-          for (let at = 0; at < size; at += 4096) {
+          for (let at = uriStart; at < size; at += 4096) {
             signal.throwIfAborted();
             let bytes = await storage.read(position + at, Math.min(4096, size - at));
             if (extension >= 0 && at < extension + 3 && at + bytes.length > extension) {

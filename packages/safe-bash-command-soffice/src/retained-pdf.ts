@@ -56,7 +56,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 /** Preserve Writer's wrapping and page layout while words, page content and
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
-  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
+  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext & {readonly inputPath?: string}, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), tabMetrics = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   // Writer's bitmap bottom origin is inclusive (height - 1 logical unit).
   // RTF geometry is in twips: invert Y and convert that unit to PDF points.
@@ -4996,5 +4996,5 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     await yieldTurn(signal);
   });
-  return pdf.save({writerPageGeometry: text.writerPageGeometry, width, height, title, subject: text.documentSubject, keywords: text.documentKeywords, author: text.documentAuthor, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions, slidesAndNotes: text.slidesAndNotes});
+  return pdf.save({inputPath: context.inputPath, writerPageGeometry: text.writerPageGeometry, width, height, title, subject: text.documentSubject, keywords: text.documentKeywords, author: text.documentAuthor, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions, slidesAndNotes: text.slidesAndNotes});
 }

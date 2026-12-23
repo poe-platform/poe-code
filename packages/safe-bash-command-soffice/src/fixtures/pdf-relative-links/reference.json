@@ -1,0 +1,163 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "sourceDirectory": "file:///tmp/input/",
+  "cases": [
+    {
+      "source": "links.docx",
+      "variant": "plain",
+      "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/manual.odt",
+        "file:///tmp/input/reports/report.pdf#page=2",
+        "file:///tmp/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
+    },
+    {
+      "source": "links.docx",
+      "variant": "empty",
+      "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+      "uris": [
+        "../../documents/reference.odt#overview",
+        "../shared/appendix.docx#section-1",
+        "guides/Guide%20One.odt#intro",
+        "https://example.test/docs/reference.odt#overview",
+        "manual.odt",
+        "reports/report.pdf#page=2"
+      ]
+    },
+    {
+      "source": "links.docx",
+      "variant": "relative-true",
+      "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+      "uris": [
+        "../../documents/reference.odt#overview",
+        "../shared/appendix.docx#section-1",
+        "guides/Guide%20One.odt#intro",
+        "https://example.test/docs/reference.odt#overview",
+        "manual.odt",
+        "reports/report.pdf#page=2"
+      ]
+    },
+    {
+      "source": "links.docx",
+      "variant": "relative-false",
+      "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/manual.odt",
+        "file:///tmp/input/reports/report.pdf#page=2",
+        "file:///tmp/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
+    },
+    {
+      "source": "links.odt",
+      "variant": "plain",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/doc.odt/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/doc.odt/manual.odt",
+        "file:///tmp/input/doc.odt/reports/report.pdf#page=2",
+        "file:///tmp/input/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
+    },
+    {
+      "source": "links.odt",
+      "variant": "empty",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "uris": [
+        "../../documents/reference.odt#overview",
+        "doc.odt/guides/Guide%20One.odt#intro",
+        "doc.odt/manual.odt",
+        "doc.odt/reports/report.pdf#page=2",
+        "https://example.test/docs/reference.odt#overview",
+        "shared/appendix.docx#section-1"
+      ]
+    },
+    {
+      "source": "links.odt",
+      "variant": "relative-true",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "uris": [
+        "../../documents/reference.odt#overview",
+        "doc.odt/guides/Guide%20One.odt#intro",
+        "doc.odt/manual.odt",
+        "doc.odt/reports/report.pdf#page=2",
+        "https://example.test/docs/reference.odt#overview",
+        "shared/appendix.docx#section-1"
+      ]
+    },
+    {
+      "source": "links.odt",
+      "variant": "relative-false",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/doc.odt/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/doc.odt/manual.odt",
+        "file:///tmp/input/doc.odt/reports/report.pdf#page=2",
+        "file:///tmp/input/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
+    },
+    {
+      "source": "links-external.odt",
+      "variant": "plain",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/manual.odt",
+        "file:///tmp/input/reports/report.pdf#page=2",
+        "file:///tmp/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
+    },
+    {
+      "source": "links-external.odt",
+      "variant": "empty",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "uris": [
+        "../../documents/reference.odt#overview",
+        "../shared/appendix.docx#section-1",
+        "guides/Guide%20One.odt#intro",
+        "https://example.test/docs/reference.odt#overview",
+        "manual.odt",
+        "reports/report.pdf#page=2"
+      ]
+    },
+    {
+      "source": "links-external.odt",
+      "variant": "relative-true",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "uris": [
+        "../../documents/reference.odt#overview",
+        "../shared/appendix.docx#section-1",
+        "guides/Guide%20One.odt#intro",
+        "https://example.test/docs/reference.odt#overview",
+        "manual.odt",
+        "reports/report.pdf#page=2"
+      ]
+    },
+    {
+      "source": "links-external.odt",
+      "variant": "relative-false",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/manual.odt",
+        "file:///tmp/input/reports/report.pdf#page=2",
+        "file:///tmp/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
+    }
+  ]
+}

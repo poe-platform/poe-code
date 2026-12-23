@@ -55,6 +55,7 @@ import {
   parseAvcC,
   parseDOps,
   parseEsds,
+  parseH264Sps,
   parseHvcC,
   parseVpcC
 } from "./codecs.js";
@@ -2846,6 +2847,16 @@ export function buildProbeResultFromDoc(
 
     if (options.showPackets || options.showFrames) {
       let bytePos = 0, firstPacket = true, sampleIndex = 0;
+      const mkvH264 = options.showPackets && desc?.codecName === "h264" &&
+        (doc.containerFormat === "matroska" || doc.containerFormat === "webm");
+      const sps = mkvH264 && desc?.avcC?.sps[0];
+      const reorderDepth = sps ? parseH264Sps(sps).maxNumReorderFrames ?? stream.has_b_frames ?? 0 : stream.has_b_frames ?? 0;
+      // Matroska stores presentation times. FFmpeg derives DTS with a bounded
+      // PTS reorder buffer; initial unknown slots must stay absent in packets.
+      // H.264's decoded picture buffer holds at most 16 pictures.
+      const ptsBufferBytes = mkvH264 && reorderDepth <= 16 ? (reorderDepth + 1) * 8 : 0;
+      budget.allocateMemory(ptsBufferBytes);
+      const packetPts = ptsBufferBytes ? new Float64Array(reorderDepth + 1).fill(-Infinity) : undefined;
       const demuxVideoDuration = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") &&
         track.type === "video" && samples.every(sample => sample.cts === 0);
       const subtitleMediaStart = track.type === "subtitle"
@@ -2854,9 +2865,19 @@ export function buildProbeResultFromDoc(
         if (subtitleMediaStart !== undefined && rawSample.pts >= subtitleMediaStart + duration) continue;
         const s = timestampOffset || dtsShift ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift } : rawSample;
         const ptsTime = (s.pts / Math.max(1, track.timescale)).toFixed(6);
-        const dtsTime = (s.dts / Math.max(1, track.timescale)).toFixed(6);
         sampleIndex++;
         if (options.showPackets) {
+          let packetDts = mkvH264 ? -Infinity : s.dts;
+          if (packetPts) {
+            budget.checkCpu();
+            packetPts[0] = s.pts;
+            for (let i = 0; i < reorderDepth && packetPts[i]! > packetPts[i + 1]!; i++) {
+              const pts = packetPts[i]!;
+              packetPts[i] = packetPts[i + 1]!;
+              packetPts[i + 1] = pts;
+            }
+            packetDts = packetPts[0]!;
+          }
           // The last MOV index entry ends at stream duration, independently of
           // the stored sample duration used by frames and remuxing. Zero or
           // negative spans retain the codec duration (FFmpeg's fallback).
@@ -2885,8 +2906,10 @@ export function buildProbeResultFromDoc(
             stream_index: idx,
             pts: s.pts / probeTickDuration,
             pts_time: ptsTime,
-            dts: s.dts / probeTickDuration,
-            dts_time: dtsTime,
+            ...(Number.isFinite(packetDts) ? {
+              dts: packetDts / probeTickDuration,
+              dts_time: (packetDts / Math.max(1, track.timescale)).toFixed(6)
+            } : {}),
             duration: unknownDuration ? undefined : packetDuration / probeTickDuration,
             duration_time: unknownDuration ? undefined : (packetDuration / Math.max(1, track.timescale)).toFixed(6),
             size: String(s.size),
@@ -2983,6 +3006,7 @@ export function buildProbeResultFromDoc(
         }
         bytePos += s.size;
       }
+      budget.releaseMemory(ptsBufferBytes);
     }
   }
 

@@ -605,7 +605,7 @@ Limits:
                 resources.admit("retained", name.length * 2 + 16);
                 shiftWarnings.push(name);
               } : undefined;
-              const edited = exv ? createExv(assignments, resources) : !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources, nonNumericShift);
+              const edited = exv ? createExv(assignments, resources) : !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources, nonNumericShift, invocation.zip);
               for (const name of shiftWarnings) await output("Warning: Can't shift " + name + " (not a number) - " + file + "\n", true);
               resources.admit("retained", edited.length * 3);
               resources.admit("work", bytes.length);
@@ -1042,7 +1042,7 @@ export function evalSyncExiftool(
           assignments = values.filter(tag => isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
         }
         let shiftWarning = false;
-        const edited = jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources, () => { shiftWarning = true; });
+        const edited = jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources, () => { shiftWarning = true; }, invocation.zip);
         // This shortcut has no stderr; defer before committing pending writes.
         if (shiftWarning && invocation.quiet < 2) return undefined;
         if (invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) {

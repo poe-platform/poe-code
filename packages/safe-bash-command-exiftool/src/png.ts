@@ -1,4 +1,4 @@
-import { createByteCodec } from "@poe-code/compression";
+import { createByteCodec, transformBytes } from "@poe-code/compression";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import { rewriteExif } from "./tiff.js";
 import { inspectXmp } from "./xmp.js";
@@ -410,7 +410,7 @@ export function inspectPng(input: Uint8Array, options: EngineOptions | Resources
 }
 
 /** Selected scalar writes only. Unknown metadata and every other chunk stay exact. */
-export function editPng(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources, onNonNumericShift?: (name: string) => void): Uint8Array {
+export function editPng(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources, onNonNumericShift?: (name: string) => void, zip = false): Uint8Array {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
@@ -504,17 +504,34 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
         valueBytes += code < 128 ? 1 : code < 2048 ? 2 : 3;
       }
     }
-    const prefix = name + (international ? "\0\0\0\0\0" : "\0");
-    const dataSize = prefix.length + valueBytes;
+    const prefix = name + (international ? (zip ? "\0\x01\0\0\0" : "\0\0\0\0\0") : (zip ? "\0\0" : "\0"));
+    let compressed: Uint8Array | undefined;
+    if (zip) {
+      // Level 6 searches at most 128 candidates of up to 258 bytes per input
+      // position. Admit that work and the bounded encoder state before encoding.
+      resources.admit("work", valueBytes * 128 * 258);
+      resources.admit("retained", 1024 * 1024 + valueBytes);
+      compressed = transformBytes(new TextEncoder().encode(value), {
+        direction: "encode", format: "zlib", chunkSize: 4096,
+        memoryBudget: { reserve(bytes) {
+          // Compression scratch and owned intermediate slabs are retained
+          // storage; the final PNG chunk is output-admitted below.
+          resources.admit("retained", bytes);
+          resources.admit("work", bytes + 65536);
+          return () => {};
+        } },
+      });
+    }
+    const dataSize = prefix.length + (compressed?.length ?? valueBytes);
     const size = dataSize + 12;
     resources.admit("work", dataSize * 12);
     resources.admit("retained", prefix.length * 2 + valueBytes + dataSize + size);
     resources.admit("output", size);
     const data = new Uint8Array(dataSize);
     for (let index = 0; index < prefix.length; index++) data[index] = prefix.charCodeAt(index);
-    data.set(new TextEncoder().encode(value), prefix.length);
+    data.set(compressed ?? new TextEncoder().encode(value), prefix.length);
     outputSize += size;
-    output.push(pngChunk(international ? "iTXt" : "tEXt", data, size, resources.checkBudget));
+    output.push(pngChunk(international ? "iTXt" : zip ? "zTXt" : "tEXt", data, size, resources.checkBudget));
   };
   let inserted = false;
   for (const chunk of chunks) {

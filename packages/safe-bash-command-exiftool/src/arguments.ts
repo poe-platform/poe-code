@@ -34,6 +34,7 @@ export interface Invocation {
   plot?: boolean;
   diff?: string;
   preserve?: boolean;
+  zip?: boolean;
   fast?: 1 | 2;
   scanForXMP?: boolean;
   verbose?: 0 | 1;
@@ -212,6 +213,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (arg === "-T" || option === "-table") { result.tabular = true; result.missing = true; continue; }
     if (arg === "-P" || option === "-preserve") { result.preserve = true; continue; }
+    if (option === "-z" || option === "-zip") { result.zip = true; continue; }
     if (arg === "-p" || option === "-printformat") { result.template = value(); continue; }
     if (arg === "-G4") { result.groupFamily = 4; continue; }
     if (option === "-userparam") {

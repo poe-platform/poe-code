@@ -25,4 +25,6 @@ it("imports exiftool without Node builtins or globals", async () => {
   const compressed = pngChunk("zTXt", Buffer.concat([Buffer.from("Title\0\0"), deflateSync("Portable PNG")]));
   context.pngBytes = Array.from(Buffer.concat([base.subarray(0, 33), compressed, base.subarray(33)]));
   assert.equal(runInContext('commands.evalSyncExiftool(undefined, ["-s3", "-Title", "image.png"], () => Uint8Array.from(pngBytes))', context), "Portable PNG\n");
+  assert.equal(runInContext('commands.evalSyncExiftool(undefined, ["-z", "-Title=Compressed PNG", "image.png"], () => Uint8Array.from(pngBytes), (path, bytes) => { if (path === "image.png") globalThis.edited = bytes; return true; })', context), "    1 image files updated\n");
+  assert.equal(runInContext('commands.evalSyncExiftool(undefined, ["-s3", "-Title", "image.png"], () => edited)', context), "Compressed PNG\n");
 });

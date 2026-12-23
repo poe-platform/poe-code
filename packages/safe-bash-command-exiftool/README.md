@@ -33,6 +33,7 @@ flowchart LR
 | Read tab-separated labels and values | `exiftool -t -s -Title /image.png` |
 | Read a single value | `exiftool -n -s3 -ImageWidth /image.png` |
 | Set a title         | `exiftool -Title=Example /image.png`     |
+| Compress PNG text | `exiftool -z -Title=Example /image.png` |
 
 ## Use it in Safe Bash
 
@@ -49,6 +50,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 Use `-list_dir -FileName` to read the names of explicitly supplied virtual directories without scanning their children. The SDK accepts `listDirectory: true` with `tags: ["FileName"]`. This profile requires explicit operands and does not support other directory tags or writes.
+
+Use `-z` or `-zip` (SDK: `zip: true`) to compress written PNG text with zlib. ASCII text uses `zTXt`; UTF-8 text uses compressed `iTXt`. Without the option, text stays uncompressed. Image data, unrelated metadata and the default original-file backup are preserved, and compression shares the invocation’s work, memory and output limits.
 
 `-listwf` lists only this package’s writable file extensions without opening files or stdin. Add `-l` for format descriptions. Read-only formats remain available through `-listf`; the SDK selects writable formats with `listFormats: "writable"`.
 

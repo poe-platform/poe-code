@@ -9401,6 +9401,28 @@ function haldInputMetadata(token: string, inputDepth: number = 16): Omit<MagickI
     return { width, height: width, format: "png", channels: 3, depth: 255 % (side - 1) === 0 ? "uchar" : "ushort", bitsPerSample: inputDepth, space: "srgb", density: 72, hasAlpha: false, [magickInput]: { filePath: token.slice(5), inputFormat: "HALD" }, isPalette: !!indexedColors, ...(indexedColors ? { indexedColors } : {}) };
 }
 
+function strimgInput(token: string): { metadata: Omit<MagickImage, "data">; bytes: Uint8Array } {
+    const text = token.slice(7), bytes = new TextEncoder().encode(text);
+    if (!bytes.length) throw new Error("STRIMG requires a nonempty string");
+    return { bytes, metadata: { width: bytes.length, height: 1, format: "pgm", channels: 1, depth: "uchar", bitsPerSample: 8, space: "b-w", density: 72, hasAlpha: false,
+        [magickInput]: { filePath: text, inputFormat: "STRIMG" } } };
+}
+
+function* strimgInputPixelSteps(bytes: Uint8Array): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+    for (let start = 0; start < bytes.length; start += 4096) {
+        yield;
+        const data = new Uint8Array(Math.min(4096, bytes.length - start) * 4);
+        for (let offset = 0; offset < data.length; offset += 4) {
+            const gray = bytes[start + offset / 4]!;
+            data[offset] = gray;
+            data[offset + 1] = gray;
+            data[offset + 2] = gray;
+            data[offset + 3] = 255;
+        }
+        yield { kind: "write", position: start * 4, data };
+    }
+}
+
 function* haldInputPixelSteps(width: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const side = Math.round(Math.cbrt(width)) ** 2;
     const highDepth = 255 % (side - 1) !== 0, quantum = highDepth ? 65535 : 255;
@@ -9624,6 +9646,11 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
             next = steps.next(new Uint8Array());
         }
         return yield* applyMod([Object.assign(decodeImage(bytes), { [magickInput]: { filePath: path, byteLen: input.length } })]);
+    }
+    if (lower.startsWith("strimg:")) {
+        const { metadata, bytes } = strimgInput(baseToken);
+        state.resources.check([metadata]);
+        return yield* applyMod([yield* applyMagickRasterSteps({ ...metadata, data: new Uint8Array() }, strimgInputPixelSteps(bytes))]);
     }
     if (lower.startsWith("hald:")) {
         const metadata = haldInputMetadata(baseToken, state.inputDepth);
@@ -24154,6 +24181,10 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
    return backend.read(paths[0]!,red=>backend.read(paths[1]!,green=>backend.read(paths[2]!,blue=>consume([red,green,blue]))));
   }
   return readOptions.source===null?undefined:readOptions.source?consume([readOptions.source]):backend.read(path,source=>consume([source]));
+ }else if(lower.startsWith("strimg:")){
+  const {metadata,bytes}=strimgInput(baseToken);
+  state.resources.check([metadata],true);
+  image=await transformStoredMagickRaster({...metadata,position:0},backend,strimgInputPixelSteps(bytes),signal);
  }else if(lower.startsWith("hald:")){
   const metadata=haldInputMetadata(baseToken, state.inputDepth);
   image=await transformStoredMagickRaster({...metadata,position:0},backend,haldInputPixelSteps(metadata.width),signal);

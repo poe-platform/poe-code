@@ -14,3 +14,12 @@ test("bundled csvstat uses C-locale numbers by default", async t => {
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "1000000000000000013287555072\n");
 });
+
+test("bundled csvstat returns None for a comma-prefixed decimal format", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(csvkitCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("csvstat -y0 --min --decimal-format %,.3f", { stdin: "score\n1234.5\n" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "None\n");
+  assert.equal(result.stderr, "");
+});

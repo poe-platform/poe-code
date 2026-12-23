@@ -1787,12 +1787,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let leadingBlanks = odtBodyPaint && blankSuffix > 0;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
+    // The selected stop is known only when lines are laid out. Measure each
+    // distinct ODT delimiter once per field, bounded by the 64 authored stops.
+    const tabDecimals = [...new Set(tabStops.flatMap(stop => stop.alignment === "decimal" && stop.decimalCharacter && stop.decimalCharacter !== "." ? [stop.decimalCharacter] : []))]
+      .map(character => ({character, width: undefined as number | undefined}));
+    const decimalWidths = tabDecimals.length ? new IntegerTable(storage) : undefined;
     let tabNumber = false, markerUnderlineEnd = 0;
     const finishTab = async () => {
       if (tab < 0) return;
       // Tab records reuse the otherwise unused ascent/descent slots for span metrics.
       await words.set(BigInt(tab * 9 + 3), BigInt(Math.round(spanUnits)));
       await words.set(BigInt(tab * 9 + 4), BigInt(Math.round(decimalUnits ?? spanUnits)));
+      for (const [index, decimal] of tabDecimals.entries()) {
+        await decimalWidths!.set(BigInt(tab * tabDecimals.length + index), BigInt(Math.round(decimal.width ?? spanUnits)));
+        decimal.width = undefined;
+      }
       tab = -1; spanUnits = 0; decimalUnits = undefined; tabNumber = false;
     };
     const tabPosition = async (word: number, position: number) => {
@@ -1800,9 +1809,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // to the next stop when the label reaches or exceeds its reserved width.
       if (markerTab >= 0 && Number(await words.get(BigInt(word * 9))) === markerTab)
         return Math.max(lineIndent(false), position);
+      let decimal = Number(await words.get(BigInt(word * 9 + 4))) / unitScale;
+      if (decimalWidths) {
+        let next: typeof tabStops[number] | undefined;
+        for (const stop of tabStops) if (stop.position > position + 0.001 && (!next || stop.position < next.position)) next = stop;
+        const index = tabDecimals.findIndex(value => value.character === next?.decimalCharacter);
+        if (index >= 0) decimal = Number(await decimalWidths.get(BigInt(word * tabDecimals.length + index))) / unitScale;
+      }
       return nextDocxTab(tabStops, position, contentWidth,
         Number(await words.get(BigInt(word * 9 + 3))) / unitScale,
-        Number(await words.get(BigInt(word * 9 + 4))) / unitScale, text.defaultTabStop, !!text.writerPageGeometry && bodyFit);
+        decimal, text.defaultTabStop, !!text.writerPageGeometry && bodyFit);
     };
     let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, gapBorder = 0n;
     const finishWord = async (hyphenWidth = 0) => {
@@ -1979,6 +1995,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && breakableSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
+          if (tabNumber) for (const decimal of tabDecimals) decimal.width ??= spanUnits + (spanUnits ? gapUnits : 0) + wordUnits;
           const joinedPrefix = joinedSpace ? joinedWordUnits + wordUnits : 0;
           const joinedMaximum = joinedWordMaximum ?? lineMaximum(count === 0);
           if (odtBodyPaint && active?.preserveSpace && character === " ") {
@@ -2176,6 +2193,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Word decimal tabs anchor the first non-digit after a number,
           // allowing comma/apostrophe grouping across run and stream boundaries.
           const digit = character >= "0" && character <= "9";
+          // Writer checks the authored delimiter first, then numeric suffixes.
+          // Comma decimals use dot grouping; other delimiters keep comma/apostrophe.
+          if (tab >= 0) for (const decimal of tabDecimals) {
+            const grouping = decimal.character === "," ? character === "." : character === "," || character === "'";
+            if (decimal.width === undefined && (character === decimal.character || tabNumber && !digit && !grouping))
+              decimal.width = spanUnits + (spanUnits ? gapUnits : 0) + wordUnits;
+          }
           if (wordDecimal === undefined && (character === "." || tabNumber && !digit && character !== "," && character !== "'")) wordDecimal = wordUnits;
           if (tab >= 0 && digit) tabNumber = true;
           wordBytes += bytes; wordUnits += units;

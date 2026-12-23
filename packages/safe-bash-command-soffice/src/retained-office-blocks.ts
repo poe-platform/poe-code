@@ -452,11 +452,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right" | "both" | "distribute", indent?: DocxIndent, tabStops: DocxTabStop[] = []): Promise<void> {
     let pointer = 0;
     if (styles?.size || alignment || indent || tabStops.length) {
-      pointer = this.storage.allocate(64 + tabStops.length * 24);
-      const bytes = new Uint8Array(64 + tabStops.length * 24), view = new DataView(bytes.buffer);
+      pointer = this.storage.allocate(64 + tabStops.length * 32);
+      const bytes = new Uint8Array(64 + tabStops.length * 32), view = new DataView(bytes.buffer);
       // Positive leader codes are Word enums; negative codes retain one ODT
       // fill character in the same fixed-size tab record.
-      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : alignment === "both" ? 3 : alignment === "distribute" ? 4 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, indent?.right ?? 0, tabStops.length, ...tabStops.flatMap(stop => [stop.position, docxTabAlignments.indexOf(stop.alignment), stop.leaderCharacter ? -stop.leaderCharacter.charCodeAt(0) : stop.leader === "dot" ? 1 : stop.leader === "underscore" ? 2 : stop.leader === "hyphen" ? 3 : stop.leader === "middleDot" ? 4 : 0])].entries()) view.setFloat64(field * 8, value);
+      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : alignment === "both" ? 3 : alignment === "distribute" ? 4 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, indent?.right ?? 0, tabStops.length, ...tabStops.flatMap(stop => [stop.position, docxTabAlignments.indexOf(stop.alignment), stop.leaderCharacter ? -stop.leaderCharacter.charCodeAt(0) : stop.leader === "dot" ? 1 : stop.leader === "underscore" ? 2 : stop.leader === "hyphen" ? 3 : stop.leader === "middleDot" ? 4 : 0, stop.decimalCharacter?.charCodeAt(0) ?? 0])].entries()) view.setFloat64(field * 8, value);
       await this.storage.write(pointer, bytes);
     }
     await this.record(heading ? 1 : 0, span.position, span.size, pointer);
@@ -467,12 +467,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const countBytes = await this.storage.read(pointer + 56, 8);
     const count = new DataView(countBytes.buffer, countBytes.byteOffset, 8).getFloat64(0);
     if (!count) return [];
-    const bytes = await this.storage.read(pointer + 64, count * 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const bytes = await this.storage.read(pointer + 64, count * 32), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return Array.from({length: count}, (_, i) => {
-      const leader = view.getFloat64(i * 24 + 16);
-      return {position: view.getFloat64(i * 24), alignment: docxTabAlignments[view.getFloat64(i * 24 + 8)]!,
+      const leader = view.getFloat64(i * 32 + 16), decimal = view.getFloat64(i * 32 + 24);
+      return {position: view.getFloat64(i * 32), alignment: docxTabAlignments[view.getFloat64(i * 32 + 8)]!,
         leader: leader === 1 ? "dot" : leader === 2 ? "underscore" : leader === 3 ? "hyphen" : leader === 4 ? "middleDot" : undefined,
-        ...(leader < 0 ? {leaderCharacter: String.fromCharCode(-leader)} : {})};
+        ...(leader < 0 ? {leaderCharacter: String.fromCharCode(-leader)} : {}),
+        ...(decimal ? {decimalCharacter: String.fromCharCode(decimal)} : {})};
     });
   }
   async setImageAlignment(first: number, end: number, alignment: bigint): Promise<void> {

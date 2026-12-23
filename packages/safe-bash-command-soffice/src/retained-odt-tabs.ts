@@ -36,6 +36,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
           if (result.stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
           const position = odtLength(await small(owner, stop, "position"));
           const type = await small(owner, stop, "type");
+          const decimalCharacter = type === "char" ? (await small(owner, stop, "char"))?.[0] || "," : undefined;
           const style = await small(owner, stop, "leader-style");
           // Writer disables fill when style is absent/none; otherwise the first
           // explicit character overrides the style's dot/underscore default.
@@ -44,6 +45,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
           const leader = character === "." ? "dot" : character === "-" ? "hyphen" : character === "_" ? "underscore" : character === "·" ? "middleDot" : undefined;
           // Custom ODT fills are PDF paint only, not Word/RTF leader enums.
           result.stops.push({position, alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left",
+            ...(decimalCharacter ? {decimalCharacter} : {}),
             ...(leader ? {leader} : character && character !== " " ? {leaderCharacter: character} : {})});
         }
       }

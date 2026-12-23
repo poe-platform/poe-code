@@ -1,5 +1,5 @@
 export const docxTabAlignments = ["left", "right", "center", "decimal"] as const;
-export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined; leaderCharacter?: string }
+export interface DocxTabStop { position: number; alignment: typeof docxTabAlignments[number]; leader?: "dot" | "underscore" | "hyphen" | "middleDot" | undefined; leaderCharacter?: string; decimalCharacter?: string }
 
 /** Explicit stops are measured in points from the text area's left margin. */
 export function addDocxTabStop(stops: DocxTabStop[], alignment: string | undefined, position: string | undefined, leader?: string): void {

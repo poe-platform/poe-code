@@ -1,0 +1,1026 @@
+[
+  {
+    "file": "odt-decimal-tab-char-arial-direct-dot.odt",
+    "sha256": "cb68af6dc15be1ef48f76554aad790b74d9fb4abab3fd705ecfa428c26d9ff4f",
+    "font": "Arial",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 239.05
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 239.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-direct-comma.odt",
+    "sha256": "ea5d6cf1387c92d6377d0c4d22988c02bdcfa3aa88cf65c7b5974570a3dfc7dc",
+    "font": "Arial",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-direct-semicolon.odt",
+    "sha256": "03986d1b2981f69e9e1652124dad8903ba80d7844990ca24b988321c130f5e3b",
+    "font": "Arial",
+    "delimiter": "semicolon",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 239.05
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 239.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-direct-missing.odt",
+    "sha256": "d0e2232a2edbf0096d6f1662d149996d61cd6a0c47c0c01caf469d1de3212807",
+    "font": "Arial",
+    "delimiter": "missing",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-direct-empty.odt",
+    "sha256": "14a35b6835471acf75352de0543d87b79ab1777430ae437caa6386e3ba7fdec7",
+    "font": "Arial",
+    "delimiter": "empty",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-direct-first-character.odt",
+    "sha256": "a4e64b99d07497d5c3c0472825f06fe5640b4267b305befe7580db6590be539a",
+    "font": "Arial",
+    "delimiter": "first-character",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-inherited-dot.odt",
+    "sha256": "f4a4f0eaed01e31ce300c3d3a3cdfaa585a6489e0b949854a124c0d2755527b0",
+    "font": "Arial",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 239.05
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 239.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-inherited-comma.odt",
+    "sha256": "bf1c721fd666d36edcbafcce02d8461770180be3cba79c3ea99c846112880451",
+    "font": "Arial",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-inherited-semicolon.odt",
+    "sha256": "e0e55ebbe39bc60178199bc2c3425e11668006be4a83cee9a000bf622a2c8f40",
+    "font": "Arial",
+    "delimiter": "semicolon",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 239.05
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 239.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-arial-inherited-missing.odt",
+    "sha256": "4dba6a85ebbaa44e7b647281f228e6d3cee590b14ed8793a3e261e1fbc325eb0",
+    "font": "Arial",
+    "delimiter": "missing",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-direct-dot.odt",
+    "sha256": "911963666cbdf2726edceb9cd5746d55a5e3ba44aeb374faa283729e844d0238",
+    "font": "Courier New",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 229.3
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 229.3
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-direct-comma.odt",
+    "sha256": "82ab53e0f7459922c3aee31c9ed9a4d8e8314e99dc4d6e038bffb6518c4c641c",
+    "font": "Courier New",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 272.5
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 261.7
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-direct-semicolon.odt",
+    "sha256": "194cc6fd6d2660c23855197c419ffafe1597b8e3b478f0688aa28f018564bab7",
+    "font": "Courier New",
+    "delimiter": "semicolon",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 229.3
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 229.3
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-direct-missing.odt",
+    "sha256": "e9e837e25fde1ed0ede80f39bac3b13485b2b7e29a6fb06853159b7148e363ab",
+    "font": "Courier New",
+    "delimiter": "missing",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 272.5
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 261.7
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-inherited-dot.odt",
+    "sha256": "d1e76473dc5c36e6fceb7822bafb3a5c4ae83202a4b2874fa9647c46f29ccace",
+    "font": "Courier New",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 229.3
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 229.3
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-inherited-comma.odt",
+    "sha256": "bb75e0c0ee0e7e2cf424394b1497af1d8ce860bdd7dcf324cf634c1975c78ff2",
+    "font": "Courier New",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 272.5
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 261.7
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-inherited-semicolon.odt",
+    "sha256": "b5119a6952d59267236f2fd6898337b29bcf8f757d39664e606cd8b9178ad5ea",
+    "font": "Courier New",
+    "delimiter": "semicolon",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 229.3
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 229.3
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-courier-inherited-missing.odt",
+    "sha256": "b24acfc6e010858ff869c04d5adfa84914575415bbbb21ab099791264215c705",
+    "font": "Courier New",
+    "delimiter": "missing",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 272.5
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 261.7
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-direct-dot.odt",
+    "sha256": "3f626f060cf8125e476f2edcbf0c391c94ff8e905a237e91eb11baf6079ad203",
+    "font": "Times New Roman",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 244.6
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 244.6
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-direct-comma.odt",
+    "sha256": "24609b159dda048e3248f6ff8f6bf4cf3b02fa0db4331a064c849a6160948000",
+    "font": "Times New Roman",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 276.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 267.1
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-direct-semicolon.odt",
+    "sha256": "436f7f26701e10955e57e8f573662cf32d226b1a7a70340f3ab540ab2686d40f",
+    "font": "Times New Roman",
+    "delimiter": "semicolon",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 244.6
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 244.6
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-direct-missing.odt",
+    "sha256": "4ec9114c98d49867f7072a742dffc14a769695b8d39cda1fc370fadfd10e5e0e",
+    "font": "Times New Roman",
+    "delimiter": "missing",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 276.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 267.1
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-inherited-dot.odt",
+    "sha256": "b1bb9e716061f3d726e8c033d7cdf38f4a601513fabbdbb4a3166aaf198966b1",
+    "font": "Times New Roman",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 244.6
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 244.6
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-inherited-comma.odt",
+    "sha256": "f687a0df4f223ebdd711e63d6b9e555e4661c1d580e0bb09588c4e7f7ef90880",
+    "font": "Times New Roman",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 276.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 267.1
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-inherited-semicolon.odt",
+    "sha256": "cdaa4ec098ad194839682a2e845585728b58e1f069fb9f1102439fcfc7808a27",
+    "font": "Times New Roman",
+    "delimiter": "semicolon",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 244.6
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 244.6
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-times-inherited-missing.odt",
+    "sha256": "4e3816a890a992cc9a5097c91f91c46e1c39c512386223ab721d25e28c277bac",
+    "font": "Times New Roman",
+    "delimiter": "missing",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,345.67;89",
+        "x": 276.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12.34;56",
+        "x": 267.1
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-natural-arial-dot.odt",
+    "sha256": "4d17c4ef7882ee316316f6409a768cd77361131fdf7e93885d90e405cb1b63e8",
+    "font": "Arial",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,34",
+        "x": 249.05
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12",
+        "x": 239.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-natural-arial-comma.odt",
+    "sha256": "635f9a2902f031badf74c6f898d5ff0a2799f53efe69506da183c2d4954a40f4",
+    "font": "Arial",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,34",
+        "x": 274.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 284.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12",
+        "x": 264.05
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-natural-courier-dot.odt",
+    "sha256": "964553ab0ec50540d966981d9d35e9255a9e3b427065af1933cccbc0ae6c64aa",
+    "font": "Courier New",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,34",
+        "x": 240.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12",
+        "x": 229.3
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-natural-courier-comma.odt",
+    "sha256": "d7fbc4441c7f529715bb7523f08929d0a9ad05149eca85f44e12f02855b82ba2",
+    "font": "Courier New",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,34",
+        "x": 272.5
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 283.3
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12",
+        "x": 261.7
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-natural-times-dot.odt",
+    "sha256": "12523461ed68bd3e28178759c0634b64fbeaa520f8ff87474c50f49f611da5a7",
+    "font": "Times New Roman",
+    "delimiter": "dot",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,34",
+        "x": 253.6
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12",
+        "x": 244.6
+      }
+    ]
+  },
+  {
+    "file": "odt-decimal-tab-char-natural-times-comma.odt",
+    "sha256": "63649eccedf0dd76dc1e5b7277aac420a832ec55e08dcd86ed68624bb42523e9",
+    "font": "Times New Roman",
+    "delimiter": "comma",
+    "lines": [
+      {
+        "text": "First",
+        "x": 54.1
+      },
+      {
+        "text": "12,34",
+        "x": 276.1
+      },
+      {
+        "text": "Reset",
+        "x": 54.1
+      },
+      {
+        "text": "5.67",
+        "x": 285.1
+      },
+      {
+        "text": "Again",
+        "x": 54.1
+      },
+      {
+        "text": "890,12",
+        "x": 267.1
+      }
+    ]
+  }
+]

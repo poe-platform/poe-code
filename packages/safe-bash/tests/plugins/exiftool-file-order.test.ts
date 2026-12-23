@@ -12,10 +12,11 @@ test("bundled exiftool orders files directly and in command substitution", async
   const shell = new Shell({ fs }).use(exiftoolCommands());
   t.after(() => shell.dispose());
   for (const [command, expected] of [
-    ["exiftool -fileOrder FileName -s3 -FileName b.png a.png", "a.png\nb.png\n"],
-    ['value=$(exiftool -fileOrder FileName -s3 -FileName b.png a.png); exiftool -p "$value" a.png', "a.png\nb.png\n"],
-    ["exiftool -fileOrder -FileName -s3 -FileName a.png b.png", "b.png\na.png\n"],
-    ["exiftool -s3 -FileName b.png a.png", "b.png\na.png\n"],
+    ["exiftool -fileOrder FileName -s3 -FileName b.png a.png", "======== a.png\na.png\n======== b.png\nb.png\n    2 image files read\n"],
+    ['value=$(exiftool -fileOrder FileName -s3 -FileName b.png a.png); exiftool -p "$value" a.png', "======== a.png\na.png\n======== b.png\nb.png\n    2 image files read\n"],
+    ["exiftool -fileOrder -FileName -s3 -FileName a.png b.png", "======== b.png\nb.png\n======== a.png\na.png\n    2 image files read\n"],
+    ["exiftool -s3 -FileName b.png a.png", "======== b.png\nb.png\n======== a.png\na.png\n    2 image files read\n"],
+    ["exiftool -q -s3 -FileName b.png a.png", "b.png\na.png\n"],
   ] as const) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);

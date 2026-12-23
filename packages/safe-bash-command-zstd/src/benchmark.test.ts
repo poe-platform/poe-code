@@ -4,20 +4,30 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { chunks, run } from "./helpers.js";
 
-// zstd 1.5.7: -b3 -e4 -i0 -B1K succeeds, reports two levels to stderr,
-// leaves stdout empty and does not create compressed files. Speeds are variable.
+// Recorded zstd 1.5.5 -b3 -e5 -i1: levels 3–5 and rates go to stdout,
+// stderr is empty. Zstd 1.5.7 benchzstd.c also uses stdout for OUTPUTLEVEL.
+// Use one pass here; timings vary and are not compared with native speeds.
 test("benchmark measures a level range without publishing or removing files", async () => {
   const fs = createMemoryFuseFileSystem();
-  const input = Buffer.from("benchmark data\n".repeat(100));
+  const input = Buffer.from("frame 1\nframe 2\n".repeat(16));
   await writeFuseFile(fs, "/input", input);
   await writeFuseFile(fs, "/output", Buffer.from("keep"));
-  const result = await run("zstd", ["-b3e4i0", "-B1K", "--rm", "-f", "-o/output", "/input"], chunks(), { fs });
+  const result = await run("zstd", ["-b3e5i0", "-B1K", "--rm", "-f", "-o/output", "/input"], chunks(), { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.length, 0);
-  assert.ok(result.stderr.includes("3#"), result.stderr);
-  assert.ok(result.stderr.includes("4#"), result.stderr);
-  assert.ok(result.stderr.includes("MB/s"), result.stderr);
-  assert.ok(result.stderr.includes(String(input.length)), result.stderr);
+  assert.equal(result.stderr, "");
+  const reports = result.stdout.toString().trimEnd().split("\n");
+  assert.equal(reports.length, 3);
+  for (const [index, report] of reports.entries()) {
+    const [sizes, ...rates] = report.split(", ");
+    assert.ok(sizes!.startsWith(`${index + 3}# /input: ${input.length} -> `), report);
+    assert.equal(rates.length, 2, report);
+    for (const rate of rates) {
+      assert.ok(rate.endsWith(" MB/s"), rate);
+      const value = rate.slice(0, -5);
+      assert.notEqual(value, "");
+      assert.ok(Number.isFinite(Number(value)) && Number(value) >= 0, rate);
+    }
+  }
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), input);
   assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "keep");
   await assert.rejects(readFuseFile(fs, "/input.zst"), { code: "ENOENT" });
@@ -30,9 +40,10 @@ test("benchmark combines files by default and separates them with -S", async () 
   for (const separate of [false, true]) {
     const result = await run("zstd", ["-b1i0", ...(separate ? ["-S"] : []), "/one", "/two"], chunks(), { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stderr.trim().split("\n").length, separate ? 2 : 1);
-    assert.ok(result.stderr.includes(separate ? "/one" : "300"));
-    assert.ok(result.stderr.includes(separate ? "/two" : "2 files"));
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.toString().trim().split("\n").length, separate ? 2 : 1);
+    assert.ok(result.stdout.includes(separate ? "/one" : "300"));
+    assert.ok(result.stdout.includes(separate ? "/two" : "2 files"));
   }
 });
 
@@ -42,11 +53,12 @@ test("benchmark supports decompression and rejects missing inputs without output
   await writeFuseFile(fs, "/input.zst", encoded.stdout);
   const result = await run("zstd", ["-b3i0", "-d", "/input.zst"], chunks(), { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.length, 0);
-  assert.ok(result.stderr.includes("MB/s"));
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.includes("MB/s"));
   const missing = await run("zstd", ["-b3i0", "/missing"], chunks(), { fs });
   assert.notEqual(missing.exitCode, 0);
   assert.equal(missing.stdout.length, 0);
+  assert.ok(missing.stderr.includes("/missing"), missing.stderr);
 });
 
 test("benchmark quiet mode, dictionary input, and block limit", async () => {
@@ -81,15 +93,16 @@ test("benchmark respects input and cumulative decoded-byte budgets", async () =>
   await assert.rejects(run("zstd", ["-b1i0", "/input"], chunks(), {
     fs, inputBudget: { maxBytes: 1, check(total) { if (total > 1) throw failure; } },
   }), error => error === failure);
-  let stderr = "";
+  let stdout = "", stderr = "";
   const result = await createZstdCommand({ maxDecodedBytes: 9 }).execute({
     command: "zstd", args: ["-b1e2i0", "/input"], cwd: "/", env: {}, fs,
     stdin: chunks(), signal: new AbortController().signal,
-    stdout: { async write() { assert.fail("benchmark must not write stdout"); } },
+    stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
   assert.equal(result.exitCode, 1, stderr);
   assert.ok(stderr.includes("decoded byte limit exceeded"), stderr);
-  assert.ok(stderr.includes("1#"), stderr);
-  assert.equal(stderr.includes("2#"), false, stderr);
+  assert.ok(stdout.startsWith("1#"), stdout);
+  assert.equal(stdout.includes("2#"), false, stdout);
+  assert.equal(stderr.includes("1#"), false, stderr);
 });

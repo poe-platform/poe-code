@@ -101,7 +101,7 @@ export async function benchmark(context: CommandContext, options: CompressionOpt
       } while (performance.now() - start < seconds * 1000);
       const decompressionSpeed = decodedBytes * iterations / Math.max(performance.now() - start, 0.001) / 1000;
       if (options.quiet < 2) {
-        await writeDiagnostic(context.stderr, `${level}# ${name}: ${decodedBytes} -> ${compressedBytes} (${(decodedBytes / Math.max(compressedBytes, 1)).toFixed(3)}), ${compressionSpeed.toFixed(2)} MB/s, ${decompressionSpeed.toFixed(2)} MB/s\n`, context.signal);
+        await writeDiagnostic(context.stdout, `${level}# ${name}: ${decodedBytes} -> ${compressedBytes} (${(decodedBytes / Math.max(compressedBytes, 1)).toFixed(3)}), ${compressionSpeed.toFixed(2)} MB/s, ${decompressionSpeed.toFixed(2)} MB/s\n`, context.signal);
       }
     }
   }

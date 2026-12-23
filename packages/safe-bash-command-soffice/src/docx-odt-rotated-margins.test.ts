@@ -11,8 +11,13 @@ import cases from "./fixtures/docx-odt-rotated-margins/margins.json" with {type:
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  return node.content.map(part => part.kind === "text" ? part.text : part.kind === "element" ? text(part) : "").join("");
+}
 // Original document XML and media, with unused package parts removed. Margins
 // recorded from @matbee/libreoffice-converter 2.7.2 ODT, rounded to Writer twips.
+// The 48x24 controls record -90: 0.1665in on each side; +90/+270: 0in.
 const source = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-odt-rotated-margins/${name}.docx`, import.meta.url)));
 function inspect(output: Uint8Array, input: Uint8Array, margins: readonly number[]) {
   const entries = readZipArchiveEntries(output), nodes = [...elements(parseXml(decode(entries.get("content.xml")), {retainContent: true}))];
@@ -27,8 +32,9 @@ function inspect(output: Uint8Array, input: Uint8Array, margins: readonly number
   const image = frame.children.find(node => node.localName === "image")!;
   const original = [...readZipArchiveEntries(input)].find(([path]) => path.startsWith("word/media/"))![1];
   assert.deepEqual(entries.get(attr(image, "href")!), original);
-  const text = nodes.flatMap(node => node.content.filter(part => part.kind === "text").map(part => part.text)).join("");
-  assert.equal(text, "BeforeAfter");
+  const inputNodes = [...elements(parseXml(decode(readZipArchiveEntries(input).get("word/document.xml")), {retainContent: true}))];
+  const inputText = inputNodes.filter(node => node.localName === "t").flatMap(node => node.content.filter(part => part.kind === "text").map(part => part.text)).join("");
+  assert.equal(text(nodes[0]!), inputText);
   return {frame, style: style!, properties};
 }
 for (const {name, margins} of cases) it(`adjusts rotated inline picture margins to Writer bounds (${name})`, async () => {
@@ -49,7 +55,7 @@ it("retains Writer image geometry when a half-turn and vertical reflection cance
   assert.equal(attr(style, "parent-style-name"), "Graphics");
   assert.equal(attr(properties, "mirror"), "horizontal");
 });
-for (const name of ["crop-flip-h-rot90", "180-72x36-flip-v"]) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps rotated-image-margin ODT IO bounded and publication atomic (${name}, ${mode})`, async t => {
+for (const name of ["crop-flip-h-rot90", "180-72x36-flip-v", "-90-48x24-zero"]) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps rotated-image-margin ODT IO bounded and publication atomic (${name}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const input = await source(name), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";

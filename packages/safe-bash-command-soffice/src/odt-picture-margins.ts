@@ -32,7 +32,9 @@ export function odtPictureMargins(image: RetainedImage): RetainedImage["margins"
   const occupiedHeight = round((Math.max(...ys) - Math.min(...ys)) * 127 / 72);
   // GraphicImport swaps the MSO base dimensions about the center in this
   // quadrant, before comparing rectangles in hundredths of a millimetre.
-  const degrees = ((image.rotation % 180) + 180) % 180;
+  // Its integer division and remainder keep negative angles negative, so
+  // -90 and +270 have different margins despite the same orientation.
+  const degrees = Math.trunc(image.rotation) % 180;
   const swap = degrees >= 45 && degrees < 135;
   const baseX = swap ? Math.trunc((baseWidth - baseHeight) / 2) : 0;
   const baseY = -baseX;

@@ -1,0 +1,122 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>plain</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Before Target After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "shade": null
+      }
+    ]
+  },
+  {
+    "name": "yellow",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>yellow</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Before </span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#ffff00'>Target</span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'> After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "shade": null
+      },
+      {
+        "text": "Target",
+        "shade": 16776960
+      },
+      {
+        "text": " After.",
+        "shade": null
+      }
+    ]
+  },
+  {
+    "name": "custom",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>custom</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Before </span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#c02030'>Target</span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'> After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "shade": null
+      },
+      {
+        "text": "Target",
+        "shade": 12591152
+      },
+      {
+        "text": " After.",
+        "shade": null
+      }
+    ]
+  },
+  {
+    "name": "outer",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>outer</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#00ffff'>Before Target After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "shade": 65535
+      }
+    ]
+  },
+  {
+    "name": "nested-transparent",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>nested-transparent</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#ffff00'>Before </span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Target</span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#ffff00'> After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "shade": 16776960
+      },
+      {
+        "text": "Target",
+        "shade": null
+      },
+      {
+        "text": " After.",
+        "shade": 16776960
+      }
+    ]
+  },
+  {
+    "name": "nested-color",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>nested-color</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#ffff00'>Before </span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#00ffff'>Target</span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#ffff00'> After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "shade": 16776960
+      },
+      {
+        "text": "Target",
+        "shade": 65535
+      },
+      {
+        "text": " After.",
+        "shade": 16776960
+      }
+    ]
+  },
+  {
+    "name": "cell",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>cell</title></head><body>\n<table>\n  <tr><td><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Before </span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:#ffff00'>Target</span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'> After.</span></td></tr>\n</table>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before ",
+        "shade": null
+      },
+      {
+        "text": "Target",
+        "shade": 16776960
+      },
+      {
+        "text": " After.",
+        "shade": null
+      }
+    ]
+  },
+  {
+    "name": "transparent",
+    "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>transparent</title></head><body>\n<p style=\"margin-top:0pt;margin-bottom:14.15pt\"><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Before </span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'>Target</span><span style='font-size:12pt;font-family:\"Times-Roman\";background-color:transparent'> After.</span></p>\n</body></html>",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "shade": null
+      }
+    ]
+  }
+]

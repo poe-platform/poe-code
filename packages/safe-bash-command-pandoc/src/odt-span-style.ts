@@ -2,10 +2,10 @@ import {encodeXML} from "entities";
 import {readNumericUnit} from "./numeric-unit.js";
 import type {AdapterContext} from "./types.js";
 
-/** Read resolved point sizes, RGB colors and single font families without collecting an arbitrarily large style attribute.
+/** Read resolved point sizes, RGB text/background colors and single font families without collecting an arbitrarily large style attribute.
  * Other declarations keep their existing unsupported/ignored behavior. */
 export async function odtSpanStyle(source: Iterable<string> | AsyncIterable<string>, context: AdapterContext): Promise<{name: string; properties: string; font?: {name: string; family: string}} | undefined> {
-  let declaration = "", oversized = false, quote = "", escaped = false, depth = 0, size: number | undefined, color: string | undefined, family: string | undefined;
+  let declaration = "", oversized = false, quote = "", escaped = false, depth = 0, size: number | undefined, color: string | undefined, background: string | undefined, family: string | undefined;
   const finish = async () => {
     const colon = declaration.indexOf(":");
     if (!oversized && colon >= 0) {
@@ -13,7 +13,10 @@ export async function odtSpanStyle(source: Iterable<string> | AsyncIterable<stri
       if (property === "font-size") {
         const length = await readNumericUnit([value]);
         if (length.unit === "pt" && Number.isFinite(length.value) && length.value > 0) size = length.value;
-      } else if (property === "color" && value.length === 7 && value[0] === "#" && [...value.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char))) color = value.toLowerCase();
+      } else if ((property === "color" || property === "background-color") && value.length === 7 && value[0] === "#" && [...value.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char))) {
+        if (property === "color") color = value.toLowerCase();
+        else background = value.toLowerCase();
+      } else if (property === "background-color" && value.toLowerCase() === "transparent") background = "transparent";
       else if (property === "font-family") {
         const quoted = value[0] === '"' || value[0] === "'";
         const font = quoted && value.at(-1) === value[0] ? value.slice(1, -1) : value;
@@ -39,10 +42,10 @@ export async function odtSpanStyle(source: Iterable<string> | AsyncIterable<stri
     }
   }
   if (!quote && !depth && !escaped) await finish();
-  if (size === undefined && color === undefined && family === undefined) return undefined;
+  if (size === undefined && color === undefined && background === undefined && family === undefined) return undefined;
   const font = family === undefined ? undefined : {name: "Font" + [...family].map(char => char.codePointAt(0)!.toString(16)).join("_"), family};
-  const name = (size === undefined ? "" : `FontSize${size}`.split("+").join("_")) + (color === undefined ? "" : `Color${color.slice(1)}`) + (font?.name ?? "");
-  const properties = [size === undefined ? "" : `fo:font-size="${size}pt"`, color === undefined ? "" : `fo:color="${color}"`, font ? `style:font-name="${font.name}"` : ""].filter(Boolean).join(" ");
+  const name = (size === undefined ? "" : `FontSize${size}`.split("+").join("_")) + (color === undefined ? "" : `Color${color.slice(1)}`) + (background === undefined ? "" : `Background${background === "transparent" ? background : background.slice(1)}`) + (font?.name ?? "");
+  const properties = [size === undefined ? "" : `fo:font-size="${size}pt"`, color === undefined ? "" : `fo:color="${color}"`, background === undefined ? "" : `fo:background-color="${background}"`, font ? `style:font-name="${font.name}"` : ""].filter(Boolean).join(" ");
   return {name, properties, ...(font ? {font} : {})};
 }
 

@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "wordbreak") {
+                return { exitCode: 0, stdout: "Normal\nBreakWord\n", stderr: "" };
+            }
             if (listType === "preview") {
                 return { exitCode: 0, stdout: "AddNoise\nBlur\nBrightness\nCharcoal\nDespeckle\nDull\nEdgeDetect\nGamma\nGrayscale\nHue\nImplode\nJPEG\nOilPaint\nQuantize\nRaise\nReduceNoise\nRoll\nRotate\nSaturation\nSegment\nShade\nSharpen\nShear\nSolarize\nSpiff\nSpread\nSwirl\nThreshold\nWave\n", stderr: "" };
             }

@@ -19,15 +19,15 @@ it("preserves annotation pixel vectors", async () => {
     for (const args of operators) {
         const files = new Map([["input", bytes]]);
         expect((await runConvertCli(["input", ...args, "out.png"], files)).exitCode).toBe(0);
-        hashes.push(createHash("sha256").update(files.get("out.png")!).digest("hex"));
+        hashes.push(createHash("sha256").update(decodeImage(files.get("out.png")!).data).digest("hex"));
     }
     expect(hashes).toMatchInlineSnapshot(`
       [
-        "f14cb946031aae80a6a00e39d6e3717434f84fbe98b341f35672c677a8e5d48a",
-        "308fb3ac519b4ccd172e95fa6e29dd23f41a3a5d8d9a272d2eeb2ba4cbae806f",
-        "09a0ad1b855cd705811bc36d5d53b7a66d2dd0b7c496b11e282ab5a634c0f25a",
-        "db0bb14b44de9b1af9c7fbe7c7a81513bc4aa9da7e04af1d61a6098de421a444",
-        "d92482746105d247d92fbb762c287a8af2f2c3ca2ddfb36b53047d5bbd9991f8",
+        "c6b9759ab4603f808a6821c90204b9c3afb93500fac90e7402cdb9f24d918027",
+        "943a770d2e042953a19473ce4cb93865c9d150d3e73b17855b46fc78de84e04e",
+        "efb7ebcc125449f5a57f3e5ade22a07e0859fb58afbfa8654dca9b2b0cd41b28",
+        "cd2c525115c589464a853485b7509f28a31690a0961c2cefc0e2a4ed9fe00e94",
+        "29cd770db963239504d6c190a334b286126e495ef545da64fc9c025ca9d31127",
       ]
     `);
 });

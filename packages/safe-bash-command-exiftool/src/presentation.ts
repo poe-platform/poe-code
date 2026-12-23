@@ -238,6 +238,21 @@ export function tagDescription(name: string, resources: Resources, group?: strin
 
 /** JSON tag values retain their scalar/list policy with IDs or long descriptions. */
 export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, resources: Resources, unconverted = tag.value): string {
+  let structured: string | undefined;
+  if (tag.structValue) {
+    // The admitted XMP structure contains string fields, including numeric-looking text.
+    let extent = 32;
+    for (const name in tag.structValue) {
+      resources.admit("work", 1);
+      extent += name.length + tag.structValue[name]!.length + 16;
+    }
+    resources.admit("work", extent * 16);
+    resources.admit("retained", extent * 32);
+    resources.admit("output", extent * 6);
+    const options = { ...resources.limits, signal: resources.signal, quoteScalars: true };
+    structured = "{\n" + Object.entries(tag.structValue).map(([name, value]) =>
+      "    " + encodeJsonScalar(name, options) + ": " + encodeJsonScalar(value, options)).join(",\n") + "\n  }";
+  }
   if (invocation.tagIds !== undefined || invocation.long) {
     resources.admit("work", tag.listValues?.length ?? 0);
     const extent = tag.rawName.length + tag.name.length * 2 + tag.value.length + (invocation.long ? unconverted.length : 0) + (tag.listValues?.reduce((sum, value) => sum + value.length + 4, 0) ?? 0) + 64;
@@ -249,9 +264,9 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
     resources.admit("output", extent * 6);
   }
   const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) || stringMetadataTags.has(tag.name.split("-")[0]!) };
-  const value = tag.listValues
+  const value = structured ?? (tag.listValues
     ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
-    : encodeJsonScalar(tag.value, options);
+    : encodeJsonScalar(tag.value, options));
   if (invocation.tagIds === undefined && !invocation.long) return value;
   const fields: string[] = [];
   if (invocation.tagIds !== undefined) {

@@ -2,6 +2,31 @@ import { exifTags, gpsTags, iptcTags, xmpTags } from "./jpeg-tags.js";
 import { parseXmlSteps, type XmlElement, type XmlContent } from "@poe-code/safe-fs/xml";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
+import { matchesTag } from "./selectors.js";
+
+const contactFields: Readonly<Record<string, string>> = { CreatorCity: "CiAdrCity", CreatorCountry: "CiAdrCtry" };
+
+/** Restore the admitted contact structure while retaining explicitly selected flat fields. */
+export function structureXmpTags(tags: readonly MetadataTag[], names: readonly string[], resources: Resources): readonly MetadataTag[] {
+  resources.admit("work", tags.length * 64 + names.reduce((sum, name) => sum + name.length + 1, 0) * tags.length);
+  resources.admit("retained", tags.length * 16 + names.reduce((sum, name) => sum + name.length + 1, 0) * 8 + 1024);
+  const result: MetadataTag[] = [];
+  const fields: Record<string, string> = {};
+  let contact: MetadataTag | undefined;
+  for (const tag of tags) {
+    const field = tag.group === "XMP-iptcCore" ? contactFields[tag.name] : undefined;
+    if (!field) { result.push(tag); continue; }
+    resources.admit("work", tag.value.length + 64);
+    resources.admit("retained", tag.value.length * 2 + 128);
+    fields[field] = tag.value;
+    if (!contact) {
+      contact = { ...tag, name: "CreatorContactInfo", rawName: "CreatorContactInfo", value: "", raw: new Uint8Array(), structValue: fields };
+      result.push(contact);
+    }
+    if (names.some(name => !name.includes("*") && !name.includes("?") && name.split(":").at(-1)?.toLowerCase() !== "all" && matchesTag(name, tag, resources))) result.push(tag);
+  }
+  return result;
+}
 
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const dc = "http://purl.org/dc/elements/1.1/";
@@ -67,7 +92,7 @@ function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
     ["http://ns.adobe.com/xap/1.0/rights/", new Map(["Marked", "WebStatement", "UsageTerms"].map(name => [name, name]))],
     ["http://ns.adobe.com/tiff/1.0/", new Map(Object.values(exifTags).map(name => [name, name]))],
     ["http://ns.adobe.com/exif/1.0/", new Map([...Object.values(exifTags), ...Object.values(gpsTags)].map(name => [name, name]))],
-    [iptcCore, new Map([["CreatorContactInfo.CiAdrCity", "CreatorCity"], ["CreatorContactInfo.CiAdrCtry", "CreatorCountry"]])],
+    [iptcCore, new Map(Object.entries(contactFields).map(([tag, field]) => ["CreatorContactInfo." + field, tag]))],
   ]);
   const groups: Readonly<Record<string, string>> = {
     "http://ns.adobe.com/pdf/1.3/": "XMP-pdf", "http://ns.adobe.com/xap/1.0/": "XMP-xmp",

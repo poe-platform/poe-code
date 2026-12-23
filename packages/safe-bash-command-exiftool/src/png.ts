@@ -16,6 +16,7 @@ export interface MetadataTag {
   readonly binary?: boolean;
   readonly printValue?: string;
   readonly listValues?: readonly string[];
+  readonly structValue?: Readonly<Record<string, string>>;
   readonly name: string;
   readonly rawName: string;
   readonly chunkType: string;

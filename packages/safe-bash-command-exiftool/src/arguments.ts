@@ -27,6 +27,7 @@ export interface Invocation {
   listJoin?: string;
   dateFormat?: string;
   language?: "en" | "fr";
+  struct?: boolean;
   htmlDump?: true | number;
   plot?: boolean;
   diff?: string;
@@ -149,6 +150,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       continue;
     }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
+    if (option === "-struct") { result.struct = true; continue; }
     if (option === "-php") { result.php = true; continue; }
     if (option === "-fileorder") {
       const key = value().toLowerCase();
@@ -260,6 +262,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.struct && (!result.json || writing)) throw new Error("Structured metadata currently requires JSON extraction");
   if (result.plot && (writing || result.appendTextOut || result.overwriteTextOut || result.tagOut || result.diff !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Plot requires numeric metadata extraction");
   if (result.tagOut !== undefined && (writing || result.textOut !== undefined || result.diff !== undefined || result.json || result.php || result.csv || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.htmlDump !== undefined || result.verbose !== undefined || result.files.includes("-"))) throw new Error("-W currently requires text or binary extraction from explicit files");
   if (result.textOut !== undefined && (writing || result.diff !== undefined || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.listFormats || result.files.includes("-"))) throw new Error("-w currently requires plain text extraction from explicit files");

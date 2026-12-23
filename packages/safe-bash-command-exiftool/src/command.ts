@@ -23,7 +23,7 @@ import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { parseArguments, parseTemplate, type EchoMessage, type Invocation } from "./arguments.js";
 import { inspectPng, editPng, type MetadataTag } from "./png.js";
-import { inspectXmpFile, editXmp, xmpWriteTags } from "./xmp.js";
+import { inspectXmpFile, editXmp, xmpWriteTags, structureXmpTags } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
 import { inspectJpeg, editJpeg, createExv, jpegWriteTags } from "./jpeg.js";
 import { renderHtmlDump } from "./html-dump.js";
@@ -42,7 +42,8 @@ import { filterExtensions } from "./extension-filter.js";
 import { encodeJsonTagValue, renderPresentation, sortTags, textTagGroup, textTagId, textTagLabel, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
-function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = []): MetadataTag[] {
+function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = [], struct = false): MetadataTag[] {
+  if (struct) tags = structureXmpTags(tags, names, resources);
   resources.admit("work", tags.length + names.length * (valueConvTags.length + 1));
   resources.admit("retained", tags.length * 32);
   const requested = names.length ? names : [...new Set(tags.map(tag => tag.name))];
@@ -634,7 +635,7 @@ Limits:
           }
           read++;
           if (dump !== undefined) await output(dump);
-          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
           if (plot) { plot.add(chosen); continue; }
@@ -1003,7 +1004,7 @@ export function evalSyncExiftool(
       const metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       if (invocation.htmlDump !== undefined) emit(renderHtmlDump(bytes, file, invocation.htmlDump, resources));
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
-      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);
       sortTags(rawChosen, invocation, resources);
       const chosen = printConverted(rawChosen, invocation, resources);
       if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {

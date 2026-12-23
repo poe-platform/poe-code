@@ -49,6 +49,8 @@ export interface ExiftoolInvocationOptions {
   readonly progress?: boolean;
   /** French ISO/Artist descriptions, or the default English descriptions (-lang). */
   readonly language?: "en" | "fr";
+  /** Preserve the admitted XMP CreatorContactInfo object in JSON (-struct). */
+  readonly struct?: boolean;
   /** JPEG HTML byte dump; true uses the TIFF header origin, a number selects the file offset. */
   readonly htmlDump?: true | number;
   /** Plot numeric tags across inputs as one SVG (-plot); textOut selects its filename. */
@@ -100,7 +102,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["plot", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["struct", "plot", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -140,6 +142,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   for (const extension of options.tagExtensions ?? []) { append("-Wext"); append(extension); }
   for (const extension of options.excludedTagExtensions ?? []) { append("--Wext"); append(extension); }
   if (options.diff !== undefined) { append("-diff"); append(options.diff); }
+  if (options.struct) append("-struct");
   if (options.plot) append("-plot");
   if (options.verbose !== undefined) {
     if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");

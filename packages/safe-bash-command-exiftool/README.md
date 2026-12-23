@@ -22,6 +22,7 @@ flowchart LR
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
 | Read creator contact location from XMP | `exiftool -j -CreatorCity -CreatorCountry /image.jpg` |
+| Read nested creator contact from XMP | `exiftool -j -struct -CreatorContactInfo /image.jpg` |
 | Compare primary and alternate tags | `exiftool -file1 other.jpg -G8 -a -File1:Artist -Artist image.jpg` |
 | Inspect JPEG bytes and EXIF labels | `exiftool -htmlDump100 -ISO -Artist /image.jpg` |
 | Read a PHP array | `exiftool -php -ISO -Artist /image.jpg` |
@@ -54,6 +55,8 @@ Read primary and alternate metadata together with `-file1 other.jpg` or `-file2 
 Write binary tag files with `-b -W "%t.%s"`: `%t` is the tag name and `%s` its suggested extension. `-Wext jpg` selects JPEG thumbnails; `-Wext txt` selects text values even from a JPEG source. Repeat `-Wext` to include multiple extensions or use `--Wext` to exclude one. The SDK exposes `tagExtensions` and `excludedTagExtensions` alongside `tagOut` and `format: "binary"`.
 
 Select tags by name, group, or wildcard: `-EXIF:Artist`, `-XMP:all`, and `-GPS*`. `-x XMP:Title` excludes a matching group/tag; `-j -G1` qualifies JSON keys such as `IFD0:Artist`. GPS extraction remains available through `-GPSLatitude` and related tags.
+
+Use `-j -struct` (SDK: `format: "json", struct: true`) to return XMP creator contact location as `CreatorContactInfo: { CiAdrCity, CiAdrCtry }`. Without `-struct`, location remains available through the flat `CreatorCity` and `CreatorCountry` tags, and selecting `CreatorContactInfo` produces no value. Structured extraction supports JSON output; input bytes stay unchanged.
 
 `-php` emits selected metadata as PHP array text, retaining numeric values such as ISO and quoting filenames and descriptive strings. Strings escape PHP interpolation and control characters. `-q` suppresses the multi-file summary on stderr. SDK callers use `format: "php"`; extraction leaves input files unchanged.
 

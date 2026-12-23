@@ -2518,8 +2518,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // the painted descent after shifting to this line's actual baseline.
       // Small fonts can end above that cursor, so the requirement may be negative.
       // Exact spacing also reserves the complete authored line box.
+      // A bottom border extends the painted descent, not the next line advance.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight + topInset + bottomInset;
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity) + borderHeight + topInset + bottomInset;
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       if (!frame && measuredLines && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");

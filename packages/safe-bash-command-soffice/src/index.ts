@@ -2954,7 +2954,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
         // Measure below the default baseline: small fonts can end above it.
         // Exact spacing reserves the authored box as well as the painted descent.
-        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight + topInset + bottomInset;
+        // A bottom border extends the painted descent, not the next line advance.
+        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : -Infinity) + borderHeight + topInset + bottomInset;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if ((block.pageSize || spacingRule) && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
         return {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};

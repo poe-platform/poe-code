@@ -86,17 +86,24 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
 
   if (mode !== "file" && mode !== "libreoffice") it(`keeps the final line and border on the same page (${mode})`, async () => {
     const filler = paragraph("Filler</w:t><w:br/><w:t>Filler</w:t><w:br/><w:t>Filler");
-    const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4320));
-    assert.equal(control.exitCode, 0, control.stderr);
-    assert.ok(PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("").endsWith("Target"));
-    const result = await convert(document(filler + paragraph("Target", border()) + paragraph("After"), 4320));
-    assert.equal(result.exitCode, 0, result.stderr);
-    const pdf = PdfDocument.load(result.output);
-    assert.equal(pdf.pageCount, 2);
-    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
-    const display = pdf.getPage(1).evaluateDisplayList();
-    assert.equal(display.paths.length, 1);
-    assert.equal(display.glyphs.map(g => g.unicode).join(""), "TargetAfter");
+    // Recorded valid OPC companions use the current Carlito default. The
+    // unbordered 4320-twip control fits on one page; 4000 still needs deferral.
+    for (const sample of [
+      {height: 4320, bordered: false, pages: ["FillerFillerFillerTargetAfter"], borderPage: -1},
+      {height: 4320, bordered: true, pages: ["FillerFillerFillerTarget", "After"], borderPage: 0},
+      {height: 4000, bordered: false, pages: ["FillerFillerFillerTarget", "After"], borderPage: -1},
+      {height: 4000, bordered: true, pages: ["FillerFillerFiller", "TargetAfter"], borderPage: 1}
+    ]) {
+      const result = await convert(document(filler + paragraph("Target", sample.bordered ? border() : "") + paragraph("After"), sample.height));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const pdf = PdfDocument.load(result.output);
+      assert.equal(pdf.pageCount, sample.pages.length);
+      for (const [i, text] of sample.pages.entries()) {
+        const display = pdf.getPage(i).evaluateDisplayList();
+        assert.equal(display.glyphs.map(g => g.unicode).join(""), text);
+        assert.equal(display.paths.length, i === sample.borderPage ? 1 : 0);
+      }
+    }
   });
 
   if (mode !== "file" && mode !== "libreoffice") it(`draws an empty paragraph border without formatting the next paragraph (${mode})`, async () => {

@@ -1,6 +1,7 @@
 import {escapeHtmlText} from "./html-escape.js";
 
-export interface RtfInsertion<Author = string> {
+export interface RtfRevision<Author = string> {
+  kind: "insertion" | "deletion";
   id: number;
   author: Author;
   date: string;
@@ -13,6 +14,6 @@ export function rtfRevisionDate(packed: number): string {
     ? new Date(Date.UTC(year, month - 1, day, hour, minute)).toISOString().replace(".000Z", "Z") : "";
 }
 
-export function rtfInsertionAttributes(insertion: RtfInsertion): string {
-  return ` w:id="${insertion.id}" w:author="${escapeHtmlText(insertion.author).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"${insertion.date ? ` w:date="${insertion.date}"` : ""}`;
+export function rtfRevisionAttributes(trackedChange: RtfRevision): string {
+  return ` w:id="${trackedChange.id}" w:author="${escapeHtmlText(trackedChange.author).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"${trackedChange.date ? ` w:date="${trackedChange.date}"` : ""}`;
 }

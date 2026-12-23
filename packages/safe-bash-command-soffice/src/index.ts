@@ -1,4 +1,4 @@
-import {rtfRevisionDate, rtfInsertionAttributes, type RtfInsertion} from "./rtf-insertions.js";
+import {rtfRevisionDate, rtfRevisionAttributes, type RtfRevision} from "./rtf-revisions.js";
 import {rtfListDefinition, rtfListMetadata, type RtfList} from "./rtf-lists.js";
 import {RtfDocxComments} from "./rtf-docx-comments.js";
 import {odtHtmlBlocks} from "./odt-html.js";
@@ -6049,14 +6049,14 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const shading = step.shading > 1 ? (step.shading - 2).toString(16).padStart(6, "0") : step.shading === 1 ? false : undefined;
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : pdf ? shading || false : false;
         const language = rtfLanguages[step.languageId], languageAsian = rtfLanguages[step.languageAsianId];
-        const insertion = step.insertion ? {id: step.insertion.id, author: revisionAuthors.get(step.insertion.author) ?? "", date: rtfRevisionDate(step.insertion.date)} : undefined;
+        const trackedChange = step.trackedChange ? {kind: step.trackedChange.kind, id: step.trackedChange.id, author: revisionAuthors.get(step.trackedChange.author) ?? "", date: rtfRevisionDate(step.trackedChange.date)} : undefined;
         const previous = styles.at(-1), uri = pdf && step.pageReference ? `#${step.pageReference.target}` : uris.get(step.uri), documentField: DocxDocumentField | undefined = step.pageReference ? {name: "bookmark-page", fixed: false, ...step.pageReference} : step.sequenceField ?? step.formField ?? fields.get(step.uri);
         if (pdf && step.listLabel && list?.levels[list.level]?.alignment)
           labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, fontFamily, step.autoKerning) * (list.levels[list.level]!.alignment === 1 ? 10 : 20));
         const rtfNoLigatures = pdf && !inRow ? !!step.characterSpacing : undefined;
         const legacyDropdown = !pdf && step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
-        if (previous?.shading === shading && previous?.italicCs === step.italicCs && previous?.boldCs === step.boldCs && previous?.sizeCs === step.sizeCs && previous?.fontFamilyCs === fontFamilyCs && previous?.horizontalScale === step.horizontalScale && previous?.characterSpacing === step.characterSpacing && previous?.shadow === step.shadow && previous?.languageCs === rtfLanguages[step.languageCsId] && previous?.insertion?.id === insertion?.id && previous?.languageAsian === languageAsian && previous?.language === language && previous?.position === step.position && previous?.hidden === step.hidden && previous?.outline === step.outline && previous?.smallCaps === step.smallCaps && !previous?.noteId && previous?.ruby?.id === step.ruby?.id && previous?.ruby?.annotation === step.ruby?.annotation && !legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.caps === step.caps && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.imprint === step.imprint && previous.strike === step.strike && previous.underline === (pdf && insertion ? 1 : step.underline) && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
-        else styles.push({hidden: step.hidden, languageCs: rtfLanguages[step.languageCsId], insertion, revision: pdf && !!insertion, language, languageAsian, italicCs: step.italicCs, boldCs: step.boldCs, sizeCs: step.sizeCs, fontFamilyCs, position: step.position, horizontalScale: step.horizontalScale, characterSpacing: step.characterSpacing, ...(step.outline === undefined ? {} : {outline: step.outline}), ...pdf && documentField?.name === "form-checkbox" ? {checkbox: documentField.checked} : {}, ...(step.ruby ? {ruby: step.ruby} : {}), legacyDropdown, highlight, shading, shadow: step.shadow, verticalAlign, documentField, ...(step.caps === undefined ? {} : {caps: step.caps}), ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, smallCaps: step.smallCaps, bold: step.bold, italic: step.italic, strike: step.strike, imprint: step.imprint, emboss: step.imprint === false ? false : undefined, underline: pdf && insertion ? 1 : step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        if (previous?.shading === shading && previous?.italicCs === step.italicCs && previous?.boldCs === step.boldCs && previous?.sizeCs === step.sizeCs && previous?.fontFamilyCs === fontFamilyCs && previous?.horizontalScale === step.horizontalScale && previous?.characterSpacing === step.characterSpacing && previous?.shadow === step.shadow && previous?.languageCs === rtfLanguages[step.languageCsId] && previous?.trackedChange?.id === trackedChange?.id && previous?.languageAsian === languageAsian && previous?.language === language && previous?.position === step.position && previous?.hidden === step.hidden && previous?.outline === step.outline && previous?.smallCaps === step.smallCaps && !previous?.noteId && previous?.ruby?.id === step.ruby?.id && previous?.ruby?.annotation === step.ruby?.annotation && !legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.caps === step.caps && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.imprint === step.imprint && previous.strike === (pdf && trackedChange?.kind === "deletion" ? true : step.strike) && previous.underline === (pdf && trackedChange?.kind === "insertion" ? 1 : step.underline) && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
+        else styles.push({hidden: step.hidden, languageCs: rtfLanguages[step.languageCsId], trackedChange, revision: pdf && !!trackedChange, language, languageAsian, italicCs: step.italicCs, boldCs: step.boldCs, sizeCs: step.sizeCs, fontFamilyCs, position: step.position, horizontalScale: step.horizontalScale, characterSpacing: step.characterSpacing, ...(step.outline === undefined ? {} : {outline: step.outline}), ...pdf && documentField?.name === "form-checkbox" ? {checkbox: documentField.checked} : {}, ...(step.ruby ? {ruby: step.ruby} : {}), legacyDropdown, highlight, shading, shadow: step.shadow, verticalAlign, documentField, ...(step.caps === undefined ? {} : {caps: step.caps}), ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, smallCaps: step.smallCaps, bold: step.bold, italic: step.italic, strike: pdf && trackedChange?.kind === "deletion" ? true : step.strike, imprint: step.imprint, emboss: step.imprint === false ? false : undefined, underline: pdf && trackedChange?.kind === "insertion" ? 1 : step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
         if (emptyParagraph) paragraph(true, step.paragraphMarkHidden);
       }
       if (editable === "odt" && !story && inRow && step.kind === "text" && step.paragraphEnd) cellParagraphStart = text.length;
@@ -6084,17 +6084,17 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const media: Record<string, Uint8Array> = {};
   for (let block = 0; block < blocks.length; block++) {
     const b = blocks[block]!;
-    let bookmarkIndex = 0;
+    let bookmarkIndex = 0, textTag = "t";
     const markedText = (value: string, offset: number, opening: string): string => {
-      const body = (value: string, offset: number) => comments ? comments.text(block, value, offset, opening)
-        : esc(value).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t");
+      const body = (value: string, offset: number) => comments ? comments.text(block, value, offset, opening).replaceAll("<w:t ", `<w:${textTag} `).replaceAll("<w:t>", `<w:${textTag}>`).replaceAll("</w:t>", `</w:${textTag}>`)
+        : esc(value).replaceAll("\n", rtf ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
       let result = "", start = 0;
       while (b.bookmarks && bookmarkIndex < b.bookmarks.length && b.bookmarks[bookmarkIndex]!.offset <= offset + value.length) {
         const mark = b.bookmarks[bookmarkIndex++]!, end = Math.max(start, mark.offset - offset);
         let id = bookmarkIds.get(mark.name);
         if (mark.start) {id = bookmarkIds.size; bookmarkIds.set(mark.name, id);}
         if (id === undefined) continue;
-        result += body(value.slice(start, end), offset + start) + '</w:t></w:r>'
+        result += body(value.slice(start, end), offset + start) + `</w:${textTag}></w:r>`
           + (mark.start ? `<w:bookmarkStart w:id="${id}" w:name="${escapeHtmlText(mark.name).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"/>` : `<w:bookmarkEnd w:id="${id}"/>`) + opening;
         start = end;
       }
@@ -6107,29 +6107,29 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     if (b.kind === "table" && b.rows) {
       const widths = rtf ? b.columnWidths : undefined;
       const trs = b.rows.map((row, rowIndex) => `<w:tr>${row.map((cell, column) => {
-        const text = (value: string) => esc(value).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t");
+        const text = (value: string) => esc(value).replaceAll("\n", rtf ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
         let content = "", offset = 0;
         if (rtf) for (const style of b.cellStyles?.[rowIndex]?.[column] ?? []) {
           if (style.noteId) {
-            content += text(cell.slice(offset, style.start)) + `</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${style.noteKind}Reference w:id="${style.noteId}"/></w:r><w:r><w:t xml:space="preserve">`;
+            content += text(cell.slice(offset, style.start)) + `</w:${textTag}></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${style.noteKind}Reference w:id="${style.noteId}"/></w:r><w:r><w:${textTag} xml:space="preserve">`;
             offset = style.end; continue;
           }
           if (!style.image) continue;
           const id = ++imageCount;
-          content += text(cell.slice(offset, style.start)) + "</w:t>" + docxInlinePicture(id, style.image.width, style.image.height) + '<w:t xml:space="preserve">';
+          content += text(cell.slice(offset, style.start)) + `</w:${textTag}>` + docxInlinePicture(id, style.image.width, style.image.height) + `<w:${textTag} xml:space="preserve">`;
           media[`word/media/image${id}.png`] = style.image.bytes;
           relationships += `<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`;
           offset = style.end;
         }
         content += text(cell.slice(offset));
-        return `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:t></w:r></w:p></w:tc>`;
+        return `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r></w:p></w:tc>`;
       }).join("")}</w:tr>`).join("");
       const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";
       bodyParts.push(`<w:tbl>${grid}${trs}</w:tbl>`);
     } else {
       const text = b.text ?? "";
-      let runs = "", runOpening = '<w:r><w:t xml:space="preserve">';
-      if (rtf && b.styles?.some(style => style.insertion || style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.hidden !== undefined || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.shading !== undefined || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      let runs = "", runOpening = `<w:r><w:${textTag} xml:space="preserve">`;
+      if (rtf && b.styles?.some(style => style.trackedChange || style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.hidden !== undefined || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.shading !== undefined || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
@@ -6142,20 +6142,21 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       let horizontalScale: number | undefined;
       let familyCs: string | undefined;
         let sizeCs: number | undefined;
-        let insertion: RtfInsertion | undefined;
+        let trackedChange: RtfRevision | undefined;
         let hidden: boolean | undefined, position: number | undefined, outline: boolean | undefined, verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, caps: boolean | undefined, smallCaps: boolean | undefined, bold: boolean | undefined, boldCs: boolean | undefined, italic: boolean | undefined, italicCs: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
-          if (insertion?.id !== style.insertion?.id) {
-            if (bold !== undefined) runs += "</w:t></w:r>";
+          if (trackedChange?.id !== style.trackedChange?.id) {
+            if (bold !== undefined) runs += `</w:${textTag}></w:r>`;
             runs += docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "")
-              + (documentField ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + (insertion ? "</w:ins>" : "");
+              + (documentField ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + (trackedChange ? `</w:${trackedChange.kind === "deletion" ? "del" : "ins"}>` : "");
             bold = undefined; ruby = undefined; pageField = undefined; uri = undefined; documentField = undefined;
-            insertion = style.insertion;
-            if (insertion) runs += `<w:ins${rtfInsertionAttributes(insertion)}>`;
+            trackedChange = style.trackedChange;
+            textTag = trackedChange?.kind === "deletion" ? "delText" : "t";
+            if (trackedChange) runs += `<w:${trackedChange.kind === "deletion" ? "del" : "ins"}${rtfRevisionAttributes(trackedChange)}>`;
           }
           if (style.legacyDropdown || style.noteId) {
-            if (ruby) {runs += "</w:t></w:r>" + docxRubyMarkup(ruby, undefined); ruby = undefined; bold = undefined;}
-            if (bold !== undefined) runs += "</w:t></w:r>";
+            if (ruby) {runs += `</w:${textTag}></w:r>` + docxRubyMarkup(ruby, undefined); ruby = undefined; bold = undefined;}
+            if (bold !== undefined) runs += `</w:${textTag}></w:r>`;
             if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
             bold = undefined; documentField = undefined;
             if (pageField) runs += "</w:fldSimple>";
@@ -6168,7 +6169,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             const {choices, selection} = style.legacyDropdown!;
             runs += `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${selection}"/>`;
             for (const choice of choices) runs += `<w:listEntry w:val="${esc(choice).replaceAll('"', "&quot;").replaceAll("\t", "&#9;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;")}"/>`;
-            runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(choices[selection]!)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+            runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:${textTag} xml:space="preserve">${esc(choices[selection]!)}</w:${textTag}></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
             continue;
           }
           const field = (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bookmark-ref" || style.documentField?.name === "sequence" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
@@ -6179,12 +6180,12 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
           const runUnderline = style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 ? style.underline : 0;
           const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === style.highlight)?.[0];
           if (shading !== style.shading || sizeCs !== style.sizeCs || familyCs !== fontCs || horizontalScale !== style.horizontalScale || characterSpacing !== style.characterSpacing || imprint !== style.imprint || shadow !== style.shadow || languageCs !== style.languageCs || languageAsian !== style.languageAsian || language !== style.language || position !== style.position || hidden !== style.hidden || outline !== style.outline || ruby?.id !== style.ruby?.id || ruby?.annotation !== style.ruby?.annotation || uri !== style.uri || style.pageField || pageField || verticalAlign !== style.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== runUnderline || autoKerning !== style.autoKerning || caps !== style.caps || smallCaps !== style.smallCaps || boldCs !== style.boldCs || bold !== style.bold || italic !== style.italic || italicCs !== style.italicCs || family !== font || size !== fontSize || color !== textColor) {
-            if (bold !== undefined) runs += "</w:t></w:r>";
+            if (bold !== undefined) runs += `</w:${textTag}></w:r>`;
             if (pageField) runs += "</w:fldSimple>";
             runs += docxRubyMarkup(ruby, ruby?.id === style.ruby?.id ? style.ruby : undefined);
             if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
               if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-ref" ? esc(` REF ${field.target.includes(" ") ? '"' + field.target + '"' : field.target} \\h `) : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? esc(` SEQ ${field.sequence} \\* ${field.numberFormat === "I" ? "ROMAN" : field.numberFormat === "i" ? "roman" : field.numberFormat === "A" ? "ALPHABETIC" : field.numberFormat === "a" ? "alphabetic" : "ARABIC"} `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? `<w:ffData><w:enabled/><w:textInput/></w:ffData>` : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-ref" ? esc(` REF ${field.target.includes(" ") ? '"' + field.target + '"' : field.target} \\h `) : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? esc(` SEQ ${field.sequence} \\* ${field.numberFormat === "I" ? "ROMAN" : field.numberFormat === "i" ? "roman" : field.numberFormat === "A" ? "ALPHABETIC" : field.numberFormat === "a" ? "alphabetic" : "ARABIC"} `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
               documentField = field;
             }
             if (uri !== style.uri) {
@@ -6202,7 +6203,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             if (ruby?.id !== style.ruby?.id) runs += docxRubyMarkup(undefined, style.ruby);
             ruby = style.ruby;
             const fonts = font || fontCs ? `<w:rFonts${font ? ` w:ascii="${esc(font).replaceAll('"', "&quot;")}" w:hAnsi="${esc(font).replaceAll('"', "&quot;")}"` : ""}${fontCs ? ` w:cs="${esc(fontCs).replaceAll('"', "&quot;")}"` : ""}/>` : "";
-            runOpening = `<w:r>${style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.hidden !== undefined || style.outline !== undefined || style.shading !== undefined || background || style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign ? `<w:rPr>${style.languageAsian || style.languageAsian || style.language || style.languageCs ? `<w:lang${style.language ? ` w:val="${esc(style.language).replaceAll('"', "&quot;")}"` : ""}${style.languageAsian ? ` w:eastAsia="${esc(style.languageAsian).replaceAll('"', "&quot;")}"` : ""}${style.languageCs ? ` w:bidi="${esc(style.languageCs).replaceAll('"', "&quot;")}"` : ""}/>` : ""}${style.horizontalScale === undefined ? "" : `<w:w w:val="${style.horizontalScale}"/>`}${style.characterSpacing === undefined ? "" : `<w:spacing w:val="${style.characterSpacing}"/>`}${style.imprint === undefined ? "" : style.imprint ? "<w:imprint/>" : '<w:emboss w:val="0"/><w:imprint w:val="0"/>'}${style.shadow === undefined ? "" : style.shadow ? "<w:shadow/>" : '<w:shadow w:val="0"/>'}${style.hidden === undefined ? "" : `<w:vanish w:val="${style.hidden}"/>`}${style.outline === undefined ? "" : `<w:outline w:val="${style.outline}"/>`}${style.position ? `<w:position w:val="${style.position}"/>` : ""}${fonts}${style.caps === undefined ? "" : `<w:caps w:val="${style.caps}"/>`}${style.boldCs ? "<w:bCs/>" : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${style.italicCs ? "<w:iCs/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.sizeCs === undefined ? "" : `<w:szCs w:val="${style.sizeCs * 2}"/>`}${style.smallCaps === undefined ? "" : `<w:smallCaps w:val="${style.smallCaps ? 1 : 0}"/>`}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${style.shading === undefined ? "" : `<w:shd w:val="clear" w:fill="${style.shading || "auto"}"/>`}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}${style.verticalAlign ? `<w:vertAlign w:val="${style.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+            runOpening = `<w:r>${style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.hidden !== undefined || style.outline !== undefined || style.shading !== undefined || background || style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign ? `<w:rPr>${style.languageAsian || style.languageAsian || style.language || style.languageCs ? `<w:lang${style.language ? ` w:val="${esc(style.language).replaceAll('"', "&quot;")}"` : ""}${style.languageAsian ? ` w:eastAsia="${esc(style.languageAsian).replaceAll('"', "&quot;")}"` : ""}${style.languageCs ? ` w:bidi="${esc(style.languageCs).replaceAll('"', "&quot;")}"` : ""}/>` : ""}${style.horizontalScale === undefined ? "" : `<w:w w:val="${style.horizontalScale}"/>`}${style.characterSpacing === undefined ? "" : `<w:spacing w:val="${style.characterSpacing}"/>`}${style.imprint === undefined ? "" : style.imprint ? "<w:imprint/>" : '<w:emboss w:val="0"/><w:imprint w:val="0"/>'}${style.shadow === undefined ? "" : style.shadow ? "<w:shadow/>" : '<w:shadow w:val="0"/>'}${style.hidden === undefined ? "" : `<w:vanish w:val="${style.hidden}"/>`}${style.outline === undefined ? "" : `<w:outline w:val="${style.outline}"/>`}${style.position ? `<w:position w:val="${style.position}"/>` : ""}${fonts}${style.caps === undefined ? "" : `<w:caps w:val="${style.caps}"/>`}${style.boldCs ? "<w:bCs/>" : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${style.italicCs ? "<w:iCs/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.sizeCs === undefined ? "" : `<w:szCs w:val="${style.sizeCs * 2}"/>`}${style.smallCaps === undefined ? "" : `<w:smallCaps w:val="${style.smallCaps ? 1 : 0}"/>`}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${style.shading === undefined ? "" : `<w:shd w:val="clear" w:fill="${style.shading || "auto"}"/>`}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}${style.verticalAlign ? `<w:vertAlign w:val="${style.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:${textTag} xml:space="preserve">`;
             runs += runOpening;
             hidden = style.hidden; outline = style.outline;
             position = style.position; verticalAlign = style.verticalAlign;
@@ -6220,18 +6221,18 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             const id = ++imageCount;
             media[`word/media/image${id}.png`] = style.image.bytes;
             relationships += `<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`;
-            runs += '</w:t>' + docxInlinePicture(id, style.image.width, style.image.height) + '<w:t xml:space="preserve">';
+            runs += `</w:${textTag}>` + docxInlinePicture(id, style.image.width, style.image.height) + `<w:${textTag} xml:space="preserve">`;
             continue;
           }
           runs += markedText(text.slice(style.start, style.end), style.start, runOpening);
         }
-        if (bold !== undefined) runs += "</w:t></w:r>";
+        if (bold !== undefined) runs += `</w:${textTag}></w:r>`;
         runs += docxRubyMarkup(ruby, undefined);
         if (pageField) runs += "</w:fldSimple>";
         if (uri) runs += "</w:hyperlink>";
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-        if (insertion) runs += "</w:ins>";
-      } else runs = `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:t></w:r>`;
+        if (trackedChange) runs += `</w:${trackedChange.kind === "deletion" ? "del" : "ins"}>`;
+      } else runs = `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
       if (rtf && blocks[block + 1]?.kind === "pageBreak") {
         runs += '<w:r><w:br w:type="page"/></w:r>';
         block++;

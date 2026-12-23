@@ -129,12 +129,13 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const width = (pageSize?.width ?? 612) - (pageSize?.margins?.left ?? 72) - (pageSize?.margins?.right ?? 72);
       const tabs = (text.defaultTabStop === 36 ? await text.tabStops?.(snapshot, block, width) ?? [] : []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("");
 
+      let textTag = "t", revisionTag = "ins";
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       const marks = text.commentMarks?.(snapshot, block)[Symbol.asyncIterator]();
       const bookmarks = text.bookmarkRanges?.(snapshot, block)[Symbol.asyncIterator]();
       let bookmark = await bookmarks?.next();
-      let comment = await marks?.next(), textOffset = 0, runOpening = '<w:r><w:t xml:space="preserve">';
-      const encodedText = (value: string) => encoder.encode(escape(value).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
+      let comment = await marks?.next(), textOffset = 0, runOpening = `<w:r><w:${textTag} xml:space="preserve">`;
+      const encodedText = (value: string) => encoder.encode(escape(value).replaceAll("\n", `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">`).replaceAll("\t", text.defaultTabStop === 36 ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t"));
       async function* markedText(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
         let start = 0;
         while (true) {
@@ -144,7 +145,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (offset > textOffset + bytes.length) break;
           const end = Math.max(start, offset - textOffset);
           yield encodedText(decoder.decode(bytes.subarray(start, end), {stream: true}) + decoder.decode());
-          yield encoder.encode('</w:t></w:r>');
+          yield encoder.encode(`</w:${textTag}></w:r>`);
           if (commentOffset <= bookmarkOffset) {
             yield encoder.encode(docxCommentMark(comment!.value!)); comment = await marks!.next();
           } else {
@@ -175,7 +176,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let hasStyle = false, mark = paragraphMarkHidden ? "<w:rPr><w:vanish/></w:rPr>" : "";
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
         if (run.length === 0 && !run.documentField && !run.pageField) mark = docxParagraphMark({...run, hidden: paragraphMarkHidden});
-        if (run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.insertion || run.languageAsian || run.languageCs || run.language || run.position || run.hidden !== undefined || run.outline !== undefined || run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.shading !== undefined || run.highlight || (run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "sequence" || run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.trackedChange || run.languageAsian || run.languageCs || run.language || run.position || run.hidden !== undefined || run.outline !== undefined || run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.shading !== undefined || run.highlight || (run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "sequence" || run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       yield encoder.encode(`<w:p>${borders || fill || rtl || tabs || list || mark || heading || paragraphOutline || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${borders}${fill ? `<w:shd w:val="clear" w:fill="${fill}"/>` : ""}${rtl ? '<w:bidi w:val="1"/>' : ""}${list ? `<w:numPr><w:ilvl w:val="${list.level}"/><w:numId w:val="${list.id}"/></w:numPr>` : ""}${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${list || leftIndent || firstLineIndent || rightIndent ? `<w:ind${list || leftIndent ? ` w:left="${Math.round((leftIndent ?? 0) * 20)}"` : ""}${list || firstLineIndent ? ` w:${(firstLineIndent ?? 0) < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent ?? 0) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${paragraphOutline ? `<w:outlineLvl w:val="${paragraphOutline.level - 1}"/>` : ""}${mark}</w:pPr>` : ""}`);
       let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
@@ -190,19 +191,21 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let horizontalScale: number | undefined;
       let familyCs: string | undefined;
       let sizeCs: number | undefined;
-      let insertionId: number | undefined;
+      let revisionId: number | undefined;
       let hidden: boolean | undefined, position: number | undefined, outline: boolean | undefined, verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, caps: boolean | undefined, smallCaps: boolean | undefined, bold: boolean | undefined, boldCs: boolean | undefined, italic: boolean | undefined, italicCs: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
-        if (insertionId !== run.insertion?.id) {
-          yield encoder.encode((bold !== undefined ? escape(decoder.decode()) + "</w:t></w:r>" : "") + docxRubyMarkup(ruby, undefined)
+        if (revisionId !== run.trackedChange?.id) {
+          yield encoder.encode((bold !== undefined ? escape(decoder.decode()) + `</w:${textTag}></w:r>` : "") + docxRubyMarkup(ruby, undefined)
             + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "")
-            + (documentField ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + (insertionId === undefined ? "" : "</w:ins>"));
+            + (documentField ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + (revisionId === undefined ? "" : `</w:${revisionTag}>`));
           bold = undefined; ruby = undefined; pageField = undefined; uri = undefined; documentField = undefined;
-          insertionId = run.insertion?.id;
-          if (run.insertion) {
-            const {author, date} = run.insertion;
-            yield encoder.encode(`<w:ins w:id="${insertionId}" w:author="`);
+          revisionId = run.trackedChange?.id;
+          revisionTag = run.trackedChange?.kind === "deletion" ? "del" : "ins";
+          textTag = run.trackedChange?.kind === "deletion" ? "delText" : "t";
+          if (run.trackedChange) {
+            const {author, date} = run.trackedChange;
+            yield encoder.encode(`<w:${revisionTag} w:id="${revisionId}" w:author="`);
             for (let offset = 0; offset < author.size; offset += 1024) {
               signal.throwIfAborted();
               yield encoder.encode(escape(decoder.decode(await storage.read(author.position + offset, Math.min(1024, author.size - offset)), {stream: true})).replaceAll('"', "&quot;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;"));
@@ -211,8 +214,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           }
         }
         if (run.dropdown || run.noteId) {
-          if (ruby) {yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + docxRubyMarkup(ruby, undefined)); ruby = undefined; bold = undefined;}
-          if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
+          if (ruby) {yield encoder.encode(escape(decoder.decode()) + `</w:${textTag}></w:r>` + docxRubyMarkup(ruby, undefined)); ruby = undefined; bold = undefined;}
+          if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + `</w:${textTag}></w:r>`);
           if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
           bold = undefined; documentField = undefined;
           if (pageField) yield encoder.encode("</w:fldSimple>");
@@ -227,12 +230,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           for (let offset = 0; offset < choices.size; offset += 1024) {
             signal.throwIfAborted(); yield await storage.read(choices.position + offset, Math.min(1024, choices.size - offset));
           }
-          yield encoder.encode('</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">');
+          yield encoder.encode(`</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:${textTag} xml:space="preserve">`);
           const value = run.dropdown!.value;
           for (let offset = 0; offset < value.size; offset += 1024) {
             signal.throwIfAborted(); yield encoder.encode(escape(decoder.decode(await storage.read(value.position + offset, Math.min(1024, value.size - offset)), {stream: true})));
           }
-          yield encoder.encode(escape(decoder.decode()) + '</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>');
+          yield encoder.encode(escape(decoder.decode()) + `</w:${textTag}></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`);
           continue;
         }
         const field = (run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "sequence" || run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") ? run.documentField : undefined;
@@ -243,12 +246,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         const runUnderline = run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 ? run.underline : 0;
         const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === run.highlight)?.[0];
         if (shading !== run.shading || sizeCs !== run.sizeCs || familyCs !== fontCs || horizontalScale !== run.horizontalScale || characterSpacing !== run.characterSpacing || imprint !== run.imprint || shadow !== run.shadow || languageCs !== run.languageCs || languageAsian !== run.languageAsian || language !== run.language || position !== run.position || hidden !== run.hidden || outline !== run.outline || ruby?.id !== run.ruby?.id || ruby?.annotation !== run.ruby?.annotation || uri?.position !== run.uri?.position || uri?.size !== run.uri?.size || run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || caps !== run.caps || smallCaps !== run.smallCaps || boldCs !== run.boldCs || bold !== run.bold || italic !== run.italic || italicCs !== run.italicCs || family !== font || size !== fontSize || color !== textColor) {
-          if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
+          if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + `</w:${textTag}></w:r>`);
           if (pageField) yield encoder.encode("</w:fldSimple>");
           yield encoder.encode(docxRubyMarkup(ruby, ruby?.id === run.ruby?.id ? run.ruby : undefined));
           if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
             if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
-            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-ref" ? escape(` REF ${field.target.includes(" ") ? '"' + field.target + '"' : field.target} \\h `) : field.name === "bookmark-page" ? escape(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? escape(` SEQ ${field.sequence} \\* ${field.numberFormat === "I" ? "ROMAN" : field.numberFormat === "i" ? "roman" : field.numberFormat === "A" ? "ALPHABETIC" : field.numberFormat === "a" ? "alphabetic" : "ARABIC"} `) : escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
+            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? `<w:ffData><w:enabled/><w:textInput/></w:ffData>` : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-ref" ? escape(` REF ${field.target.includes(" ") ? '"' + field.target + '"' : field.target} \\h `) : field.name === "bookmark-page" ? escape(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : field.name === "sequence" ? escape(` SEQ ${field.sequence} \\* ${field.numberFormat === "I" ? "ROMAN" : field.numberFormat === "i" ? "roman" : field.numberFormat === "A" ? "ALPHABETIC" : field.numberFormat === "a" ? "alphabetic" : "ARABIC"} `) : escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
             documentField = field;
           }
           if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size) {
@@ -271,7 +274,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (ruby?.id !== run.ruby?.id) yield encoder.encode(docxRubyMarkup(undefined, run.ruby));
           ruby = run.ruby;
           const fonts = font || fontCs ? `<w:rFonts${font ? ` w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"` : ""}${fontCs ? ` w:cs="${escape(fontCs).replaceAll('"', "&quot;")}"` : ""}/>` : "";
-          runOpening = `<w:r>${run.languageAsian || run.languageCs || run.language || run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.position || run.hidden !== undefined || run.outline !== undefined || run.shading !== undefined || background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${run.languageAsian || run.languageAsian || run.language || run.languageCs ? `<w:lang${run.language ? ` w:val="${escape(run.language).replaceAll('"', "&quot;")}"` : ""}${run.languageAsian ? ` w:eastAsia="${escape(run.languageAsian).replaceAll('"', "&quot;")}"` : ""}${run.languageCs ? ` w:bidi="${escape(run.languageCs).replaceAll('"', "&quot;")}"` : ""}/>` : ""}${run.horizontalScale === undefined ? "" : `<w:w w:val="${run.horizontalScale}"/>`}${run.characterSpacing === undefined ? "" : `<w:spacing w:val="${run.characterSpacing}"/>`}${run.imprint === undefined ? "" : run.imprint ? "<w:imprint/>" : '<w:emboss w:val="0"/><w:imprint w:val="0"/>'}${run.shadow === undefined ? "" : run.shadow ? "<w:shadow/>" : '<w:shadow w:val="0"/>'}${run.hidden === undefined ? "" : `<w:vanish w:val="${run.hidden}"/>`}${run.outline === undefined ? "" : `<w:outline w:val="${run.outline}"/>`}${run.position ? `<w:position w:val="${run.position}"/>` : ""}${fonts}${run.caps === undefined ? "" : `<w:caps w:val="${run.caps}"/>`}${run.boldCs ? "<w:bCs/>" : ""}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${run.italicCs ? "<w:iCs/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.sizeCs === undefined ? "" : `<w:szCs w:val="${run.sizeCs * 2}"/>`}${run.smallCaps === undefined ? "" : `<w:smallCaps w:val="${run.smallCaps ? 1 : 0}"/>`}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${run.shading === undefined ? "" : `<w:shd w:val="clear" w:fill="${run.shading || "auto"}"/>`}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+          runOpening = `<w:r>${run.languageAsian || run.languageCs || run.language || run.sizeCs !== undefined || run.fontFamilyCs || run.horizontalScale !== undefined || run.characterSpacing !== undefined || run.imprint !== undefined || run.shadow !== undefined || run.position || run.hidden !== undefined || run.outline !== undefined || run.shading !== undefined || background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.smallCaps !== undefined || run.caps !== undefined || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${run.languageAsian || run.languageAsian || run.language || run.languageCs ? `<w:lang${run.language ? ` w:val="${escape(run.language).replaceAll('"', "&quot;")}"` : ""}${run.languageAsian ? ` w:eastAsia="${escape(run.languageAsian).replaceAll('"', "&quot;")}"` : ""}${run.languageCs ? ` w:bidi="${escape(run.languageCs).replaceAll('"', "&quot;")}"` : ""}/>` : ""}${run.horizontalScale === undefined ? "" : `<w:w w:val="${run.horizontalScale}"/>`}${run.characterSpacing === undefined ? "" : `<w:spacing w:val="${run.characterSpacing}"/>`}${run.imprint === undefined ? "" : run.imprint ? "<w:imprint/>" : '<w:emboss w:val="0"/><w:imprint w:val="0"/>'}${run.shadow === undefined ? "" : run.shadow ? "<w:shadow/>" : '<w:shadow w:val="0"/>'}${run.hidden === undefined ? "" : `<w:vanish w:val="${run.hidden}"/>`}${run.outline === undefined ? "" : `<w:outline w:val="${run.outline}"/>`}${run.position ? `<w:position w:val="${run.position}"/>` : ""}${fonts}${run.caps === undefined ? "" : `<w:caps w:val="${run.caps}"/>`}${run.boldCs ? "<w:bCs/>" : ""}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${run.italicCs ? "<w:iCs/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.sizeCs === undefined ? "" : `<w:szCs w:val="${run.sizeCs * 2}"/>`}${run.smallCaps === undefined ? "" : `<w:smallCaps w:val="${run.smallCaps ? 1 : 0}"/>`}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${run.shading === undefined ? "" : `<w:shd w:val="clear" w:fill="${run.shading || "auto"}"/>`}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:${textTag} xml:space="preserve">`;
           yield encoder.encode(runOpening);
           hidden = run.hidden; outline = run.outline;
           position = run.position; verticalAlign = run.verticalAlign;
@@ -289,7 +292,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           const id = ++imageCount;
           await images.set(BigInt(id * 2), BigInt(run.image.position));
           await images.set(BigInt(id * 2 + 1), BigInt(run.image.size));
-          yield encoder.encode(escape(decoder.decode()) + '</w:t>' + docxInlinePicture(id, run.image.width, run.image.height) + '<w:t xml:space="preserve">');
+          yield encoder.encode(escape(decoder.decode()) + `</w:${textTag}>` + docxInlinePicture(id, run.image.width, run.image.height) + `<w:${textTag} xml:space="preserve">`);
           continue;
         }
         textOffset = run.start;
@@ -297,12 +300,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield* markedText(new Uint8Array());
       }
       if (!hasStyle) {
-        yield encoder.encode(bookmark && !bookmark.done ? '<w:r><w:t xml:space="preserve">' : "<w:r><w:t>");
+        yield encoder.encode(bookmark && !bookmark.done ? `<w:r><w:${textTag} xml:space="preserve">` : `<w:r><w:${textTag}>`);
         for await (const bytes of text.streamBlock(snapshot, block)) yield* markedText(bytes);
         yield* markedText(new Uint8Array());
       }
-      yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + "</w:t></w:r>" : "") + docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
-      if (insertionId !== undefined) yield encoder.encode("</w:ins>");
+      yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + `</w:${textTag}></w:r>` : "") + docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      if (revisionId !== undefined) yield encoder.encode(`</w:${revisionTag}>`);
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
       if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');

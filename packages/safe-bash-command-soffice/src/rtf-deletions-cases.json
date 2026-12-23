@@ -1,0 +1,186 @@
+[
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "023f136ea854da55c73b32de9203e5895cadf20419dfb67058b2ee0fae4944cd",
+    "revisions": [],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-deletion",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\deleted\\revauthdel2\\revdttmdel131683020 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "89aeb88b906c6a62d2a60294c1b382537f41e99401e0befe1eaa8e8b6b71a11f",
+    "revisions": [
+      {
+        "kind": "deletion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-replacement",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\deleted\\revauthdel2\\revdttmdel131683020 old}{\\revised\\revauth1\\revdttm130363848 new} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "afcdc5994ac8e9144616ed67000b0db02c958c0c62e1055124468c1ca341bf49",
+    "revisions": [
+      {
+        "kind": "deletion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "old",
+        "start": 7,
+        "end": 10
+      },
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "new",
+        "start": 10,
+        "end": 13
+      }
+    ],
+    "pdfText": "Before oldnew after.Second visible."
+  },
+  {
+    "name": "docx-deletion-off",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\deleted0\\revauthdel2\\revdttmdel131683020 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "c8e30e5c6537fcfbf95aad90e3b43f5f033e62fe6a3937b4b98e9eebd151159a",
+    "revisions": [
+      {
+        "kind": "deletion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "docx-authors",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 Ada}{\\revised\\revauth2\\revdttm131683020 Ben} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "bb56d7bbed9df0298647bd987381efc4f9f78f5d8cee01e449ee0ff73fa38367",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "Ada",
+        "start": 7,
+        "end": 10
+      },
+      {
+        "kind": "insertion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "Ben",
+        "start": 10,
+        "end": 13
+      }
+    ],
+    "pdfText": "Before AdaBen after.Second visible."
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6df54f584fe5f06873ebe0fbf36ad5667f19df031f5ff2ba18662e763b43d912",
+    "revisions": [],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-deletion",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\deleted\\revauthdel2\\revdttmdel131683020 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6cfb3ffe9ec81a33a16a6a29e84b0fd023e351ade0353c61b2a22df0680a47b2",
+    "revisions": [
+      {
+        "kind": "deletion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-replacement",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\deleted\\revauthdel2\\revdttmdel131683020 old}{\\revised\\revauth1\\revdttm130363848 new} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "e58a2021603644f27ab42fcabca9a18c577cc7b9346f9347477955eaed82a803",
+    "revisions": [
+      {
+        "kind": "deletion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "old",
+        "start": 7,
+        "end": 10
+      },
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "new",
+        "start": 10,
+        "end": 13
+      }
+    ],
+    "pdfText": "Before oldnew after.Second visible."
+  },
+  {
+    "name": "odt-deletion-off",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\deleted0\\revauthdel2\\revdttmdel131683020 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "34b538104ddb87755b48b1e9c33199cfffd72e889fbf1838cc09880f692ac8f3",
+    "revisions": [
+      {
+        "kind": "deletion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "draft",
+        "start": 7,
+        "end": 12
+      }
+    ],
+    "pdfText": "Before draft after.Second visible."
+  },
+  {
+    "name": "odt-authors",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 Ada}{\\revised\\revauth2\\revdttm131683020 Ben} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "f9f52dd67b8b8b9e24cadb484522c7145f17246cde696bade2bb4a10c2e7b0d1",
+    "revisions": [
+      {
+        "kind": "insertion",
+        "author": "Ada",
+        "date": "2024-05-06T07:08:00",
+        "text": "Ada",
+        "start": 7,
+        "end": 10
+      },
+      {
+        "kind": "insertion",
+        "author": "Ben",
+        "date": "2025-09-10T11:12:00",
+        "text": "Ben",
+        "start": 10,
+        "end": 13
+      }
+    ],
+    "pdfText": "Before AdaBen after.Second visible."
+  }
+]

@@ -119,17 +119,17 @@ it("retains long Unicode authors and scoped insertions with a one-page cache acr
     const snapshot = await document.retain(position, input.length, false, false, true);
     const runs = [];
     for await (const run of document.styles(snapshot, 0)) runs.push(run);
-    const changed = runs.filter(run => run.insertion), plain = runs.filter(run => !run.insertion);
+    const changed = runs.filter(run => run.trackedChange), plain = runs.filter(run => !run.trackedChange);
     assert.ok(changed.length >= 3); assert.equal(plain.length, 2);
-    assert.equal(new Set(changed.map(run => run.insertion!.id)).size, 1);
+    assert.equal(new Set(changed.map(run => run.trackedChange!.id)).size, 1);
     for (const run of changed) {
-      const insertion = run.insertion!;
+      const insertion = run.trackedChange!;
       assert.equal(decode(await storage.read(insertion.author.position, insertion.author.size)), author);
       assert.equal(insertion.date, "2024-05-06T07:08:00Z");
     }
     const nextInput = encode(String.raw`{\rtf1 Plain\par}`), next = await document.retain(await storage.append(nextInput), nextInput.length, false, false, true);
-    for await (const run of document.styles(next, 0)) assert.equal(run.insertion, undefined);
-    for await (const run of document.styles(snapshot, 0)) if (run.insertion) assert.equal(decode(await storage.read(run.insertion.author.position, run.insertion.author.size)), author);
+    for await (const run of document.styles(next, 0)) assert.equal(run.trackedChange, undefined);
+    for await (const run of document.styles(snapshot, 0)) if (run.trackedChange) assert.equal(decode(await storage.read(run.trackedChange.author.position, run.trackedChange.author.size)), author);
     assert.deepEqual(new Uint8Array(await storage.read(position, input.length)), input);
   } finally {await storage.close(); await fs.destroy();}
 });

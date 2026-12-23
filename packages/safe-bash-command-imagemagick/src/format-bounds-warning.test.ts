@@ -8,8 +8,8 @@ import { runMagickCliSync } from "./index.js";
             { options: ["-regard-warnings"], format: "%[bounding-box]", draw: false, output: "6,5 6,5", exitCode: 1 },
             { options: [], format: "%@", draw: false, output: "0x0+6+5", exitCode: 0 },
             { options: [], format: "%[bounding-box]", draw: false, output: "6,5 6,5", exitCode: 0 },
-            { options: ["-regard-warnings", "+regard-warnings"], format: "%@", draw: false, output: "0x0+6+5", exitCode: 0 },
-            { options: ["-regard-warnings", "+regard-warnings"], format: "%[bounding-box]", draw: false, output: "6,5 6,5", exitCode: 0 },
+            { options: ["-regard-warnings", "+regard-warnings"], format: "%@", draw: false, output: "0x0+6+5", exitCode: 1 },
+            { options: ["-regard-warnings", "+regard-warnings"], format: "%[bounding-box]", draw: false, output: "6,5 6,5", exitCode: 1 },
             { options: ["-regard-warnings"], format: "%@|%[bounding-box];", draw: true, output: "2x2+2+1|2,1 4,3;", exitCode: 0 },
             ...[
                 { format: "%@|%[bounding-box]", output: "0x0+6+5|6,5 6,5" },

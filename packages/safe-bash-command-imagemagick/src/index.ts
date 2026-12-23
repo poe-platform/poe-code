@@ -15663,7 +15663,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             continue;
         }
         if (t === "-quiet" || t === "+quiet") { analysis.quiet = t === "-quiet"; i++; continue; }
-        if (t === "-regard-warnings" || t === "+regard-warnings") { analysis.regardWarnings = t === "-regard-warnings"; i++; continue; }
+        if (t === "-regard-warnings" || t === "+regard-warnings") { analysis.regardWarnings ||= t === "-regard-warnings"; i++; continue; }
         if (t === "-monitor" || t === "+monitor") { state.monitor = t === "-monitor"; i++; continue; }
         if (t === "(") {
             let depth = 1;
@@ -19325,7 +19325,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         }
         if (!operandsOnly && (token === "-monitor" || token === "+monitor")) { state.monitor = token === "-monitor"; continue; }
         if (!operandsOnly && (token === "-regard-warnings" || token === "+regard-warnings")) {
-            stackStep(async stack => { analysis.regardWarnings = token === "-regard-warnings"; return stack; });
+            stackStep(async stack => { analysis.regardWarnings ||= token === "-regard-warnings"; return stack; });
             continue;
         }
         // Expand option assignments sequentially before later settings and operators capture them.

@@ -18,6 +18,7 @@ flowchart LR
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
+| Inspect JPEG bytes and EXIF labels | `exiftool -htmlDump100 -ISO -Artist /image.jpg` |
 | Read a PHP array | `exiftool -php -ISO -Artist /image.jpg` |
 | Read tab-separated labels and values | `exiftool -t -s -Title /image.png` |
 | Read a single value | `exiftool -n -s3 -ImageWidth /image.png` |
@@ -36,6 +37,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`-htmlDump` renders a JPEG HTML byte dump followed by the selected metadata table. Addresses are relative to the TIFF header, or file offset zero when EXIF is absent. Append a decimal offset, such as `-htmlDump100`, to choose the address origin. SDK callers use `htmlDump: true` or `htmlDump: 100`. The dump includes hexadecimal bytes, printable characters and EXIF directory labels; extraction preserves the original files and shares the normal resource limits.
 
 Read an alternate virtual file with `-srcfile other.jpg -ISO -Artist image.jpg`, or use `-srcfile %f.jpg` to expand each operand's base filename. Only the selected source is read; extraction preserves both files. SDK callers use `sourceFile: "other.jpg"` or `sourceFile: "%f.jpg"`. This profile supports one source format for extraction; repeated sources, stdin sources and writes with `-srcfile` are rejected.
 

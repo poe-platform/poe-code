@@ -53,7 +53,8 @@ const interopIndexes: Readonly<Record<string, string>> = {
 };
 const decimal = (value: number): string => String(Number(value.toPrecision(15)));
 
-export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0, verbose?: (line: string) => void): void {
+export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0, verbose?: (line: string) => void,
+  layout?: (start: number, length: number, label: string, entry?: boolean) => void): void {
   const header = (data: Uint8Array) => {
     if (data.length < 8) throw new Error("Truncated EXIF header");
     const little = data[0] === 73 && data[1] === 73;
@@ -63,6 +64,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     return { data, view, little };
   };
   const root = header(bytes);
+  layout?.(absolute, 8, "TIFF header");
   type Directory = typeof root & { offset: number; group: string; names: Readonly<Record<number, string>>; base: number; depth: number };
   const visited = new Set<string>();
   let make = "";
@@ -80,15 +82,20 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     resources.admit("retained", directory.depth * 4 + 128);
     const indent = verbose ? "  " + "| ".repeat(directory.depth) : "";
     verbose?.(indent + "+ [" + group + " directory with " + count + " entries]\n");
+    layout?.(base + offset, 2, group + " entries");
     let thumbnailOffset = 0, thumbnailLength = 0;
     const gps = new Map<number, { value: string; numbers: number[]; start: number }>();
     for (let index = 0; index < count; index++) {
       resources.admit("work", 64);
       const entry = offset + 2 + index * 12, id = view.getUint16(entry, little), type = view.getUint16(entry + 2, little);
+      if (layout) resources.admit("retained", 512);
+      const label = layout ? names[id] ?? ({ 0x8769: "ExifOffset", 0x8825: "GPSInfo", 0xa005: "InteropOffset", 0x014a: "SubIFD" } as Record<number, string>)[id] ?? "Tag 0x" + id.toString(16).padStart(4, "0") : "";
+      layout?.(base + entry, 12, group + "-" + index.toString(16).padStart(2, "0") + " " + label, true);
       const count = view.getUint32(entry + 4, little), width = widths[type];
       if (!width) continue;
       const length = count * width, start = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
       if (start > data.length || length > data.length - start) throw new Error("Truncated EXIF value");
+      if (length > 4) layout?.(base + start, length, label + " value");
       resources.admit("work", length * 8);
       const raw = data.subarray(start, start + length);
       if ([0x8769, 0x8825, 0xa005, 0x014a].includes(id) && (type === 4 || type === 13)) {
@@ -260,6 +267,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "ColorSpace") printValue = value === "1" ? "sRGB" : value === "65535" ? "Uncalibrated" : undefined;
       add(name, value, group, base + start, { id, ...(printValue === undefined ? {} : { printValue }) });
     }
+    if (end + 4 <= data.length) layout?.(base + end, 4, "Next IFD");
     for (const [id, tag] of gps) {
       let value = tag.value, printValue = exifPrintConversions[gpsTags[id]!]?.[Number(value)];
       if ([2, 4, 20, 22].includes(id) && tag.numbers.length === 3) {

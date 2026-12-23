@@ -23,6 +23,7 @@ import { inspectPng, editPng, type MetadataTag } from "./png.js";
 import { inspectXmpFile, editXmp, xmpWriteTags } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
 import { inspectJpeg, editJpeg, createExv, jpegWriteTags } from "./jpeg.js";
+import { renderHtmlDump } from "./html-dump.js";
 import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
 import { Resources, ResourceLimitError, type ResourceLimits } from "./resources.js";
@@ -355,7 +356,7 @@ Limits:
         }
         filterExtensions(invocation, resources);
         sortFiles(invocation, resources);
-        latinOutput = invocation.latin && !invocation.json && !invocation.xml;
+        latinOutput = invocation.latin && !invocation.json && !invocation.xml && invocation.htmlDump === undefined;
         const { warnings, invalidNumeric } = convertWriteAssignments(invocation, resources);
         if (invocation.quiet < 2) for (const warning of warnings) await output("Warning: " + warning + "\n", true);
         if (warnings.length && !invalidNumeric && !invocation.assignments.length && !invocation.sources.length) {
@@ -422,6 +423,7 @@ Limits:
           await yieldTurn(context.signal);
           context.signal.throwIfAborted();
           let tags: readonly MetadataTag[] = [];
+          let dump: string | undefined;
           try {
             if (invocation.sourceFile !== undefined) {
               file = outputPath(invocation.sourceFile, operand, 0, resources).path;
@@ -546,6 +548,7 @@ Limits:
               tags = inspected.tags;
               await output(inspected.verbose);
             } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast === 2);
+            if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
           } catch (error) {
             if (budgetFailure) throw budgetFailure.reason;
@@ -558,6 +561,7 @@ Limits:
             continue;
           }
           read++;
+          if (dump !== undefined) await output(dump);
           const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
@@ -796,6 +800,7 @@ export function evalSyncExiftool(
       const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined) : undefined;
       if (invocation.verbose) emit(inspected!.verbose);
       const metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
+      if (invocation.htmlDump !== undefined) emit(renderHtmlDump(bytes, file, invocation.htmlDump, resources));
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
       const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
       sortTags(rawChosen, invocation, resources);

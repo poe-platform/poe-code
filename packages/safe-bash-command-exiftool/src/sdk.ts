@@ -28,6 +28,8 @@ export interface ExiftoolInvocationOptions {
   readonly quiet?: 0 | 1 | 2;
   /** French ISO/Artist descriptions, or the default English descriptions (-lang). */
   readonly language?: "en" | "fr";
+  /** JPEG HTML byte dump; true uses the TIFF header origin, a number selects the file offset. */
+  readonly htmlDump?: true | number;
   /** Windows Latin1 (cp1252) output; JSON and XML remain UTF-8. */
   readonly latin?: boolean;
   readonly filenameCharset?: "UTF8";
@@ -75,7 +77,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["sourceFile", "verbose", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -127,6 +129,10 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   }
   if (options.filenameCharset !== undefined) { append("-charset"); append("filename=", options.filenameCharset); }
   if (options.language !== undefined) { append("-lang"); append(options.language); }
+  if (options.htmlDump !== undefined) {
+    if (options.htmlDump !== true && (!Number.isSafeInteger(options.htmlDump) || options.htmlDump < 0)) throw new TypeError("Invalid HTML dump offset");
+    append("-htmlDump", options.htmlDump === true ? "" : String(options.htmlDump));
+  }
   if (options.format !== undefined && options.format !== "text") {
     const flag = { html: "-h", args: "-args", json: "-j", php: "-php", csv: "-csv", binary: "-b", xml: "-X", tab: "-t", tabular: "-T" }[options.format];
     if (!flag) throw new TypeError("Unsupported ExifTool output format");

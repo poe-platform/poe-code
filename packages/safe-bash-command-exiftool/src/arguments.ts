@@ -20,6 +20,7 @@ export interface Invocation {
   listJoin?: string;
   dateFormat?: string;
   language?: "en" | "fr";
+  htmlDump?: true | number;
   preserve?: boolean;
   fast?: 2;
   verbose?: 0 | 1;
@@ -131,6 +132,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       if (result.csvDelimiter.includes('"')) throw new Error("CSV delimiter must not contain a double quote");
       continue;
     }
+    if (option.startsWith("-htmldump")) {
+      const offset = option.slice(9);
+      for (const digit of offset) if (digit < "0" || digit > "9") throw new Error("Invalid HTML dump offset: " + offset);
+      if (offset && !Number.isSafeInteger(Number(offset))) throw new Error("Invalid HTML dump offset: " + offset);
+      result.htmlDump = offset ? Number(offset) : true;
+      result.html = true;
+      continue;
+    }
     if (arg === "-h" || option === "-htmlformat") { result.html = true; continue; }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
     if (arg === "-X" || option === "-xmlformat") { result.xml = true; continue; }
@@ -205,8 +214,8 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
-  if (result.sourceFile !== undefined && writing) throw new Error("-srcfile currently requires extraction");
   if (result.verbose && (writing || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Verbose output currently requires JPEG text extraction");
+  if (result.sourceFile !== undefined && writing) throw new Error("-srcfile currently requires extraction");
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
   if (!result.files.length && !result.listFormats) throw new Error("No file specified");
   if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");

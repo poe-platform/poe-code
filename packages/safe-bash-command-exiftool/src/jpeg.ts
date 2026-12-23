@@ -42,7 +42,7 @@ function hasValidEoiAfterSos(bytes: Uint8Array, sosEnd: number): boolean {
   }
   return false;
 }
-function segments(bytes: Uint8Array, resources: Resources): Segment[] {
+export function segments(bytes: Uint8Array, resources: Resources): Segment[] {
   resources.admit("work", bytes.length * 8);
   resources.admit("retained", bytes.length * 4);
   if (bytes[0] !== 255 || bytes[1] !== 216) throw new Error("Invalid JPEG signature");
@@ -73,7 +73,7 @@ function segments(bytes: Uint8Array, resources: Resources): Segment[] {
   }
   throw new Error("JPEG missing EOI");
 }
-function isExif(segment: Segment): boolean {
+export function isExif(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 225 && p[0] === 69 && p[1] === 120 && p[2] === 105 && p[3] === 102 && p[4] === 0 && p[5] === 0;
 }

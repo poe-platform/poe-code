@@ -6,6 +6,7 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import recorded from "./odt-docx-western-language-cases.json" with {type: "json"};
+import rfcRecorded from "./odt-docx-western-rfc-cases.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -56,6 +57,16 @@ for (const entry of recorded.cases) it(`preserves recorded Western language: ${e
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-western-language/${entry.name}.odt`, import.meta.url)));
   inspect(await convert(input), entry.paragraphs, entry.regionless);
 });
+for (const entry of rfcRecorded.cases) it(`preserves recorded Western RFC language: ${entry.name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-western-rfc/${entry.name}.odt`, import.meta.url)));
+  const output = await convert(input);
+  inspect(output, entry.paragraphs);
+  const root = parseXml(decode(readZipArchiveEntries(output).get("word/document.xml")));
+  for (const language of [...elements(root)].filter(node => node.localName === "lang")) {
+    assert.equal(attr(language, "eastAsia"), "zh-CN");
+    assert.equal(attr(language, "bidi"), "hi-IN");
+  }
+});
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {
   return createStoredZipArchive({
@@ -71,14 +82,17 @@ it("restores nested language and country overrides, defaults, and empty spans", 
   inspect(await convert(input), [[["A", "en-US"]], [["B", "fr-FR"], ["C", "de-DE"], ["D", "de-AT"], ["E", "de-DE"], ["FG", "fr-FR"]], [["H", "en-US"]]]);
 });
 for (const failure of ["output limit", "cancellation"] as const) it(`keeps language conversion atomic on ${failure}`, async () => {
-  await convert(document('<text:p text:style-name="P">Before idi istanbul after.</text:p>', style("P", "paragraph", 'fo:language="tr" fo:country="TR"')), failure);
+  await convert(document('<text:p text:style-name="P">Before idi istanbul after.</text:p>', style("P", "paragraph", 'style:rfc-language-tag="tr-TR-u-nu-latn"')), failure);
 });
-it("keeps language scopes across paged UTF-8 text and preserves other run properties", async () => {
+for (const [attributes, locale] of [
+  ['fo:language="fr" fo:country="FR"', "fr-FR"],
+  ['style:rfc-language-tag="sl-rozaj-biske"', "sl-rozaj-biske"]
+] as const) it(`keeps ${locale} across paged UTF-8 text and preserves other run properties`, async () => {
   const text = "é".repeat(8200) + "&amp;&lt;中Z";
   const properties = 'fo:font-weight="bold" fo:font-style="italic" fo:font-size="14pt" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single"';
   const plain = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", "paragraph", properties)));
-  const localized = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", "paragraph", properties + ' fo:language="fr" fo:country="FR"')));
-  inspect(localized, [[["é".repeat(8200) + "&<中Z", "fr-FR"]]]);
+  const localized = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", "paragraph", properties + " " + attributes)));
+  inspect(localized, [[["é".repeat(8200) + "&<中Z", locale]]]);
   const before = readZipArchiveEntries(plain), after = readZipArchiveEntries(localized);
   assert.deepEqual([...after.keys()], [...before.keys()]);
   for (const [name, bytes] of before) {
@@ -87,4 +101,10 @@ it("keeps language scopes across paged UTF-8 text and preserves other run proper
   const original = parseXml(decode(before.get("word/document.xml"))), updated = parseXml(decode(after.get("word/document.xml")));
   const withoutLanguage = (node: XmlElement): unknown => ({name: node.name, attributes: node.attributes, text: node.text, children: node.children.filter(child => child.localName !== "lang").map(withoutLanguage)});
   assert.deepEqual(withoutLanguage(updated), withoutLanguage(original));
+});
+it("inherits full Western tags through defaults and restores nested pair-only resets", async () => {
+  const input = document('<text:p>A<text:span text:style-name="German">B<text:span text:style-name="Tag">C</text:span>D</text:span>E<text:span text:style-name="None">F</text:span><text:span text:style-name="Empty">G</text:span><text:span text:style-name="Tag"/>H</text:p>',
+    style("German", "text", 'fo:language="de" fo:country="DE"') + style("Tag", "text", 'style:rfc-language-tag="de-DE-1901"') + style("None", "text", 'style:rfc-language-tag="none"') + style("Empty", "text", 'style:rfc-language-tag=""'),
+    '<style:default-style style:family="paragraph"><style:text-properties style:rfc-language-tag="sl-rozaj-biske" fo:language="en" fo:country="US"/></style:default-style>');
+  inspect(await convert(input), [[["A", "sl-rozaj-biske"], ["B", "de-DE"], ["C", "de-DE-1901"], ["D", "de-DE"], ["EFGH", "sl-rozaj-biske"]]]);
 });

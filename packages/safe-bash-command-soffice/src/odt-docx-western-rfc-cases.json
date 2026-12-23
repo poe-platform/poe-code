@@ -1,0 +1,211 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, direct WASM conversion; Western w:lang/@val only.",
+  "cases": [
+    {
+      "name": "plain",
+      "sourceSha256": "807d2b98e449886191573f1661a29aed1d29b7548b3fd849c80a1ddf548cc4a6",
+      "docxSha256": "6f50384cc99c60e32f72ca0113d4cbacab6d8f5f7343a58369dc8e74e4f82ad7",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-pair-only",
+      "sourceSha256": "b35f540574204d3eb61194dd62c260b11da21211efbdd4d6dff87c36bba85e73",
+      "docxSha256": "f50a6501666c40b85e792d247d5f7668364ca7eb48e69f016de797b3616052a6",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-rfc-only",
+      "sourceSha256": "0696c1fed0f8c4cff8ee2601bf8b969044884854ee0e10091ad6a1375f70e561",
+      "docxSha256": "efa593f708cfa6e784cffe16cb07a9f05834956dbcabdd242defb5c6b1ca4f67",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-rfc-conflict",
+      "sourceSha256": "ba03fc25666af9be3a308f81ac59c729d63a14ccab1c21c91500789651d61428",
+      "docxSha256": "efa593f708cfa6e784cffe16cb07a9f05834956dbcabdd242defb5c6b1ca4f67",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-rfc-reversed",
+      "sourceSha256": "38c4463be0566e58df6c4f81987c9630d6ff854cc7e794f345d00bad7566a9e1",
+      "docxSha256": "efa593f708cfa6e784cffe16cb07a9f05834956dbcabdd242defb5c6b1ca4f67",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-alternate-reversed",
+      "sourceSha256": "8f59b7334530582d09c2a7cb3e4b8326d95e186a92a75db4249207e7c032f8aa",
+      "docxSha256": "f50a6501666c40b85e792d247d5f7668364ca7eb48e69f016de797b3616052a6",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-inherited",
+      "sourceSha256": "f1093aae326f1afd8b1be09569c3f3c8e3d12aea0768577d23329c0c955f7328",
+      "docxSha256": "60904fa41cca165e5359f94d47d7f9d55d8109948e22014d2f08cade4d01df9c",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-nested",
+      "sourceSha256": "399b5f951ae9a61852e468b60ee785685edf55132cb097fe53a88f9436bfbfb8",
+      "docxSha256": "41a5fcf22017aa81824dbe724b4f3213fb8de39ef63b08b728ea660b9ac66a3a",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "ca-ES-valencia"
+          ],
+          [
+            "istanbul",
+            "de-DE-1901"
+          ],
+          [
+            " after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-reset",
+      "sourceSha256": "0eee9a47424e77432909590d2bbf9acdb4b7fe2d3fc0be83028d1c707a47c1d0",
+      "docxSha256": "cd240f23564604f55fa1149095441a38075cba5f72094f812784d0eff709d3fb",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "ca-ES-valencia"
+          ],
+          [
+            "istanbul",
+            "en-US"
+          ],
+          [
+            " after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "combined",
+      "sourceSha256": "45419816f373d7b147f36cf73b09380a08fb026fee069c8c567c457047c9734c",
+      "docxSha256": "b70a072722ecb37c87c130b3b6ff8c198ff96024b921b9f007c1122281281917",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    }
+  ]
+}

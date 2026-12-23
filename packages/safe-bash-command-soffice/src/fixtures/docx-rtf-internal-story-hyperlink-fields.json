@@ -1,0 +1,94 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "name": "internal-header-simple",
+      "story": "header",
+      "inputSHA256": "a5a1470a3d65d85ee6cfe0e59518d8e4bad3e0bc36fd9e3b8dc0ab08cab7c162",
+      "rtfSHA256": "c4aa7ac2a8445af1d00b57bfc381594d8e56e92ecc69c3d7ad9c2256f017a6a6",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "rereadPdfSHA256": "f2123f0a9133240316aca61fea8f25df94fcf972e12e776d68cb90385fb1fa23",
+      "pages": [
+        [
+          {
+            "page": 1,
+            "rect": [
+              128.693,
+              742.2,
+              190.807,
+              756
+            ],
+            "destination": [
+              "/XYZ",
+              162.7,
+              720,
+              0
+            ]
+          }
+        ],
+        [
+          {
+            "page": 1,
+            "rect": [
+              128.693,
+              742.2,
+              190.807,
+              756
+            ],
+            "destination": [
+              "/XYZ",
+              162.7,
+              720,
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "internal-footer-complex",
+      "story": "footer",
+      "inputSHA256": "890edf33b1483f54a400d4d1e5bc44b9261b355e3183dbf7ae2c6d1313dddfde",
+      "rtfSHA256": "d37c795ab6f95862c8af2025be4e04e1130eb2d7e0718bd140deae0b13fa54a5",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "rereadPdfSHA256": "2f9fffd334b93df240e4950531f2554323bc013777d13773cea5948be0692ee7",
+      "pages": [
+        [
+          {
+            "page": 1,
+            "rect": [
+              128.693,
+              48.05,
+              190.807,
+              61.85
+            ],
+            "destination": [
+              "/XYZ",
+              162.7,
+              720,
+              0
+            ]
+          }
+        ],
+        [
+          {
+            "page": 1,
+            "rect": [
+              128.693,
+              48.05,
+              190.807,
+              61.85
+            ],
+            "destination": [
+              "/XYZ",
+              162.7,
+              720,
+              0
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

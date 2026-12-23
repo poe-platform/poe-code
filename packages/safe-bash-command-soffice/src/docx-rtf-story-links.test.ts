@@ -10,6 +10,7 @@ import {rtfTextSteps} from "./rtf-text.js";
 import reference from "./fixtures/docx-story-external-links/reference.json" with {type: "json"};
 import rtfReference from "./fixtures/docx-story-external-links/rtf-reference.json" with {type: "json"};
 import fieldReference from "./fixtures/docx-rtf-story-hyperlink-fields.json" with {type: "json"};
+import internalFieldReference from "./fixtures/docx-rtf-internal-story-hyperlink-fields.json" with {type: "json"};
 import internalReference from "./fixtures/docx-odt-story-internal-links/reference.json" with {type: "json"};
 import internalRtfReference from "./fixtures/docx-odt-story-internal-links/rtf-reference.json" with {type: "json"};
 
@@ -58,12 +59,17 @@ async function convert(input: Uint8Array) {
   return files.get("/input.rtf")!;
 }
 
-for (const recorded of internalRtfReference) it(`retains the recorded internal ${recorded.story} link and its body bookmark destination`, async t => {
-  const sample = internalReference.cases.find(sample => sample.name === `internal-${recorded.story}-element`)!;
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-internal-links/${sample.fixture}`, import.meta.url)));
+// Recorded WASM rereads resolve both page links to the body bookmark on page 2.
+// Field inputs must serialize identically to their canonical hyperlink controls.
+for (const recorded of [...internalRtfReference.map(recorded => ({...recorded,
+  ...internalReference.cases.find(sample => sample.name === `internal-${recorded.story}-element`)!
+})), ...internalFieldReference.cases]) it(`retains the recorded ${recorded.name} link and its body bookmark destination`, async t => {
+  const input = recorded.name.endsWith("element")
+    ? new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-internal-links/${recorded.name}.docx`, import.meta.url)))
+    : fixture(recorded.name);
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
-  assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
+  assert.equal(createHash("sha256").update(input).digest("hex"), recorded.inputSHA256);
   await writeFuseFile(fs, "/input.docx", input);
   const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"]),
@@ -84,6 +90,10 @@ for (const recorded of internalRtfReference) it(`retains the recorded internal $
     {name: "Topic", start: true, story: "body", offset},
     {name: "Topic", start: false, story: "body", offset: offset + "Destination".length}
   ]);
+  if (!recorded.name.endsWith("element")) {
+    const control = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-internal-links/internal-${recorded.story}-element.docx`, import.meta.url)));
+    assert.deepEqual(output, await convert(control), "field and element encodings retain identical RTF, including story placement and page breaks");
+  }
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => decode(entry.name)), ["input.rtf"]);
 });
@@ -119,16 +129,17 @@ for (const sample of [...reference.cases, ...fieldReference.cases.map(sample => 
   assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => decode(entry.name)), ["input.rtf"]);
 });
 
-for (const story of ["header", "footer"]) for (const encoding of ["element", "simple", "complex"])
-it(`keeps styled adjacent ${story} runs in one link and escapes its destination (${encoding})`, async () => {
+for (const story of ["header", "footer"]) for (const encoding of ["element", "simple", "complex"]) for (const internal of [false, true])
+it(`keeps styled adjacent ${story} runs in one link and escapes its destination (${encoding}, internal=${internal})`, async () => {
   const parts = readZipArchiveEntries(fixture(`external-${story}-element`));
   const path = `word/parity-${story}.xml`, rels = `word/_rels/parity-${story}.xml.rels`;
   parts.set(path, encode(decode(parts.get(path)!).replace('</w:rPr><w:t xml:space="preserve">Open guide</w:t>', '<w:b/></w:rPr><w:t>Open</w:t></w:r><w:r><w:rPr><w:i/><w:color w:val="123456"/></w:rPr><w:t xml:space="preserve"> guide</w:t>')));
-  const target = 'https://example.org/{guide}?q=&quot;quoted&quot;&amp;path=back\\slash';
+  const target = internal ? '#Topic{café}&quot;back\\slash' : 'https://example.org/{guide}?q=&quot;quoted&quot;&amp;path=back\\slash';
   const xml = decode(parts.get(rels)!), start = xml.indexOf('Target="') + 8, end = xml.indexOf('"', start);
   parts.set(rels, encode(xml.slice(0, start) + target + xml.slice(end)));
+  if (internal && encoding === "element") parts.set(path, encode(decode(parts.get(path)!).replace('r:id="rIdGuide"', `w:anchor="${target.slice(1)}"`)));
   if (encoding !== "element") {
-    const instruction = `HYPERLINK &quot;${target.replaceAll("\\", "\\\\").replaceAll("&quot;", "\\&quot;")}&quot;`;
+    const instruction = `HYPERLINK ${internal ? "\\l " : ""}&quot;${(internal ? target.slice(1) : target).replaceAll("\\", "\\\\").replaceAll("&quot;", "\\&quot;")}&quot;`;
     const opening = encoding === "simple" ? `<w:fldSimple w:instr="${instruction}">`
       : '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
         + `<w:r><w:instrText>${instruction.slice(0, 5)}</w:instrText></w:r><w:r><w:instrText>${instruction.slice(5)}</w:instrText></w:r>`
@@ -137,7 +148,7 @@ it(`keeps styled adjacent ${story} runs in one link and escapes its destination 
     parts.set(path, encode(decode(parts.get(path)!).replace('<w:hyperlink r:id="rIdGuide">', opening).replace('</w:hyperlink>', closing)));
   }
   const actual = inspect(await convert(createStoredZipArchive(Object.fromEntries(parts))));
-  assert.deepEqual(actual.links, [{story, text: "Open guide", uri: "https://example.org/%7Bguide%7D?q=%22quoted%22&path=back%5Cslash"}]);
+  assert.deepEqual(actual.links, [{story, text: "Open guide", uri: internal ? "#Topic%7Bcaf%C3%A9%7D%22back%5Cslash" : "https://example.org/%7Bguide%7D?q=%22quoted%22&path=back%5Cslash"}]);
   assert.deepEqual(actual.runs.filter(run => run.linked).map(({text, bold, italic, color}) => ({text, bold, italic, color})), [
     ...Array.from("Open", text => ({text, bold: true, italic: false, color: 0})),
     ...Array.from(" guide", text => ({text, bold: false, italic: true, color: 0x123456}))
@@ -168,11 +179,11 @@ it("streams an internal story anchor across chunks while preserving styled label
   ]);
 });
 
-for (const kind of ["external", "internal", "field"]) for (const mode of ["output limit", "storage failure", "cancellation"] as const)
+for (const kind of ["external", "internal", "field", "internal field"]) for (const mode of ["output limit", "storage failure", "cancellation"] as const)
 it(`keeps ${kind} story hyperlink output atomic and releases storage on ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   t.after(() => fs.destroy());
-  const input = kind === "field" ? fixture("external-footer-complex") : kind === "external" ? fixture("external-header-element") : new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-internal-links/internal-header-element.docx", import.meta.url)));
+  const input = kind === "internal field" ? fixture("internal-footer-complex") : kind === "field" ? fixture("external-footer-complex") : kind === "external" ? fixture("external-header-element") : new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-internal-links/internal-header-element.docx", import.meta.url)));
   const previous = encode("existing RTF"), scratch = new Set<unknown>();
   const limit = (await convert(input)).length - 1;
   const write = PagedStorage.prototype.write;

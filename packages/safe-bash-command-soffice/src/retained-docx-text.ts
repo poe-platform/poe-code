@@ -2341,10 +2341,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const autoNum = content.autoNum;
                 const variable = type === "separate" || type === "end" ? content.stringReference : undefined;
                 const assigned = variable === undefined ? undefined : await storyVariables.get(await literal(variable));
+                const bookmark = variable !== undefined && !assigned ? await pdfBookmarkReferences?.get(await literal(variable)) : undefined;
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
-                  content.stringInput, !pdf && !assigned ? variable : undefined);
+                  content.stringInput, (!pdf || bookmark) && !assigned ? variable : undefined);
                 const part = content.parts.at(-1);
+                if (type === "end" && bookmark && part && "text" in part && part.bookmarkReference) {
+                  // Reuse the body range, retaining story layout and its body destination.
+                  // Bound decoded text before accumulating a document-sized bookmark.
+                  const bounds = new DocxStoryContent(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+                  const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+                  part.text = "";
+                  for await (const bytes of read(bookmark)) {
+                    const text = decoder.decode(bytes, {stream: true});
+                    bounds.add(text, part); part.text += text;
+                  }
+                  const tail = decoder.decode(); bounds.add(tail, part); part.text += tail;
+                  part.storyHref = await literal(`#${part.bookmarkReference}`);
+                }
                 const assignment = part && "text" in part ? part.assignment ?? part.input : undefined;
                 if (type === "end" && assignment)
                   await storyVariables.set(await literal(assignment.variable), await literal(assignment.value));

@@ -1,0 +1,258 @@
+[
+  {
+    "name": "header-ref-simple-target-later",
+    "story": "header",
+    "inputSHA256": "3a8d43ae68fa68d791d7ba1dc7467a8e334c054d48eca753d3fda1aaae20bb74",
+    "outputSHA256": "5143e7527d075f154c6ac79d64d1e8f2341f33150925d5ad62bb36d8655636e4",
+    "pages": [
+      {
+        "text": "Reference: Target phrase End.Body page 1.",
+        "origins": [
+          [
+            90.0999984741211,
+            47.25
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              742.2,
+              226.807,
+              756
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Reference: Target phrase End.Before target Target phrase after target.",
+        "origins": [
+          [
+            90.0999984741211,
+            47.25
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              742.2,
+              226.807,
+              756
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "header-ref-complex-target-later",
+    "story": "header",
+    "inputSHA256": "7c262209be92eea9f59d22d7a173cfff8ed6b57904107f130ee9af1f7979d8a9",
+    "outputSHA256": "c34f31b2c47d35b663bbf16050815f9374938cc7edd91c716386b97c409d4d71",
+    "pages": [
+      {
+        "text": "Reference: Target phrase End.Body page 1.",
+        "origins": [
+          [
+            90.0999984741211,
+            47.25
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              742.2,
+              226.807,
+              756
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Reference: Target phrase End.Before target Target phrase after target.",
+        "origins": [
+          [
+            90.0999984741211,
+            47.25
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              742.2,
+              226.807,
+              756
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "footer-ref-simple-target-later",
+    "story": "footer",
+    "inputSHA256": "fafed375e103d8a5a343d24973ef06f5942b48d03fca973af58656485b430aae",
+    "outputSHA256": "53b828a9b6572e356ebdd7a4db71dd0fbc3bd106946901c5550923772ea41e73",
+    "pages": [
+      {
+        "text": "Reference: Target phrase End.Body page 1.",
+        "origins": [
+          [
+            90.0999984741211,
+            753.4500122070312
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              36,
+              226.807,
+              49.8
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Reference: Target phrase End.Before target Target phrase after target.",
+        "origins": [
+          [
+            90.0999984741211,
+            753.4500122070312
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              36,
+              226.807,
+              49.8
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "footer-ref-complex-target-later",
+    "story": "footer",
+    "inputSHA256": "31ec6856fe19fc509b5086cfe969a0563f251a6fc525cecacd6a72474c12b2e7",
+    "outputSHA256": "f911de85c21b82d8ae2fd55f90579d5ffcd5d743e7dba193d4b9a22888c5a48f",
+    "pages": [
+      {
+        "text": "Reference: Target phrase End.Body page 1.",
+        "origins": [
+          [
+            90.0999984741211,
+            753.4500122070312
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              36,
+              226.807,
+              49.8
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Reference: Target phrase End.Before target Target phrase after target.",
+        "origins": [
+          [
+            90.0999984741211,
+            753.4500122070312
+          ],
+          [
+            90.0999984741211,
+            83.25
+          ]
+        ],
+        "links": [
+          {
+            "page": 1,
+            "to": [
+              162.7,
+              72
+            ],
+            "rect": [
+              152.043,
+              36,
+              226.807,
+              49.8
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -69,3 +69,17 @@ for (const [negate, alpha] of [["y", 255], ["y+a", 0], ["y:negate_alpha=1", 0]] 
     assert.deepEqual(volume.readFileSync("/out.raw"), expected);
   });
 }
+
+// FFmpeg 7.0.2 converts YA8 to RGBA before negate with an empty component mask.
+for (const filter of [
+  "format=ya8",
+  ...["none", "0"].flatMap(components => [0, 1].map(alpha =>
+    `format=ya8,negate=components=${components}:negate_alpha=${alpha}`))
+]) {
+  it(`preserves every RGBA byte for ${filter}`, async () => {
+    const { result, errors, volume } = await render(filter, "rgba");
+    assert.equal(result.exitCode, 0, errors);
+    assert.deepEqual(volume.readFileSync("/out.raw"), Buffer.from(
+      "323232ffadadadff282828ffa3a3a3ff6b6b6bff999999ff616161ff8f8f8fff", "hex"));
+  });
+}

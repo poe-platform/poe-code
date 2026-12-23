@@ -253,6 +253,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   // Writer chooses GetExpression only when a preceding SET created its master.
   // Retain identities in caller storage; editable exports keep the REF cache.
   const stringVariables = documentBlocks?.preserveTextCase ? new SpanMap(storage, signal) : undefined;
+  const retainCharacterCount = documentBlocks && (documentBlocks.preserveTextCase || !pdf);
   // ASCII case changes classification only, never the authored name or value lookup.
   const stringVariableKey = (variable: string): string => {
     for (const character of variable) if (character.charCodeAt(0) > 127) return variable;
@@ -853,7 +854,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const field = docxBodyField(instruction);
           if (plainText && (field === "NUMWORDS" || field === "NUMCHARS")) { yield run; continue; }
-          if (field === "NUMWORDS" && (documentBlocks || pdf) || field === "NUMCHARS" && documentBlocks?.preserveTextCase) {
+          if (field === "NUMWORDS" && (documentBlocks || pdf) || field === "NUMCHARS" && retainCharacterCount) {
             const previous = simpleDocument;
             simpleDocument = {name: field === "NUMWORDS" ? "word-count" : "character-count", id: run.first, fixed: false};
             const start = length;
@@ -1126,7 +1127,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           customPdfStyles = undefined;
         }
-        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
+        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && (documentBlocks?.preserveTextCase || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
         if (type === "end" && pdf && (previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         if (type === "end" && previous?.name === "word-count" && !fields.document && documentBlocks && !pdf) fieldEnd = previous;
@@ -1136,7 +1137,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           checkboxField = legacyCheckbox.field;
           fields.suppress = true;
         }
-        if (!pageField && !textStatistic && !fieldEnd && checkbox === undefined && !dropdownDisplay) continue;
+        if (!pageField && !textStatistic && !fieldEnd && checkbox === undefined && !dropdownDisplay && !(retainCharacterCount && fields.document?.name === "character-count")) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
         const instruction = await fieldValue(await xml.attribute(run, "instr"));
@@ -1145,7 +1146,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const field = docxPageInstruction(instruction);
         if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
-      if (fields.document?.name === "word-count" && !documentBlocks && !pdf || fields.document?.name === "character-count" && !documentBlocks?.preserveTextCase) fields.document = undefined;
+      if (fields.document?.name === "word-count" && !documentBlocks && !pdf || fields.document?.name === "character-count" && !retainCharacterCount) fields.document = undefined;
       const activeDocument = fieldEnd ?? simpleDocument ?? fields.document;
       const documentField = documentBlocks || activeDocument?.name === "table-formula" ? activeDocument : undefined;
       if (documentField?.name === "variable-get") variableReference = true;
@@ -1175,7 +1176,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       // Direct TXT uses the initial statistic without a layout-driven update.
       if (textStatistic) span = await literal("0");
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
-      else if (documentField?.name === "word-count" && (documentBlocks || pdf) || documentField?.name === "character-count" && documentBlocks?.preserveTextCase) {
+      else if (documentField?.name === "word-count" && (documentBlocks || pdf) || documentField?.name === "character-count" && retainCharacterCount) {
         // Count a live statistic as one numeric token, independent of a stale,
         // empty or split cache. Resolve PDF text before measurement; ODT keeps
         // the placeholder until its writer supplies the document-wide value.
@@ -1545,7 +1546,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Literal field caches have one outer ODT span. Resolve
           // its style at closure: the last simple cache run, or complex end marker.
           // Update the retained record in place so split caches stay bounded.
-          if ((documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-get") && documentBlocks?.preserveTextCase) {
+          if ((documentField?.fixed || documentField?.name === "word-count" || documentField?.name === "character-count" || documentField?.name === "bibliography-mark" || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "style-ref" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-get") && (documentBlocks?.preserveTextCase || documentField.name === "character-count" && retainCharacterCount)) {
             if (fixedStyle?.id !== documentField.id) {
               fixedStyle = {id: documentField.id, position: storage.allocate(120), start: length};
               await styles.add({position: fixedStyle.position, size: 120});

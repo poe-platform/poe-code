@@ -372,12 +372,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append("),");
             ruby.started = true;
           }
-          if ((run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
+          if ((run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction = "NUMWORDS";
             if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
             else if (run.documentField.name === "section" || run.documentField.name === "section-pages") instruction = run.documentField.instruction;
+            else if (run.documentField.name === "character-count") instruction = "NUMCHARS";
             else if (run.documentField.name === "bibliography-mark") instruction = run.documentField.identifier;
             else if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
@@ -390,12 +391,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
               const {condition, whenTrue, whenFalse} = run.documentField.conditional;
               instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
             }
-            // Writer locks custom-property RTF caches even when the ODT field is live.
+            // Writer locks custom-property and character-count caches in RTF.
+            // The NUMCHARS instruction still recalculates when Writer reopens it.
             // Citations and empty AutoNr results capture character properties on import.
             // Keep the resolved run properties on the field itself, scoped away
             // from adjacent text, before the importer reaches its separator.
             if (run.documentField.name === "text-input") await inputField(run.documentField.description);
-            else await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${(run.documentField.name === "word-count" || run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            else await append(`{\\field${run.documentField.name === "user-defined" || run.documentField.name === "character-count" ? "\\fldlock" : ""}${(run.documentField.name === "word-count" || run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
             uri = run.uri;

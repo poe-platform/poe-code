@@ -77,11 +77,11 @@ for (const complex of [false, true]) it(`keeps independent fields, empty caches,
   assert.equal(runs.filter(run => run.italic).map(run => run.value).join(""), " After");
 });
 it("preserves field formatting and leaves unsupported fields opaque", async () => {
-  const instructions = ["NUMCHARS", "NUMWORDS EXTRA", "NUMWORDS \\* ROMAN", "NUMWORDS".padEnd(257), "UNKNOWN"];
+  const instructions = ["NUMWORDS EXTRA", "NUMWORDS \\* ROMAN", "NUMWORDS".padEnd(257), "UNKNOWN"];
   const input = docx(`<w:p>${field("NUMWORDS", run("77", '<w:b/><w:i/><w:sz w:val="36"/>'), false)}${run(" After ")}${instructions.flatMap(instruction => [false, true].map(complex => field(instruction, run("77"), complex))).join("")}</w:p>`);
   const output = await convert(input), {runs, text} = inspect(output);
   assert.equal(decode(output).split("\\fldinst").length - 1, 1);
-  assert.equal(text, "0 After " + "77".repeat(10) + "\n");
+  assert.equal(text, "0 After " + "77".repeat(instructions.length * 2) + "\n");
   assert.equal(runs.filter(run => run.bold && run.italic && run.size === 18).map(run => run.value).join(""), "0");
 });
 

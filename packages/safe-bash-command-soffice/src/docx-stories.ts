@@ -89,9 +89,9 @@ export interface DocxStories<Image = Uint8Array> {
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   headerPresent?: boolean;
   footerPresent?: boolean;
-  /** Authored ODT header minimum for editable body-top reservation. */
+  /** Authored ODT header minimum; enabled headers default to 5 mm. */
   headerMinHeight?: number;
-  /** ODT gap below the header, included within its minimum height. */
+  /** ODT gap below the header, including zero, within its minimum height. */
   headerBottomSpacing?: number;
   /** DOCX headers use authored font metrics without RTF baseline rounding. */
   headerFontMetrics?: boolean;
@@ -1006,7 +1006,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
   const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated, stories.footerMinHeight !== undefined);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined || stories.headerBottomSpacing !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated, stories.footerMinHeight !== undefined).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
@@ -1111,6 +1111,12 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     // Reserve from the unrounded header top. Imported RTF ascent can include
     // larger runs that wrapped away; the body adds its own resolved ascent.
     headerBottom = height - margins.header - headerHeight + last.height - last.ascent! - descent - leading - (last.spaceAfter ?? 0);
+  }
+  if (reservedHeader.length && stories.headerBottomSpacing !== undefined) {
+    // ODT frames begin at the print-area top, independently of header paint.
+    // The default 5 mm minimum includes the gap, just like an authored minimum.
+    headerBottom = height - margins.header - Math.max(stories.headerMinHeight ?? Math.round(5 * 72 / 25.4 * 20) / 20,
+      headerHeight + stories.headerBottomSpacing);
   }
   const top = Math.min(height - margins.top - (stories.gutterAtTop ? stories.gutter ?? 0 : 0), headerBottom) - baselineInset;
   // RTF footers consume the authored bottom-margin spacing as they grow.

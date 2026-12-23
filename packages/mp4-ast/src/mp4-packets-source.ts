@@ -355,9 +355,14 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         const sample = replayEdits ? { ...rawSample } : { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift };
         if (!advanced && !tables.ctts && rawSample.dts + rawSample.duration === duration)
           sample.duration = Math.max(0, trackDuration - sample.dts);
-        if (!replayEdits && mode === 'packets' && type === 'video' && !tables.ctts &&
-          rawSample.dts + rawSample.duration === duration && probeDuration > sample.dts)
-          sample.duration = probeDuration - sample.dts;
+        if (!replayEdits && mode === 'packets' && !tables.ctts &&
+          rawSample.dts + rawSample.duration === duration) {
+          if (type === 'video' && probeDuration > sample.dts) sample.duration = probeDuration - sample.dts;
+          // AAC's last index entry ends on the presentation clock. A nonpositive
+          // span falls back to the codec frame size, not the trimmed stts entry.
+          if (!fragmented && codec?.codecName === 'aac') sample.duration = probeDuration > sample.dts
+            ? probeDuration - sample.dts : (codec.samplesPerFrame ?? 1024) * timescale / (codec.sampleRate ?? timescale);
+        }
         const hiddenVideo = type === 'video' && (replayEdits ? rawSample.discard : advanced && editInfo !== undefined &&
           (sample.pts < startPts || sample.pts >= trackDuration));
         if (hiddenVideo) hiddenFrames++;

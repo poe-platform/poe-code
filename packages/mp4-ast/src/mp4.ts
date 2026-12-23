@@ -2854,8 +2854,12 @@ export function buildProbeResultFromDoc(
           // The last MOV index entry ends at stream duration, independently of
           // the stored sample duration used by frames and remuxing. Zero or
           // negative spans retain the codec duration (FFmpeg's fallback).
-          const packetDuration = demuxVideoDuration && sampleIndex === sampleCount && probeDuration > s.dts
+          let packetDuration = demuxVideoDuration && sampleIndex === sampleCount && probeDuration > s.dts
             ? probeDuration - s.dts : s.duration;
+          if ((doc.containerFormat === 'mp4' || doc.containerFormat === 'mov') && !doc.isFragmented &&
+            desc?.codecName === 'aac' && sampleIndex === sampleCount && samples.every(sample => sample.cts === 0))
+            packetDuration = probeDuration > s.dts ? probeDuration - s.dts
+              : (desc.samplesPerFrame ?? 1024) * track.timescale / (desc.sampleRate ?? track.timescale);
           let sideData = s.blockAdditions ? mkvBlockAdditionSideData(s.blockAdditions, options.budget) : undefined;
           if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm") &&
               track.type === "audio" && desc?.sampleRate && s.discardPaddingNs) {

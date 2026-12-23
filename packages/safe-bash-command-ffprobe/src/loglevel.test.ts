@@ -62,7 +62,9 @@ it.each(["fatal", "48", "repeat+level+error"])("accepts %s for the automatic aud
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
-    expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+    expect(result.exitCode).toBe(0);
+    if (level === "48") expect(stderr).toContain("Input #0, wav, from '/input.wav':\n");
+    else expect(stderr).toBe("");
     expect(JSON.parse(stdout)).toEqual({ format: { format_name: "wav" } });
   } finally { await fs.destroy(); }
 });

@@ -2,6 +2,7 @@ import type { ProbeResult as MediaProbeResult, ProbeRecords as MediaProbeRecords
 import { formatProbeSections, includesEntries, parseEntryFilter, parseEntrySelections, probeSections } from "./sections.js";
 import { applyBitexact } from "./bitexact.js";
 import { parseProbeLogOptions } from "./loglevel.js";
+import { wavInputSummary } from "./wav-input-summary.js";
 import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
 export { audioGraphFilterNames } from "./filters.js";
@@ -1601,8 +1602,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
       }(limits);
       budget.checkCpu();
-      let bannerBytes = 0;
-      const checkOutput = (total: number) => { budget.checkCpu(); budget.checkOutputBytes(bannerBytes + total); };
+      let diagnosticBytes = 0;
+      const checkOutput = (total: number) => { budget.checkCpu(); budget.checkOutputBytes(diagnosticBytes + total); };
       const readInput = createInputReader(context, budget);
       const argsObj = getCommandArguments(context);
       const args = argsObj.args;
@@ -1679,7 +1680,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (log.explicit && log.level >= 32 && !parsed.hideBanner) {
           const bytes = encodeUtf8(`${log.showLevel ? "[info] " : ""}ffprobe version ${programVersion.version} ${programVersion.copyright}\n`);
           checkOutput(bytes.byteLength);
-          bannerBytes = bytes.byteLength;
+          diagnosticBytes = bytes.byteLength;
           await writeBytes(context.stderr, bytes, context.signal);
           context.signal.throwIfAborted();
         }
@@ -1768,7 +1769,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const concatProtocol = inputTarget.startsWith("concat:") || inputTarget.startsWith("concatf:");
         let replay: AsyncIterable<Uint8Array> | undefined;
         const formatTags = entryFilter.get("format_tags");
-        const readWavInfoValue = showFormat ? undefined : (key: string) => formatTags !== undefined
+        const readWavInfoValue = showFormat || log.explicit && log.level >= 32 ? undefined : (key: string) => formatTags !== undefined
           ? formatTags === null || formatTags.has(key.toLowerCase())
           : formatFields === null || !!formatFields?.has("tags");
         const retainedProbe = !probeResult && !inlineInput && !concatProtocol && retainedPlugins.length && !isStdin(inputTarget)
@@ -1890,6 +1891,16 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         // format already owns this count, including one-shot metadata sources.
         if ("format" in probeResult && probeResult.format) budget.checkStreams(probeResult.format.nb_streams);
 
+        if (log.explicit && log.level >= 32 && "format" in probeResult && probeResult.format?.format_name === "wav"
+            && Array.isArray(probeResult.streams)) {
+          let summaryBytes = 0;
+          await writeProbeOutput({ ...context, stdout: context.stderr },
+            wavInputSummary(probeResult, inputTarget, log.showLevel ? "[info] " : "", context.signal, storedTags),
+            total => { checkOutput(total); summaryBytes = total; }, undefined, undefined, budget);
+          diagnosticBytes += summaryBytes;
+          context.signal.throwIfAborted();
+        }
+
         if (readIntervals && "packets" in probeResult && probeResult.packets) {
           let streams = probeResult.streams;
           if (imageSequence && tsFromFile === 0 && Array.isArray(streams) && streams[0]?.time_base)
@@ -2008,7 +2019,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
-    if (log.explicit && log.level >= 32 && !parsed.hideBanner) return undefined;
+    if (log.explicit && log.level >= 32) return undefined;
     if (parsed.missingInput) return undefined;
     if (parsed.listSinks) return "";
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop || parsed.loop || parsed.maxAlloc !== undefined) return undefined;

@@ -5,17 +5,18 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 const banner = "ffprobe version 7.1-safe-bash Safe Bash portable media runtime\n";
+const summary = "Input #0, wav, from '/in':\n  Duration: 00:00:00.10, bitrate: 131 kb/s\n  Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 8000 Hz, 1 channels, s16, 128 kb/s\n";
 const report = "[FORMAT]\nduration=0.100000\n[/FORMAT]\n";
 
 it.each([
-  [["-v", "info"], banner],
-  [["-v", "info", "-hide_banner"], ""],
-  [["-hide_banner", "-loglevel", "info"], ""],
+  [["-v", "info"], banner + summary],
+  [["-v", "info", "-hide_banner"], summary],
+  [["-hide_banner", "-loglevel", "info"], summary],
   [["-v", "warning"], ""],
   [["-v", "error"], ""],
   [["-v", "info", "-loglevel", "warning"], ""],
-  [["-v", "warning", "-loglevel", "32"], banner],
-  [["-v", "level+info"], `[info] ${banner}`],
+  [["-v", "warning", "-loglevel", "32"], banner + summary],
+  [["-v", "level+info"], `[info] ${banner}${summary.split("\n").filter(Boolean).map(line => `[info] ${line}\n`).join("")}`],
   [[], ""],
 ] as const)("honors startup banner switches %j without changing the WAV report", async (args, expected) => {
   const fs = createMemoryFuseFileSystem();
@@ -56,7 +57,7 @@ it("defers banner output from the stdout-only synchronous evaluator", () => {
   expect(read).not.toHaveBeenCalled();
 });
 
-it.each([banner.length - 1, banner.length + report.length - 1, banner.length + report.length])(
+it.each([banner.length - 1, banner.length + summary.length + report.length - 1, banner.length + summary.length + report.length])(
   "accounts for the banner within a %i-byte output limit", async maxOutputBytes => {
     const fs = createMemoryFuseFileSystem();
     let stdout = "", stderr = "";
@@ -69,7 +70,7 @@ it.each([banner.length - 1, banner.length + report.length - 1, banner.length + r
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
-      const fits = maxOutputBytes === banner.length + report.length;
+      const fits = maxOutputBytes === banner.length + summary.length + report.length;
       expect(result.exitCode).toBe(fits ? 0 : 1);
       expect(stdout).toBe(fits ? report : "");
       expect(stderr.startsWith(banner)).toBe(maxOutputBytes >= banner.length);

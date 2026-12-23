@@ -1,0 +1,50 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "name": "external-header-simple",
+      "story": "header",
+      "inputSHA256": "a3d2049863b94b72eca67521862c87448e65216cb8d9cbdb8b59773619a0a8b6",
+      "rtfSHA256": "41e12a7270446fff88100341e12ad91a449ec6e7609534d93b1610b130aa904b",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "rereadPdfSHA256": "2828871d502fb1ddc984b0b3d5c6801a3533cadf66f997ec49c325de28ade0d2",
+      "rereadLinks": [
+        [
+          {
+            "uri": "https://example.org/guide?topic=one&lang=en#part",
+            "text": "Open guide"
+          }
+        ],
+        [
+          {
+            "uri": "https://example.org/guide?topic=one&lang=en#part",
+            "text": "Open guide"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "external-footer-complex",
+      "story": "footer",
+      "inputSHA256": "e050893c2fc98a2b074d3948f32876ccc3628489664a079db01553aa37c18d3d",
+      "rtfSHA256": "c9068d7969acb70eecbbb5cb23a4941f1a251626192cdfc25265d855ebc8d8e4",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "rereadPdfSHA256": "d6c679a0e45a749f3142c0f627060c78d1e689125f6e9ea91d1f962aa965c1c3",
+      "rereadLinks": [
+        [
+          {
+            "uri": "https://example.org/guide?topic=one&lang=en#part",
+            "text": "Open guide"
+          }
+        ],
+        [
+          {
+            "uri": "https://example.org/guide?topic=one&lang=en#part",
+            "text": "Open guide"
+          }
+        ]
+      ]
+    }
+  ]
+}

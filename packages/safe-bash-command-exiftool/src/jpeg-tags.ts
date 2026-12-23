@@ -99,6 +99,7 @@ export const jpegMetadataTags = [
   "ColorTransform",
   "DCTEncodeVersion",
   "ColorComponents",
+  "CopyrightFlag",
   "EncodingProcess",
   "JFIFVersion",
   ...Object.values(exifTags), ...Object.values(gpsTags), ...Object.values(interopTags), ...Object.values(canonTags),

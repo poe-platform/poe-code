@@ -67,6 +67,14 @@ export function readJpegApp(parts: readonly { marker: number; start: number; pay
       const size = view.getUint32(cursor); cursor += 4;
       if (size > bytes.length - cursor) throw new Error("Truncated Photoshop resource");
       if (id === 0x0404) readIptc(bytes.subarray(cursor, cursor + size), part.start + 4 + cursor, resources, add);
+      if (id === 0x040a) {
+        if (size !== 1) throw new Error("Invalid Photoshop CopyrightFlag length");
+        resources.admit("decoded", 32);
+        resources.admit("retained", 32);
+        const value = bytes[cursor]!;
+        add("CopyrightFlag", String(value), "Photoshop", part.start + 4 + cursor,
+          { id, printValue: value === 0 ? "False" : value === 1 ? "True" : "Unknown (" + value + ")" });
+      }
       cursor += size + size % 2;
     }
   }

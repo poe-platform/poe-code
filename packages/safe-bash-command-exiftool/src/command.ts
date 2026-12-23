@@ -28,6 +28,7 @@ import { inspectPng, editPng, type MetadataTag } from "./png.js";
 import { inspectXmpFile, editXmp, xmpWriteTags, structureXmpTags, scanXmp } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
 import { inspectJpeg, editJpeg, createExv, jpegWriteTags } from "./jpeg.js";
+import { readJpegMetadata } from "./jpeg-input.js";
 import { renderHtmlDump } from "./html-dump.js";
 import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
@@ -499,12 +500,13 @@ Limits:
           if (!invocation.quiet) await output("Nothing to do.\n", true);
           return await finish(1);
         }
-        const acquire = async (file: string, allowDirectory = false) => {
+        const acquire = async (file: string, allowDirectory = false, metadataOnly = false) => {
           const path = file === "-" ? "-" : virtualPath(context.cwd, file, resources);
-          const original = file === "-" ? undefined : await publication.track(async () => {
+          const resolved = file === "-" ? undefined : await publication.track(async () => {
             const entry = await resolveFusePath(context.fs, path, {signal: context.signal, followFinal: false});
-            retainedInputs.push(entry); return entry.attr;
+            retainedInputs.push(entry); return entry;
           });
+          const original = resolved?.attr;
           if (allowDirectory && original?.type === "directory") {
             resources.admit("work", 1);
             resources.admit("retained", 256);
@@ -515,6 +517,11 @@ Limits:
           if (originalSize !== undefined && !Number.isSafeInteger(originalSize)) throw new RangeError("ExifTool input size exceeds supported address space");
           if (original) {
             resources.admit("input", originalSize!);
+            // A single ordinary read is cheaper when the file fits one I/O chunk.
+            if (metadataOnly && originalSize! > 65536) {
+              const bytes = await publication.track(() => readJpegMetadata(context.fs, path, resolved!, resources));
+              return { path, original, bytes };
+            }
             resources.admit("retained", originalSize! * 32 + 256);
             resources.admit("decoded", originalSize! * 2);
             resources.admit("work", originalSize! * 20);
@@ -620,7 +627,8 @@ Limits:
             if (invocation.destination !== undefined && invocation.destination !== "-") publication.nextFile(file, resources);
             const comparisonFile = invocation.diff === undefined ? undefined : invocation.diff.includes("%") ? outputPath(invocation.diff, file, 0, resources).path : invocation.diff;
             if (comparisonFile !== undefined && file !== "-" && virtualPath(context.cwd, file, resources) === virtualPath(context.cwd, comparisonFile, resources)) throw new Error("Diffing file with itself");
-            const { path, original, bytes } = await acquire(file, invocation.listDirectory);
+            const { path, original, bytes } = await acquire(file, invocation.listDirectory,
+              !writing && comparisonFile === undefined && !invocation.verbose && invocation.htmlDump === undefined && !invocation.scanForXMP && !invocation.extractEmbedded);
             if (comparisonFile !== undefined) {
               const other = await acquire(comparisonFile);
               const compared: (readonly MetadataTag[])[] = [];
@@ -761,7 +769,7 @@ Limits:
             } else tags = original?.type === "directory" ? [] : inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast, invocation.unknown, invocation.extractEmbedded);
             if (invocation.scanForXMP) tags = scanXmp(bytes, tags, resources);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
-            tags = [...systemTags(original?.type === "directory" ? path : file, bytes.length, tags, invocation, resources), ...tags];
+            tags = [...systemTags(original?.type === "directory" ? path : file, original?.type === "file" ? Number(original.size) : bytes.length, tags, invocation, resources), ...tags];
             for (const source of invocation.alternateFiles) {
               const alternateFile = outputPath(source.file, file, 0, resources).path;
               if (alternateFile === "-") throw new Error("Alternate sources require an explicit VFS file");

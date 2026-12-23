@@ -68,7 +68,7 @@ test("listed JPEG groups disappear on deletion while Adobe and JFIF remain", asy
         before.filter(tag => tag.group === group).map(tag => [tag.name, tag.value, tag.raw]));
     }
   }
-  assert.deepEqual([...observed].sort(), ["ExifIFD", "GPS", "ICC_Profile", "IFD0", "IFD1", "IPTC", "InteropIFD", "MakerNotes", "XMP"].sort());
+  assert.deepEqual([...observed].sort(), ["ExifIFD", "GPS", "ICC_Profile", "IFD0", "IFD1", "IPTC", "InteropIFD", "MakerNotes", "Photoshop", "XMP"].sort());
 });
 
 test("listd agrees with the SDK and rejects writes before file access", async () => {

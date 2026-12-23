@@ -68,8 +68,11 @@ it(`keeps the footer-free five-line page geometry and source bytes (command)`, a
     assert.equal(attr(properties, "line-height"), "12pt");
     assert.equal(attr(properties, "margin-top"), "0pt");
     assert.equal(attr(properties, "margin-bottom"), "0pt");
+    const spans = [...elements(paragraph)].filter(node => node.localName === "span");
+    assert.equal(spans.length, 1);
+    const spanStyle = content.find(node => node.localName === "style" && attr(node, "name") === attr(spans[0]!, "style-name"))!;
+    const font = spanStyle.children.find(node => node.localName === "text-properties")!;
+    assert.equal(attr(font, "font-size"), "12pt");
+    assert.equal(attr(font, "font-family"), "Arial");
   }
-  const fonts = content.filter(node => node.localName === "text-properties");
-  assert.equal(fonts.length, 5);
-  for (const font of fonts) {assert.equal(attr(font, "font-size"), "12pt"); assert.equal(attr(font, "font-family"), "Arial");}
 });

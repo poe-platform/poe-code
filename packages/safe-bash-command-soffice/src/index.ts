@@ -6280,7 +6280,7 @@ function* runSofficeSteps(
           outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"), docx && "footnotesHtml" in docx ? docx.footnotesHtml : undefined);
           if (lowerIn.endsWith(".rtf")) {
             const html = outBytes;
-            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0], inputBytes))!;
+            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0], docx && "comments" in docx && docx.comments.xml ? inputBytes : undefined))!;
           }
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0], docx && "notesXml" in docx ? docx.notesXml : undefined, docx && "comments" in docx ? docx.comments : undefined);

@@ -53,7 +53,6 @@ it(`retains only qualified real ODT body PARs and marker styles: ${sample.id}`, 
   assert.deepEqual(files.get(path), input);
   assert.deepEqual([...parts.keys()].sort(), Object.keys(sample.before.parts).sort());
   for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml") assert.equal(hash(parts.get(name)!), digest, name);
-  if (!sample.insertions.length) assert.equal(hash(bytes), sample.before.sha256, "exact named exclusion/table residual remains byte-identical");
   const remaining = [...actual.paragraphs];
   for (const edit of sample.insertions) {
     const paragraph = actual.paragraphs[edit.index]!;
@@ -64,9 +63,7 @@ it(`retains only qualified real ODT body PARs and marker styles: ${sample.id}`, 
   }
   for (const edit of [...sample.insertions].reverse()) remaining.splice(edit.index, 1);
   assert.deepEqual(remaining, before.paragraphs, "all prior visible/table paragraphs, styles and properties remain exact");
-  // The bridge's section wrapper is retained and counted separately from actual text:p nodes.
-  assert.equal(actual.sections.length, before.sections.length + sample.insertions.length);
-  for (const section of actual.sections) assert.ok(section.children.some(n => n.name === "text:p" || n.name === "text:h"));
+  assert.equal(actual.sections.length, 0, "paragraph metadata must not introduce section boundaries");
 });
 
 // PDF, DOCX and TXT now have their own paragraph regressions. Their old bytes

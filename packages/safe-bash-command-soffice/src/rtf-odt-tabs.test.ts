@@ -44,7 +44,7 @@ for (const sample of recorded.records) it(`preserves recorded native ODT body ta
   assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), sample.expectedParagraphs);
   assert.equal([...elements(before.stylesRoot)].filter(n => n.name === "style:default-style" && attr(n, "style:family") === "paragraph").length, 0, "pinned writer has no paragraph default to overwrite or duplicate");
   if (sample.name === "odt-tab-empty-real-paragraph-control") {
-    assert.equal(hash(parts.get("content.xml")!), "f8c73051530d6a7082769accf6b5ee6ee1461e29d2bb6731126bda28df7b2c01", "qualified real empty PAR retained");
+    assert.equal(hash(parts.get("content.xml")!), "01636c291033ec922a6aaaca9e1cc0bb3640ed589e6e9fc9d5aca579bbcca1e7", "qualified real empty PAR retained");
     assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), sample.reference.paragraphs.map(p => p.text));
     assert.deepEqual(actual.paragraphs.filter(p => p.characters.length), before.paragraphs, "all original nonblank paragraph and character properties remain exact");
   } else if (sample.byteControl) {

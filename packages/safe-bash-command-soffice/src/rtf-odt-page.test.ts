@@ -84,7 +84,7 @@ it("preserves plain text caches and resets field state between inputs", async ()
   inspect(files.get("/source.odt")!, 1, recorded.paragraphs);
   inspect(files.get("/plain.odt")!, 0, ["Literal 99."]);
   assert.equal((await runSofficeCli(["--convert-to", "txt", "/source.rtf"], files)).exitCode, 0);
-  assert.equal(decode(files.get("/source.txt")).trim(), "Value 99.\n\nRESET.");
+  assert.equal(decode(files.get("/source.txt")).trim(), "Value 99.\nRESET.");
   const saved = files.get("/source.odt")!.slice();
   assert.equal(runSofficeCliSync(["--convert-to", "odt", "/source.rtf"], files).exitCode, 1);
   assert.deepEqual(files.get("/source.odt"), saved);

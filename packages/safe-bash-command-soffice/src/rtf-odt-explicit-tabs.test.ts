@@ -49,11 +49,8 @@ for (const sample of recorded.records) it(`preserves recorded authored ODT parag
     const root = parseXml(new TextDecoder().decode(parts.get("content.xml")));
     const body = [...elements(root)].find(n => n.name === "office:text")!;
     assert.equal(body.children.length, 1);
-    const section = body.children[0]!;
-    assert.equal(section.name, "text:section");
-    assert.deepEqual(section.attributes.map(a => [a.name, a.value]), [["text:name", "Section1"]]);
-    assert.equal(section.children.length, 1); assert.equal(section.children[0]!.name, "text:p");
-    assert.equal(section.children[0]!.children.length, 0);
+    assert.equal(body.children[0]!.name, "text:p");
+    assert.equal(body.children[0]!.children.length, 0);
   }
   assert.deepEqual(actual.map(({characters, attributes}) => ({characters, attributes})), before.map(({characters, attributes}) => ({characters, attributes})));
   // Only this exact image record admits a PNG; full ownership is checked in rtf-odt-png.test.ts.

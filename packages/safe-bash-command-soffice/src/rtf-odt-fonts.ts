@@ -15,7 +15,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const {pageSize, defaultTabStop} = blocks[0] ?? {};
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
   // Paragraph metadata travels through HTML Divs. These are not authored
-  // sections: Writer cannot keep a paragraph with its next across their boundary.
+  // sections: Writer can insert extra paragraphs when reopening their boundaries.
   const flow = (blocks: readonly Block[]): Block[] => blocks.flatMap(block => {
     if (block.t !== "Div") return [block];
     const [attributes, children] = block.c;
@@ -23,7 +23,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     return !attributes[0] && !attributes[1].length && attributes[2].some(([name]) => name.startsWith("data-rtf-"))
       ? content : [{...block, c: [attributes, content]}];
   });
-  const result = await writeDocument(blocks.some(block => block.keepLines || block.keepNext) ? {...document, blocks: flow(document.blocks)} : document, {to: "odt"}, {signal, resources: {async resolve(source, _base, resourceSignal) {
+  const result = await writeDocument({...document, blocks: flow(document.blocks)}, {to: "odt"}, {signal, resources: {async resolve(source, _base, resourceSignal) {
     (resourceSignal ?? signal).throwIfAborted();
     const [, blockIndex, styleIndex, rowIndex, columnIndex] = source.split(":");
     const block = blocks[Number(blockIndex)];

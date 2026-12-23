@@ -5,7 +5,7 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "00cf0a654d1e10e7de3883be9fccdaf2390879bb422d1c1e7e4a877828906f31"
+    "baselineContentSHA256": "511e70a2664f28af4b8abb08775b814c7aef5cba8e8881f76c3e9bfd0f2ddd93"
   },
   {
     "name": "unicode-escaping",
@@ -13,7 +13,7 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "d0810e9245c8fc14887effabd9031f88ad38e20f78b79b7191faa728bdec2c9a"
+    "baselineContentSHA256": "4cdcdb0e4a697aec329f18d98f341c1ae3f755f45dc4474f1b7ecd42abd3239c"
   },
   {
     "name": "whitespace",
@@ -22,7 +22,7 @@
       "center",
       "left"
     ],
-    "baselineContentSHA256": "a3c683585f5d94ba5f9b051acf7e8e60f6e42e462826bd111cd735f346b28046"
+    "baselineContentSHA256": "1e8106a5eef3b85e637a9cd1e9ce1e9e91a823d2a937c2fcb298eca7667b3843"
   },
   {
     "name": "nbsp",
@@ -30,7 +30,7 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "fe280a36d7a50a87cac9ecce66fffc169774d3255d2c5f2a11e8eabad4756a6d"
+    "baselineContentSHA256": "ad401d451cc0803ab6484f6fe95add0fae3c3d72a6f08a2ab5e68f1b8f80070f"
   },
   {
     "name": "tabs-lines",
@@ -38,7 +38,7 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "1e9cc830580b89a77404ad1d74283290ef6db0c64260005431aa88cc1123cdf9"
+    "baselineContentSHA256": "d15c630b7edd0579a2c170c5dec29eb3de679a9226f755e6d286562dfdfa8dab"
   },
   {
     "name": "blank-paragraphs",
@@ -49,7 +49,7 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "f1700b60a1d64a2ad034623441f6373e3bc72055ebe90d1d18e4ffc11706125c"
+    "baselineContentSHA256": "4f56aa89031680f6cc8e3b2ff52140cb549ad87fa86981b0388d5c3b9d91d1b8"
   },
   {
     "name": "blank-cell",
@@ -57,7 +57,7 @@
       "left",
       "left"
     ],
-    "baselineContentSHA256": "5c603b2dac21bdbbcf26842b8b9e698ee6a6966c684a5e8df5b020bbdb4d1f0f"
+    "baselineContentSHA256": "11bdd16d4fb1efb44a9b26e5a2d5841805aa4edca63240d5f2a7c7e992b5b852"
   },
   {
     "name": "nested-table",
@@ -66,7 +66,7 @@
       "center",
       "left"
     ],
-    "baselineContentSHA256": "d71cde62659c57b39d56baa2c9b6a18ddb946130ed9a9cf93e9f57c16c605744"
+    "baselineContentSHA256": "e08287ce37dd893f7ba845a45bcdb0ba3c1a4a7ebdf7fbdd7bcd57350e92ecbd"
   },
   {
     "name": "object-marker",
@@ -74,14 +74,14 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "ac43648b6249d0fa6a07061ef56624004adc5059ddc151e6134772404ae865be"
+    "baselineContentSHA256": "14acf1b5bba9d15cbdd3916381f8f8bfd0b6287c8387999e82ec5a0e9a67c35d"
   },
   {
     "name": "no-font-table",
     "alignments": [
       "center"
     ],
-    "baselineContentSHA256": "bdd78c12a03550eff79e34d3595f36988b0dd0f7cd8b64d186151aea63d2fc4c"
+    "baselineContentSHA256": "3f9f867524756f7ecc898dd1b1641bfdafa6e7c559c506f9bc34a8aa83b389d1"
   },
   {
     "name": "picture",
@@ -97,7 +97,7 @@
       "right",
       "left"
     ],
-    "baselineContentSHA256": "30b122a2175f7bf4e81a855ae98bf033ec02171d45da0e8dfd5075001b99ad1b",
+    "baselineContentSHA256": "7c73d178a420e994e1a56b8483c0d28993d486b945a403b9beb1e9c553e0de19",
     "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}}{\\colortbl;\\red0\\green0\\blue0;\\red204\\green0\\blue0;}\\qc\\li731\\fi-181\\ri37\\fs23\\cf1 A{\\f1\\b\\i\\fs37\\cf2 B{\\cf0 C}}D\\par\\qr E\\par\\pard\\plain\\f0\\fs22 F}"
   }
 ]

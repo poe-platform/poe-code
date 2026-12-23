@@ -47,11 +47,11 @@ for (const sample of recorded.records) it(`preserves qualified ODT leading space
   for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml") assert.equal(hash(parts.get(name)!), digest, name);
   const expected = before.paragraphs.map(p => ({...p, characters: [...p.characters]}));
   if (sample.name === "leading-empty-paragraph") {
-    assert.equal(hash(bytes), "7d3adcc284bd5e4e4ed86ce08aefd3ef7670ab804c838edf9920de29b97922d8", "qualified retained first paragraph");
+    assert.equal(hash(bytes), "f0eed622b7fe050148f3af23e7f4d2d1d78e86d2a24527cbb6d2a99567b339b0", "qualified retained first paragraph");
     expected.unshift(actual.paragraphs[0]!);
   }
   else if (sample.name === "leading-space-only-paragraph") {
-    assert.equal(hash(bytes), "134f672dcaa9bf30b0e69ffe7e74581728737ed09b9d1139620086b5fd9bf405", "qualified retained first paragraph");
+    assert.equal(hash(bytes), "9bb3d3049930960a565a18b854574b4884b750fdec0283479bcaa1905ee5cae5", "qualified retained first paragraph");
     expected.unshift(actual.paragraphs[0]!);
   }
   else if (!sample.leadingEdits.length) assert.equal(hash(bytes), sample.before.sha256, "named control retains complete package bytes");

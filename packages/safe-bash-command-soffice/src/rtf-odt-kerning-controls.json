@@ -1,119 +1,119 @@
 [
   {
     "name": "paragraph-plain",
-    "baselineContentSHA256": "67d030d2cf22fdecae9ecfee218744fdcdf958914ee34274f336c0d5e8548411"
+    "baselineContentSHA256": "05ccee8d0318e43c887abd35937aab95a6d8fbc317c241252c2316565975d660"
   },
   {
     "name": "paragraph-align-left",
-    "baselineContentSHA256": "67d030d2cf22fdecae9ecfee218744fdcdf958914ee34274f336c0d5e8548411"
+    "baselineContentSHA256": "05ccee8d0318e43c887abd35937aab95a6d8fbc317c241252c2316565975d660"
   },
   {
     "name": "paragraph-align-center",
-    "baselineContentSHA256": "a8dc11f9f3ce3b975af33bb73e754220e9578ee69cf5fcfc95856db4b514e722"
+    "baselineContentSHA256": "84c54866c86ff658a1d725fd4cdf20ea408a5d9a1e2a3a500f2b1dfd0d058edc"
   },
   {
     "name": "paragraph-align-right",
-    "baselineContentSHA256": "4535c4782b56a798e5e4869533f4eb88c1e94bb790b21e4e3ebcc94cc83ec9b8"
+    "baselineContentSHA256": "86afc90a12033a04029fc38aba3053c38a769ec50d5473f0e322da553f0a69ff"
   },
   {
     "name": "paragraph-align-justify",
-    "baselineContentSHA256": "3a905f3edb94954d09d9dedf84d57983ab23848b50b99b86d762a2ba4273a7f1"
+    "baselineContentSHA256": "f35793155cbe30cd6de5cef5a9ba3c0d7054e115784d5548a44430112b4fb113"
   },
   {
     "name": "paragraph-indent-left",
-    "baselineContentSHA256": "e0a5b8ee6ee8af8c278b8cc4dee2fd6857cfe61b3e0763d7ac746f4c4161d1b7"
+    "baselineContentSHA256": "23bda11ab420834bf4dd92ec85bfc9723af9289d343495869862eecd63fff955"
   },
   {
     "name": "paragraph-indent-first",
-    "baselineContentSHA256": "0c3b186df26d3d0b37b75a2864b3590d794a17a59aadae1907ccd5986f141118"
+    "baselineContentSHA256": "b2d4f4ade4801efc066640c821e00a6a9cb01c185218da39da8416c01bb06dd3"
   },
   {
     "name": "paragraph-indent-hanging",
-    "baselineContentSHA256": "7a4a3ee6737826e69367bced51beb72cc366c0607e57e4c1845927f7e0e7b635"
+    "baselineContentSHA256": "7490d937cede571e08323552ef0440787b0aeb0945159287e12cd4509336dc70"
   },
   {
     "name": "paragraph-indent-right",
-    "baselineContentSHA256": "c6baf985158d1c00c1bf77698cc61dde2ca7728b953de97304de2f527ba91d33"
+    "baselineContentSHA256": "d5afcd764169e259e6a906cb4a6529d972295ddb4346b985b73022d044082e0d"
   },
   {
     "name": "paragraph-indent-combined",
-    "baselineContentSHA256": "f5545bfb090efa7b9c22cc1ca686495b22e0b7d89f5b4fb2ce66441cd7eb7015"
+    "baselineContentSHA256": "6d0a8c9e3261effa00cb5abd13713152fc57e2a5ce53b0c72ff0d53f04d7a11b"
   },
   {
     "name": "paragraph-list-plain",
-    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+    "baselineContentSHA256": "f65a555f4f55b5057cb38d5bfca6c2d64d95fe7472ace2a042d0fcb05671b0e9"
   },
   {
     "name": "paragraph-list-near",
-    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+    "baselineContentSHA256": "f65a555f4f55b5057cb38d5bfca6c2d64d95fe7472ace2a042d0fcb05671b0e9"
   },
   {
     "name": "paragraph-list-far",
-    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+    "baselineContentSHA256": "f65a555f4f55b5057cb38d5bfca6c2d64d95fe7472ace2a042d0fcb05671b0e9"
   },
   {
     "name": "paragraph-list-wide-hang",
-    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+    "baselineContentSHA256": "f65a555f4f55b5057cb38d5bfca6c2d64d95fe7472ace2a042d0fcb05671b0e9"
   },
   {
     "name": "paragraph-list-no-hang",
-    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+    "baselineContentSHA256": "f65a555f4f55b5057cb38d5bfca6c2d64d95fe7472ace2a042d0fcb05671b0e9"
   },
   {
     "name": "paragraph-list-direct-both",
-    "baselineContentSHA256": "7047c0b733ec921840e9d49db36c68b98b90e9c9a7afca5a51065005fd18853d"
+    "baselineContentSHA256": "831ce89b59d541e37f147cbf1a8f05529893f5611ddb77cdcaec68916fdfd9ad"
   },
   {
     "name": "paragraph-list-direct-left",
-    "baselineContentSHA256": "07fd32633b68fc0663eddc2ed366bafda9b01a717323aaa86aead7f942c8a41e"
+    "baselineContentSHA256": "92fe291fb49b4900321f4f32c661adcea658eeb419b41a9014265d0ea98d8803"
   },
   {
     "name": "paragraph-list-direct-hang",
-    "baselineContentSHA256": "b45bbe4f3a32e50353cdb8461c5ff26a77dce5f463eade533423ebcfe909e0e8"
+    "baselineContentSHA256": "8be715130465fd4f80f59031e4c40076b8f9374dfc8ed50ad91637cbcf2dbec8"
   },
   {
     "name": "paragraph-list-direct-reset",
-    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+    "baselineContentSHA256": "f65a555f4f55b5057cb38d5bfca6c2d64d95fe7472ace2a042d0fcb05671b0e9"
   },
   {
     "name": "normalized-nested-emphasis",
-    "baselineContentSHA256": "13b6a39107c819dd8b39d139a5c1f3750d14fe02fc4069bc75c0eb83378515d1"
+    "baselineContentSHA256": "17e542feb595929fd26cd209f860418bf03e1802b52bf4eac4e8d23f784f9f8d"
   },
   {
     "name": "normalized-unicode-escaping",
-    "baselineContentSHA256": "04b39d8626e19b84aac2c848a29f11e705a57fd58165fbac95178d2a477bfbf6"
+    "baselineContentSHA256": "cfcb14485c019ffde94a9c5ec54d9a90eb70e270f8a67e8818575cb8c59f02a2"
   },
   {
     "name": "normalized-whitespace",
-    "baselineContentSHA256": "7cd255d59829c8f71595e99d50c93df4261d3b8797b2f018e37e5e8290dd6bf5"
+    "baselineContentSHA256": "a9e9cc49cefeee4d2088d7473b0bf3d0ab3a07ae9be820e635e427f9f2f800f4"
   },
   {
     "name": "normalized-nbsp",
-    "baselineContentSHA256": "a6972737555deca271d111ce62ab760e9dd31139ef99e127d65989a499d0aa4b"
+    "baselineContentSHA256": "a7116bc6d0b137341498efca06df72ba81d6304a9629e4b638558d9dd5b3749e"
   },
   {
     "name": "normalized-tabs-lines",
-    "baselineContentSHA256": "e83a0913ebc62db35d3ffdaf8e9b2cc5936ea20dcfbf440750ef248a0c693bc4"
+    "baselineContentSHA256": "29bfa7b7445ef1145d70a3f52e2c5283ee268fe7279205dc8cffd5c129a64c84"
   },
   {
     "name": "normalized-blank-paragraphs",
-    "baselineContentSHA256": "a79ef7aba035b5c06924a83eee377879a1cd890661e1dfe56b99dee2a4c93bf0"
+    "baselineContentSHA256": "b538faf4ba60436471dab04fc86c9fb2385f5415cffbb3c1a70299f31d3e3853"
   },
   {
     "name": "normalized-blank-cell",
-    "baselineContentSHA256": "5c603b2dac21bdbbcf26842b8b9e698ee6a6966c684a5e8df5b020bbdb4d1f0f"
+    "baselineContentSHA256": "11bdd16d4fb1efb44a9b26e5a2d5841805aa4edca63240d5f2a7c7e992b5b852"
   },
   {
     "name": "normalized-nested-table",
-    "baselineContentSHA256": "70947a94d8a5086c4369fd4ae86b757486766ba5ae83da43d876fe138b978299"
+    "baselineContentSHA256": "ec05232de0e4d7be42bc6d05ec95418e65e18ef3a596d0871382ce1c726004bc"
   },
   {
     "name": "normalized-object-marker",
-    "baselineContentSHA256": "2d600eb70c1a11d6778010e3147d9f58e2c13a7e9bb9679d833b6307c85c3b9d"
+    "baselineContentSHA256": "4eb67977eb25867c0f259fb81826f4871822d1a1359d2f4b4a14b034854fa32a"
   },
   {
     "name": "normalized-no-font-table",
-    "baselineContentSHA256": "4e9f8cc46bda13229dc1aea666b7085f94286e405bcf78d081d985f35a066614"
+    "baselineContentSHA256": "3e10001f0b2e0dde1229948c191c2be10e6a02187a09495d4617ae811de3d3ed"
   },
   {
     "name": "normalized-picture",
@@ -121,58 +121,58 @@
   },
   {
     "name": "normalized-mixed-font-size-color",
-    "baselineContentSHA256": "2d78f62676e4f44f131d7945886ade21f16d26a86890e3a5b998bfda4ddc76bb"
+    "baselineContentSHA256": "dab3ec3c92f1499ea8637ef37e7245ea32b60a853bf861823ff60b408c8bbdb7"
   },
   {
     "name": "font-plain",
-    "baselineContentSHA256": "f76ef4832810a89435ecb1d38202947ef0ebc41f3fda15fe83e61d3c31c57acf"
+    "baselineContentSHA256": "7702f57fb5420b39e6492f6abcd01bdf5f76e927a5f73cb18a4c6aa5ee2b0823"
   },
   {
     "name": "font-family-arial",
-    "baselineContentSHA256": "89339b8fbfcbbf8e699cdade2ef30ee10fadcb1ac1d71b93d9cf7e32977a7714"
+    "baselineContentSHA256": "0a10b4ed66219eddfafbfb3b08dd122f60ade43ed11d3487284e1be0c4d6f89a"
   },
   {
     "name": "font-family-times",
-    "baselineContentSHA256": "52bdfda4a7c2b6be91f8e2c4ddf336fabd9ad864a5e7a5e12b0fd1d3084c5e96"
+    "baselineContentSHA256": "03cb09990a74c656de3177dd9b8868192c0637bbeaea8e232a9bb322a52ca6c3"
   },
   {
     "name": "font-family-courier",
-    "baselineContentSHA256": "e1bc2731a095a219b4dcaa36a066d17966dd10ecd66ff7fa4f67bfbbffde0190"
+    "baselineContentSHA256": "fe21c8f9064ee0228638e6416a4d2487975d9779b7f3ed5f0e9139d65bbcf777"
   },
   {
     "name": "font-family-mixed",
-    "baselineContentSHA256": "6665fdb4d3f3b5dc4bf355704a6d41ff1c404670f792ef006450921eef4d6514"
+    "baselineContentSHA256": "ba4514fa6560abeb408554fc190a9c73f8034829b23d4ec872e1b1fa76d674ed"
   },
   {
     "name": "font-size-small",
-    "baselineContentSHA256": "2c997b795800f6d6a9677aa203dd39978722f7de112fc05cde7e96bf9b5f5d8b"
+    "baselineContentSHA256": "4f223fdf3026d620ef423bb70eb84811fe6e7f63e476a52f6bccba4421b4b0ce"
   },
   {
     "name": "font-size-large",
-    "baselineContentSHA256": "0eb92ecf369a0d4ad83780d46403430286e1e788dc96f519595735ad139cb389"
+    "baselineContentSHA256": "6b3fdf6ef0bc1e794560b8a7f610448d33b7ca99931ecfd3b4eca5d4a0a7a621"
   },
   {
     "name": "font-size-mixed",
-    "baselineContentSHA256": "555d3291445dc49c2b50ef394731751a331b25599617370b462e5a7af94da7fb"
+    "baselineContentSHA256": "fe71c40eeabf7588394ed17f116c52744ce5a383ef3a3844c9477ab254d1870a"
   },
   {
     "name": "font-color-red",
-    "baselineContentSHA256": "44a02ee07e1e5101a8e8a661cb19859ab1fb028c5912b5a6887418727997e926"
+    "baselineContentSHA256": "50596cbd81662cf0fc3568a908fe54d2bb74c44b5f2578da8bcec36f42e9d860"
   },
   {
     "name": "font-color-blue",
-    "baselineContentSHA256": "93fc9f04718d7f2e529b6921536046ad5b34da40851cba248d12cbe0a795b5b0"
+    "baselineContentSHA256": "22bca2bb24a631b2377d5066c194401e02700fd8f72fd321bc8a23dae6e54a6d"
   },
   {
     "name": "font-color-mixed",
-    "baselineContentSHA256": "b86ffa58f31fcfc369b63251ed44c5e4c3bb9ada014cf87c7a3ef96e856586b0"
+    "baselineContentSHA256": "6151f65a330d3fea48ea765d2d9e4d2e243b8a626d4020789ace9e4bdffce6ff"
   },
   {
     "name": "font-color-automatic",
-    "baselineContentSHA256": "c21e05237ab029e5ae44a4333c1437e395e40b16573b5179481af581bf4e0353"
+    "baselineContentSHA256": "6c1fe6d2c3bac8e54b099b0b2ff665af9ca9a3b9e0b1311fc1c294469eca0bbb"
   },
   {
     "name": "font-color-explicit-black",
-    "baselineContentSHA256": "958512c6b8b96e111b20983635fe990d63778d5b952c949c5c6c1ab5499df47a"
+    "baselineContentSHA256": "e80b566fa58b2831f52819b02fa44874c0088661756d17486f8387996f07b22b"
   }
 ]

@@ -178,7 +178,7 @@ for (const sample of [
     "id": "formtext-space-after-page",
     "rtf": "{\\rtf1 Before\\par\\page {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt  }}\\par After}",
     "inputSHA256": "91f29a2c8d7ff10a76f1d31ebbf7e55a6e8e5d200074a42920c8aea9f2ea1d53",
-    "pristineSHA256": "ad06eb42dc1849d5c5c9779c82024978ec5450d32a75a92353e5aecad140f9e5",
+    "pristineSHA256": "1aec289524e8a39d9012fa607798c4d62e4d18dba58701d279de17ff37a71e27",
     "paintedSize": "12pt",
     "body": "Before After"
   },
@@ -186,7 +186,7 @@ for (const sample of [
     "id": "formtext-space-initial-page",
     "rtf": "{\\rtf1 \\page {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt  }}\\par After}",
     "inputSHA256": "a047dec370bc65df667dff4057d4b78620a66dde6cbe8ae49c1f9d2de0d84ef0",
-    "pristineSHA256": "1b81c39aca19b0bde25c0807a3aa63ee50cc416206b831cbc2aa77eb255a4896",
+    "pristineSHA256": "feb579cbe5a24235692f8527867f79cbd2985d39317d194366a5dfdce0441b57",
     "paintedSize": "12pt",
     "body": " After"
   },
@@ -194,7 +194,7 @@ for (const sample of [
     "id": "formtext-space24-marker12-after-page",
     "rtf": "{\\rtf1 Before\\par\\page {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt\\fs48  }}\\par After}",
     "inputSHA256": "001d5377dfc2e421961deadf68ff76b63d43d523f10b6f3451db21f64dadee8e",
-    "pristineSHA256": "2ab164fef3b51da37914fa8c62fc62e766fa6c19f035071e3bb44ecc1c2489ef",
+    "pristineSHA256": "712710d01e3c1cfcdce717f580f60fa8ac7c16ba6981a46b709e339d008c63a1",
     "paintedSize": "24pt",
     "body": "Before After"
   }

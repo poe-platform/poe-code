@@ -1,0 +1,87 @@
+{
+  "reference": "LibreOffice WASM @matbee/libreoffice-converter 2.7.2; paragraph text and section counts from recorded RTF-to-ODT outputs.",
+  "cases": [
+    {
+      "name": "leading-blank",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 \\par Alpha\\par}",
+      "inputSHA256": "93fefc567d0fd15ac777d31ebf318add54204462c53c529c58785961e8fffa60",
+      "paragraphs": [
+        "",
+        "Alpha"
+      ],
+      "sections": 0
+    },
+    {
+      "name": "two-blanks",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par\\par Beta\\par}",
+      "inputSHA256": "2cfd5704828b727120492134379f29ff8a8baf2d486c605badb79f82686c8b15",
+      "paragraphs": [
+        "Alpha",
+        "",
+        "",
+        "Beta"
+      ],
+      "sections": 0
+    },
+    {
+      "name": "blank",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par Beta\\par}",
+      "inputSHA256": "e103ff9f7f4bff4e65d7425b9a2ce0be9664e0a5b247ab8331ca4a1cf5a1f915",
+      "paragraphs": [
+        "Alpha",
+        "",
+        "Beta"
+      ],
+      "sections": 0
+    },
+    {
+      "name": "one",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par}",
+      "inputSHA256": "72006843ccae8f2248ca774fadb692f6ee5444c0511e3384505f598f1973e101",
+      "paragraphs": [
+        "Alpha"
+      ],
+      "sections": 0
+    },
+    {
+      "name": "soft",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\line Beta\\par}",
+      "inputSHA256": "7697e6da7091b38c695c2e87a61f8c51cc7a68e92e828f59212a3e31a2c3f7ef",
+      "paragraphs": [
+        "Alpha\nBeta"
+      ],
+      "sections": 0
+    },
+    {
+      "name": "three",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par Gamma\\par}",
+      "inputSHA256": "caa684dd17f31f5bbd1814901830ca711375c0ebf20917392cec8139fd792a2c",
+      "paragraphs": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "sections": 0
+    },
+    {
+      "name": "trailing-blank",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par\\par}",
+      "inputSHA256": "733503458cbf89aae334556afd256b7f29af090e279a60900aef39c277ae04dc",
+      "paragraphs": [
+        "Alpha",
+        ""
+      ],
+      "sections": 0
+    },
+    {
+      "name": "two",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\par Beta\\par}",
+      "inputSHA256": "158ec2656182adeb1faa1a37f1733f273de198d4009ec01c90e6c9a49ea15ef5",
+      "paragraphs": [
+        "Alpha",
+        "Beta"
+      ],
+      "sections": 0
+    }
+  ]
+}

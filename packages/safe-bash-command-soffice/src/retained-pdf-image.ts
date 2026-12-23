@@ -62,6 +62,8 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
   let decoded: Awaited<ReturnType<typeof decodePngToStorage>>;
   const source = {size: image.size, read: (position: number, length: number) => storage.read(image.position + position, length)};
   const signature = await source.read(0, Math.min(8, image.size));
+  // Destination alpha is only qualified for PNG; JPEG keeps its RGB-only path.
+  const colorReplacement = signature[0] === 137 || image.colorReplacement?.[2] === undefined ? image.colorReplacement : undefined;
   const gif = signature[0] === 71 && signature[1] === 73 && signature[2] === 70 && signature[3] === 56 && (signature[4] === 55 || signature[4] === 57) && signature[5] === 97;
   const bmp = signature[0] === 66 && signature[1] === 77;
   const tiff = signature[0] === 73 && signature[1] === 73 && signature[2] === 42 && signature[3] === 0
@@ -111,16 +113,16 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
       && maxResolution === 0 && !image.crop?.some(value => value !== 0)
       && Math.floor(400 * width * height / image.size) > targetRatio;
-    if (!image.colorReplacement && !image.duotone && !tone && !image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (!colorReplacement && !image.duotone && !tone && !image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
     // The decoder resolves CMYK inks to RGBA; encode those RGB samples, not CMYK.
     if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
   } else return undefined;
-  if ((signature[0] === 137 || signature[0] === 255) && image.colorReplacement) {
+  if ((signature[0] === 137 || signature[0] === 255) && colorReplacement) {
     for (let first = 0; first < decoded.width * decoded.height; first += 4096) {
       signal.throwIfAborted();
       const bytes = await storage.read(decoded.position + first * 4, Math.min(4096, decoded.width * decoded.height - first) * 4);
-      replacePictureColors(bytes, image.colorReplacement, signature[0] === 255 ? "jpeg" : "png");
+      replacePictureColors(bytes, colorReplacement, signature[0] === 255 ? "jpeg" : "png", decoded.hasAlpha);
       await storage.write(decoded.position + first * 4, bytes);
       await yieldTurn(signal);
     }

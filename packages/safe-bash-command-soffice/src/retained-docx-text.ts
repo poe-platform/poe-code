@@ -2392,7 +2392,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const monochromeThreshold = pdf || documentBlocks.preserveTextCase ? await docxImageThreshold(story, drawing) : undefined;
                     if (documentBlocks.preserveTextCase && monochromeThreshold !== undefined) colorMode = "mono";
                     const brightness = await docxImageBrightness(story, drawing);
-                    const contrast = pdf ? undefined : await docxImageContrast(story, drawing);
+                    const contrast = await docxImageContrast(story, drawing);
                     content.addImage({...media, monochromeThreshold, colorMode, brightness, contrast}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
                     index = drawing.end; break;
                   }

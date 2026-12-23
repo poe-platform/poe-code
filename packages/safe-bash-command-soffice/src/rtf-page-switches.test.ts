@@ -70,9 +70,9 @@ for (const route of ["command", "async"] as const) {
     }
   });
 
-  it(`keeps unsupported totals and hidden fields opaque beside live PAGE switches (${route})`, async () => {
+  it(`keeps totals and hidden fields separate beside live PAGE switches (${route})`, async () => {
     const pdf = await convert(String.raw`{\rtf1{\*\unknown ${field()}}${field()} ${field(String.raw`NUMPAGES \\* ROMAN`)} ${field("PAGE")} 99}`, route);
-    assert.deepEqual(text(pdf), ["I 99 1 99"]);
+    assert.deepEqual(text(pdf), ["I I 1 99"]);
   });
 }
 

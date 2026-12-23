@@ -1,0 +1,203 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-numpages-decimal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "8cc9f7e62e820dbcf294f913361e3035f00bd82896930991823aa0e6c95cd6c5",
+      "pdfSHA256": "1960fc8d7e19074b0f9a140d3a5f004fd5f76d44cad0ca99f096f62d5d771f26",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "docx-numpages-lower-letter",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* alphabetic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* alphabetic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* alphabetic}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "75694b9021884c0ea449604e6928c768fafe262f64a047531dfd98e94cbc819f",
+      "pdfSHA256": "60bb362ee98586dde05a1db12668d6e45af1f6f5ff5eced565101e9ee9d8f612",
+      "pages": [
+        "First page 1 of c",
+        "Second page 2 of c",
+        "Third page 3 of c"
+      ]
+    },
+    {
+      "name": "docx-numpages-lower-roman",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* roman}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* roman}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* roman}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "1baf6b117b564175e35eda9c3f29286341f0b407efc464855b57f0198f08f0e4",
+      "pdfSHA256": "350220f49dfac43797a161f83d560ca1c5879566bae097f6255e56259fc8b198",
+      "pages": [
+        "First page 1 of iii",
+        "Second page 2 of iii",
+        "Third page 3 of iii"
+      ]
+    },
+    {
+      "name": "docx-numpages-mergeformat",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "6c32c963951fa7b451f3dc8f4d2d52b4d58b8930f0e3f476d5d9fe0dff77c189",
+      "pdfSHA256": "3a7c71324bc76f707000a9212d5cc589bf90438172cfcbaf1fa4561656e5c0be",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "docx-numpages-upper-letter",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ALPHABETIC}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ALPHABETIC}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ALPHABETIC}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "d8fe842c42ef5e2cb6f04a5158e18a011b207ad85a6139c658c46f599b1c3282",
+      "pdfSHA256": "0ec571c7b0f82f112e84a9838fc4e53b9156d2ceb6f1709eeb4548f668e383f6",
+      "pages": [
+        "First page 1 of C",
+        "Second page 2 of C",
+        "Third page 3 of C"
+      ]
+    },
+    {
+      "name": "docx-numpages-upper-roman",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "c457239fb9eb01c488e43ae4ab01ca848a6831c423ee6097f02dff43830429e0",
+      "pdfSHA256": "a9a7b3ee89bde17cec210f9fd83452e831611a65b681e43d769f42ab736affe6",
+      "pages": [
+        "First page 1 of III",
+        "Second page 2 of III",
+        "Third page 3 of III"
+      ]
+    },
+    {
+      "name": "odt-numpages-decimal",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "740db427788bedce41eba09afae9c5a69c7ae6dc02563297a11d54a9a8a094c6",
+      "pdfSHA256": "8dedb6cc7d9b1d7e135f0535cbc1f7d97863cfa77471930167c7aa57833585df",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "odt-numpages-lower-letter",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* alphabetic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* alphabetic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* alphabetic}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "912cbd278eda9c1f7ace99a8f8b8d69d41f4ab50afadb8aa7d91bc3f38216b2a",
+      "pdfSHA256": "b6a6c93b23e0cff2d05d1f713ab574809b8d1bcbcf7fda6dbc85e81381729820",
+      "pages": [
+        "First page 1 of c",
+        "Second page 2 of c",
+        "Third page 3 of c"
+      ]
+    },
+    {
+      "name": "odt-numpages-lower-roman",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* roman}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* roman}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* roman}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "415794885677d13d99fad1c83247c6e0e74a21ac105790f1cce20e47fbffae85",
+      "pdfSHA256": "6d19e83611f43795b35fe462d5c10825f6398819dbcc2ceaedd9296bbf1090c3",
+      "pages": [
+        "First page 1 of iii",
+        "Second page 2 of iii",
+        "Third page 3 of iii"
+      ]
+    },
+    {
+      "name": "odt-numpages-mergeformat",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "0b7df95fc0ede99bb74b6c8a08ca3c4b1ca51c5a4455144af045a3179f3ef7a0",
+      "pdfSHA256": "543aa1921c0c797f1439abbaca4ab5140b11598a39ed4615319fe89a83f98761",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "odt-numpages-upper-letter",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ALPHABETIC}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ALPHABETIC}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ALPHABETIC}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "854a953288f7dbe9d7680dc48f75bc51a6211b60eef434926b657b2dcf0df452",
+      "pdfSHA256": "9e98ae12b659bd911139768da70b501afa4f1e8a6b9db0425b8c5438feed321b",
+      "pages": [
+        "First page 1 of C",
+        "Second page 2 of C",
+        "Third page 3 of C"
+      ]
+    },
+    {
+      "name": "odt-numpages-upper-roman",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "69ad184486f601528417d6bd9811f6ac5d45c24b0885bc78160b71f0df52da1b",
+      "pdfSHA256": "c5ecd8ce337f4d0d9992371a2a85ea70187ab25faff4af23facf55007ecb25b3",
+      "pages": [
+        "First page 1 of III",
+        "Second page 2 of III",
+        "Third page 3 of III"
+      ]
+    },
+    {
+      "name": "numpages-arabic-merge",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* Arabic \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "52c40646baa2d3a4ac32b42a95d3b3c10667baba457dde4c735a16075da12fcf",
+      "pdfSHA256": "8f718e7e177c94d4fb3d2f0d29ed061588236ae5f58feffc438ccfed69809b56",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "numpages-charformat",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* CHARFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* CHARFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* CHARFORMAT}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "5a0f4ad14b0c3eff41d3092f9f09c699b4a6432714288f0fc6904ac6c4a75f7c",
+      "pdfSHA256": "b5c474853a5b1a649ddf9086d91f27465ec2bbee2ca56ab4187b1c321f552f72",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "numpages-merge-arabic",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* Arabic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* Arabic}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* Arabic}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "7f0d58be3bc59556a9cba75ac2030b36cb34b40775b1455fe2a3b1a51476d812",
+      "pdfSHA256": "19e87f84c6b5e390eac449812c8f3c00cbeaeb76c26f033b6ec5696df6b93e7a",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "numpages-merge-repeat",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "2cbc8cfa1d92858abe38d35d74a31c5a495742e703391aaa28f38dd99b0c5e2a",
+      "pdfSHA256": "0d0c1a3c84242195b6a667d81e7c0fc7136ab9427e78561983f46723807960e8",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "numpages-merge-roman",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* ROMAN}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* ROMAN}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* MERGEFORMAT \\\\* ROMAN}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "42921b045a3e3082a99ed95c8e97c70577b2aa02eaf7a1ee7e5e91b34df72520",
+      "pdfSHA256": "a2f8a17b2142855744ce736aa61c121cf3bfe7780a0db232b177d5b172e9a603",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "numpages-roman-merge",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES \\\\* ROMAN \\\\* MERGEFORMAT}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "1eca1cb3c42dcb18e19a9b27aff6ad3ac772b323944c516c076019eddafb8252",
+      "pdfSHA256": "58d7080154d85c0a28231cdf81a0a33ba75a060781036d29768bdec1892e8d2e",
+      "pages": [
+        "First page 1 of III",
+        "Second page 2 of III",
+        "Third page 3 of III"
+      ]
+    }
+  ]
+}

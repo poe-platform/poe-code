@@ -714,7 +714,7 @@ export class RetainedRtfText {
             const part = story.parts.at(-1)!;
             if (pdf && "field" in part) {
               if (part.field === "NUMPAGES") part.numberFormat = "section";
-              else if (step.pageFieldFormat) part.pageFieldFormat = step.pageFieldFormat;
+              if (step.pageFieldFormat) part.pageFieldFormat = step.pageFieldFormat;
             }
           }
           else if (pdf && step.dropdown) {
@@ -1158,7 +1158,7 @@ export class RetainedRtfText {
       const shading = Number(await this.runs.get(at + 23n));
       const noteReference = Number(await this.noteReferences.get(BigInt(run)) ?? 0n);
       const noteId = Math.floor(noteReference / 2), noteKind = noteReference % 2 ? "endnote" as const : "footnote" as const;
-      if (to > from || documentFieldId || sequenceId || field > 2 || start === end) yield {border: unpackRunBorder(border), borderNone: border === noRunBorder, trackedChange, revision, ...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, fontFamilyCs, sizeCs: Number(await this.runs.get(at + 20n)) / 2, italicCs: !!(flags & 8388608n), boldCs: !!(flags & 4194304n), ...(field === 2 && flags >> 26n ? {pageFieldFormat: docxPageNumberFormats[Number(flags >> 26n) - 1]} : {}), pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from || documentFieldId || sequenceId || field > 2 || start === end) yield {border: unpackRunBorder(border), borderNone: border === noRunBorder, trackedChange, revision, ...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, fontFamilyCs, sizeCs: Number(await this.runs.get(at + 20n)) / 2, italicCs: !!(flags & 8388608n), boldCs: !!(flags & 4194304n), ...((field === 1 || field === 2) && flags >> 26n ? {pageFieldFormat: docxPageNumberFormats[Number(flags >> 26n) - 1]} : {}), pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(reference && referenceUri ? {uri: {position: referenceUri, size: new TextEncoder().encode(`#${reference.target}`).length}} : uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

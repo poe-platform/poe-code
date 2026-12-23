@@ -302,7 +302,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     if (after) last.spaceAfter = after;
   };
   const fieldText = (part: Extract<DocxStoryPart<Image>, {field: string}>) => part.field === "PAGE"
-    ? formatCounter(page, part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat)) : formatCounter(total, part.numberFormat === "section" ? pageNumberFormat : "decimal");
+    ? formatCounter(page, part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : pageNumberFormat)) : formatCounter(total, part.pageFieldFormat ?? (part.numberFormat === "section" ? pageNumberFormat : "decimal"));
   // Measure through formatting boundaries, but never past another tab or line.
   // Story parts are already bounded by the physical page during collection.
   const tabField = (index: number, offset: number): [number, number] => {

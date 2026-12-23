@@ -134,8 +134,9 @@ for (const complex of [false, true]) for (const format of ["ROMAN", "roman"]) fo
     const result = inspect(output);
     for (const kind of ["header", "footer"]) {
       const runs = result.text.filter(run => run.story === kind);
-      assert.equal(runs.map(run => run.value).join("").trim(), `${kind.toUpperCase()}: ${format === "ROMAN" ? "I" : "i"} after`);
-      const field = runs.find(run => run.value === (format === "ROMAN" ? "I" : "i"))!;
+      assert.equal(runs.map(run => run.value).join("").trim(), `${kind.toUpperCase()}: 1 after`);
+      const field = runs.find(run => run.pageField === "PAGE")!;
+      assert.equal(field.pageFieldFormat, format === "ROMAN" ? "upperRoman" : "lowerRoman");
       assert.equal(field.size, 16);
       assert.equal(field.bold, true);
       assert.equal(field.italic, true);

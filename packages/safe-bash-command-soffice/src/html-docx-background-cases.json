@@ -1,0 +1,126 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "referenceSHA256": "267dae28d85cf83ff6109162158bc1bd1917baad6f8f04973a275da1280bf84f",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "yellow",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:yellow\">Target</span> After.</p></body></html>",
+    "inputSHA256": "53bb446e60c5356672e9c4259b8c0bafe5b8c9e06f48adb47ffb16226f5acc6a",
+    "referenceSHA256": "64a2e6b08fb9ba6754a009361031a20127558946e23fc65cabe703111c2eb405",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": "FFFF00"
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "custom",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:#c02030\">Target</span> After.</p></body></html>",
+    "inputSHA256": "fbedaa82f7227d93bed15d371fbaecf4f0eabc0e11f6a94a34bb06824e256ad1",
+    "referenceSHA256": "72d26dcc6522350f6e33ccb5cffdcdf5e47bc937b4a9f22f8f435bfe9dd93d55",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": "C02030"
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  },
+  {
+    "name": "outer",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p><span style=\"background-color:#00ffff\">Before Target After.</span></p></body></html>",
+    "inputSHA256": "095abb613feb4c0be7d06b64639acad23c24f0c296bedb8faada304c7d0ab85e",
+    "referenceSHA256": "d9ea1464df388e7048d0d59f0ad857885563dbab9cec975dde40e8696c1a724f",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "fill": "00FFFF"
+      }
+    ]
+  },
+  {
+    "name": "nested-transparent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p><span style=\"background-color:yellow\">Before <span style=\"background-color:transparent\">Target</span> After.</span></p></body></html>",
+    "inputSHA256": "8f9e4ce2bf854e758724ed80b25f319d6b6a89363801751db5f46b5182cc5309",
+    "referenceSHA256": "b34c97a7ae1d6e05a95e4fb364cd996d7f0c15743d2f7bc09c126e3e8af1b4f3",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": "FFFF00"
+      },
+      {
+        "text": "Target",
+        "fill": null
+      },
+      {
+        "text": " After.",
+        "fill": "FFFF00"
+      }
+    ]
+  },
+  {
+    "name": "nested-color",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p><span style=\"background-color:yellow\">Before <span style=\"background-color:#00ffff\">Target</span> After.</span></p></body></html>",
+    "inputSHA256": "e05c233b386c21009517f8ac5ab3bc4a61c54f7a085d851a0357086daca9af01",
+    "referenceSHA256": "f923cbd6a4b83dfd045c54dc93c1aa48b4764d3ad6d4781fb86923c66f2002eb",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": "FFFF00"
+      },
+      {
+        "text": "Target",
+        "fill": "00FFFF"
+      },
+      {
+        "text": " After.",
+        "fill": "FFFF00"
+      }
+    ]
+  },
+  {
+    "name": "transparent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"background-color:transparent\">Target</span> After.</p></body></html>",
+    "inputSHA256": "06bdc1ee6a13111be98ef7aab4e8ce0e8ab46e1eba84c07c139298739ea4647c",
+    "referenceSHA256": "8b5f101bdc949ee15bb8945a47dc164706d4a137e4a4ed2cbecaefa3ca68dbf0",
+    "runs": [
+      {
+        "text": "Before ",
+        "fill": null
+      },
+      {
+        "text": "Target",
+        "fill": null
+      },
+      {
+        "text": " After.",
+        "fill": null
+      }
+    ]
+  }
+]

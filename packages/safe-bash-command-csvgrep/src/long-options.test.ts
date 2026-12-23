@@ -47,6 +47,29 @@ test("ambiguous, unknown, and malformed prefixes fail before reading stdin", asy
   }
 });
 
+// Recorded csvkit 2.2.0 diagnostics, with the command's standard error prefix.
+for (const [flag, candidates] of [
+  ["--q", "--quotechar, --quoting"],
+  ["--no", "--no-doublequote, --no-header-row"],
+  ["--s", "--skipinitialspace, --skip-lines"],
+  ["--n", "--no-doublequote, --no-header-row, --names"],
+  ["--e", "--escapechar, --encoding"],
+  ["--m", "--maxfieldsize, --match"],
+  ["--a", "--add-bom, --any-match"]
+] as const) {
+  test(`${flag} lists every candidate in native declaration order before input`, async () => {
+    for (const raw of [flag, `${flag}=0`]) {
+      const result = await invoke([raw]);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.output, "");
+      assert.equal(result.error, `error: ambiguous option: ${raw} could match ${candidates}\n`);
+      assert.equal(result.reads, 0);
+      assert.equal(result.accounting.inputBytes, 0);
+      assert.equal(result.accounting.retainedBytes, 0);
+    }
+  });
+}
+
 test("prefix resolution preserves exact options, value text, and literal operands", () => {
   for (const args of [["--columns", "x", "--match=--no"], ["--col=x", "--mat=--no"]]) {
     const budget = new CsvBudget({}, new AbortController().signal);
@@ -62,7 +85,8 @@ test("verbose and version prefixes reject ambiguity and boolean values before in
     assert.equal(result.exitCode, 2, flag);
     assert.equal(result.output, "");
     assert.equal(result.error, flag.includes("=")
-      ? "error: --verbose does not accept a value\n" : `error: Ambiguous option ${flag}\n`);
+      ? "error: --verbose does not accept a value\n"
+      : `error: ambiguous option: ${flag} could match --verbose, --version\n`);
     assert.equal(result.reads, 0);
   }
   const version = await invoke(["--vers"]);

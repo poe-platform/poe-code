@@ -69,10 +69,10 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
   const boolean: Record<string, keyof CsvgrepOptions> = {
     "-h": "help",
     "--help": "help",
-    "-V": "version",
-    "--version": "version",
     "-v": "verbose",
     "--verbose": "verbose",
+    "-V": "version",
+    "--version": "version",
     "--add-bom": "addBom",
     "-a": "any",
     "--any-match": "any",
@@ -102,7 +102,8 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
     "-d", "--delimiter", "-q", "--quotechar", "-p", "--escapechar",
     "-e", "--encoding", "-K", "--skip-lines", "-u", "--quoting", "-z", "--maxfieldsize"
   ];
-  const longOptions = [...Object.keys(boolean), ...Object.keys(string), ...dialectBoolean, ...dialectString]
+  // Dialect candidates precede command candidates in csvkit's declarations.
+  const longOptions = [...dialectBoolean, ...dialectString, ...Object.keys(boolean), ...Object.keys(string)]
     .filter(option => option.startsWith("--"));
   let shortOffset = 1;
   for (let i = 0; i < args.length; i++) {
@@ -112,14 +113,15 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
     const short: boolean = !ended && raw.startsWith("-") && !raw.startsWith("--") && raw.length > 1;
     let arg = short ? `-${raw[shortOffset]}` : equals < 0 ? raw : raw.slice(0, equals);
     if (!ended && arg.startsWith("--") && arg !== "--" && !longOptions.includes(arg)) {
-      let match: string | undefined;
+      const matches: string[] = [];
       for (const option of longOptions) {
         b.charge("work", Math.min(option.length, arg.length));
         if (!option.startsWith(arg)) continue;
-        if (match !== undefined) throw new CsvError("ARGUMENT", `Ambiguous option ${arg}`);
-        match = option;
+        matches.push(option);
       }
-      if (match !== undefined) arg = match;
+      if (matches.length > 1)
+        throw new CsvError("ARGUMENT", `ambiguous option: ${raw} could match ${matches.join(", ")}`);
+      if (matches.length === 1) arg = matches[0]!;
     }
     const groupedBoolean = short &&
       (Object.hasOwn(boolean, arg) || ["-t", "-b", "-S"].includes(arg));

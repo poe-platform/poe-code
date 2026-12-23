@@ -625,7 +625,10 @@ export async function csvgrep(
       );
       if (!options.names || headers === undefined) await deliver(parser.end());
       if (headers === undefined) {
-        if (options.names) throw new CsvError("INPUT", "No header row available");
+        if (options.names) {
+          await write("StopIteration: \n", true);
+          return { exitCode: 1, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
+        }
         await prepareMatcher();
         await write(serializeRow([], b));
       }

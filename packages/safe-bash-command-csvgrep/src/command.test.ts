@@ -190,16 +190,26 @@ for (const [columns, flags, expected] of [
   assert.equal(f.closed(), 1);
 });
 
-test("SDK accepts column ranges and preserves invalid endpoint errors", async () => {
+// Recorded csvkit 2.2.0 diagnostics; CLI and SDK use the same renderer.
+test("CLI and SDK preserve column diagnostics and valid open ranges", async () => {
+  for (const sdk of [false, true]) {
   for (const [columns, status, output, error] of [
     ["1:", 0, "x,y\na,a\n", ""],
-    ["1:3", 1, "", "error: ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
+    ["1:3", 1, "", "ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
+    ["1-3", 1, "", "ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
+    ["3", 1, "", "ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
+    ["missing", 1, "", "ColumnIdentifierError: Column 'missing' is invalid. It is neither an integer nor a column name. Column names are: 'x', 'y'\n"],
   ] as const) {
-    const f = await fixture([], "x,y\na,a\na,b\n");
-    const result = await csvgrep(f.context, { columns, match: "a" });
+    const f = await fixture(["-c", columns, "-m", "a"], "x,y\na,a\na,b\n");
+    const result = sdk
+      ? await csvgrep(f.context, { columns, match: "a" })
+      : await createCsvgrepCommand().execute(f.context);
     assert.equal(result.exitCode, status);
     assert.equal(f.text(), output);
     assert.equal(f.error(), error);
+    assert.equal(result.accounting.retainedBytes, 0);
+    assert.equal(f.closed(), 1);
+  }
   }
 });
 
@@ -215,10 +225,33 @@ test("empty input emits LF for filtering and fails names with CLI/SDK parity", a
       } : undefined);
       assert.equal(result.exitCode, names ? 1 : 0);
       assert.equal(f.text(), names ? "" : "\n");
-      assert.equal(f.error(), names ? "error: No header row available\n" : "");
+      assert.equal(f.error(), names ? "StopIteration: \n" : "");
       assert.equal(result.accounting.retainedBytes, 0);
       assert.equal(f.reads(), file ? 1 : 0);
     }
+  }
+});
+// Recorded csvkit 2.2.0 output: an absent first record has no traceback,
+// while a header terminated by EOF still supplies names.
+test("names distinguishes empty input from an EOF header with output flags", async () => {
+  for (const [flags, options, header] of [
+    [[], {}, "  1: name\n  2: city\n"],
+    [["--zero"], { zero: true }, "  0: name\n  1: city\n"],
+    [["-l"], { lineNumbers: true }, "  1: name\n  2: city\n"],
+    [["--add-bom"], { addBom: true }, "\ufeff  1: name\n  2: city\n"],
+    [["--zero", "-l", "--add-bom"], { zero: true, lineNumbers: true, addBom: true },
+      "\ufeff  0: name\n  1: city\n"]
+  ] as const) for (const input of ["", "name,city"]) for (const sdk of [false, true]) {
+    const f = await fixture(["-n", ...flags], input);
+    const result = await csvgrep(f.context, sdk ? { names: true, ...options } : undefined);
+    const output = input ? header : flags.some(flag => flag === "--add-bom") ? "\ufeff" : "";
+    const error = input ? "" : "StopIteration: \n";
+    assert.equal(result.exitCode, input ? 0 : 1);
+    assert.deepEqual(f.out, [...encoder.encode(output)]);
+    assert.equal(f.error(), error);
+    assert.equal(result.accounting.outputBytes, encoder.encode(output + error).length);
+    assert.equal(result.accounting.retainedBytes, 0);
+    assert.equal(f.closed(), 1);
   }
 });
 test("empty-input output and diagnostics respect output quotas", async () => {

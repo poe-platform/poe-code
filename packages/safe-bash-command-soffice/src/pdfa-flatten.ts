@@ -159,6 +159,6 @@ export async function* finalizeRetainedPdfa(input: AsyncIterable<Uint8Array>, st
       }
     }
     yield* serializeRetainedCosDocumentChunks({objects: objects(), objectOrder: "provided", version: part === 1 ? "1.4" : "1.7", rootRef: doc.crossReference.rootRef,
-      infoRef: doc.crossReference.infoRef, idArray: doc.crossReference.idArray, signal, chunkBytes: 16384}, backing);
+      infoRef: doc.crossReference.infoRef, idArray: doc.crossReference.idArray, trailer: doc.crossReference.trailer, signal, chunkBytes: 16384}, backing);
   } finally {try {await document?.close();} finally {await source.close();}}
 }

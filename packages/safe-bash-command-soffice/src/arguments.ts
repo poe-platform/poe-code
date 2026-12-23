@@ -92,7 +92,7 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
           "Watermark", "TiledWatermark", "WatermarkColor", "WatermarkFontName", "WatermarkFontHeight", "WatermarkRotateAngle",
           "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes", "ExportPlaceholders", "ExportFormFields",
           "UseLosslessCompression", "Quality", "ReduceImageResolution", "MaxImageResolution", "ExportHiddenSlides", "ExportNotesPages", "ExportOnlyNotesPages",
-          "ConvertOOoTargetToPDFTarget", "ExportLinksRelativeFsys"];
+          "IsAddStream", "ConvertOOoTargetToPDFTarget", "ExportLinksRelativeFsys"];
         const unsupported = Object.keys(data).find(key => !supported.includes(key));
         if (unsupported) return {exitCode: 1, stdout: "", stderr: `Error: Unsupported PDF filter property: ${unsupported}\n`};
       }

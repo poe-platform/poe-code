@@ -1,3 +1,4 @@
+import {resolveDocxLink} from "./retained-docx-link.js";
 import {odtColumnProperties} from "./odt-columns.js";
 import {SpanMap} from "./retained-office-xml.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
@@ -59,7 +60,7 @@ function odtColumnWidths(widths: number[]): number[] {
 }
 
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
-export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
+export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal, inputPath?: string): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
   const variableDeclarations = new RetainedSpans(storage, signal), variables = new SpanMap(storage, signal);
   const sequenceDeclarations = new RetainedSpans(storage, signal), sequences = new SpanMap(storage, signal);
@@ -512,7 +513,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (active?.uri) {
             await append(output, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
             const uriDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
-            for await (const bytes of read(active.uri)) {
+            for await (const bytes of read(inputPath ? await resolveDocxLink(storage, active.uri, inputPath, signal) : active.uri)) {
               await append(output, escape(uriDecoder.decode(bytes, {stream: true})));
               await yieldTurn(signal);
             }
@@ -856,7 +857,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             storyHref = part.storyHref;
             await append(masters, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
             const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-            for await (const bytes of read(storyHref)) {
+            for await (const bytes of read(inputPath ? await resolveDocxLink(storage, storyHref, inputPath, signal) : storyHref)) {
               await append(masters, escape(decoder.decode(bytes, {stream: true})));
               await yieldTurn(signal);
             }

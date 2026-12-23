@@ -1,0 +1,62 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2, LibreOffice WASM 24.8.8",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "attachmentName": "Original.odt",
+  "mime": "application/vnd.oasis.opendocument.text",
+  "cases": [
+    {
+      "name": "docx",
+      "input": "../docx-relative-links/links.docx",
+      "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+      "paragraphs": [
+        "Sibling manual",
+        "Nested manual",
+        "Shared appendix",
+        "Absolute reference",
+        "Web reference",
+        "Report page",
+        "Internal summary",
+        "Summary target"
+      ],
+      "pages": [
+        "Sibling manual\nNested manual\nShared appendix\nAbsolute reference\nWeb reference\nReport page\nInternal summary\nSummary target"
+      ]
+    },
+    {
+      "name": "odt",
+      "input": "../odt-relative-links/links-external.odt",
+      "inputSHA256": "4f4e5ccedc55abb7b7aebcaae18fa2edbeaaf30163ceaa99a73382a73d586bb1",
+      "paragraphs": [
+        "Sibling manual",
+        "Nested manual",
+        "Shared appendix",
+        "Absolute reference",
+        "Web reference",
+        "Report page",
+        "Internal summary",
+        "Summary target"
+      ],
+      "pages": [
+        "Sibling manual\nNested manual\nShared appendix\nAbsolute reference\nWeb reference\nReport page\nInternal summary\nSummary target"
+      ]
+    },
+    {
+      "name": "pages",
+      "input": "three-pages.docx",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "paragraphs": [
+        "Page 1 heading",
+        "Page 1 body text",
+        "Page 2 heading",
+        "Page 2 body text",
+        "Page 3 heading",
+        "Page 3 body text"
+      ],
+      "pages": [
+        "Page 1 heading\nPage 1 body text",
+        "Page 2 heading\nPage 2 body text",
+        "Page 3 heading\nPage 3 body text"
+      ]
+    }
+  ]
+}

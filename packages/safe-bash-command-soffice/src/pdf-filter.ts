@@ -60,6 +60,8 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
       const v = parsedFilter[k];
       return v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v;
     };
+    const addStream = unwrap("IsAddStream");
+    if (addStream === true || addStream === "true") throw new Error("Hybrid PDF export requires the asynchronous Word conversion API");
     const bookmarks = unwrap("ExportBookmarks");
     if (bookmarks === false || bookmarks === "false") dictDelete(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines");
     const pageRangeVal = unwrap("PageRange");

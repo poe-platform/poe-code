@@ -1,3 +1,4 @@
+import type {ZipSealedArchive} from "@poe-code/office-package";
 import {docxTextAlignmentRise} from "./docx-text-alignment.js";
 import { docxGridBody, docxGridLine } from "./docx-line-grid.js";
 import {dropCapCharacters, retainDropCap} from "./retained-drop-cap.js";
@@ -56,7 +57,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 /** Preserve Writer's wrapping and page layout while words, page content and
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
-  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext & {readonly inputPath?: string}, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
+  title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext & {readonly inputPath?: string}, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0, sourceOdt?: ZipSealedArchive): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), tabMetrics = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   // Writer's bitmap bottom origin is inclusive (height - 1 logical unit).
   // RTF geometry is in twips: invert Y and convert that unit to PDF points.
@@ -4717,11 +4718,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     signal.throwIfAborted();
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     const next = await text.renumberFootnotes(footnoteNumbers);
-    return retainTextPdf(storage, next.text, next.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass + 1);
+    return retainTextPdf(storage, next.text, next.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass + 1, sourceOdt);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && pdf.pageCount > storyPageCount)
-    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
+    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass, sourceOdt);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let page = 1; stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();
@@ -4735,7 +4736,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage, pageNumberFormat, signal);
     const after = docxStoryLayout(width, height, stories, page, pdf.pageCount, number, size?.margins, sectionPage, pageNumberFormat, signal);
     if (after.top < before.top || after.bottom > before.bottom)
-      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
+      return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass, sourceOdt);
   }
   // Use only final placement, after keep/widow, column and page-field passes.
   // The block being attempted at a natural break belongs to the next page;
@@ -4752,7 +4753,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
   }
   const resolved = await text.resolveFooterSequences?.(bodyPages());
-  if (resolved) return retainTextPdf(storage, resolved.text, resolved.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
+  if (resolved) return retainTextPdf(storage, resolved.text, resolved.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass, sourceOdt);
   let imageSection: number | undefined;
   if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {
     if (!await sectionPages.get(BigInt(page))) return;
@@ -4996,5 +4997,5 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     await yieldTurn(signal);
   });
-  return pdf.save({inputPath: context.inputPath, writerPageGeometry: text.writerPageGeometry, width, height, title, subject: text.documentSubject, keywords: text.documentKeywords, author: text.documentAuthor, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions, slidesAndNotes: text.slidesAndNotes});
+  return pdf.save({sourceOdt, inputPath: context.inputPath, writerPageGeometry: text.writerPageGeometry, width, height, title, subject: text.documentSubject, keywords: text.documentKeywords, author: text.documentAuthor, creator: "LibreOffice 24.8 (@poe-code/pdf-ast)", filterOptions, slidesAndNotes: text.slidesAndNotes});
 }

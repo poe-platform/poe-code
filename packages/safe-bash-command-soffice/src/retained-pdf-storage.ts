@@ -1,3 +1,4 @@
+import type {ZipSealedArchive} from "@poe-code/office-package";
 import {odtPictureShadowBox} from "./odt-picture-shadow.js";
 import {odtPictureBorderLines, odtPictureContentBox} from "./odt-picture-borders.js";
 import { pdfEncryption } from "./pdf-encryption.js";
@@ -772,13 +773,13 @@ export class RetainedPdf {
     }
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y + this.bitmapOriginOffset)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
-  async save(options: {inputPath?: string | undefined; writerPageGeometry?: boolean | undefined; subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
+  async save(options: {sourceOdt?: ZipSealedArchive | undefined; inputPath?: string | undefined; writerPageGeometry?: boolean | undefined; subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, lastDestination, links, pageLinks, widgets, pageWidgets} = this;
     const {storage, context, signal, encoder, pages, forms, formCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, pageShadings, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
-    const {title, subject, keywords, author, creator, filterOptions, width = 612, height = 792} = options;
+    const {sourceOdt, title, subject, keywords, author, creator, filterOptions, width = 612, height = 792} = options;
   // Keep layout sizes intact: Writer serializes only the final page through mm100.
   async function pageGeometry(page: number) {
     const size = await pageSize(page) ?? {width, height};
@@ -900,7 +901,8 @@ export class RetainedPdf {
     outputWidgetCount += count;
   }
   const namedDestinationRoot = exportNamedDestinations && lastDestination ? nextAnnotation : undefined;
-  const structureRoot = nextAnnotation + (namedDestinationRoot ? 1 : 0);
+  const sourceObject = nextAnnotation + (namedDestinationRoot ? 1 : 0);
+  const structureRoot = sourceObject + (sourceOdt ? 1 : 0);
   const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
   const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 7 + field)) ?? 0n);
   const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 7 + field), BigInt(value));
@@ -1159,6 +1161,8 @@ export class RetainedPdf {
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(namedDestinationRoot ? {Dests: cosRef(namedDestinationRoot)} : {}),
+      ...(sourceOdt ? {Names: cosDict({EmbeddedFiles: cosDict({Names: cosArray([cosString("Original.odt"),
+        cosDict({Type: cosName("Filespec"), F: cosString("Original.odt"), UF: cosString("Original.odt"), EF: cosDict({F: cosRef(sourceObject)})})])})})} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     if ((typeof title === "object" || author || subject || keywords) && !copied) {
@@ -1373,10 +1377,12 @@ export class RetainedPdf {
         }
       }
     }
+    if (sourceOdt) yield {...object(sourceObject, cosDict({Type: cosName("EmbeddedFile"), Subtype: cosName("application/vnd.oasis.opendocument.text")})),
+      stream: {length: sourceOdt.size, chunks: sourceOdt.read()}};
     if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);
   }
   const output = new ByteChain(storage, signal);
-  for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), idArray: fontObjects.idArray, signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);
+  for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), idArray: fontObjects.idArray, trailer: sourceOdt ? cosDict({AdditionalStreams: cosArray([cosName("application/vnd.oasis.opendocument.text"), cosRef(sourceObject)])}) : undefined, signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);
   if (archival) {
     const final = new ByteChain(storage, signal);
     for await (const bytes of finalizeRetainedPdfa(readChain(storage, output.first, signal), storage, context, archival)) await final.append(bytes);

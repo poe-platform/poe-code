@@ -154,6 +154,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly lineSpacings: IntegerTable;
   private readonly directions: IntegerTable;
   private readonly textAlignments: IntegerTable;
+  private readonly centeredLastLines: IntegerTable;
   private readonly hyphenation: IntegerTable;
   private readonly widows: IntegerTable;
   private readonly unsnapped: IntegerTable;
@@ -206,6 +207,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.odtLists = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
     this.textAlignments = new IntegerTable(storage);
+    this.centeredLastLines = new IntegerTable(storage);
     this.hyphenation = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
     this.unsnapped = new IntegerTable(storage);
@@ -597,6 +599,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async textAlignment(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTextAlignment | undefined> {
     const value = await this.textAlignments.get(BigInt(snapshot.firstBlock + index));
     return value === undefined ? undefined : docxTextAlignments[Number(value)];
+  }
+  async setCenterLastLine(first: number, end: number): Promise<void> {
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.centeredLastLines.set(BigInt(index), 1n);
+    }
+  }
+  async centerLastLine(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.centeredLastLines.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
   async setDirection(first: number, end: number, rtl: boolean): Promise<void> {
     if (!rtl) return;

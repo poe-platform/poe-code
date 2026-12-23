@@ -58,7 +58,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       const verticalIndex = docxTextAlignments.findIndex(value => value === (vertical === "middle" ? "center" : vertical));
       if (verticalIndex >= 0) textAlignment = BigInt(verticalIndex);
       const last = await small(owner, properties, "text-align-last");
-      if (last !== undefined) lastAlignment = last === "justify" ? 1n : 0n;
+      if (last !== undefined) lastAlignment = last === "justify" ? 1n : last === "center" ? 2n : 0n;
       const margin = await small(owner, properties, "margin-left"), indent = await small(owner, properties, "text-indent");
       if (margin !== undefined) left = odtLength(margin);
       const rightMargin = await small(owner, properties, "margin-right");
@@ -220,6 +220,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {pageNumberStart: pageStart ? Number(pageStart) : undefined, hyphenate: hyphenate === 1n, snapToGrid: snap === 1n, box, textAlignment, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, columnBreakBefore: pageBreak === 3n && !masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
+    return {pageNumberStart: pageStart ? Number(pageStart) : undefined, hyphenate: hyphenate === 1n, snapToGrid: snap === 1n, box, textAlignment, centerLastLine: value === 3n && lastAlignment === 2n, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, columnBreakBefore: pageBreak === 3n && !masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
   };
 }

@@ -5,6 +5,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { tokenizeRtf } from "safe-bash-command-unrtf";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import reference from "./fixtures/odt-export-justification/reference.json" with {type: "json"};
@@ -35,14 +36,17 @@ for (const format of ["docx", "rtf"] as const) {
         const paragraphs = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))].filter(node => node.localName === "p");
         assert.deepEqual(paragraphs.map(p => p.children.find(n => n.localName === "pPr")?.children.find(n => n.localName === "jc")?.attributes.find(a => a.localName === "val")?.value), fixture.alignment);
         assert.deepEqual(paragraphs.map(p => [...elements(p)].filter(n => n.localName === "t").map(n => n.text).join("")), reference.texts);
-        const runs = paragraphs.flatMap(p => [...elements(p)].filter(n => n.localName === "rPr"));
+        const runs = paragraphs.flatMap(p => [...elements(p)].filter(n => n.localName === "r").flatMap(n => n.children.filter(child => child.localName === "rPr")));
         assert.ok(runs.length > 0);
         for (const run of runs) {
           assert.equal(run.children.find(n => n.localName === "sz")?.attributes.find(a => a.localName === "val")?.value, "36");
           assert.equal(run.children.find(n => n.localName === "color")?.attributes.find(a => a.localName === "val")?.value.toUpperCase(), "3466A3");
         }
       } else {
-        const controls = new TextDecoder().decode(output).split("{\\pard\\plain\\f1\\fs24\\").slice(1).map(part => part.slice(0, part.indexOf(" ")));
+        const controls: string[] = [];
+        for await (const token of tokenizeRtf(toByteSource(output), {signal: new AbortController().signal})) {
+          if (token.kind === "control" && ["ql", "qc", "qr", "qj", "qd"].includes(token.name)) controls.push(token.name);
+        }
         assert.deepEqual(controls, fixture.alignment.map(value => value === "distribute" ? "qd" : value === "both" ? "qj" : value === "right" ? "qr" : value === "center" ? "qc" : "ql"));
         const groups = new Map<number, number>(), colors = new Map<number, number>(), parser = rtfTextSteps(output.length);
         const paragraphs = [""];

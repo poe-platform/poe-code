@@ -1597,6 +1597,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const textAlignment = await text.textAlignment?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
+    const centerLastLine = alignment === "both" && await text.centerLastLine?.(snapshot, block);
     let shrinkLines = !!text.justifyLinesWithShrinking && bodyFit && (alignment === "both" || alignment === "distribute") && !bidi;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
@@ -2892,9 +2893,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       // Writer aligns the integer layout width inside an inclusive twip boundary.
-      const alignmentOffset = alignment === "center" || alignment === "right"
-        ? bodyPaint || bodyFit && !!text.bodyTextOriginOffset && !!shaped ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round((shaped?.width ?? alignmentWidth) * 20)) / (alignment === "center" ? 2 : 1)) / 20
-          : (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1)
+      const lineAlignment = centerLastLine && end === count ? "center" : alignment;
+      const alignmentOffset = lineAlignment === "center" || lineAlignment === "right"
+        ? bodyPaint || bodyFit && !!text.bodyTextOriginOffset && !!shaped ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round((shaped?.width ?? alignmentWidth) * 20)) / (lineAlignment === "center" ? 2 : 1)) / 20
+          : (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (lineAlignment === "center" ? 2 : 1)
         : 0;
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + alignmentOffset;
       if (firstLine && drop && dropCap) {

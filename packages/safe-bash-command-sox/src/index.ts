@@ -308,9 +308,17 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           return { exitCode: 0 };
         }
         if (args[0] === "--help" || args[0] === "-h") {
+<<<<<<< Updated upstream
           const bytes = new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --help-effect trim\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D, -R\n        -S, --show-progress reports input details and completion\nINPUT:  -v FACTOR adjusts the next input volume\n        --ignore-length reads WAV audio through EOF\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B|-x\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  sinc FREQUENCY (high-pass) | -FREQUENCY (low-pass)\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir hilbert highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast tremolo dcshift chorus flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE]\n  spectrogram -r [-x WIDTH] [-y HEIGHT] [-o PNG] (mono only)\n  stretch (factor 1 only)\n  bend START,CENTS,END ...\n  loudness [GAIN [REFERENCE [FILTER_SIZE]]]\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n");
           if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
           await writeBytes(context.stdout, bytes, context.signal);
+=======
+          await writeBytes(
+            context.stdout,
+            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --help-effect NAME\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D, -R\n        -S, --show-progress reports input details and completion\nINPUT:  -v FACTOR adjusts the next input volume\n        --ignore-length reads WAV audio through EOF\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B|-x\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  sinc FREQUENCY (high-pass) | -FREQUENCY (low-pass)\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir hilbert highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast tremolo dcshift chorus flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE]\n  spectrogram -r [-x WIDTH] [-y HEIGHT] [-o PNG] (mono only)\n  stretch (factor 1 only)\n  bend START,CENTS,END ...\n  loudness [GAIN [REFERENCE [FILTER_SIZE]]]\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
+            context.signal
+          );
+>>>>>>> Stashed changes
           return { exitCode: 0 };
         }
         if (args[0] === "--i" || args[0] === "--info") {
@@ -426,8 +434,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--help-effect") {
             const name = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!name) throw new Error("Missing --help-effect name");
-            if (name !== "trim") throw new Error("Effect help is available only for trim");
-            const bytes = new TextEncoder().encode("trim {position}\n");
+            const usage = effects.get(name);
+            if (usage === undefined) throw new Error(`Unknown effect ${name}`);
+            const bytes = new TextEncoder().encode(usage + "\n");
             if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
             await writeBytes(context.stdout, bytes, context.signal);
             return { exitCode: 0 };

@@ -1,0 +1,251 @@
+{
+  "source": "SoX 14.4.2 --help-effect recordings; first synopsis line, trailing spaces removed. supportedUsage restricts native syntax to implemented options.",
+  "cases": [
+    {
+      "name": "allpass",
+      "nativeUsage": "allpass frequency width[h|k|q|o]"
+    },
+    {
+      "name": "band",
+      "nativeUsage": "band [-n] center [width[h|k|q|o]]"
+    },
+    {
+      "name": "bandpass",
+      "nativeUsage": "bandpass [-c] frequency width[h|k|q|o]"
+    },
+    {
+      "name": "bandreject",
+      "nativeUsage": "bandreject frequency width[h|k|q|o]"
+    },
+    {
+      "name": "bass",
+      "nativeUsage": "bass gain [frequency(100) [width[s|h|k|q|o]](0.5s)]"
+    },
+    {
+      "name": "bend",
+      "nativeUsage": "bend [-f frame-rate(25)] [-o over-sample(16)] {start,cents,end}",
+      "supportedUsage": "bend {start,cents,end}"
+    },
+    {
+      "name": "biquad",
+      "nativeUsage": "biquad b0 b1 b2 a0 a1 a2"
+    },
+    {
+      "name": "chorus",
+      "nativeUsage": "chorus gain-in gain-out delay decay speed depth [ -s | -t ]",
+      "supportedUsage": "chorus gain-in gain-out delay decay speed depth -s|-t [delay decay speed depth -s|-t ...]"
+    },
+    {
+      "name": "channels",
+      "nativeUsage": "channels number"
+    },
+    {
+      "name": "compand",
+      "nativeUsage": "compand attack1,decay1{,attack2,decay2} [soft-knee-dB:]in-dB1[,out-dB1]{,in-dB2,out-dB2} [gain [initial-volume-dB [delay]]]"
+    },
+    {
+      "name": "contrast",
+      "nativeUsage": "contrast [enhancement (75)]"
+    },
+    {
+      "name": "dcshift",
+      "nativeUsage": "dcshift shift [ limitergain ]"
+    },
+    {
+      "name": "deemph",
+      "nativeUsage": "deemph"
+    },
+    {
+      "name": "delay",
+      "nativeUsage": "delay {position}"
+    },
+    {
+      "name": "dither",
+      "nativeUsage": "dither [-S|-s|-f filter] [-a] [-p precision]",
+      "supportedUsage": "dither"
+    },
+    {
+      "name": "earwax",
+      "nativeUsage": "earwax"
+    },
+    {
+      "name": "echo",
+      "nativeUsage": "echo gain-in gain-out delay decay [ delay decay ... ]"
+    },
+    {
+      "name": "echos",
+      "nativeUsage": "echos gain-in gain-out delay decay [ delay decay ... ]"
+    },
+    {
+      "name": "equalizer",
+      "nativeUsage": "equalizer frequency width[q|o|h|k] gain"
+    },
+    {
+      "name": "fade",
+      "nativeUsage": "fade [ type ] fade-in-length [ stop-position [ fade-out-length ] ]"
+    },
+    {
+      "name": "fir",
+      "nativeUsage": "fir [coef-file|coefs]",
+      "supportedUsage": "fir coef-file|coef1 coef2 [coefs ...] (no stdin)"
+    },
+    {
+      "name": "flanger",
+      "nativeUsage": "flanger [delay depth regen width speed shape phase interp]"
+    },
+    {
+      "name": "gain",
+      "nativeUsage": "gain [-e|-b|-B|-r] [-n] [-l|-h] [gain-dB]",
+      "supportedUsage": "gain [-n|-l] [gain-dB]"
+    },
+    {
+      "name": "highpass",
+      "nativeUsage": "highpass [-1|-2] frequency [width[q|o|h|k](0.707q)]"
+    },
+    {
+      "name": "hilbert",
+      "nativeUsage": "hilbert [-n taps]"
+    },
+    {
+      "name": "loudness",
+      "nativeUsage": "loudness [gain [ref]]"
+    },
+    {
+      "name": "lowpass",
+      "nativeUsage": "lowpass [-1|-2] frequency [width[q|o|h|k]](0.707q)"
+    },
+    {
+      "name": "mcompand",
+      "nativeUsage": "mcompand quoted_compand_args [crossover_frequency[k] quoted_compand_args [...]]",
+      "supportedUsage": "mcompand quoted_compand_args [crossover_frequency[k] quoted_compand_args [...]] (lookahead delay must be 0)"
+    },
+    {
+      "name": "noiseprof",
+      "nativeUsage": "noiseprof [profile-file]"
+    },
+    {
+      "name": "noisered",
+      "nativeUsage": "noisered [profile-file [amount]]"
+    },
+    {
+      "name": "norm",
+      "nativeUsage": "norm [level]"
+    },
+    {
+      "name": "oops",
+      "nativeUsage": "oops"
+    },
+    {
+      "name": "overdrive",
+      "nativeUsage": "overdrive [gain [colour]]"
+    },
+    {
+      "name": "pad",
+      "nativeUsage": "pad {length[@position]}"
+    },
+    {
+      "name": "phaser",
+      "nativeUsage": "phaser gain-in gain-out delay decay speed [ -s | -t ]"
+    },
+    {
+      "name": "pitch",
+      "nativeUsage": "pitch [-q] shift-in-cents [segment-ms [search-ms [overlap-ms]]]"
+    },
+    {
+      "name": "rate",
+      "nativeUsage": "rate [-q|-l|-m|-h|-v] [override-options] RATE[k]",
+      "supportedUsage": "rate [-q|-l|-m|-h|-v] [-M|-I|-L|-p phase] [-s|-b bandwidth] [-a] [RATE[k]]"
+    },
+    {
+      "name": "remix",
+      "nativeUsage": "remix [-m|-a] [-p] <0|in-chan[v|p|i volume]{,in-chan[v|p|i volume]}>"
+    },
+    {
+      "name": "repeat",
+      "nativeUsage": "repeat [count (1)]"
+    },
+    {
+      "name": "reverb",
+      "nativeUsage": "reverb [-w|--wet-only] [reverberance (50%) [HF-damping (50%) [room-scale (100%) [stereo-depth (100%) [pre-delay (0ms) [wet-gain (0dB)]]]]]]"
+    },
+    {
+      "name": "reverse",
+      "nativeUsage": "reverse"
+    },
+    {
+      "name": "riaa",
+      "nativeUsage": "riaa"
+    },
+    {
+      "name": "silence",
+      "nativeUsage": "silence [ -l ] above_periods [ duration threshold[d|%] ] [ below_periods duration threshold[d|%] ]"
+    },
+    {
+      "name": "sinc",
+      "nativeUsage": "sinc [-a att|-b beta] [-p phase|-M|-I|-L] [-t tbw|-n taps] [freqHP][-freqLP [-t tbw|-n taps]]",
+      "supportedUsage": "sinc frequency|-frequency"
+    },
+    {
+      "name": "spectrogram",
+      "nativeUsage": "spectrogram [options]",
+      "supportedUsage": "spectrogram -r [-x width] [-y height] [-o PNG] (mono only)"
+    },
+    {
+      "name": "speed",
+      "nativeUsage": "speed factor[c]"
+    },
+    {
+      "name": "splice",
+      "nativeUsage": "splice [-h|-t|-q] {position[,excess[,leeway]]}",
+      "supportedUsage": "splice [position]"
+    },
+    {
+      "name": "stat",
+      "nativeUsage": "stat [ -s N ] [ -rms ] [-freq] [ -v ] [ -d ]",
+      "supportedUsage": "stat [-s N] [-rms] [-freq] [-v]"
+    },
+    {
+      "name": "stats",
+      "nativeUsage": "stats [-b bits|-x bits|-s scale] [-w window-time]"
+    },
+    {
+      "name": "stretch",
+      "nativeUsage": "stretch factor [window fade shift fading]",
+      "supportedUsage": "stretch [1] (factor 1 only)"
+    },
+    {
+      "name": "swap",
+      "nativeUsage": "swap"
+    },
+    {
+      "name": "synth",
+      "nativeUsage": "synth [-j KEY] [-n] [length [offset [phase [p1 [p2 [p3]]]]]]] {type [combine] [[%]freq[k][:|+|/|-[%]freq2[k]] [offset [phase [p1 [p2 [p3]]]]]]}",
+      "supportedUsage": "synth [-n] [length] type [combine] [frequency [offset [phase [p1 [p2 [p3]]]]]] ... (no pluck)"
+    },
+    {
+      "name": "tempo",
+      "nativeUsage": "tempo [-q] [-m | -s | -l] factor [segment-ms [search-ms [overlap-ms]]]"
+    },
+    {
+      "name": "treble",
+      "nativeUsage": "treble gain [frequency(3000) [width[s|h|k|q|o]](0.5s)]"
+    },
+    {
+      "name": "tremolo",
+      "nativeUsage": "tremolo speed_Hz [depth_percent]"
+    },
+    {
+      "name": "trim",
+      "nativeUsage": "trim {position}"
+    },
+    {
+      "name": "vad",
+      "nativeUsage": "vad [options]",
+      "supportedUsage": "vad"
+    },
+    {
+      "name": "vol",
+      "nativeUsage": "vol GAIN [TYPE [LIMITERGAIN]]"
+    }
+  ]
+}

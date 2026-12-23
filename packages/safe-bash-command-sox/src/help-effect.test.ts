@@ -4,6 +4,8 @@ import { decodePcm, encodeWav, parseAudio } from "@poe-code/audio-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
+import { effects } from "./parameters.js";
+import reference from "./help-effect-reference.json" with { type: "json" };
 
 async function fixture(args: string[]) {
   const fs = createMemoryFuseFileSystem();
@@ -23,7 +25,22 @@ async function fixture(args: string[]) {
   return { fs, samples, bytes, stdout, stderr, accessInput, context };
 }
 
-// SoX 14.4.2 trim.c declares the effect usage as "trim {position}".
+it("covers every supported effect with a recorded synopsis", () => {
+  expect(reference.cases.map(({ name }) => name).sort()).toEqual([...effects.keys()].sort());
+});
+
+it.each(reference.cases)("prints supported $name syntax in both flag forms without accessing audio", async ({ name, nativeUsage, supportedUsage }) => {
+  for (const args of [["--help-effect", name], [`--help-effect=${name}`]]) {
+    const { stdout, stderr, accessInput, context } = await fixture(args);
+    expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 0 });
+    expect(Buffer.concat(stdout.mock.calls.map(([chunk]) => chunk)).toString()).toBe(`${supportedUsage ?? nativeUsage}\n`);
+    expect(stdout).toHaveBeenCalledOnce();
+    expect(stderr).not.toHaveBeenCalled();
+    expect(accessInput).not.toHaveBeenCalled();
+  }
+});
+
+// Keep the established successful-help status; native SoX exits 1 even for known names.
 it.each([
   ["--help-effect", "trim"],
   ["--help-effect=trim"],
@@ -44,7 +61,9 @@ it.each([
 it.each([
   { args: ["--help-effect"], error: "Missing --help-effect name" },
   { args: ["--help-effect="], error: "Missing --help-effect name" },
-  { args: ["--help-effect", "unknown"], error: "Effect help is available only for trim" }
+  { args: ["--help-effect", "unknown"], error: "Unknown effect unknown" },
+  { args: ["--help-effect=constructor"], error: "Unknown effect constructor" },
+  { args: ["--help-effect=__proto__"], error: "Unknown effect __proto__" }
 ])("diagnoses unsupported or missing effect names ($args)", async ({ args, error }) => {
   const { stdout, stderr, accessInput, context } = await fixture(args);
   expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 1 });
@@ -53,8 +72,8 @@ it.each([
   expect(accessInput).not.toHaveBeenCalled();
 });
 
-it("bounds help output before writing", async () => {
-  const { stdout, stderr, accessInput, context } = await fixture(["--help-effect", "trim"]);
+it.each(["trim", "speed", "compand"])("bounds %s help output before writing", async name => {
+  const { stdout, stderr, accessInput, context } = await fixture(["--help-effect", name]);
   expect(await createSoxCommand({ limits: { maxOutputBytes: 1 } }).execute(context)).toEqual({ exitCode: 1 });
   expect(Buffer.concat(stderr.mock.calls.map(([chunk]) => chunk)).toString()).toContain("Output byte limit exceeded");
   expect(stdout).not.toHaveBeenCalled();
@@ -62,7 +81,7 @@ it("bounds help output before writing", async () => {
 });
 
 it("cancels blocked effect help without waiting for stdout", async () => {
-  const { stdout, stderr, accessInput, context } = await fixture(["--help-effect", "trim"]);
+  const { stdout, stderr, accessInput, context } = await fixture(["--help-effect", "speed"]);
   const controller = new AbortController();
   const reason = new Error("stop effect help");
   let release!: () => void;

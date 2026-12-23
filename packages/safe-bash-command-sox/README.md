@@ -6,7 +6,7 @@ Prepare an audio recording for the next audio step. `sox` can trim an excerpt, r
 
 `sox in.wav -B out.wav` writes big-endian RIFX/WAVE PCM or floating-point audio, including big-endian header fields and samples. Output size and conversion work remain bounded by the configured limits. Group byte-order and reversal flags for the next file: `-BX` means `-B -X`, while `-XX` and `-NN` each reverse once. Combining two endian selectors (`-x`, `-B`, or `-L`) for one file is an error.
 
-`sox --plot off in.wav out.wav` processes audio normally without emitting a plotting script. `--plot=off` also works; other plot modes are unsupported.
+`sox --plot gnuplot in.wav -n lowpass 1000` prints a gnuplot frequency-response script for the first biquad filter and exits with status 2, matching SoX. It emits text only: no plotting program runs and no output audio is written. `--plot=gnuplot` also works. Report bytes and work share the command limits. `--plot off` (also `--plot=off`) processes audio normally; other plot modes remain unsupported.
 
 `sox --replay-gain track in.flac -b 16 out.wav` applies each input's track gain before combining inputs and quantizing output. `--replay-gain album` selects album gain instead. Either mode falls back to the other gain tag when its preferred tag is absent and preserves levels when neither tag exists. The equals spellings (`--replay-gain=track` and `--replay-gain=album`) also work. Omitting the option or using `--replay-gain off` (also `--replay-gain=off`) preserves sample levels.
 

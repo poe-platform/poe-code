@@ -22,7 +22,7 @@ import { mcompandAudio } from "./mcompand.js";
 import { rateAudio, rateOptions } from "./rate.js";
 import { effects, numeric, seconds } from "./parameters.js";
 import { earwaxAudio } from "./earwax.js";
-import { filterAudio } from "./filter.js";
+import { filterAudio, plotFilter } from "./filter.js";
 import { firAudio, hilbertAudio } from "./fir.js";
 import { loudnessAudio } from "./loudness.js";
 import { vadAudio } from "./vad.js";
@@ -50,6 +50,7 @@ export interface FormatOptions {
   comment?: string;
 }
 export interface ProcessingOptions {
+  plot?: "off" | "gnuplot";
   memory?: AudioMemory;
   progress?: boolean;
   warnings?: boolean;
@@ -76,7 +77,7 @@ export function processAudio(
   },
   inputOptions: (FormatOptions & { name?: string })[] = [],
   options: ProcessingOptions = {}
-): { outputs: Uint8Array[]; outputClips: number[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string; exitCode: number } {
+): { outputs: Uint8Array[]; outputClips: number[]; profiles: { name: string; bytes: Uint8Array }[]; stdout?: Uint8Array; stderr: string; exitCode: number } {
   const memory = options.memory ?? new AudioMemory();
   const warnings = options.warnings !== false;
   const keep: ArrayBufferView[] = [];
@@ -345,6 +346,16 @@ export function processAudio(
         return values;
       };
       if (["deemph", "riaa", "treble", "bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
+        if (options.plot === "gnuplot") {
+          charge(64);
+          // Fixed report, numeric fields only: bound scratch before formatting.
+          memory.reserve(4096);
+          const text = plotFilter(pcm.sampleRate, effect, effectArgs());
+          if (text.length > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
+            throw new Error("Output byte limit exceeded");
+          charge(text.length);
+          return { plot: memory.allocate(text.length, () => new TextEncoder().encode(text)) };
+        }
         charge(frames() * pcm.channels.length * 5);
         pcm = memory.allocate(frames() * pcm.channels.length * 8, () => filterAudio(pcm, effect, effectArgs(), charge));
       } else if (effect === "dither") {
@@ -974,6 +985,10 @@ export function processAudio(
         channels: stream.channels.map((channel) => channel.subarray(offset))
       };
       const result = runChain(source, chain, trimLengths[chainIndex - 1]!);
+      if (result.plot !== undefined) {
+        memory.retain([result.plot]);
+        return { outputs: [], outputClips: [], profiles: [], stdout: result.plot, stderr: "", exitCode: 2 };
+      }
       outputFrames += result.pcm.channels[0]!.length;
       outputSamples += result.pcm.channels[0]!.length * result.pcm.channels.length;
       bound(outputSamples, 1);

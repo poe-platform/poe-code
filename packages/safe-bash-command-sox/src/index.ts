@@ -498,7 +498,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--plot") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (value === undefined) throw new Error("Missing --plot mode");
-            if (value !== "off") throw new Error(`Unsupported plot mode: ${value}`);
+            if (value !== "off" && value !== "gnuplot") throw new Error(`Unsupported plot mode: ${value}`);
+            processing.plot = value;
             continue;
           }
           if (option === "--buffer" || option === "--input-buffer") {
@@ -741,6 +742,11 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         processing.noiseProfiles?.clear();
         processing.firFiles?.clear();
         memory.release();
+        if (result.stdout !== undefined) {
+          checkBudget();
+          await writeBytes(context.stdout, result.stdout, context.signal);
+          return { exitCode: result.exitCode };
+        }
         if (output.name === "-" && result.profiles.some((profile) => profile.name === "-"))
           throw new Error("stdout already in use by audio output");
         checkBudget();

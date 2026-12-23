@@ -33,7 +33,7 @@ it.each([["--plot", "off"], ["--plot=off"]])("copies PCM16 without plotting with
   expect(stderr).toEqual([]);
 });
 
-it.each([["--plot"], ["--plot="], ["--plot", "gnuplot"], ["--plot", "invalid"]])("rejects unsupported or missing plot mode %j without overwriting output", async (...options) => {
+it.each([["--plot"], ["--plot="], ["--plot", "octave"], ["--plot", "invalid"]])("rejects unsupported or missing plot mode %j without overwriting output", async (...options) => {
   const { fs, context, stdout } = await fixture();
   const previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/out.wav", previous);

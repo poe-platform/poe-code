@@ -5623,7 +5623,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       fontFamily: appearance.font === undefined ? undefined : docxFontFamilies[fonts.get(appearance.font) ?? 0], sourceFontFamily, color, autoKerning: appearance.autoKerning ?? true};
   };
   const paragraph = (empty = false) => {
-    const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1, styles.reduce((end, style) => (style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? Math.max(end, style.end) : end, 0))) : text.trimEnd();
+    const value = pdf || txt ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1, styles.reduce((end, style) => (style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? Math.max(end, style.end) : end, 0))) : text.trimEnd();
     const paragraphFont = editable === "odt" && styles.some(style => style.documentField?.name === "bibliography-mark") ? paragraphAppearance() : undefined;
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image && !(editable === "docx" && !inRow && !story && image.bytes[0] === 137) && !(editable === "odt" && !inRow && !table && !story && image.bytes[0] === 137)) {
@@ -5826,7 +5826,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
-      else if (step.kind === "text" && (step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
+      else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += emptyParagraph ? "" : step.value;

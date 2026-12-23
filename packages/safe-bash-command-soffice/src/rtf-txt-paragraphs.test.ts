@@ -4,18 +4,35 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import reference from "./fixtures/rtf-txt-paragraphs.json" with {type: "json"};
+import whitespace from "./fixtures/rtf-txt-whitespace.json" with {type: "json"};
 
-const cases = [...reference.cases, {
+const cases = [...reference.cases, ...whitespace.cases, {
   name: "literal whitespace",
   source: String.raw`{\rtf1 Alpha  one\tab two\line three\par Beta  four\par}`,
   text: "Alpha  one\ttwo\nthree\nBeta  four\n"
+}, {
+  name: "whitespace-only paragraphs",
+  source: String.raw`{\rtf1  \tab\par \tab  \par Tail }`,
+  text: " \t\n\t \nTail \n"
+}, {
+  name: "decoded edge whitespace",
+  source: String.raw`{\rtf1\uc1\'20{\b Alpha}\u32?\tab\par}`,
+  text: " Alpha \t\n"
+}, {
+  name: "CRLF source formatting",
+  source: "{\\rtf1\r\n\\b Alpha\r\nBeta\\b0\r\n\\par}",
+  text: "AlphaBeta\n"
+}, {
+  name: "paged edge whitespace",
+  source: "{\\rtf1 " + " ".repeat(4097) + "Alpha\\tab\\tab\\par}",
+  text: " ".repeat(4097) + "Alpha\t\t\n"
 }];
 
 // Buffered sync and retained command conversion have distinct text renderers.
 for (const route of ["sync", "command", "async", "file"] as const) {
   for (const sample of cases) {
-    if ((route === "async" || route === "file") && sample.name !== "two-blanks") continue;
-    it(`exports RTF ${sample.name} with one newline per paragraph (${route})`, async () => {
+    if ((route === "async" || route === "file") && !["two-blanks", "spaces-leading-two", "tab-trailing"].includes(sample.name)) continue;
+    it(`exports RTF ${sample.name} with exact paragraph text (${route})`, async () => {
       const input = new TextEncoder().encode(sample.source), original = input.slice();
       const args = ["--headless", "--convert-to", "txt", "/input.rtf"];
       let output: Uint8Array;

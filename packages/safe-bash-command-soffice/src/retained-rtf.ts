@@ -460,7 +460,7 @@ export class RetainedRtfText {
         }
         else {
           const whitespace = step.value.trim().length === 0;
-          if (step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
+          if (txt || step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
             start ??= length;
             const dropdown = step.dropdown ? Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n) : 0;
             const citation = step.uri ? Number(await citationIds.get(BigInt(step.uri)) ?? 0n) : 0;
@@ -490,7 +490,7 @@ export class RetainedRtfText {
             }
             // A zero-length run retains the paragraph mark or empty editable result.
             if (emptyParagraph || step.formField && !step.value) await finishRun(true);
-            if (step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;
+            if (txt || step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;
             if (emptyParagraph) await paragraph();
           }
         }

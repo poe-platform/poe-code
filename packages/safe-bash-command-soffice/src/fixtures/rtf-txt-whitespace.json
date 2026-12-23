@@ -1,0 +1,75 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; UTF-8 signature excluded",
+  "cases": [
+    {
+      "name": "plain",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta\\par}",
+      "text": "Alpha Beta\n"
+    },
+    {
+      "name": "leading",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24  Alpha Beta\\par}",
+      "text": " Alpha Beta\n"
+    },
+    {
+      "name": "trailing",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta \\par}",
+      "text": "Alpha Beta \n"
+    },
+    {
+      "name": "tab-middle",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\tab Beta\\par}",
+      "text": "Alpha\tBeta\n"
+    },
+    {
+      "name": "tab-leading",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 \\tab Alpha Beta\\par}",
+      "text": "\tAlpha Beta\n"
+    },
+    {
+      "name": "tab-trailing",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta\\tab\\par}",
+      "text": "Alpha Beta\t\n"
+    },
+    {
+      "name": "nbsp",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\~Beta\\par}",
+      "text": "Alpha\u00a0Beta\n"
+    },
+    {
+      "name": "lexical-newline",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\nBeta\\par}",
+      "text": "AlphaBeta\n"
+    },
+    {
+      "name": "tabs-middle-two",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha\\tab\\tab Beta\\par}",
+      "text": "Alpha\t\tBeta\n"
+    },
+    {
+      "name": "tabs-leading-two",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 \\tab\\tab Alpha Beta\\par}",
+      "text": "\t\tAlpha Beta\n"
+    },
+    {
+      "name": "tab-next-stop",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 AlphabetSoup\\tab Beta\\par}",
+      "text": "AlphabetSoup\tBeta\n"
+    },
+    {
+      "name": "spaces-leading-two",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24   Alpha Beta\\par}",
+      "text": "  Alpha Beta\n"
+    },
+    {
+      "name": "spaces-trailing-two",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha Beta  \\par}",
+      "text": "Alpha Beta  \n"
+    },
+    {
+      "name": "times-modern-two",
+      "source": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha  Beta\\par}",
+      "text": "Alpha  Beta\n"
+    }
+  ]
+}

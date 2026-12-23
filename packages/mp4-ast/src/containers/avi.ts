@@ -215,272 +215,279 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   budget.checkStreams(streamInfos.length);
 
   const tracks: MediaTrack[] = [];
-  for (let i = 0; i < streamInfos.length; i++) {
-    const info = streamInfos[i]!;
-    const metadata = info.title === undefined ? undefined : { title: info.title };
-    const rawSamples = samplesByStream.get(i) ?? [];
-    if (info.fccType === "vids") {
-      const fps = info.rate / Math.max(1, info.scale) || Math.round(1_000_000 / microSecPerFrame);
-      const aviTiming = { scale: info.scale, rate: info.rate, length: info.length };
-      const timescale = 90000;
-      const frameDur = Math.max(1, Math.round(timescale / Math.max(1, fps)));
-      const w = info.width ?? width;
-      const h = info.height ?? height;
-      budget.checkSamples(rawSamples.length);
-      budget.checkDuration(rawSamples.length / fps);
+  const initialMemory = budget.getStats().currentMemoryBytes;
+  try {
+    for (let i = 0; i < streamInfos.length; i++) {
+      const info = streamInfos[i]!;
+      const metadata = info.title === undefined ? undefined : { title: info.title };
+      const rawSamples = samplesByStream.get(i) ?? [];
+      if (info.fccType === "vids") {
+        const fps = info.rate / Math.max(1, info.scale) || Math.round(1_000_000 / microSecPerFrame);
+        const aviTiming = { scale: info.scale, rate: info.rate, length: info.length };
+        const timescale = 90000;
+        const frameDur = Math.max(1, Math.round(timescale / Math.max(1, fps)));
+        const w = info.width ?? width;
+        const h = info.height ?? height;
+        budget.checkSamples(rawSamples.length);
+        budget.checkDuration(rawSamples.length / fps);
 
-      if (info.compression === 0) {
-        if (info.bitsPerSample !== 24) throw new Error("AVI BI_RGB supports only 24-bit pixels");
-        const stride = Math.ceil(w * 3 / 4) * 4;
-        const samples: MediaSample[] = [];
-        const frames: MediaVideoFrame[] = [];
-        for (const [index, sample] of rawSamples.entries()) {
-          budget.checkCpu();
-          budget.checkSamples(index + 1);
-          budget.checkDuration((index + 1) / fps);
-          if (sample.data.length === 0) continue;
-          if (sample.data.length < stride * h) throw new Error("Truncated AVI BI_RGB frame");
-          budget.recordFrame(w, h);
-          const data = new Uint8Array(w * h * 4);
-          for (let y = 0; y < h; y++) {
+        if (info.compression === 0) {
+          if (info.bitsPerSample !== 24) throw new Error("AVI BI_RGB supports only 24-bit pixels");
+          const stride = Math.ceil(w * 3 / 4) * 4;
+          const samples: MediaSample[] = [];
+          const frames: MediaVideoFrame[] = [];
+          for (const [index, sample] of rawSamples.entries()) {
             budget.checkCpu();
-            const row = (info.topDown ? y : h - 1 - y) * stride;
-            for (let x = 0; x < w; x++) {
-              const source = row + x * 3;
-              const target = (y * w + x) * 4;
-              data[target] = sample.data[source + 2]!;
-              data[target + 1] = sample.data[source + 1]!;
-              data[target + 2] = sample.data[source]!;
-              data[target + 3] = 255;
+            budget.checkSamples(index + 1);
+            budget.checkDuration((index + 1) / fps);
+            if (sample.data.length === 0) continue;
+            if (sample.data.length < stride * h) throw new Error("Truncated AVI BI_RGB frame");
+            budget.recordFrame(w, h);
+            budget.allocateMemory(w * h * 4);
+            const data = new Uint8Array(w * h * 4);
+            for (let y = 0; y < h; y++) {
+              budget.checkCpu();
+              const row = (info.topDown ? y : h - 1 - y) * stride;
+              for (let x = 0; x < w; x++) {
+                const source = row + x * 3;
+                const target = (y * w + x) * 4;
+                data[target] = sample.data[source + 2]!;
+                data[target + 1] = sample.data[source + 1]!;
+                data[target + 2] = sample.data[source]!;
+                data[target + 3] = 255;
+              }
             }
+            samples.push({ ...sample, dts: index * frameDur, pts: index * frameDur, duration: frameDur, isKeyframe: true });
+            frames.push({ width: w, height: h, data, ptsSeconds: index / fps, durationSeconds: 1 / fps, keyframe: true });
           }
-          samples.push({ ...sample, dts: index * frameDur, pts: index * frameDur, duration: frameDur, isKeyframe: true });
-          frames.push({ width: w, height: h, data, ptsSeconds: index / fps, durationSeconds: 1 / fps, keyframe: true });
-        }
-        tracks.push({
-          id: i + 1, type: "video", handlerType: "vide", timescale, aviTiming,
-          duration: rawSamples.length * frameDur, language: "und", enabled: true,
-          width: w, height: h,
-          codecDescriptions: [{ formatFourCC: "raw ", codecName: "rawvideo", width: w, height: h, sarWidth: info.sarWidth, sarHeight: info.sarHeight, pixFmt: "bgr24", rawAviBitmapBytes: info.bitmapHeader }],
-          samples, decodedVideoFrames: frames, metadata
-        });
-        continue;
-      }
-
-      const fccUpper = info.fccHandler.toUpperCase();
-      const codecName = fccUpper === "I420" ? "rawvideo" : fccUpper === "VP90" ? "vp9" : fccUpper === "FLV1" ? "flv1" :
-        fccUpper.includes("MJPG") || fccUpper.includes("JPEG")
-          ? "mjpeg"
-          : fccUpper.includes("FMP4") || fccUpper.includes("XVID")
-            ? "mpeg4"
-            : "h264";
-      const isH264 = codecName === "h264";
-      let allSps: Uint8Array[] = [];
-      let allPps: Uint8Array[] = [];
-      const directAvcC = isH264 && info.extradata && info.extradata.byteLength >= 7 && info.extradata[0] === 1
-        ? parseAvcC(info.extradata)
-        : undefined;
-      if (isH264 && !directAvcC && info.extradata && info.extradata.byteLength >= 4) {
-        const extConv = annexBToAvcc(info.extradata);
-        if (extConv.sps.length > 0) allSps = extConv.sps;
-        if (extConv.pps.length > 0) allPps = extConv.pps;
-      }
-
-      const isAnnexB = (buf: Uint8Array): boolean =>
-        buf.byteLength >= 4 &&
-        ((buf[0] === 0 && buf[1] === 0 && buf[2] === 0 && buf[3] === 1) ||
-          (buf[0] === 0 && buf[1] === 0 && buf[2] === 1));
-
-      const hasIdrInAvcc = (buf: Uint8Array): boolean => {
-        let off = 0;
-        while (off + 4 <= buf.byteLength) {
-          const len = ((buf[off]! << 24) | (buf[off + 1]! << 16) | (buf[off + 2]! << 8) | buf[off + 3]!) >>> 0;
-          if (len === 0 || off + 4 + len > buf.byteLength) break;
-          const nalType = buf[off + 4]! & 0x1f;
-          if (nalType === 5) return true;
-          off += 4 + len;
-        }
-        return false;
-      };
-
-      const convertedSamples: MediaSample[] = [];
-      let curDts = 0;
-      for (let sIdx = 0; sIdx < rawSamples.length; sIdx++) {
-        budget.checkCpu();
-        const s = rawSamples[sIdx]!;
-        if (s.data.byteLength === 0) {
-          if (convertedSamples.length > 0) {
-            const prev = convertedSamples[convertedSamples.length - 1]!;
-            convertedSamples[convertedSamples.length - 1] = { ...prev, duration: prev.duration + frameDur };
-            curDts += frameDur;
-          }
+          tracks.push({
+            id: i + 1, type: "video", handlerType: "vide", timescale, aviTiming,
+            duration: rawSamples.length * frameDur, language: "und", enabled: true,
+            width: w, height: h,
+            codecDescriptions: [{ formatFourCC: "raw ", codecName: "rawvideo", width: w, height: h, sarWidth: info.sarWidth, sarHeight: info.sarHeight, pixFmt: "bgr24", rawAviBitmapBytes: info.bitmapHeader }],
+            samples, decodedVideoFrames: frames, metadata
+          });
           continue;
         }
-        let data = s.data;
-        let isKey = codecName === "rawvideo" || s.isKeyframe || convertedSamples.length === 0;
-        if (isH264 && isAnnexB(s.data)) {
-          const conv = annexBToAvcc(s.data);
-          if (conv.sps.length > 0) allSps = conv.sps;
-          if (conv.pps.length > 0) allPps = conv.pps;
-          if (conv.avccData.byteLength > 0) data = conv.avccData;
-          if (conv.isKeyframe) isKey = true;
-        } else {
-          if (isH264 && hasIdrInAvcc(data)) isKey = true;
+
+        const fccUpper = info.fccHandler.toUpperCase();
+        const codecName = fccUpper === "I420" ? "rawvideo" : fccUpper === "VP90" ? "vp9" : fccUpper === "FLV1" ? "flv1" :
+          fccUpper.includes("MJPG") || fccUpper.includes("JPEG")
+            ? "mjpeg"
+            : fccUpper.includes("FMP4") || fccUpper.includes("XVID")
+              ? "mpeg4"
+              : "h264";
+        const isH264 = codecName === "h264";
+        let allSps: Uint8Array[] = [];
+        let allPps: Uint8Array[] = [];
+        const directAvcC = isH264 && info.extradata && info.extradata.byteLength >= 7 && info.extradata[0] === 1
+          ? parseAvcC(info.extradata)
+          : undefined;
+        if (isH264 && !directAvcC && info.extradata && info.extradata.byteLength >= 4) {
+          const extConv = annexBToAvcc(info.extradata);
+          if (extConv.sps.length > 0) allSps = extConv.sps;
+          if (extConv.pps.length > 0) allPps = extConv.pps;
         }
-        if (data.byteLength === 0) continue;
-        convertedSamples.push({
-          data,
-          dts: curDts,
-          pts: curDts,
-          cts: 0,
-          duration: frameDur,
-          size: data.byteLength,
-          isKeyframe: isKey,
-          sampleDescriptionIndex: 1
-        });
-        curDts += frameDur;
-      }
 
-      if (isH264 && !directAvcC && allSps.length === 0) {
-        const gen = buildH264SpsPps(w, h, fps);
-        allSps = [gen.sps];
-        allPps = [gen.pps];
-      }
+        const isAnnexB = (buf: Uint8Array): boolean =>
+          buf.byteLength >= 4 &&
+          ((buf[0] === 0 && buf[1] === 0 && buf[2] === 0 && buf[3] === 1) ||
+            (buf[0] === 0 && buf[1] === 0 && buf[2] === 1));
 
-      const avcC = isH264 ? directAvcC ?? parseAvcC(buildAvcC(allSps, allPps)) : undefined;
-
-      tracks.push({
-        id: i + 1,
-        type: "video",
-        handlerType: "vide",
-        timescale,
-        aviTiming,
-        duration: curDts,
-        language: "und",
-        enabled: true,
-        width: w,
-        height: h,
-        codecDescriptions: [
-          {
-            formatFourCC: codecName === "rawvideo" ? "I420" : codecName === "vp9" ? "vp09" : codecName === "flv1" ? "FLV1" : codecName === "mjpeg" ? "jpeg" : codecName === "mpeg4" ? "mp4v" : "avc1",
-            codecName,
-            width: w,
-            height: h,
-            sarWidth: info.sarWidth,
-            sarHeight: info.sarHeight,
-            pixFmt: "yuv420p",
-            ...(codecName === "rawvideo" ? { rawAviBitmapBytes: info.bitmapHeader } : {}),
-            avcC
+        const hasIdrInAvcc = (buf: Uint8Array): boolean => {
+          let off = 0;
+          while (off + 4 <= buf.byteLength) {
+            const len = ((buf[off]! << 24) | (buf[off + 1]! << 16) | (buf[off + 2]! << 8) | buf[off + 3]!) >>> 0;
+            if (len === 0 || off + 4 + len > buf.byteLength) break;
+            const nalType = buf[off + 4]! & 0x1f;
+            if (nalType === 5) return true;
+            off += 4 + len;
           }
-        ],
-        samples: convertedSamples,
-        metadata,
-        decodedVideoFrames: options.decodeFrames && isH264
-          ? [...decodeH264Samples(convertedSamples, [{ formatFourCC: "avc1", codecName: "h264", avcC }], w, h, timescale)]
-          : undefined
-      });
-    } else if (info.fccType === "auds") {
-      const sampleRate = info.sampleRate ?? 44100;
-      const channels = info.channels ?? 2;
-      const codecName =
-        info.formatTag === 0x0055
-          ? "mp3"
-          : info.formatTag === 0x00ff
-            ? "aac"
-            : info.formatTag === 7 ? "pcm_mulaw"
-              : info.formatTag === 6 ? "pcm_alaw"
-                : info.formatTag === 17 ? "adpcm_ima_wav" : "pcm_s16le";
-      const pcm16 = info.formatTag === 1 && info.bitsPerSample === 16;
-      const g711 = codecName === "pcm_mulaw" || codecName === "pcm_alaw";
-      const ima = codecName === "adpcm_ima_wav";
-      const blockAlign = info.blockAlign ?? 0;
-      const blockFrames = ima ? imaBlockFrames(blockAlign, channels) : 0;
-      let audioDuration = 0;
-      const nonEmptyAudio = rawSamples.filter((s) => s.data.byteLength > 0);
-      const samples = nonEmptyAudio.map((s) => {
-        let payload = s.data;
-        if (
-          codecName === "aac" &&
-          payload.byteLength > 7 &&
-          payload[0] === 0xff &&
-          (payload[1]! & 0xf0) === 0xf0
-        ) {
-          const hdrLen = (payload[1]! & 0x01) === 0 ? 9 : 7;
-          if (payload.byteLength > hdrLen) payload = payload.subarray(hdrLen);
-        }
-        const dts = audioDuration;
-        const tail = ima ? Math.floor((payload.byteLength % blockAlign) / (channels * 4)) * channels * 4 : 0;
-        const duration = ima
-          ? Math.floor(payload.byteLength / blockAlign) * blockFrames + (tail ? imaBlockFrames(tail, channels) : 0)
-          : pcm16 ? Math.floor(payload.byteLength / (channels * 2))
-            : g711 ? payload.byteLength / channels : 1024;
-        audioDuration += duration;
-        return {
-          ...s,
-          data: payload,
-          size: payload.byteLength,
-          dts,
-          pts: dts,
-          duration
+          return false;
         };
-      });
-      let decodedAudio: MediaTrack["decodedAudio"];
-      if ((pcm16 || g711) && options.decodeAudio !== false) {
-        budget.checkCpu();
-        const size = samples.reduce((total, sample) => total + sample.data.byteLength, 0);
-        budget.allocateMemory(size);
-        try {
-          decodedAudio = parseRawAudio(concatBytes(samples.map(sample => sample.data)),
-            pcm16 ? "s16le" : codecName === "pcm_mulaw" ? "mulaw" : "alaw",
-            { ...options, budget, sampleRate, channels }).tracks[0]!.decodedAudio;
-        } finally {
-          budget.releaseMemory(size);
-        }
-      }
-      tracks.push({
-        id: i + 1,
-        type: "audio",
-        handlerType: "soun",
-        timescale: sampleRate,
-        duration: audioDuration,
-        language: "und",
-        enabled: true,
-        codecDescriptions: [
-          {
-            formatFourCC: ima ? "\x11\0\0\0" : codecName === "aac" ? "mp4a" : codecName === "mp3" ? ".mp3" : codecName === "pcm_mulaw" ? "ulaw" : codecName === "pcm_alaw" ? "alaw" : "sowt",
-            codecName,
-            sampleRate,
-            channels,
-            bitsPerSample: info.bitsPerSample ?? 16,
-            ...(ima ? { rawWavFormatBytes: info.waveFormat } : {}),
-            ...(codecName === "aac" && info.extradata?.length ? {
-              esds: parseEsds(buildEsdsBox(sampleRate, channels, 0, info.extradata).subarray(8))
-            } : {})
+
+        const convertedSamples: MediaSample[] = [];
+        let curDts = 0;
+        for (let sIdx = 0; sIdx < rawSamples.length; sIdx++) {
+          budget.checkCpu();
+          const s = rawSamples[sIdx]!;
+          if (s.data.byteLength === 0) {
+            if (convertedSamples.length > 0) {
+              const prev = convertedSamples[convertedSamples.length - 1]!;
+              convertedSamples[convertedSamples.length - 1] = { ...prev, duration: prev.duration + frameDur };
+              curDts += frameDur;
+            }
+            continue;
           }
-        ],
-        samples,
-        ...(decodedAudio ? { decodedAudio } : {}),
-        metadata
-      });
-    } else {
-      // Keep unsupported stream slots so positional maps retain AVI identities.
-      budget.checkStreams(streamInfos.length);
-      budget.checkSamples(rawSamples.length);
-      budget.checkDuration(info.length * info.scale / info.rate);
-      const samples = rawSamples.map(sample => {
-        budget.checkCpu();
-        return { ...sample, dts: sample.dts * info.scale, pts: sample.pts * info.scale,
-          duration: sample.duration * info.scale };
-      });
-      tracks.push({
-        id: i + 1, type: "unknown", handlerType: info.fccType,
-        timescale: info.rate, duration: info.length * info.scale,
-        aviTiming: { scale: info.scale, rate: info.rate, length: info.length },
-        language: "und", enabled: true,
-        codecDescriptions: [{ formatFourCC: info.fccHandler, codecName: "none" }],
-        samples, metadata
-      });
+          let data = s.data;
+          let isKey = codecName === "rawvideo" || s.isKeyframe || convertedSamples.length === 0;
+          if (isH264 && isAnnexB(s.data)) {
+            const conv = annexBToAvcc(s.data);
+            if (conv.sps.length > 0) allSps = conv.sps;
+            if (conv.pps.length > 0) allPps = conv.pps;
+            if (conv.avccData.byteLength > 0) data = conv.avccData;
+            if (conv.isKeyframe) isKey = true;
+          } else {
+            if (isH264 && hasIdrInAvcc(data)) isKey = true;
+          }
+          if (data.byteLength === 0) continue;
+          convertedSamples.push({
+            data,
+            dts: curDts,
+            pts: curDts,
+            cts: 0,
+            duration: frameDur,
+            size: data.byteLength,
+            isKeyframe: isKey,
+            sampleDescriptionIndex: 1
+          });
+          curDts += frameDur;
+        }
+
+        if (isH264 && !directAvcC && allSps.length === 0) {
+          const gen = buildH264SpsPps(w, h, fps);
+          allSps = [gen.sps];
+          allPps = [gen.pps];
+        }
+
+        const avcC = isH264 ? directAvcC ?? parseAvcC(buildAvcC(allSps, allPps)) : undefined;
+
+        tracks.push({
+          id: i + 1,
+          type: "video",
+          handlerType: "vide",
+          timescale,
+          aviTiming,
+          duration: curDts,
+          language: "und",
+          enabled: true,
+          width: w,
+          height: h,
+          codecDescriptions: [
+            {
+              formatFourCC: codecName === "rawvideo" ? "I420" : codecName === "vp9" ? "vp09" : codecName === "flv1" ? "FLV1" : codecName === "mjpeg" ? "jpeg" : codecName === "mpeg4" ? "mp4v" : "avc1",
+              codecName,
+              width: w,
+              height: h,
+              sarWidth: info.sarWidth,
+              sarHeight: info.sarHeight,
+              pixFmt: "yuv420p",
+              ...(codecName === "rawvideo" ? { rawAviBitmapBytes: info.bitmapHeader } : {}),
+              avcC
+            }
+          ],
+          samples: convertedSamples,
+          metadata,
+          decodedVideoFrames: options.decodeFrames && isH264
+            ? [...decodeH264Samples(convertedSamples, [{ formatFourCC: "avc1", codecName: "h264", avcC }], w, h, timescale)]
+            : undefined
+        });
+      } else if (info.fccType === "auds") {
+        const sampleRate = info.sampleRate ?? 44100;
+        const channels = info.channels ?? 2;
+        const codecName =
+          info.formatTag === 0x0055
+            ? "mp3"
+            : info.formatTag === 0x00ff
+              ? "aac"
+              : info.formatTag === 7 ? "pcm_mulaw"
+                : info.formatTag === 6 ? "pcm_alaw"
+                  : info.formatTag === 17 ? "adpcm_ima_wav" : "pcm_s16le";
+        const pcm16 = info.formatTag === 1 && info.bitsPerSample === 16;
+        const g711 = codecName === "pcm_mulaw" || codecName === "pcm_alaw";
+        const ima = codecName === "adpcm_ima_wav";
+        const blockAlign = info.blockAlign ?? 0;
+        const blockFrames = ima ? imaBlockFrames(blockAlign, channels) : 0;
+        let audioDuration = 0;
+        const nonEmptyAudio = rawSamples.filter((s) => s.data.byteLength > 0);
+        const samples = nonEmptyAudio.map((s) => {
+          let payload = s.data;
+          if (
+            codecName === "aac" &&
+            payload.byteLength > 7 &&
+            payload[0] === 0xff &&
+            (payload[1]! & 0xf0) === 0xf0
+          ) {
+            const hdrLen = (payload[1]! & 0x01) === 0 ? 9 : 7;
+            if (payload.byteLength > hdrLen) payload = payload.subarray(hdrLen);
+          }
+          const dts = audioDuration;
+          const tail = ima ? Math.floor((payload.byteLength % blockAlign) / (channels * 4)) * channels * 4 : 0;
+          const duration = ima
+            ? Math.floor(payload.byteLength / blockAlign) * blockFrames + (tail ? imaBlockFrames(tail, channels) : 0)
+            : pcm16 ? Math.floor(payload.byteLength / (channels * 2))
+              : g711 ? payload.byteLength / channels : 1024;
+          audioDuration += duration;
+          return {
+            ...s,
+            data: payload,
+            size: payload.byteLength,
+            dts,
+            pts: dts,
+            duration
+          };
+        });
+        let decodedAudio: MediaTrack["decodedAudio"];
+        if ((pcm16 || g711) && options.decodeAudio !== false) {
+          budget.checkCpu();
+          const size = samples.reduce((total, sample) => total + sample.data.byteLength, 0);
+          budget.allocateMemory(size);
+          try {
+            decodedAudio = parseRawAudio(concatBytes(samples.map(sample => sample.data)),
+              pcm16 ? "s16le" : codecName === "pcm_mulaw" ? "mulaw" : "alaw",
+              { ...options, budget, sampleRate, channels }).tracks[0]!.decodedAudio;
+          } finally {
+            budget.releaseMemory(size);
+          }
+        }
+        tracks.push({
+          id: i + 1,
+          type: "audio",
+          handlerType: "soun",
+          timescale: sampleRate,
+          duration: audioDuration,
+          language: "und",
+          enabled: true,
+          codecDescriptions: [
+            {
+              formatFourCC: ima ? "\x11\0\0\0" : codecName === "aac" ? "mp4a" : codecName === "mp3" ? ".mp3" : codecName === "pcm_mulaw" ? "ulaw" : codecName === "pcm_alaw" ? "alaw" : "sowt",
+              codecName,
+              sampleRate,
+              channels,
+              bitsPerSample: info.bitsPerSample ?? 16,
+              ...(ima ? { rawWavFormatBytes: info.waveFormat } : {}),
+              ...(codecName === "aac" && info.extradata?.length ? {
+                esds: parseEsds(buildEsdsBox(sampleRate, channels, 0, info.extradata).subarray(8))
+              } : {})
+            }
+          ],
+          samples,
+          ...(decodedAudio ? { decodedAudio } : {}),
+          metadata
+        });
+      } else {
+        // Keep unsupported stream slots so positional maps retain AVI identities.
+        budget.checkStreams(streamInfos.length);
+        budget.checkSamples(rawSamples.length);
+        budget.checkDuration(info.length * info.scale / info.rate);
+        const samples = rawSamples.map(sample => {
+          budget.checkCpu();
+          return { ...sample, dts: sample.dts * info.scale, pts: sample.pts * info.scale,
+            duration: sample.duration * info.scale };
+        });
+        tracks.push({
+          id: i + 1, type: "unknown", handlerType: info.fccType,
+          timescale: info.rate, duration: info.length * info.scale,
+          aviTiming: { scale: info.scale, rate: info.rate, length: info.length },
+          language: "und", enabled: true,
+          codecDescriptions: [{ formatFourCC: info.fccHandler, codecName: "none" }],
+          samples, metadata
+        });
+      }
     }
+  } catch (error) {
+    budget.releaseMemory(budget.getStats().currentMemoryBytes - initialMemory);
+    throw error;
   }
 
   let maxSec = 0;
@@ -769,12 +776,18 @@ export function probeAvi(
   bytes: Uint8Array,
   options: ParseMediaOptions & { showPackets?: boolean; showFrames?: boolean } = {}
 ): MediaProbeResult {
-  const doc = parseAvi(bytes, { ...options, decodeAudio: options.decodeAudio ?? options.showFrames === true });
-  return buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.avi", {
-    ...options,
-    formatName: "avi",
-    formatLongName: "AVI (Audio Video Interleaved)"
-  });
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  const initialMemory = budget.getStats().currentMemoryBytes;
+  try {
+    const doc = parseAvi(bytes, { ...options, budget, decodeAudio: options.decodeAudio ?? options.showFrames === true });
+    return buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.avi", {
+      ...options,
+      formatName: "avi",
+      formatLongName: "AVI (Audio Video Interleaved)"
+    });
+  } finally {
+    budget.releaseMemory(budget.getStats().currentMemoryBytes - initialMemory);
+  }
 }
 
 export function aviAst(): MediaAstPlugin {

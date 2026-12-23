@@ -1,0 +1,212 @@
+[
+  {
+    "target": "docx",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "1078019e9371ae437a424c36f58057f348c84e42f2a0da02288d50cb64159bff",
+    "text": "First item.\nSecond item.\nGAP.\nThird item.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "resume",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "fc43dcfbd382cc4583fd98d093ee614c5926e4117d1f6fc1491f810c256a9ef3",
+    "text": "1.\nFirst item.\n2.\nSecond item.\nGAP.\n3.\nThird item.\n4.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "two-definitions",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}{\\list\\listtemplateid2\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid2\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "04b9cc1fc4f87bec3cd5a0a90effcd506de2def5b2dea79ea64099d80b0860dc",
+    "text": "1.\nFirst item.\n2.\nSecond item.\nGAP.\n1.\nThird item.\n2.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "shared-definition",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "70a1191f1d1b55cc61b26b5cbd7ca9c0380a4d376c17276c9fa9e73acf551b29",
+    "text": "1.\nFirst item.\n2.\nSecond item.\nGAP.\n3.\nThird item.\n4.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "interleaved",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "bbeffadf4a0b852b551bdbb4ec6fc76d1e9b8bc5522e88bb4b11d7b9e9f4f90a",
+    "text": "1.\nFirst item.\n2.\nSecond item.\nGAP.\n3.\nThird item.\n4.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "override7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "06f2e8d2a21311727f9ed47601ad2f3320b32bc62d5a0f6cf8def8efb53681d4",
+    "text": "7.\nFirst item.\n8.\nSecond item.\nGAP.\n9.\nThird item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "override7-count0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "5fdd3d088c3498813bbc47fb3c98a4dcba26d3d48f74dd3b54314bbaf898dc01",
+    "text": "7.\nFirst item.\n8.\nSecond item.\nGAP.\n9.\nThird item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "override7-no-flag",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "d894974a6bc65496d1fec89dafabb04cfeea30e4b1d21956df7281a9f40e2a0c",
+    "text": "7.\nFirst item.\n8.\nSecond item.\nGAP.\n9.\nThird item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "override-second",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "5d798325fd3eb00d2184c80484bf5a7bc92870135e5208188e488962b05cd725",
+    "text": "1.\nFirst item.\n2.\nSecond item.\nGAP.\n3.\nThird item.\n4.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "docx",
+    "variant": "override-second-separate",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}{\\list\\listtemplateid2\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid2\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls2}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 GAP.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "91a901dc6791e76d0b0ec8af77e07c3d629729a6f282573ed9411d845449fb9b",
+    "text": "1.\nFirst item.\n2.\nSecond item.\nGAP.\n7.\nThird item.\n8.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "e3b2a58a497c03a29ca375b7fa8437ea979ca5e9940003c450427db44d9956bc",
+    "text": "First item.\nSecond item.\nGAP.\nThird item.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "resume",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "82b30bbfa864c218b9ea41af18a46a6535066c6f0f2e90f58a3ec81d793a73d3",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "two-definitions",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}{\\list\\listtemplateid2\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid2\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "2f43b20d1c98b9e7292e5d5e0c0e626d60b9744a663d633e8ef6f1e3df9b49a1",
+    "text": "1. First item.\n2. Second item.\nGAP.\n1. Third item.\n2. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "shared-definition",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "bfbdb40f372f8f3950ba5943e1be498bac1f46f0c49953ab34695c2fc7a86963",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "interleaved",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "1ba27363b90a72f56557991ab783ab84b099ac95c1e5156f655fbec4041e4de9",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "override7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "04e23a5d62692c18e26009e83fd15f362faa30dc212c12baf17afb7a96f8b79e",
+    "text": "7. First item.\n8. Second item.\nGAP.\n9. Third item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "override7-count0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "fb6f49474a869289c9d500dc005b54d622df7a86072e84fca101e2dc01284397",
+    "text": "7. First item.\n8. Second item.\nGAP.\n9. Third item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "override7-no-flag",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "ad1c107eef69143478cbf71d2d9d98ce79ce1bab5114efb09db37400a0d6efdb",
+    "text": "7. First item.\n8. Second item.\nGAP.\n9. Third item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "override-second",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "49547725f47357564388a725889caf15585b298635444d105adc6488c29bb34a",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "odt",
+    "variant": "override-second-separate",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}{\\list\\listtemplateid2\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid2\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "7b92ec9619ac40ce1c6811d02b32c0e2ea695b8cde3c9685f9725d5055ee1911",
+    "text": "1. First item.\n2. Second item.\nGAP.\n7. Third item.\n8. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "cd652553a3b6e5597e93cc5b34388d8a70f72468573fc1f0e96acfbbe7d9dc99",
+    "text": "First item.\nSecond item.\nGAP.\nThird item.\nFourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "resume",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "5176f0d5de999fa20d5582d8d740060711899896d94634c5b56ca72f80e18125",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "two-definitions",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}{\\list\\listtemplateid2\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid2\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "963325e88c809bb74274a90598855e215d11eb7f1617334198b967807df984fc",
+    "text": "1. First item.\n2. Second item.\nGAP.\n1. Third item.\n2. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "shared-definition",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "3e25efa3d307472b4b06e33e790b905001e5e412261656aa12fa2fa81c16db21",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "interleaved",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "fab4f79b6fafcfd7f293b9604916dec9eb56e928ecc50d232e77818a35b96849",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "override7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "537ba1a62b77356e379edf2db133b933508623916947e9db82d93502e53221e2",
+    "text": "7. First item.\n8. Second item.\nGAP.\n9. Third item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "override7-count0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "da44ab59ce8c98fc40e8211195cbf0c3b33f955c59d0eb5d6d18020480e3b8d2",
+    "text": "7. First item.\n8. Second item.\nGAP.\n9. Third item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "override7-no-flag",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\levelstartat7}\\ls1}{\\listoverride\\listid1\\listoverridecount0\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "244f6b69355ad3f983c30388cd291d85892491d78a556c3ab9b7da1dfdbab485",
+    "text": "7. First item.\n8. Second item.\nGAP.\n9. Third item.\n10. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "override-second",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid1\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "affea0e1a071d90c4304596fd0a71b2a2a260e2f1f625e0be91b376b31721803",
+    "text": "1. First item.\n2. Second item.\nGAP.\n3. Third item.\n4. Fourth item.\nAFTER.\n"
+  },
+  {
+    "target": "pdf",
+    "variant": "override-second-separate",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}{\\list\\listtemplateid2\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}{\\listoverride\\listid2\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat7}\\ls2}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-360\\li720\\tx720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 GAP.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Third item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls2\\ilvl0\\fi-360\\li720\\tx720 Fourth item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "fb35cc0350aa8ac6028ccece2bdec7f090d5bf19bbf4070033bd33987986beda",
+    "text": "1. First item.\n2. Second item.\nGAP.\n7. Third item.\n8. Fourth item.\nAFTER.\n"
+  }
+]

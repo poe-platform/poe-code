@@ -152,7 +152,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let resultChecked = false;
   // Definitions, overrides, counters and scoped selection live in caller storage.
   let listTableDepth = 0, overrideTableDepth = 0, listDepth = 0, overrideDepth = 0;
-  let listId = 0, listStart = 1, listFormat = 0, listLevels = 0, overrideId = 0;
+  let listId = 0, listStart = 1, listFormat = 0, listLevels = 0, overrideId = 0, overrideStart = 0;
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", levelTextOverflow = false, listBullet = 0;
@@ -209,15 +209,25 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     let label = "";
     if (!storyDepth && paragraphStart) {
       paragraphStart = false; paragraphList = undefined;
-      const id = listSelection && listLevel === 0 ? (yield {kind: "list-read", index: listSelection * 6 + 1}) ?? 0 : 0;
-      const storedStart = id ? (yield {kind: "list-read", index: id * 6}) ?? 0 : 0;
+      const id = listSelection && listLevel === 0 ? (yield {kind: "list-read", index: listSelection * 7 + 1}) ?? 0 : 0;
+      const storedStart = id ? (yield {kind: "list-read", index: id * 7}) ?? 0 : 0;
       if (storedStart) {
-        const start = storedStart - 1, number = (yield {kind: "list-read", index: id * 6 + 2}) ?? start;
+        let start = storedStart - 1;
+        const counter = yield {kind: "list-read", index: id * 7 + 2};
+        // The first used selection sets the definition's start; later aliases continue it.
+        if (counter === undefined) {
+          const override = (yield {kind: "list-read", index: listSelection * 7 + 6}) ?? 0;
+          if (override) {
+            start = override - 1;
+            yield {kind: "list-write", index: id * 7, value: override};
+          }
+        }
+        const number = counter ?? start;
         if (number > 2147483647) throw new RangeError("RTF list counter exceeds numbering range");
-        const format = (yield {kind: "list-read", index: id * 6 + 4}) ?? 0;
-        const bullet = format === 23 ? String.fromCodePoint((yield {kind: "list-read", index: id * 6 + 5})!) : undefined;
+        const format = (yield {kind: "list-read", index: id * 7 + 4}) ?? 0;
+        const bullet = format === 23 ? String.fromCodePoint((yield {kind: "list-read", index: id * 7 + 5})!) : undefined;
         paragraphList = {id, start, number, format, bullet};
-        yield {kind: "list-write", index: id * 6 + 2, value: number + 1};
+        yield {kind: "list-write", index: id * 7 + 2, value: number + 1};
         if (pdf || txt) label = `${txt ? "    " : ""}${bullet ?? `${formatDocxCounter(number, format === 1 ? "upperRoman" : format === 4 ? "lowerLetter" : "decimal")}.`}${txt ? " " : "\t"}`;
       }
     }
@@ -283,7 +293,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * 23 + 21, value: (lineMultiple ? 1 : 0) | (keepLines ? 2 : 0) | (keepNext ? 4 : 0) | (widowControl ? 8 : 0)};
       yield {kind: "group-write", index: depth * 23 + 19, value: highlight};
       yield {kind: "group-write", index: depth * 23 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
-      yield {kind: "list-write", index: depth * 6 + 3, value: listSelection * 16 + listLevel};
+      yield {kind: "list-write", index: depth * 7 + 3, value: listSelection * 16 + listLevel};
       depth++;
     } else if (byte === 125) {
       if (levelTextDepth && depth === levelTextDepth) {
@@ -292,18 +302,19 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         levelTextDepth = 0;
       }
       if (depth === listDepth) {
-        yield {kind: "list-write", index: listId * 6, value: listLevels === 1 && (listFormat === 0 || listFormat === 1 || listFormat === 4 || listFormat === 23 && listBullet > 31) ? listStart + 1 : 0};
-        yield {kind: "list-write", index: listId * 6 + 4, value: listFormat};
-        yield {kind: "list-write", index: listId * 6 + 5, value: listBullet};
+        yield {kind: "list-write", index: listId * 7, value: listLevels === 1 && (listFormat === 0 || listFormat === 1 || listFormat === 4 || listFormat === 23 && listBullet > 31) ? listStart + 1 : 0};
+        yield {kind: "list-write", index: listId * 7 + 4, value: listFormat};
+        yield {kind: "list-write", index: listId * 7 + 5, value: listBullet};
         listDepth = 0;
       }
       if (depth === overrideDepth) {
-        yield {kind: "list-write", index: overrideId * 6 + 1, value: listId};
+        yield {kind: "list-write", index: overrideId * 7 + 1, value: listId};
+        yield {kind: "list-write", index: overrideId * 7 + 6, value: overrideStart};
         overrideDepth = 0;
       }
       if (depth === listTableDepth) listTableDepth = 0;
       if (depth === overrideTableDepth) overrideTableDepth = 0;
-      const selection = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 6 + 3}) ?? 0;
+      const selection = (yield {kind: "list-read", index: Math.max(0, depth - 1) * 7 + 3}) ?? 0;
       listSelection = Math.floor(selection / 16); listLevel = selection % 16;
       if (commentDepth === depth) {
         if (commentDestination === "atndate") {
@@ -488,14 +499,17 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (word === "listtext") hidden = true;
         if (listTableDepth || overrideTableDepth) {
           if (word === "list" && listTableDepth) {listDepth = depth; listId = 0; listStart = 1; listFormat = 0; listLevels = 0; listBullet = 0;}
-          if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = 0;}
+          if (word === "listoverride" && overrideTableDepth) {overrideDepth = depth; listId = overrideId = overrideStart = 0;}
           if (word === "listlevel" && listDepth) listLevels++;
           if (word === "leveltext" && listDepth) {levelTextDepth = depth; levelText = ""; levelTextOverflow = false;}
           if (["listid", "levelstartat", "levelnfc", "ls"].includes(word)) {
             if (!hasParameter || !Number.isInteger(parameter) || Math.abs(parameter) > 2147483647 || word !== "listid" && parameter < 0)
               throw new RangeError("Invalid RTF list value");
             if (word === "listid") listId = Math.abs(parameter) * 2 + (parameter < 0 ? 1 : 2);
-            else if (word === "levelstartat") listStart = parameter;
+            else if (word === "levelstartat") {
+              if (overrideDepth) overrideStart = parameter + 1;
+              else listStart = parameter;
+            }
             else if (word === "levelnfc") listFormat = parameter;
             else overrideId = parameter;
           }

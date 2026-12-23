@@ -159,7 +159,6 @@
     "@poe-code/process-runner",
     "mcp-oauth-server",
     "tiny-http-mcp-server",
-    "tiny-mcp-client",
     "tiny-stdio-mcp-server",
     "auth-store",
     "jose",

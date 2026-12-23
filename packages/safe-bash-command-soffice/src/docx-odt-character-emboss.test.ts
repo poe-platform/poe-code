@@ -37,7 +37,17 @@ function inspect(output: Uint8Array) {
   return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), relief: attr(properties, "font-relief"), properties};
+    function relief(style: XmlElement | undefined): string | undefined {
+      if (!style) return undefined;
+      const own = style.children.find(node => node.localName === "text-properties");
+      const parent = attr(style, "parent-style-name");
+      return (own && attr(own, "font-relief")) ?? (parent ? relief(styles.find(node => attr(node, "name") === parent)) : undefined);
+    }
+    let resolved: string | undefined;
+    for (let ancestor: XmlElement | undefined = span; ancestor && resolved === undefined; ancestor = content.find(node => node.children.includes(ancestor!))) {
+      resolved = relief([...content, ...styles].find(node => node.localName === "style" && attr(node, "name") === attr(ancestor!, "style-name")));
+    }
+    return {text: text(span), relief: resolved === "none" ? undefined : resolved, properties};
   });
 }
 

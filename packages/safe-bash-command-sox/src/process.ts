@@ -62,6 +62,7 @@ export interface ProcessingOptions {
   guard?: boolean;
   norm?: number;
   repeatable?: boolean;
+  replayGain?: "off" | "track" | "album";
 }
 export function processAudio(
   inputs: Uint8Array[],
@@ -156,7 +157,21 @@ export function processAudio(
       memory.reserve(512);
       stderr += `Input ${index + 1}\nChannels       : ${pcm.channels.length}\nSample Rate    : ${pcm.sampleRate}\n\n`;
     }
-    const volume = inputOptions[index]?.volume ?? automaticVolume;
+    let volume = inputOptions[index]?.volume ?? automaticVolume;
+    if (options.replayGain === "track" || options.replayGain === "album") {
+      let track: number | undefined, album: number | undefined;
+      for (const [key, value] of Object.entries(input.tags)) {
+        charge(key.length + value.length);
+        const name = key.toLowerCase();
+        if (name !== "replaygain_track_gain" && name !== "replaygain_album_gain") continue;
+        const gain = Number.parseFloat(value);
+        if (!Number.isFinite(gain)) continue;
+        if (name === "replaygain_track_gain") track = gain;
+        else album = gain;
+      }
+      const gain = options.replayGain === "album" ? album ?? track : track ?? album;
+      volume *= 10 ** ((gain ?? 0) / 20);
+    }
     if (volume !== 1) {
       inputPrecision = 32;
       charge(pcm.channels[0]!.length * pcm.channels.length);
@@ -245,7 +260,7 @@ export function processAudio(
     ((output.type ?? "wav") !== "wav" || firstInput?.format === "wav")
     ? firstInput?.tags ?? {}
     : {};
-  // ReplayGain comments are not RIFF INFO fields; off mode preserves sample levels.
+  // ReplayGain comments are not RIFF INFO fields.
   if (wav) for (const key of Object.keys(tags)) {
     charge(key.length);
     if (key.toLowerCase().startsWith("replaygain_")) delete tags[key];

@@ -454,8 +454,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           if (option === "--replay-gain") {
             const mode = separator < 0 ? args[++index] : arg.slice(separator + 1);
-            if (mode !== "off") throw new Error("--replay-gain supports only off");
-            continue; // Audio processing does not apply replay gain metadata.
+            if (mode !== "off" && mode !== "track" && mode !== "album")
+              throw new Error("--replay-gain supports only off, track or album");
+            processing.replayGain = mode;
+            continue;
           }
           if (option === "--comment" || option === "--add-comment") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);

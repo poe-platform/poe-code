@@ -8,7 +8,7 @@ Prepare an audio recording for the next audio step. `sox` can trim an excerpt, r
 
 `sox --plot off in.wav out.wav` processes audio normally without emitting a plotting script. `--plot=off` also works; other plot modes are unsupported.
 
-`sox --replay-gain off in.wav out.wav` disables replay gain adjustment, preserving sample levels even when the input has replay gain tags. `--replay-gain=off` also works; track and album gain modes are unsupported.
+`sox --replay-gain track in.flac -b 16 out.wav` applies each input's track gain before combining inputs and quantizing output. `--replay-gain album` selects album gain instead. Either mode falls back to the other gain tag when its preferred tag is absent and preserves levels when neither tag exists. The equals spellings (`--replay-gain=track` and `--replay-gain=album`) also work. Omitting the option or using `--replay-gain off` (also `--replay-gain=off`) preserves sample levels.
 
 `--buffer BYTES` and `--input-buffer BYTES` accept integer sizes greater than 16 within the configured byte limits. The input-specific size overrides `--buffer` for input in either order. These compatibility hints keep whole-file processing and existing audio limits; they do not promise native streaming performance.
 

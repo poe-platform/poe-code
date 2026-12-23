@@ -81,11 +81,11 @@ it("ignores replay gain tags in off mode", async () => {
 });
 
 it.each([
-  ["--replay-gain"], ["--replay-gain="], ["--replay-gain", "track"],
-  ["--replay-gain", "album"], ["--replay-gain=invalid"]
+  ["--replay-gain"], ["--replay-gain="],
+  ["--replay-gain", "invalid"], ["--replay-gain=invalid"]
 ])("rejects missing or unsupported mode %j", async (...options) => {
   const { fs, context, command, stderr } = await fixture();
   expect(await command.execute({ ...context, args: options })).toEqual({ exitCode: 1 });
-  expect(Buffer.concat(stderr).toString()).toContain("--replay-gain supports only off");
+  expect(Buffer.concat(stderr).toString()).toContain("--replay-gain supports only off, track or album");
   await expect(readFuseFile(fs, "/out.wav")).rejects.toMatchObject({ code: "ENOENT" });
 });

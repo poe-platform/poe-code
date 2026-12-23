@@ -1,0 +1,1835 @@
+[
+  {
+    "file": "odt-relative-tabs-arial-direct-left-left-absent.odt",
+    "sha256": "62eb620ed4ef659b6c2d1ccc9173042f99bb3431d22a338a17696c5402576172",
+    "setting": "absent",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        330.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        90.0999984741211,
+        330.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          5520,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-left-left-true.odt",
+    "sha256": "b654939fa0abf0272e4c604ee57fdf40857b56c4d54e01a422957623f9c0f41a",
+    "setting": "true",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        330.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        90.0999984741211,
+        330.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          5520,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-left-left-false.odt",
+    "sha256": "ba5d772b05f597f5a49a7751b95bbe3451625b58814dfbec426d4f74be677772",
+    "setting": "false",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        294.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        90.0999984741211,
+        294.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-right-first-absent.odt",
+    "sha256": "ac5924100ecbaa39e9538fbae9beab156727adce8cfec1149ff34d9a108255fb",
+    "setting": "absent",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        108.0999984741211,
+        285.04998779296875
+      ],
+      [
+        54.099998474121094,
+        259.04998779296875
+      ],
+      [
+        108.0999984741211,
+        275.04998779296875
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          5520,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-right-first-true.odt",
+    "sha256": "7bffdc10ab1f1eb70dbc2f2d8a6d06eeadfc4c63763c7b8931b402d99dc92178",
+    "setting": "true",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        108.0999984741211,
+        285.04998779296875
+      ],
+      [
+        54.099998474121094,
+        259.04998779296875
+      ],
+      [
+        108.0999984741211,
+        275.04998779296875
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          5520,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-right-first-false.odt",
+    "sha256": "35ddad8c3bbdcc08cc0d62a2121ee57cd9ca6cfd56c02b3d6570ac6a811e714c",
+    "setting": "false",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        108.0999984741211,
+        249.0500030517578
+      ],
+      [
+        54.099998474121094,
+        259.04998779296875
+      ],
+      [
+        108.0999984741211,
+        239.0500030517578
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-center-hanging-absent.odt",
+    "sha256": "b73097136bbe77b312968d7a74ce2d28af293cc6fe5dbda8dc33bc8a2c8fa8a8",
+    "setting": "absent",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        307.6000061035156
+      ],
+      [
+        54.099998474121094,
+        276.6000061035156
+      ],
+      [
+        72.0999984741211,
+        302.6000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "center"
+        ]
+      ],
+      [
+        [
+          4800,
+          "center"
+        ]
+      ],
+      [
+        [
+          5520,
+          "center"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-center-hanging-true.odt",
+    "sha256": "e520bf9f8c96409379d6047e00c8585de914c8a5b6a261b7b171e8257e461657",
+    "setting": "true",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        307.6000061035156
+      ],
+      [
+        54.099998474121094,
+        276.6000061035156
+      ],
+      [
+        72.0999984741211,
+        302.6000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "center"
+        ]
+      ],
+      [
+        [
+          4800,
+          "center"
+        ]
+      ],
+      [
+        [
+          5520,
+          "center"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-arial-direct-center-hanging-false.odt",
+    "sha256": "9a3c7d00ea8d1c5e3a191c604568dcc9a5c003a7f996207a0fe6988b503db074",
+    "setting": "false",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        271.6000061035156
+      ],
+      [
+        54.099998474121094,
+        276.6000061035156
+      ],
+      [
+        72.0999984741211,
+        266.6000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "center"
+        ]
+      ],
+      [
+        [
+          4800,
+          "center"
+        ]
+      ],
+      [
+        [
+          4800,
+          "center"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-courier-direct-left-left-absent.odt",
+    "sha256": "ed386b7320fa4b2d182eaf3fde211137ce43d2216fab08d665b8edbf296b7abd",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        330.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        90.0999984741211,
+        330.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          5520,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-courier-direct-left-left-true.odt",
+    "sha256": "19580f40fe007c04195652f4e8fe0cbcb22628e901944078e97b541d1e334de6",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        330.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        90.0999984741211,
+        330.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          5520,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-courier-direct-left-left-false.odt",
+    "sha256": "c10d767eb7cc0f110e9da2961b1a9175b1ad757c242759c19b8f61fb4d73703c",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        294.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        90.0999984741211,
+        294.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-times-direct-right-left-absent.odt",
+    "sha256": "785459f2d6d9d71596617a8a467779fdd75990ee134b5787cb59cd7a8a1e9552",
+    "setting": "absent",
+    "font": "Times New Roman",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        289.6000061035156
+      ],
+      [
+        54.099998474121094,
+        262.6000061035156
+      ],
+      [
+        90.0999984741211,
+        280.6000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          5520,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-times-direct-right-left-true.odt",
+    "sha256": "e72ba95542061b661c751fffe3f2e0ca930ed83d543849c0e7b1c4684c45f4e3",
+    "setting": "true",
+    "font": "Times New Roman",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        289.6000061035156
+      ],
+      [
+        54.099998474121094,
+        262.6000061035156
+      ],
+      [
+        90.0999984741211,
+        280.6000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          5520,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-times-direct-right-left-false.odt",
+    "sha256": "9a9b9d50a696c5db8e76ae284740947c0310570b202a8b0f5ce3f8fdc22d9792",
+    "setting": "false",
+    "font": "Times New Roman",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        90.0999984741211,
+        253.60000610351562
+      ],
+      [
+        54.099998474121094,
+        262.6000061035156
+      ],
+      [
+        90.0999984741211,
+        244.60000610351562
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-clean-inherited-arial-inherited-char-hanging-absent.odt",
+    "sha256": "6293bb33269910fb236343124a3ccc05bf0bc361fd2ab134f6aadf806902023a",
+    "setting": "absent",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        310.1000061035156
+      ],
+      [
+        54.099998474121094,
+        284.1000061035156
+      ],
+      [
+        72.0999984741211,
+        300.04998779296875
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "decimal"
+        ]
+      ],
+      [
+        [
+          4800,
+          "decimal"
+        ]
+      ],
+      [
+        [
+          5520,
+          "decimal"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-clean-inherited-arial-inherited-char-hanging-true.odt",
+    "sha256": "bbad4fb676e16afffa18ebbd965d1127812b35ca4de7edb5f3e7601582353958",
+    "setting": "true",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        310.1000061035156
+      ],
+      [
+        54.099998474121094,
+        284.1000061035156
+      ],
+      [
+        72.0999984741211,
+        300.04998779296875
+      ]
+    ],
+    "stops": [
+      [
+        [
+          5520,
+          "decimal"
+        ]
+      ],
+      [
+        [
+          4800,
+          "decimal"
+        ]
+      ],
+      [
+        [
+          5520,
+          "decimal"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-clean-inherited-arial-inherited-char-hanging-false.odt",
+    "sha256": "ec87e194fe71457c05ea37b0d4c9233f83ef3c044024b0a7b7bac31c5fb97dec",
+    "setting": "false",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        274.1000061035156
+      ],
+      [
+        54.099998474121094,
+        284.1000061035156
+      ],
+      [
+        72.0999984741211,
+        264.04998779296875
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "decimal"
+        ]
+      ],
+      [
+        [
+          4800,
+          "decimal"
+        ]
+      ],
+      [
+        [
+          4800,
+          "decimal"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-negative-arial-direct-left-left-absent.odt",
+    "sha256": "51b8da4df65a93d5a2376f9153dbc54002396af9b75782aa21706a00f7bd55e4",
+    "setting": "absent",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        276.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        36.099998474121094,
+        276.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4440,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4440,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-negative-arial-direct-left-left-true.odt",
+    "sha256": "223eb375bdd78d008ab22bc192d2a8940b911a96b5c033d94a8ea2f8cf28684a",
+    "setting": "true",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        276.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        36.099998474121094,
+        276.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4440,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4440,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-negative-arial-direct-left-left-false.odt",
+    "sha256": "efb1b6a155db76d77e251f6f8aca68920694ed99679dddb350c6169fd8b68a53",
+    "setting": "false",
+    "font": "Arial",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        294.1000061035156
+      ],
+      [
+        54.099998474121094,
+        294.1000061035156
+      ],
+      [
+        36.099998474121094,
+        294.1000061035156
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ],
+      [
+        [
+          4800,
+          "left"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-negative-courier-direct-right-left-absent.odt",
+    "sha256": "de292c65245e690ed2ff0098ea532c5e61b6a2c99b28f32d27ce93de9ebdf5ed",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        222.10000610351562
+      ],
+      [
+        54.099998474121094,
+        250.89999389648438
+      ],
+      [
+        36.099998474121094,
+        211.3000030517578
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4440,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4440,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-negative-courier-direct-right-left-true.odt",
+    "sha256": "2ad85623332c521a2e8693df76905e7d346e98fe750d04598239adc4d29b9ae0",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        222.10000610351562
+      ],
+      [
+        54.099998474121094,
+        250.89999389648438
+      ],
+      [
+        36.099998474121094,
+        211.3000030517578
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4440,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4440,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-tabs-negative-courier-direct-right-left-false.odt",
+    "sha256": "d8d5df9e5169e11773a0e29aa3e1f4a01dc41342f8d5ad56d26ff6ff545625bc",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "First",
+      "Reset",
+      "Again"
+    ],
+    "values": [
+      "12.34",
+      "5.67",
+      "890.12"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        240.10000610351562
+      ],
+      [
+        54.099998474121094,
+        250.89999389648438
+      ],
+      [
+        36.099998474121094,
+        229.3000030517578
+      ]
+    ],
+    "stops": [
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ],
+      [
+        [
+          4800,
+          "right"
+        ]
+      ]
+    ],
+    "interval": 1134
+  },
+  {
+    "file": "odt-relative-default-tabs-18-36-absent.odt",
+    "sha256": "81bb4e528f76deeaee1e645707532858aae50d0b66658edd3592578461cd4f3d",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        108.0999984741211
+      ],
+      [
+        54.099998474121094,
+        90.0999984741211
+      ],
+      [
+        72.0999984741211,
+        108.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 720
+  },
+  {
+    "file": "odt-relative-default-tabs-18-48-absent.odt",
+    "sha256": "379d8c925c6fffc7d1685488288336432d27010ed18f269d1bba3df07e2f3b18",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        120.0999984741211
+      ],
+      [
+        54.099998474121094,
+        102.0999984741211
+      ],
+      [
+        72.0999984741211,
+        120.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 960
+  },
+  {
+    "file": "odt-relative-default-tabs-18-72-absent.odt",
+    "sha256": "757ddf982c3cf96b0c0a05bcb4f2ea745b3b9c2ea3837e6263a8587a1eb30bef",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        144.10000610351562
+      ],
+      [
+        54.099998474121094,
+        126.0999984741211
+      ],
+      [
+        72.0999984741211,
+        144.10000610351562
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 1440
+  },
+  {
+    "file": "odt-relative-default-tabs--18-36-absent.odt",
+    "sha256": "c461e440756ab94cab23ef8eeab1a46a64ba244bc096522dcb9977784ad503ad",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        72.0999984741211
+      ],
+      [
+        54.099998474121094,
+        90.0999984741211
+      ],
+      [
+        36.099998474121094,
+        72.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 720
+  },
+  {
+    "file": "odt-relative-default-tabs--18-48-absent.odt",
+    "sha256": "ec795945e1dfd253d9592ed0c1508790f9d4293a5817270f1a4e1d9568082ad5",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        84.0999984741211
+      ],
+      [
+        54.099998474121094,
+        102.0999984741211
+      ],
+      [
+        36.099998474121094,
+        84.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 960
+  },
+  {
+    "file": "odt-relative-default-tabs--18-72-absent.odt",
+    "sha256": "5a5469294ee209fb3ea2fb01729b5bba9c18821fe1aa8562816f63ac7e99501a",
+    "setting": "absent",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        108.0999984741211
+      ],
+      [
+        54.099998474121094,
+        126.0999984741211
+      ],
+      [
+        36.099998474121094,
+        108.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 1440
+  },
+  {
+    "file": "odt-relative-default-tabs-18-36-true.odt",
+    "sha256": "50061f7abfda12837b4c3b9b19747534d634e7e41e1e84c4711a12fe2e936958",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        108.0999984741211
+      ],
+      [
+        54.099998474121094,
+        90.0999984741211
+      ],
+      [
+        72.0999984741211,
+        108.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 720
+  },
+  {
+    "file": "odt-relative-default-tabs-18-48-true.odt",
+    "sha256": "8099c210d37972f745623d14c56fca964d518897d978b3f56af2e801f9da78d3",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        120.0999984741211
+      ],
+      [
+        54.099998474121094,
+        102.0999984741211
+      ],
+      [
+        72.0999984741211,
+        120.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 960
+  },
+  {
+    "file": "odt-relative-default-tabs-18-72-true.odt",
+    "sha256": "9963eae4fc052c02f49144b8c76b376e69e6d0495b68d92d59a4a074f58b313f",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        144.10000610351562
+      ],
+      [
+        54.099998474121094,
+        126.0999984741211
+      ],
+      [
+        72.0999984741211,
+        144.10000610351562
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 1440
+  },
+  {
+    "file": "odt-relative-default-tabs--18-36-true.odt",
+    "sha256": "90b760d199d933bdb1e3c6b7e8c14a1fcc23ed44a0eb47618881a92e0df6acaa",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        72.0999984741211
+      ],
+      [
+        54.099998474121094,
+        90.0999984741211
+      ],
+      [
+        36.099998474121094,
+        72.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 720
+  },
+  {
+    "file": "odt-relative-default-tabs--18-48-true.odt",
+    "sha256": "0542349416c6de93bc212944fd2332ba16f7d6288905351a576536514c66c7c6",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        84.0999984741211
+      ],
+      [
+        54.099998474121094,
+        102.0999984741211
+      ],
+      [
+        36.099998474121094,
+        84.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 960
+  },
+  {
+    "file": "odt-relative-default-tabs--18-72-true.odt",
+    "sha256": "7de2985039296fd9d299f8ce32b1cf247acf8e3c687cad55ccd026fd58def268",
+    "setting": "true",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        36.099998474121094,
+        108.0999984741211
+      ],
+      [
+        54.099998474121094,
+        126.0999984741211
+      ],
+      [
+        36.099998474121094,
+        108.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 1440
+  },
+  {
+    "file": "odt-relative-default-tabs-18-36-false.odt",
+    "sha256": "633681d60b9261edb74a675a3d31201417379fd9bcfeac41ae9b7224f3a8c169",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        90.0999984741211
+      ],
+      [
+        54.099998474121094,
+        90.0999984741211
+      ],
+      [
+        72.0999984741211,
+        90.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 720
+  },
+  {
+    "file": "odt-relative-default-tabs-18-48-false.odt",
+    "sha256": "c9296b35577b805b841fa5fa2b669b0d13fda8a16b436b3f91e330df6d7b9857",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        102.0999984741211
+      ],
+      [
+        54.099998474121094,
+        102.0999984741211
+      ],
+      [
+        72.0999984741211,
+        102.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 960
+  },
+  {
+    "file": "odt-relative-default-tabs-18-72-false.odt",
+    "sha256": "e8b6b128006101fec3719f94092dda9094755cc2ba7d4875076da854b910f660",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": [
+      [
+        72.0999984741211,
+        126.0999984741211
+      ],
+      [
+        54.099998474121094,
+        126.0999984741211
+      ],
+      [
+        72.0999984741211,
+        126.0999984741211
+      ]
+    ],
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 1440
+  },
+  {
+    "file": "odt-relative-default-tabs--18-36-false.odt",
+    "sha256": "a081dd8c7cac63769496c7be933e7f11bedc01c09d03eb79e1d635e00e3d1014",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": null,
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 720
+  },
+  {
+    "file": "odt-relative-default-tabs--18-48-false.odt",
+    "sha256": "9050f82d0a93b3ee9915a17b443fdd8f59c8b70ebd2ca7696e254a7aaae324ea",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": null,
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 960
+  },
+  {
+    "file": "odt-relative-default-tabs--18-72-false.odt",
+    "sha256": "26c3bbc605122362c698528b2df5a5efde03851d2d468f3a253315aa631296ab",
+    "setting": "false",
+    "font": "Courier New",
+    "labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      "1",
+      "2",
+      "3"
+    ],
+    "pdf": null,
+    "stops": [
+      [],
+      [],
+      []
+    ],
+    "interval": 1440
+  }
+]

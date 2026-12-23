@@ -9,7 +9,7 @@ import { retainOdtSpacing, odtExportLineSpacing } from "./retained-odt-spacing.j
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
 /** Keep resolved paragraph properties indexed by token offset in caller storage. */
-export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal) {
+export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, tabsRelativeToIndent = true) {
   const content = new OfficeXml(xml, storage, signal), definitions = styles ? new OfficeXml(styles, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
@@ -52,7 +52,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     await textAlignment.set(BigInt(paragraph.name.start), vertical);
     await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : value === "both" ? 3n : value === "distribute" ? 4n : 0n);
     await breaks.set(BigInt(paragraph.name.start), (breakBefore ? 1n : 0n) | (breakAfter ? 2n : 0n));
-    const stops = await tabs.stops(paragraph);
+    const stops = await tabs.stops(paragraph, undefined, false, tabsRelativeToIndent ? indent.left : 0);
     if (stops.length) {
       const bytes = new TextEncoder().encode(`<w:tabs>${stops.map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("")}</w:tabs>`);
       await tabPositions.set(BigInt(paragraph.name.start), BigInt(await storage.append(bytes)));

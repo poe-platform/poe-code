@@ -67,7 +67,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
   }
   // ODF's unauthored Writer default is 2 cm, in the same integer-twip units.
   const defaultDistance = defaults.distance ?? Math.round(144 / 2.54 * 20) / 20;
-  return {defaultDistance, authoredDefaultDistance: defaults.distance, stops: async (paragraph: OfficeElement, width?: number, authoredOnly = false): Promise<DocxTabStop[]> => {
+  return {defaultDistance, authoredDefaultDistance: defaults.distance, stops: async (paragraph: OfficeElement, width?: number, authoredOnly = false, origin = 0): Promise<DocxTabStop[]> => {
     let name = await key(content, paragraph, "style-name"), result: typeof defaults = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -90,17 +90,19 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     // and lets its importer supply the default grid.
     if (authoredOnly) return result.stops ?? [];
     result = {...defaults, ...result};
-    const distance = result.distance ?? defaultDistance, stops = [...result.stops ?? []];
+    // Resolve both explicit stops and the default grid from the signed text
+    // margin once. First-line indentation never changes this origin.
+    const distance = result.distance ?? defaultDistance, stops = (result.stops ?? []).map(stop => ({...stop, position: stop.position + origin}));
     if (width === undefined) return stops;
     // Writer's default grid includes the text origin when the cursor is before
     // it. Authored stops take precedence; zero is only a default-grid stop.
-    if (!stops.length) stops.push({position: 0, alignment: "left"});
-    const last = Math.max(0, ...stops.map(stop => stop.position));
-    for (let position = (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {
+    if (!stops.length) stops.push({position: origin, alignment: "left"});
+    const last = Math.max(0, ...stops.map(stop => stop.position - origin));
+    for (let position = origin + (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {
       if (stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
       // With no authored list Writer stores the first default stop. Subsequent
       // grid positions (or every position after an authored list) are fallback.
-      stops.push({position, alignment: "left", ...(result.stops?.length || position > distance + 0.001 ? {automaticInterval: distance} : {})});
+      stops.push({position, alignment: "left", ...(result.stops?.length || position > origin + distance + 0.001 ? {automaticInterval: distance} : {})});
     }
     // A final stop clips tabs at the text area's edge instead of using Word's grid.
     stops.push({position: width, alignment: "left"});

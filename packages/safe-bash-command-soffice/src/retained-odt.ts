@@ -61,7 +61,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         signal.throwIfAborted();
         if (entry.name === "content.xml" || options.plainText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
-      if (options.blocks && entry.name === "settings.xml") settings = {position, size};
+      if ((options.blocks || options.docx) && entry.name === "settings.xml") settings = {position, size};
       if ((options.blocks || options.docx) && entry.name === "meta.xml") metadata = { position, size };
       if (entry.name === "content.xml") content = { position, size };
       if ((options.plainText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
@@ -84,10 +84,11 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const result = await retainOdtHtml(xml, storage, signal, options.htmlTitle);
       if (result) {failed = false; return result;}
     }
-    if (options.blocks) {
+    let tabsRelativeToIndent = true;
+    if (options.blocks || options.docx) {
       // New documents keep the Writer default. Importing configuration settings
       // resets an omitted property to false, independently of page/font defaults.
-      options.blocks.propLineSpacingShrinksFirstLine = true;
+      if (options.blocks) options.blocks.propLineSpacingShrinksFirstLine = true;
       if (settings) {
         const settingsXml = await open(settings);
         try {
@@ -102,26 +103,32 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
           };
           for await (const set of configuration.elements(0, configuration.count, ["config-item-set"], true)) {
             if (await attribute(set, "name") !== "ooo:configuration-settings") continue;
-            options.blocks.propLineSpacingShrinksFirstLine = false;
-            options.blocks.addExternalLeading = false;
+            if (options.blocks) {
+              options.blocks.propLineSpacingShrinksFirstLine = false;
+              options.blocks.addExternalLeading = false;
+            }
             // xmlimp.cxx enables this legacy override only for imported settings.
             let forceZeroExternalLeading = true;
             for await (const item of configuration.elements(set.open + 1, set.end, ["config-item"], true)) {
               const name = await attribute(item, "name");
-              if (name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" && name !== "UnxForceZeroExtLeading" && name !== "IgnoreTabsAndBlanksForLineCalculation" && name !== "AlignTabStopPosition" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
+              if (name !== "TabsRelativeToIndent" && name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" && name !== "UnxForceZeroExtLeading" && name !== "IgnoreTabsAndBlanksForLineCalculation" && name !== "AlignTabStopPosition" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
               let value = "";
               for await (const bytes of settingsXml.value(item.body, true)) value += new TextDecoder().decode(bytes);
-              if (name === "AddExternalLeading") options.blocks.addExternalLeading = value.trim() !== "false" && value.trim() !== "0";
+              if (name === "TabsRelativeToIndent") tabsRelativeToIndent = value.trim() !== "false" && value.trim() !== "0";
+              else if (!options.blocks) continue;
+              else if (name === "AddExternalLeading") options.blocks.addExternalLeading = value.trim() !== "false" && value.trim() !== "0";
               else if (name === "UnxForceZeroExtLeading") forceZeroExternalLeading = value.trim() === "true" || value.trim() === "1";
               else if (name === "IgnoreTabsAndBlanksForLineCalculation") options.blocks.ignoreTabsAndBlanksForLineCalculation = value.trim() === "true" || value.trim() === "1";
               else if (name === "AlignTabStopPosition") options.blocks.alignTabStopPosition = value.trim() !== "false" && value.trim() !== "0";
               else options.blocks.propLineSpacingShrinksFirstLine = value.trim() === "true" || value.trim() === "1";
             }
             // Select the existing physical metric once, regardless of item order.
-            options.blocks.addExternalLeading = options.blocks.addExternalLeading !== false && !forceZeroExternalLeading;
+            if (options.blocks) options.blocks.addExternalLeading = options.blocks.addExternalLeading !== false && !forceZeroExternalLeading;
           }
         } finally { await settingsXml.close(); }
       }
+    }
+    if (options.blocks) {
       if (metadata) {
         options.blocks.documentKeywords = await retainDocumentProperty(storage, metadata, context, "keyword", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0", ", ");
         options.blocks.documentRevision = await retainDocumentProperty(storage, metadata, context, "editing-cycles", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
@@ -137,7 +144,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks, resources);
         options.blocks.pageNumberFormat = options.blocks.pageSize.pageNumberFormat;
         const sections = await retainOdtSectionColumns(xml, styleXml, storage, context, options.blocks);
-        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions, sections, options.inputPath);
+        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions, sections, options.inputPath, tabsRelativeToIndent);
       } finally { await styleXml?.close(); }
       failed = false;
       return {position: storage.allocate(0), size: 0};
@@ -203,7 +210,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         options.docx.textFrames = await retainOdtDocxTextFrames(xml, styleXml, storage, signal, options.docx);
         options.docx.imageProperties = await retainOdtImageProperties(xml, styleXml, storage, signal);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
-        paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
+        paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal, tabsRelativeToIndent);
         options.docx.documentSettings = await retainOdtDocxSettings(xml, storage, context, `${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/>`, options.docx.userVariables);
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         fixedTimes = await retainOdtDateFields(xml, styleXml, storage, signal, "time", undefined);

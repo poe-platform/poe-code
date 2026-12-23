@@ -1,0 +1,43 @@
+{
+  "reference": "SoX 14.4.2 recorded decoded RGB; rising-envelope 1kHz + 1.5kHz PCM16 at 8kHz",
+  "cases": [
+    {
+      "frames": 128,
+      "inputPcmSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "differentPixels": 5911,
+      "outputs": [
+        {
+          "width": 100,
+          "height": 65,
+          "pixelSha256": "0c47140fd9d8d7c08d3a4cf935cfe278f4c298d1effefc9514eea3e620eee262",
+          "uniqueColors": 213
+        },
+        {
+          "width": 100,
+          "height": 65,
+          "pixelSha256": "ed9baabc8f2a519648fe8e2971a914b34d79e71dfa1c9139e8ebbedfbdfc0aab",
+          "uniqueColors": 213
+        }
+      ]
+    },
+    {
+      "frames": 800,
+      "inputPcmSha256": "4ea12cced3bf29371c28ec2adab95faded60ba2ec603ef7a81f2c0da9a3f8d1e",
+      "differentPixels": 5723,
+      "outputs": [
+        {
+          "width": 100,
+          "height": 65,
+          "pixelSha256": "0563caef3c81ff1ab6a1d7c83de2d7d5a9f6376a5b9087d201edfe286e0c0914",
+          "uniqueColors": 214
+        },
+        {
+          "width": 100,
+          "height": 65,
+          "pixelSha256": "0b872f62c171e85033a2baae542ae14f1968b2bff966620804d0fc44acb3d108",
+          "uniqueColors": 214
+        }
+      ]
+    }
+  ]
+}

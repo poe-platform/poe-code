@@ -21,7 +21,7 @@ export function spectrogram(
   let adjustment = 0;
   let maximum = 0;
   let slack = false;
-  let start = 0;
+  let start = 0, permutation = 0;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
@@ -29,7 +29,11 @@ export function spectrogram(
     else if (option === "-l") light = true;
     else if (option === "-h") highColour = true;
     else if (option === "-s") slack = true;
-    else if (option === "-S") {
+    else if (option === "-p") {
+      const value = numeric(args[++index], "spectrogram -p");
+      if (!Number.isInteger(value) || value < 1 || value > 6) throw new Error("Invalid spectrogram -p");
+      permutation = value - 1;
+    } else if (option === "-S") {
       const position = seconds(args[++index], pcm.sampleRate) * pcm.sampleRate;
       start = Math.round(position);
       if (position < 0 || !Number.isSafeInteger(start)) throw new Error("Invalid spectrogram start");
@@ -200,7 +204,11 @@ export function spectrogram(
           green = x < .60 ? 0 : x < .91 ? Math.sin((x - .60) / .31 * Math.PI / 2) : 1;
           blue = x < .60 ? .5 * Math.sin(x / .60 * Math.PI) : x < .78 ? 0 : (x - .78) / .22;
         }
-        output.set([Math.round(255 * red), Math.round(255 * green), Math.round(255 * blue)], start + 12 + (light ? 250 - i : i) * 3);
+        const colors = [red, green, blue];
+        const at = start + 12 + (light ? 250 - i : i) * 3;
+        output[at] = Math.round(255 * colors[permutation % 3]!);
+        output[at + 1] = Math.round(255 * colors[(1 + permutation + permutation % 2) % 3]!);
+        output[at + 2] = Math.round(255 * colors[(2 + permutation - permutation % 2) % 3]!);
       }
     });
     chunk("IDAT", deflateBytes, (start) => {

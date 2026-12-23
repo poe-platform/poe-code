@@ -19,7 +19,7 @@ const outputHashes: Record<string, string> = {
   "0:a,0:t:99?": "abb19b82626f84d4c96a2ee56cb6a579220208d4905629fb80bd41c1c6520cf9",
   "0,-0:t": "839917872aaa44ed72b8bc9cbb8bfe91d0d8c430217f15e997a5b3fff443f043",
   "0:a": "abb19b82626f84d4c96a2ee56cb6a579220208d4905629fb80bd41c1c6520cf9",
-  "": "6d14aadaa130ff6fde499c0460883d889d0e1a3ae7136eec08cc6f4d9de355c1"
+  "": "9398dee433c91b1146a3b7ed0fffbc8e39fbcdf2b0bc983f4d5fe185d4549431"
 };
 
 for (const [maps, count, tracks] of [
@@ -31,7 +31,7 @@ for (const [maps, count, tracks] of [
   [[`0:${source.tracks.length}`], 1, 0],
   [["0", "-0:t"], 0, source.tracks.length],
   [["0:a"], 0, 2],
-  [[], 0, 3],
+  [[], 0, 2],
 ] as const) {
   it(`copies mapped Matroska attachments: ${maps.join(",") || "automatic"}`, async () => {
     const volume = Volume.fromJSON({});
@@ -49,6 +49,7 @@ for (const [maps, count, tracks] of [
     const output = volume.readFileSync("/out.mkv") as Buffer;
     const actual = parseMkv(output);
     assert.equal(actual.tracks.length, tracks);
+    if (!maps.length) assert.deepEqual(actual.tracks.map(track => track.type), ["audio", "subtitle"]);
     assert.equal(actual.attachments.length, count);
     if (count) {
       assert.deepEqual(actual.attachments[0]!.tags, attachment.tags);

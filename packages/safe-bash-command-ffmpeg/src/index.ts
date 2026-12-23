@@ -10030,6 +10030,15 @@ function sliceInputMedia(doc: MediaDocument, options: SliceMediaOptions & { accu
     track.type === "subtitle" && !copySubtitles
       ? { ...options, endSeconds: undefined, durationSeconds: undefined }
       : options).tracks[0]!).map(track => {
+        // Decoded video slicing rebases its frames; -copyts retains the seek clock.
+        if (track.decodedVideoFrames && options.resetTimestamps === false) {
+          const start = Math.round(Math.max(0, options.startSeconds ?? 0) * track.timescale);
+          return { ...track, duration: track.duration + start,
+            decodedVideoFrames: track.decodedVideoFrames.map(frame => {
+              options.budget?.checkCpu();
+              return { ...frame, ptsSeconds: frame.ptsSeconds + start / track.timescale };
+            }) };
+        }
         if (track.type === "video" && options.accurateSeek === false && options.startSeconds !== undefined && track.editList?.length) {
           // Input seeking already retained the preceding GOP. Expose its decoded
           // preroll at negative timestamps instead of hiding it behind the edit.
@@ -10571,7 +10580,7 @@ function parseTimestampScale(option: string, value: string | undefined): [string
 
 function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker): number | undefined {
   // Synchronization uses the demuxer origin, independently of the output container.
-  if (!["mp4", "mov", "matroska", "webm", "mpeg"].includes(doc.containerFormat)) return undefined;
+  if (!["mp4", "mov", "matroska", "webm", "mpeg", "nut"].includes(doc.containerFormat)) return undefined;
   let start = Infinity;
   for (const track of doc.tracks) {
     budget.checkCpu();
@@ -11915,7 +11924,8 @@ export function evalSyncFfmpeg(
       doc = copyMp4PacketTiming(doc, { audio: audioCodec, video: videoCodec }, budget);
       const sourceStart = inputStartTime(doc, budget);
       inputStarts.push(sourceStart);
-      if ((videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
+      // NUT seeks use a relative clock; restore its origin after seeking for -copyts.
+      if (doc.containerFormat === "nut" || (videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
       doc = applyInputDisplayTransforms(doc, inp.displayTransforms);
       if (inp.autorotate && videoCodec !== "copy" && doc.tracks.some(track => inputDisplayFilter(track))) return undefined;
       if (subtitleCodec !== "copy") validateSubtitleDecoder(doc, inp.subtitleDecoder);
@@ -11948,7 +11958,8 @@ export function evalSyncFfmpeg(
       if (subtitleCodec !== "copy") doc = validateSubtitleText(doc, false, inp.subtitleCharencModes);
       // Input timestamp scaling includes the offset, after seeking and before filtering.
       // Slicing clamps negative seeks to zero; retain their requested timeline origin.
-      doc = shiftTimestamps(doc, (inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : Math.min(0, startSeconds ?? 0)), budget);
+      doc = shiftTimestamps(doc, (inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : Math.min(0, startSeconds ?? 0)) +
+        (doc.containerFormat === "nut" && copyTimestamps && !startAtZero ? sourceStart ?? 0 : 0), budget);
       doc = { ...doc, tracks: selectInputTracks(doc.tracks, inp) };
       loadedDocs.push(scaleInputTimestamps(doc, inp.timestampScales, budget));
     }
@@ -16163,7 +16174,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               doc = copyMp4PacketTiming(doc, { audio: audioCodec, video: videoCodec }, budget);
               const sourceStart = inputStartTime(doc, budget);
               inputStarts.push(sourceStart);
-              if ((videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
+              // NUT seeks use a relative clock; restore its origin after seeking for -copyts.
+              if (doc.containerFormat === "nut" || (videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
               doc = applyInputDisplayTransforms(doc, inp.displayTransforms);
               if (inp.guessLayoutMax !== undefined) {
                 doc = { ...doc, tracks: doc.tracks.map(track => {
@@ -16296,7 +16308,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (subtitleCodec !== "copy") doc = validateSubtitleText(doc, exitOnError, inp.subtitleCharencModes);
               // Input timestamp scaling includes the offset, after seeking and before filtering.
               // Slicing clamps negative seeks to zero; retain their requested timeline origin.
-              doc = shiftTimestamps(doc, (inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : Math.min(0, startSeconds ?? 0)), budget);
+              doc = shiftTimestamps(doc, (inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : Math.min(0, startSeconds ?? 0)) +
+                (doc.containerFormat === "nut" && copyTimestamps && !startAtZero ? sourceStart ?? 0 : 0), budget);
               if (inp.autorotate && videoCodec !== "copy" && !stripVideo) {
                 doc = { ...doc, tracks: await mapWork(doc.tracks, async track => {
                   const filter = inputDisplayFilter(track);

@@ -1183,6 +1183,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       let word97Deletions: NonNullable<DocBlock["word97Deletions"]> = [];
       let word97Fields: NonNullable<DocBlock["word97Fields"]> = [];
       let word97Bookmarks: NonNullable<DocBlock["word97Bookmarks"]> = [];
+      let bookmarks: NonNullable<DocBlock["bookmarks"]> = [];
       const bookmarkStarts = new Map<string, {name: string; start: number}>();
       let fixedStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
       let commentAnchors: NonNullable<DocBlock["comments"]> = [];
@@ -1212,10 +1213,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             }
             return {...comment, offset: value.length};
           });
-          blocks.push({...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(hyperlinkRanges.length ? {hyperlinkRanges} : {}), ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, textAlignment: properties?.textAlignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({...(bookmarks.length ? {bookmarks} : {}), ...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(hyperlinkRanges.length ? {hyperlinkRanges} : {}), ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, textAlignment: properties?.textAlignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; hyperlinkRanges = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; hyperlinkRanges = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       // Keep one empty owning line before page floats, including at page breaks.
       let anchorOnly = false;
@@ -1273,6 +1274,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             word97CommentHandled = true;
             continue;
           }
+        }
+        if (pdf && body && run.localName === "bookmarkStart") {
+          const name = attribute(run, "name");
+          if (name) bookmarks.push({name, offset: text.length, start: true});
         }
         if (outputFormat === "doc") {
           if (run.localName === "bookmarkStart") {
@@ -1371,6 +1376,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (run.localName === "hyperlink") {
           if (pdf) linkSource = ++hyperlinkSource;
           uri = hyperlinks.get(attribute(run, "id") ?? "");
+          const anchor = pdf && body && attribute(run, "anchor");
+          if (!uri && anchor) uri = `#${anchor}`;
           linkBold = false;
           if (pdf && body && uri) {
             // Writer saves the final nonempty text portion's hyperlink style.

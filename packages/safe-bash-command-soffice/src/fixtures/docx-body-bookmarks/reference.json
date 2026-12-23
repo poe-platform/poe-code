@@ -1,0 +1,9 @@
+{
+  "reference": "Matbee 2.7.2 / LibreOffice WASM 24.8.8, saved DOCX PDF conversion",
+  "inputSHA256": "09bfe273be3cb8cf443d68afbf7034f44466505ebe66b8aedca9c5f0aaadaf1e",
+  "referenceSHA256": "04ee980d951d0fccb2f7200c72255fb5ed5cf51b953fc6f87afbcdb638d3306e",
+  "size": {"width": 612, "height": 792},
+  "text": "Sibling manualNested manualShared appendixAbsolute referenceWeb referenceReport pageInternal summarySummary target",
+  "link": {"text": "Internal summary", "rect": [35.993, 659.4, 121.007, 673.2], "page": 0, "destination": [36, 659.4]},
+  "externalTargets": ["manual.odt", "guides/Guide%20One.odt#intro", "../shared/appendix.docx#section-1", "file:///documents/reference.odt#overview", "https://example.test/docs/reference.odt#overview", "reports/report.pdf#page=2"]
+}

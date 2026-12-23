@@ -2319,7 +2319,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       // Writer imports wrapNone story pictures as background for either behindDoc value.
                       pagePosition = {...pagePosition, behindText: true};
                     }
-                    let inline = 0, blips = 0, id: string | undefined;
+                    let inline = 0, blips = 0, rotation = 0, id: string | undefined;
                     let width = 432, height = 226.8, transforms = 0, flipHorizontal = false, flipVertical = false;
                     let margins: RetainedImage["margins"];
                     for await (const item of story.elements(drawing.open + 1, drawing.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
@@ -2340,7 +2340,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
                         attributes[key] = await value(story, item, key);
                       if (name === "xfrm" && (pdf || paragraphPictures === "all") && !pagePosition) {
-                        if (++transforms > 1) throw new Error("Unsupported DOCX image reflection");
+                        if (++transforms > 1) throw new Error("Unsupported DOCX image rotation or reflection: multiple transforms");
+                        if (pdf) rotation = docxImageRotation(attributes.rot);
                         flipHorizontal = docxImageFlip(attributes.flipH);
                         flipVertical = docxImageFlip(attributes.flipV);
                         attributes.flipV = undefined;
@@ -2350,7 +2351,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                       // Inline PDF and editable ODT stories preserve source cropping.
                       if ((name !== "anchor" || !pagePosition) && (name !== "srcRect" || !pdf && !documentBlocks.preserveTextCase || pagePosition))
-                        validateDocxStoryImageElement(name, key => attributes[key]);
+                        validateDocxStoryImageElement(name, key => attributes[key], pdf && !pagePosition);
                     }
                     if (inline !== (pagePosition ? 0 : 1) || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline or supported floating picture");
                     const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
@@ -2378,9 +2379,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     }
                     const crop = (pdf || documentBlocks.preserveTextCase) && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
                     if (crop?.some(edge => edge < 0)) throw new Error("Unsupported DOCX header/footer image crop: negative source edge");
+                    if (rotation && (crop?.some(edge => edge !== 0) || flipHorizontal || flipVertical)) throw new Error("Unsupported DOCX header/footer combined image effect and rotation");
                     const shadow = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical
                       ? (await docxImageEffects(story, drawing, 0)).shadow : undefined;
-                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined);
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

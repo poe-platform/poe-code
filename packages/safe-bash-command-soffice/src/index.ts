@@ -5463,7 +5463,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (jpeg) decodeJpegImage(bytes);
               image = png ? doc.embedPng(bytes) : doc.embedJpg(bytes); storyImages.set(bytes, image);
             }
-            page.drawImage(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height});
+            const x = finalLayout.left + run.x, y = baseline + (run.y ?? 0);
+            page.drawImage(image, {x, y, width: run.width, height: run.height});
+            if (run.rotation) {
+              const content = page.getContentAst(), drawing = content.pop()!;
+              content.push({kind: "graphics-group", ops: [
+                {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(run.rotation, x, y, run.width, run.height).map(value => cosNumber(value))}, drawing
+              ]});
+              page.setContentAst(content);
+            }
           }
         }
         top -= line.height;

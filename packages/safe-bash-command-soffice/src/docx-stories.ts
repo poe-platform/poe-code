@@ -1,3 +1,4 @@
+import {docxImageRotation, docxInlineImageMargins} from "./docx-image-rotation.js";
 import {formatOdtPageField, type OdtPageField} from "./odt-page-field.js";
 import type {OdtImageMargins} from "./odt-image.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
@@ -69,7 +70,7 @@ export interface DocxStoryLine<Image> {
   spaceAfter?: number;
   /** Baseline below the line top; height also includes descent and spacing. */
   ascent?: number;
-  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number; crop?: RetainedImage["crop"]; flipHorizontal?: boolean; flipVertical?: boolean})[];
+  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number; crop?: RetainedImage["crop"]; flipHorizontal?: boolean; flipVertical?: boolean; rotation?: number; y?: number})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -110,7 +111,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image; margins?: OdtImageMargins; pagePosition?: RetainedImage["pagePosition"]; crop?: RetainedImage["crop"]; flipHorizontal?: boolean; flipVertical?: boolean; shadow?: RetainedImage["shadow"]};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right" | "both" | "distribute"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; chapterLevel?: number; input?: {variable: string; description: string; value: string}; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; odtPageField?: OdtPageField | undefined; pageFieldFormat?: string; numberFormat?: "ROMAN" | "roman" | "section" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image; margins?: OdtImageMargins; pagePosition?: RetainedImage["pagePosition"]; crop?: RetainedImage["crop"]; flipHorizontal?: boolean; flipVertical?: boolean; shadow?: RetainedImage["shadow"]; rotation?: number};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -146,7 +147,7 @@ export class DocxStoryContent<Image = never> {
     for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1, "decimal", false, retainedStoryWidth)) this.bounds.endLine(line.height);
     this.parts.push({row: cells, ...(continuesTable ? {continuesTable: true} : {})});
   }
-  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image, pagePosition?: RetainedImage["pagePosition"], margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false, flipVertical = false, shadow?: RetainedImage["shadow"]): void {
+  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image, pagePosition?: RetainedImage["pagePosition"], margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false, flipVertical = false, shadow?: RetainedImage["shadow"], rotation = 0): void {
     if (this.field) {
       if (!this.field.result) throw new Error("Invalid DOCX header/footer field instruction content");
       return;
@@ -154,8 +155,8 @@ export class DocxStoryContent<Image = never> {
     // Floating frames consume no line space, so bound their descriptors separately.
     if (pagePosition) {
       if (++this.floatingImages > 1024) throw new Error("DOCX header/footer floating picture limit exceeded");
-    } else this.bounds.addImage(image, width, height, margins);
-    this.parts.push({image, width, height, ...(shadow ? {shadow} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {}), ...(margins ? {margins} : {}), ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {}), ...(crop ? {crop} : {})});
+    } else this.bounds.addImage(image, width, height, margins, crop, flipHorizontal, flipVertical, rotation);
+    this.parts.push({image, width, height, ...(rotation ? {rotation} : {}), ...(shadow ? {shadow} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {}), ...(margins ? {margins} : {}), ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {}), ...(crop ? {crop} : {})});
   }
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
     if (this.field) {
@@ -318,7 +319,8 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       if ("alignment" in part || "row" in part) break;
       if ("image" in part) {
         if (part.pagePosition) continue;
-        const distance = (part.margins?.left ?? 0) + (part.margins?.right ?? 0);
+        const margins = storyImageMargins(part.width, part.height, part.rotation ?? 0, part.margins);
+        const distance = (margins?.left ?? 0) + (margins?.right ?? 0);
         advance += Math.min(part.width, Math.max(1, width - distance)) + distance;
         previous = ""; previousStyle = undefined; continue;
       }
@@ -372,7 +374,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       add(part.text.slice(start), part);
     }
     else if ("field" in part) lines.addField(fieldText(part), part);
-    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins, part.crop, part.flipHorizontal, part.flipVertical); }
+    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins, part.crop, part.flipHorizontal, part.flipVertical, part.rotation); }
     else {
       finishParagraph();
       appendLines();
@@ -749,7 +751,7 @@ export class DocxStoryLines<Image = never> {
       if (control) this.runs.pop();
       this.width = run.x + measure(run.text);
       this.lineHeight = this.runs.reduce((height, part) => Math.max(height,
-        "text" in part ? (part.text === "\u00ad" || part.text === "\u200b" || part.text === "\u2060" || part.text === "\ufeff") ? 0 : part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
+        "text" in part ? (part.text === "\u00ad" || part.text === "\u200b" || part.text === "\u2060" || part.text === "\ufeff") ? 0 : part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 2 * (part.y ?? 0) + 4)), 0);
       this.endLine(undefined, true);
       // Replay just the displaced word with its original styles. The normal
       // character loop also bounds words wider than an otherwise empty line.
@@ -767,17 +769,18 @@ export class DocxStoryLines<Image = never> {
     this.add(text, style);
     this.flushText(); this.textX = this.width; this.previousCharacter = "";
   }
-  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false, flipVertical = false): void {
+  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false, flipVertical = false, rotation = 0): void {
     this.changeBorder();
     if (this.overflowingSpace) this.endLine(undefined, true);
-    const left = margins?.left ?? 0, right = margins?.right ?? 0;
+    const bounds = storyImageMargins(width, height, rotation, margins);
+    const left = bounds?.left ?? 0, right = bounds?.right ?? 0, y = rotation ? bounds?.top ?? 0 : 0;
     const available = Math.max(1, this.maximum - left - right);
     if (width > available) { height *= available / width; width = available; }
     if (this.width + left + width + right > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
-    this.runs.push({image, x: this.width + left, width, height, ...(crop ? {crop} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {})});
+    this.runs.push({image, x: this.width + left, width, height, ...(rotation ? {rotation, y} : {}), ...(crop ? {crop} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {})});
     this.previousCharacter = "";
-    this.width += left + width + right; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
+    this.width += left + width + right; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 2 * y + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
   endLine(height = this.lineHeight || 15, justify = this.alignment === "distribute"): void {
@@ -939,7 +942,7 @@ export class DocxStoryLines<Image = never> {
           const above = emphasis?.ascent ?? docxParagraphAscent(size, run.bold, run.italic, family);
           ascent = Math.max(ascent, above + rise + clearance);
           descent = Math.max(descent, (emphasis?.descent ?? docxFontHeight(size, run.bold, run.italic, family) - above) - rise + clearance);
-        } else ascent = Math.max(ascent, run.height);
+        } else ascent = Math.max(ascent, run.height + 2 * (run.y ?? 0));
       }
       if (!this.runs.length) {
         ascent = docxParagraphAscent(11);
@@ -1342,7 +1345,10 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const drawing = [...elements(element)];
           if (drawing.filter(item => item.localName === "inline").length !== 1 || drawing.filter(item => item.localName === "blip").length !== 1)
             throw new Error("Unsupported DOCX header/footer image: expected one inline picture");
-          for (const item of drawing) validateDocxStoryImageElement(item.localName, name => attribute(item, name));
+          for (const item of drawing) validateDocxStoryImageElement(item.localName, name => attribute(item, name), true);
+          const transforms = drawing.filter(item => item.localName === "xfrm");
+          if (transforms.length > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
+          const rotation = docxImageRotation(transforms[0] && attribute(transforms[0], "rot"));
           const blip = drawing.find(item => item.localName === "blip"), id = blip && attribute(blip, "embed");
           const extent = drawing.find(item => item.localName === "extent");
           const inline = drawing.find(item => item.localName === "inline")!;
@@ -1360,7 +1366,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
           const properties = drawing.find(item => item.localName === "docPr");
           const title = properties && attribute(properties, "title"), description = properties && attribute(properties, "descr");
-          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8), title ? new TextEncoder().encode(title) : undefined, description ? new TextEncoder().encode(description) : undefined, undefined, undefined, margins);
+          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8), title ? new TextEncoder().encode(title) : undefined, description ? new TextEncoder().encode(description) : undefined, undefined, undefined, margins, undefined, false, false, undefined, rotation);
           return;
         }
         if (element.localName === "t") { content.add(element.text, style); return; }
@@ -1396,9 +1402,15 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
 }
 
 /** Story pictures share the text baseline; floating placement and effects need their own layout. */
-export function validateDocxStoryImageElement(name: string, value: (name: string) => string | undefined): void {
+export function validateDocxStoryImageElement(name: string, value: (name: string) => string | undefined, allowRotation = false): void {
   if (["anchor", "tile"].includes(name) ||
-      name === "xfrm" && ["rot", "flipH", "flipV"].some(name => ![undefined, "0", "false", "off"].includes(value(name))) ||
+      name === "xfrm" && (allowRotation ? ["flipH", "flipV"] : ["rot", "flipH", "flipV"]).some(name => ![undefined, "0", "false", "off"].includes(value(name))) ||
       ["srcRect", "fillRect"].includes(name) && ["l", "t", "r", "b"].some(name => ![undefined, "0"].includes(value(name))))
     throw new Error("Unsupported DOCX header/footer image placement or effect");
+}
+
+/** GraphicImport keeps the original horizontal slot for negative signed angles. */
+function storyImageMargins(width: number, height: number, rotation: number, margins: RetainedImage["margins"]): RetainedImage["margins"] {
+  const bounds = docxInlineImageMargins(width, height, rotation, margins ?? {left: 0, right: 0});
+  return rotation < 0 ? {...bounds, left: margins?.left ?? 0, right: margins?.right ?? 0} : bounds;
 }

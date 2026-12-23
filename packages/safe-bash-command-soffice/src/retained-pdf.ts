@@ -5187,8 +5187,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               image = retained; storyImages.set(key, image);
             }
             const placement = {
-              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.flipVertical ? run.height : 0),
-              width: run.flipHorizontal ? -run.width : run.width, height: run.flipVertical ? -run.height : run.height
+              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.y ?? 0) + (run.flipVertical ? run.height : 0),
+              width: run.flipHorizontal ? -run.width : run.width, height: run.flipVertical ? -run.height : run.height, ...(run.rotation ? {rotation: run.rotation} : {})
             };
             // Writer paints vertically reflected pictures over adjacent text.
             // Queue only descriptors; source pixels remain in retained storage.

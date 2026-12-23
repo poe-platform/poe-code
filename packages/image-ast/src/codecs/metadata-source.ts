@@ -1,6 +1,7 @@
 import { readPixMetadata } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata } from "./sf3-input.js";
 import { readCutHeader } from "./cut-input.js";
+import { readTimHeader } from "./tim-input.js";
 import { isMatBytes, readMatFromSource } from "./mat-input.js";
 import { readMtvFromSource } from "./mtv-input.js";
 import { readRgfHeader } from "./rgf-input.js";
@@ -94,6 +95,10 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(options?.format === "cut") {
   const header=await source.read(0,Math.min(6,source.size),{signal});signal.throwIfAborted();
   return readCutHeader(header,source.size,options);
+ }
+ if(options?.format === "tim") {
+  const header=await source.read(0,Math.min(20,source.size),{signal});signal.throwIfAborted();
+  return readTimHeader(header,source.size,options).metadata;
  }
  if(options?.format === "hrz")return readHrzMetadata(source.size,options);
  if(options?.format === "mtv") {

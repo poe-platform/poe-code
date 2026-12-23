@@ -132,13 +132,21 @@ impl<'a> Renderers<'a> {
                         crate::version(),
                     ),
                     2 => format!(
-                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v3#\"><Description><MeasurementUnit>pixel</MeasurementUnit><sourceImageInformation><fileName>{}</fileName></sourceImageInformation></Description><Layout>\n",
+                        concat!(
+                            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                            "<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v3#\"><Description>",
+                            "<MeasurementUnit>pixel</MeasurementUnit><sourceImageInformation><fileName>{}</fileName></sourceImageInformation>",
+                            "<OCRProcessing ID=\"OCR_0\"><ocrProcessingStep><processingSoftware>",
+                            "<softwareName>Tesseract</softwareName><softwareVersion>{}</softwareVersion>",
+                            "</processingSoftware></ocrProcessingStep></OCRProcessing></Description><Layout>\n",
+                        ),
                         self.input_name
                             .replace('&', "&amp;")
                             .replace('<', "&lt;")
                             .replace('>', "&gt;")
                             .replace('"', "&quot;")
-                            .replace('\'', "&apos;")
+                            .replace('\'', "&apos;"),
+                        crate::version(),
                     ),
                     4 => {
                         "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n".into()

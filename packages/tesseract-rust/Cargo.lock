@@ -1721,6 +1721,7 @@ dependencies = [
  "kreuzberg-tesseract",
  "lopdf",
  "png",
+ "roxmltree",
  "safe-bash-rust",
  "tiff",
  "ttf-parser",
@@ -2020,6 +2021,15 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

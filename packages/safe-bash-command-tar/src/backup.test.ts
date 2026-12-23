@@ -160,6 +160,70 @@ test("multivolume archives continue a file across explicitly named volumes", asy
   } finally { await fs.destroy(); }
 });
 
+for (const length of [1024, 1020]) test(`README multivolume backup accepts ${length} KiB tapes`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/data");
+    const wav = Buffer.alloc(172, 65), png = Buffer.alloc(77, 66);
+    await writeFuseFile(fs, "/data/audio.wav", wav);
+    await writeFuseFile(fs, "/data/image.png", png);
+    assert.deepEqual(await run(fs, ["-cM", "-L", String(length), "-f", "vol1.tar", "-f", "vol2.tar", "data/"]),
+      { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await readFuseFile(fs, "/vol1.tar")).length, 10240);
+    await assert.rejects(readFuseFile(fs, "/vol2.tar"), { code: "ENOENT" });
+    await mkdirFusePath(fs, "/restore");
+    assert.equal((await run(fs, ["-xf", "vol1.tar", "-C", "restore"])).exitCode, 0);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/restore/data/audio.wav")), wav);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/restore/data/image.png")), png);
+  } finally { await fs.destroy(); }
+});
+
+// GNU tar 1.35, a 4000-byte member and -b 3: capacities round up to
+// whole records, including continuation headers and the last volume's padding.
+for (const [length, sizes] of [[2, [3072, 3072]], [3, [3072, 3072]], [4, [4608, 1536]]] as const) {
+  test(`multivolume ${length} KiB capacity matches GNU record boundaries`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/big", Buffer.alloc(4000, 65));
+      const volumes = ["-f", "v1", "-f", "v2", "-f", "unused"];
+      assert.deepEqual(await run(fs, ["-cM", "-L", String(length), "-b", "3", "--totals", ...volumes, "big"]),
+        { exitCode: 0, stdout: "", stderr: "Total bytes written: 6144\n" });
+      for (const [index, size] of sizes.entries()) assert.equal((await readFuseFile(fs, `/v${index + 1}`)).length, size);
+      await assert.rejects(readFuseFile(fs, "/unused"), { code: "ENOENT" });
+      assert.deepEqual(await run(fs, ["-xOM", ...volumes]), { exitCode: 0, stdout: "A".repeat(4000), stderr: "" });
+    } finally { await fs.destroy(); }
+  });
+}
+
+test("multivolume tape length must hold at least one record", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/file", Buffer.from("data"));
+    assert.deepEqual(await run(fs, ["-cM", "-L", "1", "-b", "3", "-f", "archive", "file"]),
+      { exitCode: 2, stdout: "", stderr: "tar: tape length must be at least one record\n" });
+    await assert.rejects(readFuseFile(fs, "/archive"), { code: "ENOENT" });
+  } finally { await fs.destroy(); }
+});
+
+test("rounded tape capacity keeps archive and continuation member limits and atomic publication", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/big", Buffer.alloc(4000, 65));
+    const args = ["-cM", "-L", "2", "-b", "3", "-f", "v1", "-f", "v2", "big"];
+    for (const [limits, message] of [
+      [{ maxArchiveBytes: 6143 }, "archive byte limit exceeded"],
+      [{ maxMembers: 1 }, "member/header limit exceeded"],
+    ] as const) {
+      await writeFuseFile(fs, "/v2", Buffer.from("existing"));
+      const result = await run(fs, args, limits);
+      assert.equal(result.exitCode, 2);
+      assert.ok(result.stderr.includes(message), result.stderr);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/v2")).toString(), "existing");
+    }
+    assert.equal((await run(fs, args, { maxArchiveBytes: 6144, maxMembers: 2 })).exitCode, 0);
+  } finally { await fs.destroy(); }
+});
+
 test("verify resolves -C sources and transformed names", async () => {
   const fs = createMemoryFuseFileSystem();
   try {

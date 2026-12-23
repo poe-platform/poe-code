@@ -98,6 +98,8 @@ export async function writeVolumes(context: CommandContext, options: TarOptions,
   }
   const reader = new Reader(source, signal);
   const member = new VolumeMember();
+  // GNU tar finishes the record that reaches the requested tape length.
+  const volumeSize = Math.ceil(options.volumeSize! / options.recordSize) * options.recordSize;
   let bytes = 0;
   try {
     let prefix = await reader.take(1);
@@ -113,9 +115,11 @@ export async function writeVolumes(context: CommandContext, options: TarOptions,
           await writeFileOutput(context, header, async () => {});
           yield header;
         }
-        while (prefix && used < options.volumeSize!) {
+        while ((prefix || used % options.recordSize !== 0) && used < volumeSize) {
           const block = new Uint8Array(512);
-          block[0] = prefix[0]!; block.set(await reader.exact(511), 1);
+          if (prefix) {
+            block[0] = prefix[0]!; block.set(await reader.exact(511), 1);
+          }
           member.accept(block);
           used += 512; bytes += 512;
           if (bytes > budget.limits.maxArchiveBytes) fail("archive byte limit exceeded");
@@ -124,9 +128,10 @@ export async function writeVolumes(context: CommandContext, options: TarOptions,
           prefix = await reader.take(1);
         }
       };
-      const published = await fs.publish(parent.ino, parent.name, content(), { signal, expected: existing?.attr.revision ?? null, maxBytes: options.volumeSize!, ancestors: parent.ancestors });
+      const published = await fs.publish(parent.ino, parent.name, content(), { signal, expected: existing?.attr.revision ?? null, maxBytes: volumeSize, ancestors: parent.ancestors });
       await fs.forget(published.ino, 1);
     }
     if (prefix) fail("not enough archive volume names; provide another -f");
+    if (options.totals) await budget.output(`Total bytes written: ${bytes}\n`, true);
   } finally { await reader.close(); }
 }

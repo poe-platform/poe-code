@@ -63,7 +63,9 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
       if (parsed.mode === "c") {
         const prepared = await manifest(context, parsed, budget);
         const incremental = parsed.incremental ? await prepareIncremental(context, parsed, budget, prepared.entries) : undefined;
-        let source: ByteSource = bounded(recorded(createArchive(context, incremental?.entries ?? prepared.entries, parsed, budget, undefined, () => { prepared.missingMembers = true; }), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
+        let source: ByteSource = createArchive(context, incremental?.entries ?? prepared.entries, parsed, budget, undefined, () => { prepared.missingMembers = true; });
+        if (!parsed.volumes) source = recorded(source, parsed, budget);
+        source = bounded(source, limits.maxArchiveBytes, signal, limits.chunkSize);
         if (parsed.compression) source = compressed(source, false, signal, limits, parsed.compression, parsed.compressionOptions);
         if (parsed.volumes) await writeVolumes(context, parsed, budget, source, prepared.entries);
         else if (prepared.output) {

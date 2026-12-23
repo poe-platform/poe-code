@@ -398,7 +398,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     if (!["c", "t", "x", "d"].includes(mode)) fail("multivolume archive mutation is unsupported");
     if (archive === "-" || archives.includes("-") || new Set(archives).size !== archives.length) fail("multivolume archives require distinct named volume files");
     if (mode === "c" && volumeSize === undefined) fail("multivolume creation requires --tape-length");
-    if (volumeSize !== undefined && volumeSize % recordSize !== 0) fail("tape length must be a multiple of record size");
+    if (volumeSize !== undefined && volumeSize < recordSize) fail("tape length must be at least one record");
     archive = archives[0]!;
   } else if (archives.length > 1) fail("multiple archive files require --multi-volume");
   if (verify && (!["c", "r", "u", "A"].includes(mode) || archive === "-")) fail("verification requires writing a named archive");

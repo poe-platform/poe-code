@@ -3,7 +3,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCli, runConvertCliSync, runMagickCli, runMagickCliSync } from "./index.js";
-import fixture from "./fixtures/convert-support.json";
+import fixture from "./fixtures/convert-support.json" with { type: "json" };
 
 const input = Buffer.from(fixture.input, "hex");
 const expected = Buffer.from(fixture.output, "hex");

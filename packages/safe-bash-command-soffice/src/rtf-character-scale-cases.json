@@ -1,0 +1,756 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; recorded RTF exports and glyph origins. Coordinates are relative to the first glyph to isolate character scaling from page-origin differences.",
+  "cases": [
+    {
+      "name": "plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before Sample words after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before Sample words after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.616,
+        42.288,
+        47.604,
+        56.928,
+        62.928,
+        66.252,
+        71.568,
+        74.568,
+        83.232,
+        89.232,
+        93.228,
+        99.228,
+        103.896,
+        106.896,
+        112.212,
+        116.208,
+        119.532,
+        124.848,
+        128.844,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "scale-wide",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\charscalex150 Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Sample words",
+          "scale": 150,
+          "spacing": null
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        45.658,
+        53.632,
+        67.618,
+        76.618,
+        81.604,
+        89.578,
+        94.078,
+        107.074,
+        116.074,
+        122.068,
+        131.068,
+        138.15,
+        141.15,
+        146.466,
+        150.462,
+        153.786,
+        159.102,
+        163.098,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "scale-narrow",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\charscalex75 Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex75 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex75 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex75 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Sample words",
+          "scale": 75,
+          "spacing": null
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        40.654,
+        44.641,
+        51.634,
+        56.134,
+        58.627,
+        62.614,
+        64.864,
+        71.362,
+        75.862,
+        78.859,
+        83.359,
+        86.9,
+        89.9,
+        95.216,
+        99.212,
+        102.536,
+        107.852,
+        111.848,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "scale-nested-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\charscalex150 Sample {\\charscalex100 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample {\\charscalex100 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample {\\charscalex100 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample {\\charscalex100 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Sample ",
+          "scale": 150,
+          "spacing": null
+        },
+        {
+          "text": "KeepPlain",
+          "scale": 100,
+          "spacing": null
+        },
+        {
+          "text": " words",
+          "scale": 150,
+          "spacing": null
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        45.658,
+        53.632,
+        67.618,
+        76.618,
+        81.604,
+        89.578,
+        94.15,
+        102.814,
+        108.13,
+        113.446,
+        119.446,
+        126.118,
+        129.442,
+        134.758,
+        138.082,
+        144.15,
+        148.65,
+        161.646,
+        170.646,
+        176.64,
+        185.64,
+        192.65,
+        195.65,
+        200.966,
+        204.962,
+        208.286,
+        213.602,
+        217.598,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "scale-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\charscalex150 Sample {\\plain\\f0\\fs22\\kerning1 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Sample ",
+          "scale": 150,
+          "spacing": null
+        },
+        {
+          "text": "KeepPlain",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": " words",
+          "scale": 150,
+          "spacing": null
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        45.658,
+        53.632,
+        67.618,
+        76.618,
+        81.604,
+        89.578,
+        94.15,
+        102.814,
+        108.13,
+        113.446,
+        119.446,
+        126.118,
+        129.442,
+        134.758,
+        138.082,
+        144.15,
+        148.65,
+        161.646,
+        170.646,
+        176.64,
+        185.64,
+        192.65,
+        195.65,
+        200.966,
+        204.962,
+        208.286,
+        213.602,
+        217.598,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "combined",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\expndtw20\\charscalex125 Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw20\\charscalex125 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw20\\charscalex125 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw20\\charscalex125 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Sample words",
+          "scale": 125,
+          "spacing": 20
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        44.98,
+        52.63,
+        65.275,
+        73.765,
+        78.91,
+        86.56,
+        91.3,
+        103.12,
+        111.61,
+        117.58,
+        126.07,
+        133.05,
+        136.05,
+        141.366,
+        145.362,
+        148.686,
+        154.002,
+        157.998,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "explicit-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\expndtw0\\charscalex100 Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw0\\charscalex100 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw0\\charscalex100 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw0\\charscalex100 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Sample words",
+          "scale": 100,
+          "spacing": 0
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "pdfX": [
+        0.0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        42.322,
+        47.638,
+        56.962,
+        62.962,
+        66.286,
+        71.602,
+        74.602,
+        83.266,
+        89.266,
+        93.262,
+        99.262,
+        104.0,
+        107.0,
+        112.316,
+        116.312,
+        119.636,
+        124.952,
+        128.948,
+        0.0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ]
+    },
+    {
+      "name": "wrap-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot ",
+        "golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo ",
+        "foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta ",
+        "echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "pdfX": []
+    },
+    {
+      "name": "wrap-scale-wide",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\charscalex150 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex150 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.",
+          "scale": 150,
+          "spacing": null
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha ",
+        "bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie ",
+        "delta echo foxtrot golf hotel. Alpha bravo charlie delta echo ",
+        "foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf ",
+        "hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha ",
+        "bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "pdfX": []
+    },
+    {
+      "name": "wrap-scale-narrow",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\charscalex75 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex75 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\charscalex75 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.",
+          "scale": 75,
+          "spacing": null
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie ",
+        "delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. ",
+        "Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "pdfX": []
+    },
+    {
+      "name": "wrap-combined",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\expndtw20\\charscalex125 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw20\\charscalex125 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\expndtw20\\charscalex125 Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf hotel.",
+          "scale": 125,
+          "spacing": 20
+        },
+        {
+          "text": " after.",
+          "scale": null,
+          "spacing": null
+        },
+        {
+          "text": "Second reset.",
+          "scale": null,
+          "spacing": null
+        }
+      ],
+      "pdfLines": [
+        "Before Alpha bravo charlie delta echo foxtrot golf hotel. Alpha ",
+        "bravo charlie delta echo foxtrot golf hotel. Alpha bravo charlie ",
+        "delta echo foxtrot golf hotel. Alpha bravo charlie delta echo ",
+        "foxtrot golf hotel. Alpha bravo charlie delta echo foxtrot golf ",
+        "hotel. Alpha bravo charlie delta echo foxtrot golf hotel. Alpha ",
+        "bravo charlie delta echo foxtrot golf hotel. after.",
+        "Second reset."
+      ],
+      "pdfX": []
+    }
+  ]
+}

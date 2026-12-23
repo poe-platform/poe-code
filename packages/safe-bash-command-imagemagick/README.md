@@ -46,6 +46,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Read uncompressed Explicit VR Little Endian DCM images with `magick /input.dcm -depth 8 RGBA:/out.raw` or `DCM:/input.dcm`. Supported pixels are unsigned 8/16-bit MONOCHROME2 and interleaved 8-bit RGB. Compressed transfer syntaxes, signed samples, multi-frame images, and rescale transforms are unsupported.
+
 Write one-plane JBIG1 interchange images with `magick /input.pgm JBIG:/output.jbg`.
 The writer uses the existing bilevel conversion and supports buffered and retained
 filesystems, streaming, and cancellation. JBIG entropy coding is based in part on

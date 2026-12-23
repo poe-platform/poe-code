@@ -5359,12 +5359,16 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   for (const [blockIndex, b] of blocks.entries()) {
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
     if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
-    let leadingSpaces = 0;
-    if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
+    let leadingSpaces = 0, trailingStart = b.text?.length ?? 0;
+    if (authoredFonts && b.kind === "paragraph") {
+      while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
+      while (trailingStart > leadingSpaces && b.text?.[trailingStart - 1] === " ") trailingStart--;
+    }
     const escapeText = (value: string, start: number, citation = false) => {
       if (citation) return escapeHtmlText(value).replaceAll(" ", "<code> </code>").replaceAll("\n", "<br>").replaceAll("\t", "<code>\t</code>");
       const leading = Math.min(value.length, Math.max(0, leadingSpaces - start));
-      return (leading ? `<code>${value.slice(0, leading)}</code>` : "") + escapeHtmlText(value.slice(leading)).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t");
+      const trailing = authoredFonts && b.kind === "paragraph" ? Math.min(value.length, Math.max(leading, trailingStart - start)) : value.length;
+      return (leading ? `<code>${value.slice(0, leading)}</code>` : "") + escapeHtmlText(value.slice(leading, trailing)).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t") + (trailing < value.length ? `<code>${value.slice(trailing)}</code>` : "");
     };
     const styledText = (value: string, styles: DocBlock["styles"], row?: number, column?: number): string => {
       const paragraphs = row === undefined || column === undefined ? undefined : b.cellParagraphs?.[row]?.[column];
@@ -5623,7 +5627,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       fontFamily: appearance.font === undefined ? undefined : docxFontFamilies[fonts.get(appearance.font) ?? 0], sourceFontFamily, color, autoKerning: appearance.autoKerning ?? true};
   };
   const paragraph = (empty = false) => {
-    const value = pdf || txt || editable === "docx" && !inRow ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1, styles.reduce((end, style) => (style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? Math.max(end, style.end) : end, 0))) : text.trimEnd();
+    const value = pdf || txt || editable && !inRow ? text : text.trimEnd();
     const paragraphFont = editable === "odt" && styles.some(style => style.documentField?.name === "bibliography-mark") ? paragraphAppearance() : undefined;
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image && !(editable === "docx" && !inRow && !story && image.bytes[0] === 137) && !(editable === "odt" && !inRow && !table && !story && image.bytes[0] === 137)) {
@@ -5823,6 +5827,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
             styles: [...styles, {start: text.length, end: text.length, bold: step.bold, italic: step.italic, size: step.size,
               autoKerning: step.autoKerning, underline: step.underline, strike: step.strike, color: step.autoColor ? undefined : step.color.toString(16).padStart(6, "0"),
               fontFamily: docxFontFamilies[fonts.get(step.font) ?? 0]!, sourceFontFamily: fontNames.get(step.font)}]});
+          text = ""; styles = [];
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }

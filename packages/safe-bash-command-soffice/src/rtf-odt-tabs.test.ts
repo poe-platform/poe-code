@@ -82,7 +82,7 @@ for (const sample of recorded.records) it(`preserves recorded native ODT body ta
     assert.ok(sample.referenceExplicitStops.some(p => p["{urn:oasis:names:tc:opendocument:xmlns:style:1.0}position"] === "1in"));
     assert.deepEqual(actual.nodes.filter(n => n.name === "style:tab-stop").map(n => n.attributes.map(a => [a.localName, a.value])), [[["position", "1in"]]], "retain the recorded authored left stop");
   }
-  if (sample.name === "odt-tab-whitespace-component") assert.deepEqual(sample.reference.paragraphs.map(p => p.text), [" BEFORE \tSAMPLE\tAFTER. ", "SECOND."], "retain raw edge whitespace; only the named TAB component is expected");
+  if (sample.name === "odt-tab-whitespace-component") assert.deepEqual(sample.reference.paragraphs.map(p => p.text), [" BEFORE \tSAMPLE\tAFTER. ", "SECOND."], "retain native tabs and raw edge whitespace");
 });
 
 for (const route of ["command", "file"] as const) for (const name of ["rtf-breaks-tabs-odt-tab-repeat", "rtf-breaks-tabs-odt-tab-leading", "odt-tab-tab-only", "odt-tab-style-only-tab"])

@@ -8,7 +8,7 @@ import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCl
 import recorded from "./fixtures/rtf-odt-leading-spaces.json" with {type: "json"};
 
 // Exact recorded Matbee WASM paragraphs and effective character properties.
-// Empty, space-only and trailing-space residuals remain explicit.
+// Empty and space-only paragraph controls remain explicit.
 const encode = (text: string) => new TextEncoder().encode(text);
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.name === name)?.value;
@@ -68,7 +68,6 @@ for (const sample of recorded.records) it(`preserves qualified ODT leading space
   if (!sample.residual) assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), sample.reference.paragraphs.map(p => p.text));
   if (sample.name === "leading-empty-paragraph") assert.deepEqual(sample.reference.paragraphs.map(p => p.text), ["", "Alpha Beta"]);
   if (sample.name === "leading-space-only-paragraph") assert.deepEqual(sample.reference.paragraphs.map(p => p.text), [" ", "Alpha Beta"]);
-  if (sample.name === "rtf-inline-whitespace-trailing") assert.deepEqual(sample.reference.paragraphs.map(p => p.text), ["Alpha Beta "]);
 });
 
 for (const route of ["command", "file"] as const) for (const name of ["rtf-inline-whitespace-leading", "leading-initial-split-spaces", "leading-following-paragraph", "leading-space-then-line"])

@@ -92,3 +92,8 @@ it("rejects short retained CUT reads and out-of-range pages", async () => {
         await expect(decodeImageToStorage(source(bytes), storage(), signal, { format: "cut", page })).rejects.toThrow("CUT page");
     }
 });
+it("rejects impossible CUT dimensions before allocating decoded storage", async () => {
+    const input = source(Uint8Array.of(255, 255, 255, 255, 0, 0)), backing = storage();
+    await expect(decodeImageToStorage(input, backing, new AbortController().signal, { format: "cut" })).rejects.toThrow("CUT");
+    expect(backing.allocate).not.toHaveBeenCalled();
+});

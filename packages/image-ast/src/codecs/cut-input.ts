@@ -11,6 +11,8 @@ export function readCutHeader(bytes: Uint8Array, size: number, options?: SharpIn
     if (!width || !height || view.getUint16(4, true) !== 0) throw new Error("Invalid CUT header");
     if (options?.page !== undefined && options.page !== 0) throw new Error("CUT page out of range");
     checkLimitInputPixels(width, height, options);
+    // Every row needs two bytes per packet of at most 127 pixels, plus length and terminator.
+    if (size < 6 + height * (2 * Math.ceil(width / 127) + 3)) throw new Error("Truncated CUT raster");
     return { format: "cut", width, height, channels: 1, depth: "uchar", bitsPerSample: 8,
         space: "b-w", hasAlpha: false, density: 72, size };
 }

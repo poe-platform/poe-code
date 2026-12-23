@@ -730,9 +730,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         }
         for (const [index, bytes] of result.outputs.entries()) {
           checkBudget();
+          const name = multiple ? outputFilename(output.name, index + 1) : output.name;
+          const clipped = result.outputClips[index]!;
+          if (clipped) {
+            processingMemory.reserve(512 + name.length * 2);
+            result.stderr += `sox WARN sox: \`${name}' output clipped ${clipped} samples; decrease volume?\n`;
+          }
           if (output.name === "-") await writeBytes(context.stdout, bytes, context.signal);
           else if (output.name !== "-n") {
-            const name = multiple ? outputFilename(output.name, index + 1) : output.name;
             await checkDestination(name);
             checkBudget();
             const path = name.startsWith("/") ? name : context.cwd + "/" + name;

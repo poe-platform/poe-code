@@ -27,7 +27,6 @@ import {
   encodeWav,
   trim,
   pad,
-  concat,
   normalize,
   remix,
   type PcmAudio,
@@ -68,7 +67,7 @@ export function processAudio(
   },
   inputOptions: (FormatOptions & { name?: string })[] = [],
   options: ProcessingOptions = {}
-): { outputs: Uint8Array[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string; exitCode: number } {
+): { outputs: Uint8Array[]; outputClips: number[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string; exitCode: number } {
   const memory = options.memory ?? new AudioMemory();
   const keep: ArrayBufferView[] = [];
   const bound = (frames: number, channels: number) => {
@@ -102,8 +101,9 @@ export function processAudio(
   let stderr = "";
   let balancingWarnings = "";
   const profiles: { name: string; bytes: Uint8Array }[] = [];
+  const outputClips: number[] = [];
   let outputBytes = 0;
-  const clip = (pcm: PcmAudio, effect?: string) => {
+  const clip = (pcm: PcmAudio, effect?: string, outputIndex?: number) => {
     charge(pcm.channels[0]!.length * pcm.channels.length);
     let clipped = 0;
     for (const channel of pcm.channels)
@@ -122,6 +122,8 @@ export function processAudio(
           clipped++;
           channel[frame] = Math.max(-1, Math.min(1 - 2 ** -31, value));
         }
+        if (outputIndex !== undefined && channel[frame]! >= outputClipThreshold)
+          outputClips[outputIndex] = outputClips[outputIndex]! + 1;
       }
     if (clipped && effect) {
       memory.reserve(512);
@@ -176,7 +178,7 @@ export function processAudio(
     buffers.some((input) => input.channels.length !== buffers[0]!.channels.length)
   )
     stderr += "sox WARN sox: Input files don't have the same # channels\n";
-  if (rateMismatch) return { outputs: [], profiles, stderr, exitCode: 1 };
+  if (rateMismatch) return { outputs: [], outputClips, profiles, stderr, exitCode: 1 };
   const { streams, clipped } = buffers.length
     ? combineAudio(buffers, mode, bound, charge, memory)
     : {
@@ -217,6 +219,12 @@ export function processAudio(
   const wav =
     (output.type === undefined || output.type === "wav") &&
     !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
+  // Signed PCM narrowing (and WAV's offset-binary PCM8) rounds the positive
+  // half step beyond the largest integer. Negative full scale stays in range.
+  const outputClipThreshold = !floating && bits < 32 &&
+    (wav || (["raw", "aiff", "aif", "aifc"].includes(output.type ?? "") &&
+      (output.encoding === undefined || output.encoding === "signed-integer")))
+    ? 1 - 2 ** -bits : Infinity;
   if (output.reverseBits && (!wav || floating))
     throw new Error("-X is supported only for PCM WAV output");
   if (output.reverseNibbles && (!wav || floating))
@@ -859,6 +867,7 @@ export function processAudio(
     // A format change in sequence mode reopens a normal output file.
     if (!multiple) {
       rendered.length = 0;
+      outputClips.length = 0;
       outputSamples = 0;
     }
     let offset = 0,
@@ -870,7 +879,32 @@ export function processAudio(
       const frames = parts.reduce((sum, part) => sum + part.channels[0]!.length, 0);
       bound(frames, parts[0]!.channels.length);
       charge(frames * parts[0]!.channels.length);
-      rendered.push(memory.allocate(frames * parts[0]!.channels.length * 8, () => concat(parts)));
+      let clipped = 0;
+      const first = parts[0]!;
+      if (parts.some(part => !Number.isInteger(part.sampleRate) || part.sampleRate <= 0 ||
+        part.sampleRate > 0xffffffff || part.channels.some(channel => channel.length !== part.channels[0]!.length)))
+        throw new Error("Invalid PCM audio");
+      if (parts.some(part => part.sampleRate !== first.sampleRate || part.channels.length !== first.channels.length))
+        throw new Error("Concatenation requires matching sample rates and channels");
+      // Count while copying the final output, without another traversal or PCM buffer.
+      // Guard/normalization is counted later, in its existing gain clipping pass.
+      const threshold = options.guard || options.norm !== undefined ? Infinity : outputClipThreshold;
+      rendered.push(memory.allocate(frames * first.channels.length * 8, () => ({
+        sampleRate: first.sampleRate,
+        channels: first.channels.map((_, channel) => {
+          const result = new Float64Array(frames);
+          let offset = 0;
+          for (const part of parts)
+            for (const sample of part.channels[channel]!) {
+              if (offset % 4096 === 0) charge(0);
+              if (!Number.isFinite(sample)) throw new Error("Invalid PCM audio");
+              if (sample >= threshold) clipped++;
+              result[offset++] = sample;
+            }
+          return result;
+        })
+      })));
+      outputClips.push(clipped);
       parts = [];
     };
     let restartOffset = -1;
@@ -906,7 +940,7 @@ export function processAudio(
   // The command awaits the invocation stderr sink after all output writes succeed.
   if (options.progress) memory.reserve(512);
   if (options.progress) stderr += `Out: ${outputFrames} samples\nDone.\n`;
-  if (output.type === "null") return { outputs: [], profiles, stderr, exitCode: 0 };
+  if (output.type === "null") return { outputs: [], outputClips, profiles, stderr, exitCode: 0 };
   if (
     ![8, 16, 24, 32, 64].includes(bits) ||
     (floating && bits !== 32 && bits !== 64) ||
@@ -932,7 +966,7 @@ export function processAudio(
       (output.encoding === "signed-integer" && bits === 8))
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
-  const outputs = rendered.map((pcm) => {
+  const outputs = rendered.map((pcm, index) => {
     const wavSize = checkWavOutput(pcm.channels[0]!.length * pcm.channels.length, pcm.channels.length, outputBytes);
     const extensible = wav && !floating && (pcm.channels.length > 2 || bits > 16);
     if (extensible) charge(wavSize!);
@@ -954,7 +988,7 @@ export function processAudio(
           return sample * gain;
         })))
       };
-      clip(pcm, "gain");
+      clip(pcm, "gain", index);
     }
     const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * bits / 8;
     // WAV serialization retains a PCM payload, metadata chunks, and the final file.
@@ -995,5 +1029,5 @@ export function processAudio(
     return bytes;
   });
   memory.retain([...outputs, ...profiles.map(profile => profile.bytes)]);
-  return { outputs, profiles, stderr, exitCode: 0 };
+  return { outputs, outputClips, profiles, stderr, exitCode: 0 };
 }

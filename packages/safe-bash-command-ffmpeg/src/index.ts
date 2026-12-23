@@ -649,8 +649,10 @@ function loopInputMedia(
   budget: MediaBudgetTracker
 ): MediaDocument {
   const copies = Array.from({ length: loop + 1 }, () => doc);
-  if (doc.containerFormat === "wav" && doc.tracks[0]?.decodedAudio &&
+  if (doc.tracks[0]?.decodedAudio &&
       doc.tracks[0].codecDescriptions[0]?.codecName?.startsWith("pcm_") &&
+      (doc.containerFormat === "wav" ||
+       doc.tracks[0].codecDescriptions[0]?.codecName === `pcm_${doc.containerFormat}`) &&
       startSeconds !== undefined && startSeconds < doc.durationSeconds) {
     // The first loop advances the demuxer clock by the post-seek duration.
     // Accurate seeking still discards samples before the original seek time

@@ -9915,6 +9915,13 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "interpolate") {
                 return { exitCode: 0, stdout: "Average\nAverage4\nAverage9\nAverage16\nBackground\nBilinear\nBlend\nCatrom\nInteger\nMesh\nNearest\nSpline\n", stderr: "" };
             }
+            if (listType === "kernel") {
+                return {
+                    exitCode: 0,
+                    stdout: "Unity\nGaussian\nDoG\nLoG\nBlur\nComet\nBinomial\nLaplacian\nSobel\nFreiChen\nRoberts\nPrewitt\nCompass\nKirsch\nDiamond\nSquare\nRectangle\nDisk\nOctagon\nPlus\nCross\nRing\nPeaks\nEdges\nCorners\nDiagonals\nLineEnds\nLineJunctions\nRidges\nConvexHull\nThinSe\nSkeleton\nChebyshev\nManhattan\nOctagonal\nEuclidean\n",
+                    stderr: ""
+                };
+            }
             if (listType === "intensity") {
                 return {
                     exitCode: 0,

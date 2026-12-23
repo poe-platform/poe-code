@@ -212,6 +212,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   }
 
   walkChunks(12, bytes.byteLength);
+  budget.checkStreams(streamInfos.length);
 
   const tracks: MediaTrack[] = [];
   for (let i = 0; i < streamInfos.length; i++) {
@@ -225,6 +226,8 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       const frameDur = Math.max(1, Math.round(timescale / Math.max(1, fps)));
       const w = info.width ?? width;
       const h = info.height ?? height;
+      budget.checkSamples(rawSamples.length);
+      budget.checkDuration(rawSamples.length / fps);
 
       if (info.compression === 0) {
         if (info.bitsPerSample !== 24) throw new Error("AVI BI_RGB supports only 24-bit pixels");
@@ -265,7 +268,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       }
 
       const fccUpper = info.fccHandler.toUpperCase();
-      const codecName = fccUpper === "VP90" ? "vp9" : fccUpper === "FLV1" ? "flv1" :
+      const codecName = fccUpper === "I420" ? "rawvideo" : fccUpper === "VP90" ? "vp9" : fccUpper === "FLV1" ? "flv1" :
         fccUpper.includes("MJPG") || fccUpper.includes("JPEG")
           ? "mjpeg"
           : fccUpper.includes("FMP4") || fccUpper.includes("XVID")
@@ -303,6 +306,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       const convertedSamples: MediaSample[] = [];
       let curDts = 0;
       for (let sIdx = 0; sIdx < rawSamples.length; sIdx++) {
+        budget.checkCpu();
         const s = rawSamples[sIdx]!;
         if (s.data.byteLength === 0) {
           if (convertedSamples.length > 0) {
@@ -313,7 +317,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           continue;
         }
         let data = s.data;
-        let isKey = s.isKeyframe || convertedSamples.length === 0;
+        let isKey = codecName === "rawvideo" || s.isKeyframe || convertedSamples.length === 0;
         if (isH264 && isAnnexB(s.data)) {
           const conv = annexBToAvcc(s.data);
           if (conv.sps.length > 0) allSps = conv.sps;
@@ -358,13 +362,14 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         height: h,
         codecDescriptions: [
           {
-            formatFourCC: codecName === "vp9" ? "vp09" : codecName === "flv1" ? "FLV1" : codecName === "mjpeg" ? "jpeg" : codecName === "mpeg4" ? "mp4v" : "avc1",
+            formatFourCC: codecName === "rawvideo" ? "I420" : codecName === "vp9" ? "vp09" : codecName === "flv1" ? "FLV1" : codecName === "mjpeg" ? "jpeg" : codecName === "mpeg4" ? "mp4v" : "avc1",
             codecName,
             width: w,
             height: h,
             sarWidth: info.sarWidth,
             sarHeight: info.sarHeight,
             pixFmt: "yuv420p",
+            ...(codecName === "rawvideo" ? { rawAviBitmapBytes: info.bitmapHeader } : {}),
             avcC
           }
         ],

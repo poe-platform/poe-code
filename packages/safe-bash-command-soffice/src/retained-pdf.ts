@@ -2413,10 +2413,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const needed = lines * docxLineAdvance(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
       if (y - needed < bodyBottom()) await nextColumn();
-      for (const note of notes) if (typeof note !== "string" && note.numbering && footnoteNumbers) {
-        const number = note.numbering.start + pageFootnoteCount++;
-        await footnoteNumbers.set(BigInt(note.numbering.source), BigInt(number));
-        changedFootnotes ||= note.numbering.value !== number;
+      for (const note of notes) if (typeof note !== "string" && footnoteNumbers) {
+        if (note.numbering) {
+          const number = note.numbering.start + pageFootnoteCount++;
+          await footnoteNumbers.set(BigInt(note.numbering.source * 3), BigInt(number));
+          changedFootnotes ||= note.numbering.value !== number;
+        }
+        if (note.pageField) {
+          await footnoteNumbers.set(BigInt(note.pageField.source * 3 + 1), BigInt(pageNumber));
+          await footnoteNumbers.set(BigInt(note.pageField.source * 3 + 2), BigInt(Math.max(0, docxPageNumberFormats.indexOf(pageNumberFormat))));
+          changedFootnotes ||= note.pageField.value !== pageNumber || note.pageField.format !== pageNumberFormat;
+        }
       }
       pageNotes.push(...notes);
     }
@@ -4942,7 +4949,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   }
   await finishPage();
   const layoutPageCount = pdf.pageCount + skippedEmptyPages;
-  // Rebuild both citations and note lines: changed marker widths participate in
+  // Rebuild both citations and note lines: changed marker/field widths participate in
   // wrapping and pagination, rather than being replaced in the painted PDF.
   if (changedFootnotes && text.renumberFootnotes && footnoteNumbers) {
     signal.throwIfAborted();

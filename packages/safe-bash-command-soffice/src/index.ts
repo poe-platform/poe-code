@@ -974,8 +974,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const firstBlock = blocks.length;
       const textBoxes: XmlElement[] = [];
       const labelCase = pdf && list ? styleFonts(element, list.definition) : undefined;
-      const marker = outputFormat === "doc" ? undefined : list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
-      let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
+      let marker = outputFormat === "doc" ? undefined : list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
+      const numberFormat = list?.definition.children.find(child => child.localName === "numFmt");
+      const textBullet = outputFormat === "txt" && list && numberFormat && attribute(numberFormat, "val") === "bullet";
+      if (textBullet)
+        marker = ["•", "◦", "▪"][list.level % 3];
+      let text = marker ? (outputFormat === "txt" ? "    ".repeat(list!.level + 1) : "") + marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let portionBoundaries: number[] = [];
       let hyperlinkRanges: NonNullable<DocBlock["hyperlinkRanges"]> = [], hyperlinkSource = 0;
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
@@ -1073,7 +1077,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          const preserveText = outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t"));
+          const preserveText = outputFormat === "doc" || outputFormat === "txt" && !!list?.marker || pdf && (styles.length || tabStops.length || text.includes("\t"));
           const anchors = preserveText ? commentAnchors : commentAnchors.map(comment => {
             let sourceOffset = 0, outputOffset = 0;
             for (const line of text.split("\n")) {

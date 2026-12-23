@@ -1,0 +1,27 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "options": {
+    "inputFormat": "docx",
+    "outputFormat": "txt",
+    "filterOptions": "UTF8"
+  },
+  "cases": [
+    {
+      "input": "docx-bullets.docx",
+      "inputSHA256": "d47e4d4bdb1bc89c9b444af7ffb3e6a849fee9a949ca1f564e237e5bb6877b8c",
+      "expected": "﻿    • Alpha item\n    • Beta item\nOutside list\n",
+      "standardTextControl": "﻿• Alpha item\n• Beta item\nOutside list\n"
+    },
+    {
+      "input": "docx-bullets-nested.docx",
+      "inputSHA256": "7005bf20c905d15516b40fcea4b689a40fa9299c762cc4c1cdc7025b58f2abb1",
+      "expected": "﻿    • Alpha item\n        ◦ Nested first\n        ◦ Nested second\n    • Beta item\nOutside list\n",
+      "standardTextControl": "﻿• Alpha item\n• Nested first\n• Nested second\n• Beta item\nOutside list\n"
+    }
+  ]
+}

@@ -26,7 +26,8 @@ const imageFormats = [
   {extension: "jpg", mediaType: "image/jpeg"},
   {extension: "png", mediaType: "image/png"},
   {extension: "bmp", mediaType: "image/bmp"},
-  {extension: "gif", mediaType: "image/gif"}
+  {extension: "gif", mediaType: "image/gif"},
+  {extension: "tiff", mediaType: "image/tiff"}
 ];
 const namespaces = 'xmlns:field="urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
 // XML readers normalize literal CR/CRLF; character references preserve authored CR.
@@ -139,8 +140,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const format = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71 ? 1
         : signature[0] === 255 && signature[1] === 216 ? 0
         : signature[0] === 66 && signature[1] === 77 ? 2
-        : signature[0] === 71 && signature[1] === 73 && signature[2] === 70 && signature[3] === 56 && (signature[4] === 55 || signature[4] === 57) && signature[5] === 97 ? 3 : undefined;
-      if (format === undefined) throw new Error("Unsupported ODT image: expected PNG, JPEG, BMP or GIF");
+        : signature[0] === 71 && signature[1] === 73 && signature[2] === 70 && signature[3] === 56 && (signature[4] === 55 || signature[4] === 57) && signature[5] === 97 ? 3
+        : (signature[0] === 73 && signature[1] === 73 && signature[2] === 42 && signature[3] === 0)
+          || (signature[0] === 77 && signature[1] === 77 && signature[2] === 0 && signature[3] === 42) ? 4 : undefined;
+      if (format === undefined) throw new Error("Unsupported ODT image: expected PNG, JPEG, BMP, GIF or TIFF");
       index = BigInt(imageCount++);
       for (const [field, value] of [image.position, image.size, format].entries()) await images.set(index * 3n + BigInt(field), BigInt(value));
       await imageSources.set(BigInt(image.position), index);

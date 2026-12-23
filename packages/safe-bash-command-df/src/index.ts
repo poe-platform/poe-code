@@ -228,7 +228,7 @@ function parseBlockSize(spec: string): {
   const hasUnit = unit !== "" && "KMGTPEZYRQ".includes(unit);
   const suffix = cleaned.slice(end + (hasUnit ? 1 : 0)).toLowerCase();
   if ((!hasCount && !hasUnit) || (suffix !== "" && suffix !== "b" && suffix !== "ib")) return undefined;
-  if (!hasUnit && suffix === "ib") return undefined;
+  if (!hasUnit && suffix !== "") return undefined;
   const base = suffix === "b" ? 1000 : 1024;
   const exp = hasUnit ? "KMGTPEZYRQ".indexOf(unit) + 1 : 0;
   const size = count * BigInt(base) ** BigInt(exp);

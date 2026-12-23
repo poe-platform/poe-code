@@ -851,6 +851,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             continue;
           }
           const field = docxBodyField(instruction);
+          if (plainText && field === "NUMWORDS") { yield run; continue; }
           if ((field === "NUMWORDS" || field === "NUMCHARS") && documentBlocks?.preserveTextCase) {
             const previous = simpleDocument;
             simpleDocument = {name: field === "NUMWORDS" ? "word-count" : "character-count", id: run.first, fixed: false};
@@ -962,6 +963,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
       let pageField: false | "PAGE" | "NUMPAGES" = false;
+      let wordCount = false;
       let pageFieldFormat: string | undefined;
       let fieldEnd: typeof fields.document;
       let dropdownDisplay: SofficeSnapshot | undefined;
@@ -992,6 +994,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        if (plainText && type === "separate" && fields.document?.name === "word-count" && !fields.suppress) {
+          wordCount = true;
+          fields.suppress = true;
+        }
         if (type === "separate" && fields.dropdown !== undefined && documentBlocks && !pdf) {
           // Replay only the owning field. Lists and prompts remain in paged storage.
           for await (const begin of xml.elements(fields.dropdown, run.first, ["fldChar"], true)) {
@@ -1128,10 +1134,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           checkboxField = legacyCheckbox.field;
           fields.suppress = true;
         }
-        if (!pageField && !fieldEnd && checkbox === undefined && !dropdownDisplay) continue;
+        if (!pageField && !wordCount && !fieldEnd && checkbox === undefined && !dropdownDisplay) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
-        const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
+        const instruction = await fieldValue(await xml.attribute(run, "instr"));
+        wordCount = plainText && docxBodyField(instruction) === "NUMWORDS";
+        const field = docxPageInstruction(instruction);
         if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
       if ((fields.document?.name === "word-count" || fields.document?.name === "character-count") && !documentBlocks?.preserveTextCase) fields.document = undefined;
@@ -1161,8 +1169,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
+      // Direct TXT uses the initial statistic without a layout-driven update.
+      if (wordCount) span = await literal("0");
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
-      if ((documentField?.name === "word-count" || documentField?.name === "character-count") && documentBlocks?.preserveTextCase) {
+      else if ((documentField?.name === "word-count" || documentField?.name === "character-count") && documentBlocks?.preserveTextCase) {
         // Count a live statistic as one numeric token, independent of a stale,
         // empty or split cache. The ODT writer supplies its document-wide value.
         span = fieldEnd || statisticField === documentField.id ? {position: 0, size: 0} : await literal("0");

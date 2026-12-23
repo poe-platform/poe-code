@@ -65,7 +65,7 @@ import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cel
 import { odtPdfBlocks } from "./odt-blocks.js";
 import {odtTextAlignment} from "./odt-text-alignment.js";
 import { docxCellParagraphs, DocxCellRows } from "./docx-cell.js";
-import { type DocxDocumentField, DocxBodyFields, docxConditionalInstruction, docxPageField, docxPageInstruction, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
+import { type DocxDocumentField, DocxBodyFields, docxBodyField, docxConditionalInstruction, docxPageField, docxPageInstruction, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
 import { formatCounter, formatDocxCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
@@ -7187,8 +7187,9 @@ export function runSofficeCliSync(
         for (const element of pptxElements(parseXml(new TextDecoder().decode(document)), "fldSimple", "fldChar", "instrText")) {
           const attribute = (name: string) => element.attributes.find(attr => attr.localName === name)?.value;
           if (element.localName === "instrText") { fields.addInstruction(element.text); continue; }
-          const field = element.localName === "fldSimple" ? docxPageField(attribute("instr") ?? "") : fields.marker(attribute("fldCharType"));
-          if (field === "NUMPAGES" || field === "PAGE" && parsed.convertSpec.split(":")[1] === "Text (encoded)") return {exitCode: 1, stdout: "", stderr: `Error: DOCX ${field} text conversion requires the asynchronous runSofficeCli API\n`};
+          const field = element.localName === "fldSimple" ? docxBodyField(attribute("instr") ?? "") : fields.marker(attribute("fldCharType"));
+          const name = fields.document?.name === "word-count" ? "NUMWORDS" : field;
+          if (name === "NUMWORDS" || name === "NUMPAGES" || name === "PAGE" && parsed.convertSpec.split(":")[1] === "Text (encoded)") return {exitCode: 1, stdout: "", stderr: `Error: DOCX ${name} text conversion requires the asynchronous runSofficeCli API\n`};
         }
       } catch { /* The normal conversion reports invalid input. */ }
     }

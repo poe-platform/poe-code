@@ -133,7 +133,7 @@ it("bounds shared recognition and resets independent complex-field identities", 
 it("preserves cached results on unrelated DOCX output routes", async () => {
   for (const name of ["numwords-simple", "numwords-complex"]) {
     const input = fixture(name), files = new Map([["/input.docx", input]]);
-    for (const format of ["txt", "rtf", "pdf"]) {
+    for (const format of ["rtf", "pdf"]) {
       const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
       assert.equal(result.exitCode, 0, result.stderr);
       const output = files.get(`/input.${format}`)!;

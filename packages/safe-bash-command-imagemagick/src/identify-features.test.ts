@@ -11,10 +11,17 @@ it.each(fixtures.cases)("matches recorded texture features for $name through syn
     await writeFuseFile(fs, "/in.ppm", bytes);
     const args = ["-features", String(fixture.distance), "-verbose", "/in.ppm"];
     const converted = ["/in.ppm", "-features", String(fixture.distance), "-verbose", "info:"];
-    const results = [runIdentifyCliSync(args, files), runMagickCliSync(converted, files)];
-    for (const input of [files, { filesystem: fs, cwd: "/" }]) results.push(await runIdentifyCli(args, input), await runMagickCli(converted, input));
-    for (const result of results) {
+    const identified = [runIdentifyCliSync(args, files)], conversions = [runMagickCliSync(converted, files)];
+    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+        identified.push(await runIdentifyCli(args, input));
+        conversions.push(await runMagickCli(converted, input));
+    }
+    for (const result of identified) {
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(result.stdout).toContain(fixture.features.trimEnd());
+    }
+    for (const result of conversions) {
+        expect(result).toMatchObject({ exitCode: 0, stderr: 'magick: option has been replaced \'-features\', use "-verbose -define identify:features=" at CLI arg 2\n' });
         expect(result.stdout).toContain(fixture.features.trimEnd());
     }
 });

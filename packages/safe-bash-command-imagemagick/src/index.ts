@@ -15933,6 +15933,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         const warpOperation = setting === undefined && t !== "-rotate" ? parseMagickWarpOperation(tokens, state, i, analysis) : undefined;
         const analysisOperation = setting === undefined && !pixelOperation ? parseMagickAnalysisOperation(tokens, state, i) : undefined;
         if (setting !== undefined) {
+            if (t === "-features") analysis.warnings += `magick: option has been replaced '-features', use "-verbose -define identify:features=" at CLI arg ${argumentOffset + i + 1}\n`;
             i = setting;
             if (t === "-illuminant" || t === "+illuminant") {
                 stack = yield* mapMagickImagesSteps(stack, function* (image) {
@@ -19910,6 +19911,13 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         }
         const setting = operandsOnly ? undefined : applyMagickReadSetting(tokens, state, i);
         if (setting !== undefined) {
+            if (token === "-features") {
+                const argument = i + 1;
+                stackStep(async stack => {
+                    analysis.warnings += `magick: option has been replaced '-features', use "-verbose -define identify:features=" at CLI arg ${argument}\n`;
+                    return stack;
+                });
+            }
             i = setting;
             if (token === "-illuminant" || token === "+illuminant") {
                 const illuminant = state.illuminant!;

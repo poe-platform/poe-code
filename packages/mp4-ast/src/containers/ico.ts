@@ -66,6 +66,12 @@ export function icoAst(): MediaAstPlugin {
         ...options, formatName: "ico", formatLongName: "Microsoft Windows ICO"
       });
       return { ...probe,
+        // The internal still-image decode clock is not an ICO frame timestamp.
+        frames: probe.frames?.map(({
+          pts: _pts, pts_time: _ptsTime, pkt_dts: _dts, pkt_dts_time: _dtsTime,
+          best_effort_timestamp: _bestPts, best_effort_timestamp_time: _bestPtsTime,
+          pkt_duration: _duration, pkt_duration_time: _durationTime, ...frame
+        }) => frame),
         // ICO demuxing supplies stream identity and keyframes, but no packet clock.
         packets: probe.packets?.map(({ codec_type, stream_index, size, pos, flags }) =>
           ({ codec_type, stream_index, size, pos, flags })),

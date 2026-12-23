@@ -548,7 +548,8 @@
     "@poe-platform/safe-bash-node-libraries": "0.0.1",
     "pako": "3.0.1",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0"
+    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
+    "ts-morph": "^27.0.2"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -652,7 +653,13 @@
     "glob": "13.0.6",
     "ini": "5.0.0",
     "toml": "3.0.0",
-    "vite": "6.4.3"
+    "vite": "6.4.3",
+    "@poe-code/agent-spawn": {
+      "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40"
+    },
+    "@poe-code/agent-harness-tools": {
+      "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40"
+    }
   },
   "name": "poe-code",
   "types": "./dist/index.d.ts",
@@ -678,7 +685,6 @@
     "simple-git": "^3.36.0",
     "smol-toml": "^1.7.1",
     "tiktoken": "^1.0.22",
-    "ts-morph": "^27.0.2",
     "turndown": "^7.2.4",
     "yaml": "2.9.0",
     "tokenfill": "^0.0.14",
@@ -689,7 +695,7 @@
     "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
     "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.43",
     "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.37",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",

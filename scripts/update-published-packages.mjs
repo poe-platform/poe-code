@@ -128,7 +128,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }, directory => {
     const modules = path.join(directory, "node_modules");
     if (fs.lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(modules);
-    execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], {
+    execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--@poe-platform:registry=https://npm.pkg.github.com"], {
       cwd: directory, stdio: "inherit", env: { ...process.env, ...(githubToken ? { GH_PACKAGES_TOKEN: githubToken, NODE_AUTH_TOKEN: githubToken } : {}) }
     });
   }, process.argv[2]);

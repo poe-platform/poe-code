@@ -2610,6 +2610,8 @@ export function image2Ast(): MediaAstPlugin {
     supportedAudioCodecs: [],
     detect(bytes, filename) {
       if (apngAst().detect(bytes)) return false;
+      if (bytes.byteLength >= 3 && bytes[0] === 0x50 && (bytes[1] === 0x32 || bytes[1] === 0x35) &&
+        (bytes[2] === 0x20 || bytes[2]! >= 0x09 && bytes[2]! <= 0x0d)) return true;
       if (bytes.byteLength >= 26 && bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
       if (bytes.byteLength >= 4 && (
         (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||

@@ -66,8 +66,8 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       return sign + groupInteger(whole, grouping);
     }
     const number = Number(value);
-    if (format === "%f" || format === "%e") format = "%.6" + format.slice(-1);
-    const scientific = format.endsWith("e");
+    if (format === "%f" || format === "%e" || format === "%E") format = "%.6" + format.slice(-1);
+    const scientific = format.endsWith("e") || format.endsWith("E");
     const precisionText = format.slice(2, -1);
     const precision = Number(precisionText);
     let validPrecision = precisionText.length > 0;
@@ -77,7 +77,7 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
     }
     if (!format.startsWith("%.") || (!format.endsWith("f") && !scientific) || !validPrecision ||
         !Number.isSafeInteger(precision))
-      throw new CsvkitBlocked("portable locale supports %.Nf and %.Ne decimal formatting; bind locale for other formats");
+      throw new CsvkitBlocked("portable locale supports %.Nf, %.Ne and %.NE decimal formatting; bind locale for other formats");
     if (!Number.isFinite(number)) return Number.isNaN(number) ? "nan" : number < 0 ? "-inf" : "inf";
     let decimalExponent = number === 0 ? 0 : Math.floor(Math.log10(Math.abs(number)));
     const integerDigits = scientific ? 1 : Math.max(1, decimalExponent + 1);
@@ -132,7 +132,7 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
     if (scientific) {
       if (digits.length > precision + 1) { digits = digits.slice(0, -1); decimalExponent++; }
       return sign + digits[0] + (precision ? "." + digits.slice(1) : "") +
-        "e" + (decimalExponent < 0 ? "-" : "+") + String(Math.abs(decimalExponent)).padStart(2, "0");
+        (format.endsWith("E") ? "E" : "e") + (decimalExponent < 0 ? "-" : "+") + String(Math.abs(decimalExponent)).padStart(2, "0");
     }
     const fixed = precision ? groupInteger(digits.slice(0, -precision), grouping) + "." + digits.slice(-precision) : groupInteger(digits, grouping);
     return sign + fixed;

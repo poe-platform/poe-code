@@ -1,5 +1,5 @@
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { OwnedArguments } from "./argv.js";
 import { utf8Codec } from "./codecs/utf8.js";
 import type { CsvkitContext } from "./contracts.js";
@@ -48,6 +48,14 @@ test.each([
   ["1e-7", "%.20e", "9.99999999999999954748e-08"],
   ["1e23", "%.20e", "9.99999999999999916114e+22"],
   ["1.5", "%.101e", "1.5" + "0".repeat(100) + "e+00"],
+  ["-0", "%.2E", "-0.00E+00"],
+  ["0", "%E", "0.000000E+00"],
+  ["1.25", "%.1E", "1.2E+00"],
+  ["1.75", "%.1E", "1.8E+00"],
+  ["9.999", "%.2E", "1.00E+01"],
+  ["5e-324", "%.2E", "4.94E-324"],
+  ["1.7976931348623157e308", "%.2E", "1.80E+308"],
+  ["2.5", "%.0E", "2E+00"],
   ["2.5", "%.3f", "2.500"],
   ["0.0625", "%.3f", "0.062"],
 ])("portable scientific formatting: %s with %s", (value, format, expected) => {
@@ -87,7 +95,26 @@ test("csvstat replays frozen case 157 with the real portable locale", async () =
   })).toEqual({ status: item.status, stdout: item.stdout, stderr: item.stderr });
 });
 
-test.each(["e", "f"])("csvstat rejects excessive %s precision before allocation", async conversion => {
+// Recorded csvkit 2.2.0, CPython 3.14.0, LC_ALL=C outputs.
+test.each([
+  ["9007199254740993", "9.01E+15\n", "9.007e+15\n"],
+  ["-9007199254740993.9", "-9.01E+15\n", "-9.007e+15\n"],
+  ["12.9999999999999999", "1.30E+01\n", "1.300e+01\n"],
+  ["0.5", "5.00E-01\n", "5.000e-01\n"],
+  ["10", "1.00E+01\n", "1.000e+01\n"],
+  ["123.000", "1.23E+02\n", "1.230e+02\n"],
+  ["2.5e10", "2.50E+1\n", "2.500e+1\n"],
+  ["2.5e-10", "2.50E-1\n", "2.500e-1\n"],
+  ["0.0625", "6.25E-02\n", "6.250e-02\n"],
+  ["1e23", "1.00E+23\n", "1.000e+23\n"],
+])("csvstat matches recorded uppercase and lowercase scientific outputs for %s", async (value, uppercase, lowercase) => {
+  for (const [format, stdout] of [["%.2E", uppercase], ["%.3e", lowercase]] as const) {
+    expect(await invoke(`x\n${value}\n`, ["-y0", "--max", "--decimal-format", format]))
+      .toEqual({ status: 0, stdout, stderr: "" });
+  }
+});
+
+test.each(["e", "E", "f"])("csvstat rejects excessive %s precision before allocation", async conversion => {
   const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", `%.10000${conversion}`], {
     limits: { ...defaultLimits, maxDecimalDigits: 16 }
   });
@@ -96,58 +123,60 @@ test.each(["e", "f"])("csvstat rejects excessive %s precision before allocation"
   expect(result.stderr).toContain("Decimal formatting budget exceeded");
 });
 
-test.each([
-  [{ maxWork: 500 }, "work budget exceeded"],
-  [{ maxRetainedBytes: 4096 }, "retained byte budget exceeded"],
-])("scientific formatting charges invocation budgets %j", async (limits, diagnostic) => {
-  const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", "%.5000e"], { limits: { ...defaultLimits, ...limits } });
-  expect(result.status).toBe(78);
-  expect(result.stdout).toBe("");
-  if (!("maxWork" in limits)) expect(result.stderr).toContain(diagnostic);
-});
-
-test("scientific formatting respects the finite output budget", async () => {
-  const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", "%.5000e"], {
-    limits: { ...defaultLimits, maxOutputBytes: 16 }
+describe.each(["e", "E"])("scientific conversion %s", conversion => {
+  test.each([
+    [{ maxWork: 500 }, "work budget exceeded"],
+    [{ maxRetainedBytes: 4096 }, "retained byte budget exceeded"],
+  ])("scientific formatting charges invocation budgets %j", async (limits, diagnostic) => {
+    const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", `%.5000${conversion}`], { limits: { ...defaultLimits, ...limits } });
+    expect(result.status).toBe(78);
+    expect(result.stdout).toBe("");
+    if (!("maxWork" in limits)) expect(result.stderr).toContain(diagnostic);
   });
-  expect(result.status).toBe(78);
-  expect(result.stdout).toBe("");
-  expect(new TextEncoder().encode(result.stdout + result.stderr).length).toBeLessThanOrEqual(16);
-});
 
-test("scientific formatting preserves cancellation identity", async () => {
-  const reason = new Error("cancel scientific formatting");
-  await expect(invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", "%.5000e"], { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
-});
-
-test("scientific formatting checks expansion before constructing powers", async () => {
-  const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", "%.20e"], {
-    limits: { ...defaultLimits, maxDecimalExponent: 10 }
+  test("scientific formatting respects the finite output budget", async () => {
+    const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", `%.5000${conversion}`], {
+      limits: { ...defaultLimits, maxOutputBytes: 16 }
+    });
+    expect(result.status).toBe(78);
+    expect(result.stdout).toBe("");
+    expect(new TextEncoder().encode(result.stdout + result.stderr).length).toBeLessThanOrEqual(16);
   });
-  expect(result).toEqual({ status: 78, stdout: "", stderr: "csvkit: unsupported or unqualified: Decimal formatting budget exceeded\n" });
-});
 
-test("scientific formatting charges characters before allocation and observes cancellation", () => {
-  const controller = new AbortController();
-  const reason = new Error("cancel while admitting formatting work");
-  let steps = 0;
-  expect(() => portableLocale.formatNumber("2.5", "C", "%.5000e", false, {
-    limits: defaultLimits, retain() {}, step(units = 1) {
-      steps += units;
-      if (steps >= 10) controller.abort(reason);
-      controller.signal.throwIfAborted();
-    }
-  })).toThrow(reason);
-  expect(steps).toBeGreaterThanOrEqual(10);
-});
-
-test("scientific output still rejects the newline beyond an exact finite byte budget", async () => {
-  const result = await invoke("n\n0.025\n", ["-y0", "--max", "--decimal-format", "%.2e"], {
-    limits: { ...defaultLimits, maxOutputBytes: 8 }
+  test("scientific formatting preserves cancellation identity", async () => {
+    const reason = new Error("cancel scientific formatting");
+    await expect(invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", `%.5000${conversion}`], { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
   });
-  expect(result.status).toBe(78);
-  expect(result.stdout).toBe("");
-  expect(new TextEncoder().encode(result.stdout + result.stderr).length).toBeLessThanOrEqual(8);
+
+  test("scientific formatting checks expansion before constructing powers", async () => {
+    const result = await invoke("n\n2.5\n", ["-y0", "--max", "--decimal-format", `%.20${conversion}`], {
+      limits: { ...defaultLimits, maxDecimalExponent: 10 }
+    });
+    expect(result).toEqual({ status: 78, stdout: "", stderr: "csvkit: unsupported or unqualified: Decimal formatting budget exceeded\n" });
+  });
+
+  test("scientific formatting charges characters before allocation and observes cancellation", () => {
+    const controller = new AbortController();
+    const reason = new Error("cancel while admitting formatting work");
+    let steps = 0;
+    expect(() => portableLocale.formatNumber("2.5", "C", `%.5000${conversion}`, false, {
+      limits: defaultLimits, retain() {}, step(units = 1) {
+        steps += units;
+        if (steps >= 10) controller.abort(reason);
+        controller.signal.throwIfAborted();
+      }
+    })).toThrow(reason);
+    expect(steps).toBeGreaterThanOrEqual(10);
+  });
+
+  test("scientific output still rejects the newline beyond an exact finite byte budget", async () => {
+    const result = await invoke("n\n0.025\n", ["-y0", "--max", "--decimal-format", `%.2${conversion}`], {
+      limits: { ...defaultLimits, maxOutputBytes: 8 }
+    });
+    expect(result.status).toBe(78);
+    expect(result.stdout).toBe("");
+    expect(new TextEncoder().encode(result.stdout + result.stderr).length).toBeLessThanOrEqual(8);
+  });
 });
 
 test.each([

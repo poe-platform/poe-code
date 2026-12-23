@@ -18,6 +18,7 @@ export interface Invocation {
   separator?: string;
   listJoin?: string;
   dateFormat?: string;
+  language?: "en" | "fr";
   preserve?: boolean;
   fast?: 2;
   quiet: number;
@@ -62,6 +63,12 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-fast2") { result.fast = 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
+    if (option === "-lang") {
+      const language = value();
+      if (language !== "en" && language !== "fr") throw new Error("ExifTool language not yet supported: " + language);
+      result.language = language;
+      continue;
+    }
     if (option === "-config") { if (value() !== "") throw new Error("User configuration modules are not supported"); continue; }
     if (arg === "-L" || option === "-latin") { result.latin = true; continue; }
     if (option === "-charset") {

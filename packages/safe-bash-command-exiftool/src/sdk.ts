@@ -22,6 +22,8 @@ export interface ExiftoolInvocationOptions {
   readonly listFormats?: boolean;
   /** 1 suppresses informational messages; 2 also suppresses warnings. */
   readonly quiet?: 0 | 1 | 2;
+  /** French ISO/Artist descriptions, or the default English descriptions (-lang). */
+  readonly language?: "en" | "fr";
   /** Windows Latin1 (cp1252) output; JSON and XML remain UTF-8. */
   readonly latin?: boolean;
   readonly filenameCharset?: "UTF8";
@@ -69,7 +71,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -115,6 +117,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     for (let level = 0; level < options.quiet; level++) append("-q");
   }
   if (options.filenameCharset !== undefined) { append("-charset"); append("filename=", options.filenameCharset); }
+  if (options.language !== undefined) { append("-lang"); append(options.language); }
   if (options.format !== undefined && options.format !== "text") {
     const flag = { html: "-h", args: "-args", json: "-j", csv: "-csv", binary: "-b", xml: "-X", tab: "-t", tabular: "-T" }[options.format];
     if (!flag) throw new TypeError("Unsupported ExifTool output format");

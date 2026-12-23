@@ -52,6 +52,8 @@ Use `-ext png` (or `-extension png`) to process only explicit files with that ex
 
 Reading multiple files as plain text includes a `======== filename` heading before each file and a final count, preserving operand order. Single-file reads omit both. CSV sends its count to stderr. Use `-q` (or `-quiet`; SDK: `quiet: 1`) to suppress headings and informational summaries while retaining metadata output and errors. Repeat `-q` (SDK: `quiet: 2`) to suppress warnings too. Edits, backups and exit status keep their ordinary behavior.
 
+Use `-lang fr` (SDK: `language: "fr"`) for French ISO and Artist descriptions. `-lang en` keeps English descriptions. Values and tag identifiers stay unchanged; other descriptions retain their English fallback. Other languages are not supported.
+
 `-L` (or `-latin`, `-charset latin`; SDK: `latin: true`) emits Windows Latin1 (cp1252) text bytes, including the Euro sign. Default output and `-charset UTF8` use UTF-8; JSON and XML always remain UTF-8. Arguments retain the existing UTF-8 input requirement.
 
 `-e` (or `--composite`; SDK: `composite: false`) skips generated tags such as `ImageSize`, preserving stored `ImageWidth` and `ImageHeight`. Explicitly requesting `ImageSize` produces no value; add `-f` for the missing marker.

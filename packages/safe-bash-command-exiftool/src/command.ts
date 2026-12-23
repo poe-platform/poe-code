@@ -616,11 +616,11 @@ Limits:
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
                 const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
                 const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-                await output(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
+                await output(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group, invocation.language) : tag.name).padEnd(32) + ": ") + value + "\n"));
               }
             }
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
-              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources) : name).padEnd(32) + ": ") + "-\n");
+              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources, undefined, invocation.language) : name).padEnd(32) + ": ") + "-\n");
             }
             if (!invocation.binary) textRead++;
           }
@@ -832,11 +832,11 @@ export function evalSyncExiftool(
         for (const tag of chosen) {
           const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
           const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-          emit(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
+          emit(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group, invocation.language) : tag.name).padEnd(32) + ": ") + value + "\n"));
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {
-            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources) : name).padEnd(32) + ": ") + "-\n");
+            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources, undefined, invocation.language) : name).padEnd(32) + ": ") + "-\n");
           }
         }
         textRead++;

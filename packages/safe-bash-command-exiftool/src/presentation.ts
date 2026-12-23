@@ -21,7 +21,7 @@ export function sortTags(tags: MetadataTag[], invocation: Invocation, resources:
   const entries = tags.map(tag => {
     resources.admit("work", tag.group.length + tag.name.length + 1);
     if (grouped && !groups.has(tag.group)) groups.set(tag.group, groups.size);
-    const key = !invocation.sort ? "" : byName ? tag.name : tagDescription(tag.name, resources, tag.group);
+    const key = !invocation.sort ? "" : byName ? tag.name : tagDescription(tag.name, resources, tag.group, invocation.language);
     return { tag, key, group: grouped ? groups.get(tag.group)! : 0 };
   });
   entries.sort((a, b) => {
@@ -50,7 +50,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     const row = (name: string, value: string, group?: string, id?: number): void => {
       const text = invocation.escapeC ? escapeValue(value, "c", resources) : printable(value, { ...resources.limits, signal: resources.signal });
       if (valuesOnly) { rows.push(text); return; }
-      const label = invocation.style === "description" ? tagDescription(name, resources, group) : name;
+      const label = invocation.style === "description" ? tagDescription(name, resources, group, invocation.language) : name;
       rows.push((invocation.groupFamily === 1 ? (group ?? "Unknown") + "\t" : "")
         + (invocation.tagIds === undefined ? "" : (id === undefined ? "-" : invocation.tagIds === "hex" ? "0x" + id.toString(16).padStart(4, "0") : String(id)) + "\t")
         + label + "\t" + text);
@@ -80,7 +80,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     };
     const rows = ["<table>\n"];
     const row = (name: string, value: string, group?: string, id?: number): void => {
-      const label = invocation.style === "description" ? tagDescription(name, resources, group) : name;
+      const label = invocation.style === "description" ? tagDescription(name, resources, group, invocation.language) : name;
       rows.push("<tr>" + (invocation.groupFamily === 1 ? "<td>" + html(group ?? "") + "</td>" : "")
         + (invocation.tagIds === undefined ? "" : "<td>" + (id === undefined ? "-" : invocation.tagIds === "hex" ? "0x" + id.toString(16).padStart(4, "0") : String(id)) + "</td>")
         + (invocation.style === "description" || invocation.style === "short" ? "<td>" + html(label) + "</td>" : "")
@@ -168,9 +168,13 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
 }
 
 /** ExifTool 13.59 MakeDescription, plus explicit descriptions in admitted tables. */
-export function tagDescription(name: string, resources: Resources, group?: string): string {
+export function tagDescription(name: string, resources: Resources, group?: string, language?: Invocation["language"]): string {
   resources.admit("work", name.length * 8 + 64);
   resources.admit("retained", name.length * 8 + 128);
+  if (language === "fr") {
+    if (name === "ISO") return "Sensibilité ISO";
+    if (name === "Artist") return "Artiste";
+  }
   const descriptions: Readonly<Record<string, string>> = {
     WebP_Flags: "WebP Flags",
     Model: "Camera Model Name", DateTimeOriginal: "Date/Time Original",
@@ -213,7 +217,7 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
     const id = tag.id === undefined ? tag.rawName : invocation.tagIds === "hex" ? "0x" + tag.id.toString(16).padStart(4, "0") : String(tag.id);
     fields.push('"id": ' + encodeJsonScalar(id, { ...options, quoteScalars: invocation.quoteScalars }));
   }
-  if (invocation.long) fields.push('"desc": ' + encodeJsonScalar(tagDescription(tag.name, resources, tag.group), { ...options, quoteScalars: true }));
+  if (invocation.long) fields.push('"desc": ' + encodeJsonScalar(tagDescription(tag.name, resources, tag.group, invocation.language), { ...options, quoteScalars: true }));
   fields.push('"val": ' + value);
   if (invocation.long) {
     if (invocation.escape) unconverted = escapeValue(unconverted, invocation.escape, resources);

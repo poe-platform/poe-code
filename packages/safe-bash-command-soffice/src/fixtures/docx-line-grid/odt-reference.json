@@ -1,6 +1,6 @@
 {
   "oracle": "LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
-  "scope": "DOCX to ODT page line-grid metadata; paragraph snapping flags are independent.",
+  "scope": "DOCX to ODT page line-grid metadata and effective paragraph snapping; absent reference snapping defaults to true.",
   "standardMode": "true",
   "cases": [
     {
@@ -12,7 +12,8 @@
         "base-height": "0.0693in",
         "ruby-height": "0in",
         "mode": "none"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "lines18",
@@ -23,7 +24,8 @@
         "base-height": "0.25in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "lines24",
@@ -34,7 +36,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "lines36",
@@ -45,7 +48,8 @@
         "base-height": "0.5in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "disabled",
@@ -56,7 +60,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "none"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "off",
@@ -67,7 +72,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "on",
@@ -78,7 +84,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "mixed",
@@ -89,7 +96,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, false, true]
     },
     {
       "name": "style-off",
@@ -100,7 +108,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "style-on",
@@ -111,7 +120,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "override-on",
@@ -122,7 +132,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "override-off",
@@ -133,7 +144,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "exact",
@@ -144,7 +156,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "exact-off",
@@ -155,7 +168,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "paginate-plain",
@@ -166,7 +180,8 @@
         "base-height": "0.0693in",
         "ruby-height": "0in",
         "mode": "none"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-lines18",
@@ -177,7 +192,8 @@
         "base-height": "0.25in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-lines24",
@@ -188,7 +204,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-lines36",
@@ -199,7 +216,8 @@
         "base-height": "0.5in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-off",
@@ -210,7 +228,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
     },
     {
       "name": "paginate-mixed",
@@ -221,7 +240,8 @@
         "base-height": "0.3335in",
         "ruby-height": "0in",
         "mode": "line"
-      }
+      },
+      "snapToGrid": [true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true]
     }
   ]
 }

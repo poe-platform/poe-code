@@ -33,10 +33,14 @@ async function convert(input: Uint8Array, from = "docx", to = "odt") {
   } finally {await fs.destroy();}
 }
 
-for (const sample of reference.cases) it(`retains recorded WASM page grid in ODT: ${sample.name}`, async () => {
+for (const sample of reference.cases) it(`retains recorded WASM page grid and paragraph snapping in ODT: ${sample.name}`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-line-grid/${sample.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const odt = await convert(input), styles = nodes(odt, "styles.xml"), content = nodes(odt, "content.xml");
+  assert.deepEqual(content.filter(node => node.localName === "p").map(paragraph => {
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"))!;
+    return attr(style.children.find(node => node.localName === "paragraph-properties")!, "snap-to-layout-grid") !== "false";
+  }), sample.snapToGrid);
   const paragraph = content.find(node => node.localName === "p")!;
   const paragraphStyle = content.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"))!;
   const master = styles.find(node => node.localName === "master-page" && attr(node, "name") === attr(paragraphStyle, "master-page-name"))!;
@@ -53,26 +57,50 @@ for (const sample of reference.cases) it(`retains recorded WASM page grid in ODT
     const defaults = styles.find(node => node.localName === "default-page-layout")!;
     assert.equal(attr(defaults.children[0]!, "layout-grid-standard-mode"), reference.standardMode);
   }
-  // Page-only restoration is qualified for these controls. The off/mixed
-  // paragraph eligibility cases above assert metadata, not full PDF parity.
-  if (["plain", "disabled", "lines18", "lines24", "lines36", "paginate-lines24"].includes(sample.name)) {
-    const pdf = await PdfDocument.load(await convert(odt, "odt", "pdf"));
-    const expected = pdfReference.cases.find(entry => entry.name === sample.name)!;
-    assert.equal(pdf.pageCount, expected.pages.length);
-    for (const [index, page] of expected.pages.entries()) {
-      const actual = pdf.getPage(index), glyphs = (await actual.evaluateDisplayList()).glyphs.filter(glyph => glyph.unicode.trim());
-      assert.deepEqual([actual.width, actual.height], page.size);
-      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), page.spans.map(span => [...span.text].filter(char => char.trim()).join("")).join(""));
-      let offset = 0;
-      for (const span of page.spans) for (const character of span.text) {
-        if (!character.trim()) continue;
-        const glyph = glyphs[offset++]!;
-        assert.equal(glyph.fontName, "Carlito-Regular");
-        assert.equal(glyph.fontSize, span.size);
-        assert.ok(Math.abs(actual.height - glyph.baselineY - span.origin[1]!) < 0.06, `baseline: ${actual.height - glyph.baselineY} != ${span.origin[1]}`);
-      }
+  // Qualify vertical layout after editable export, independently of kerning.
+  const pdf = await PdfDocument.load(await convert(odt, "odt", "pdf"));
+  const expected = pdfReference.cases.find(entry => entry.name === sample.name)!;
+  assert.equal(pdf.pageCount, expected.pages.length);
+  for (const [index, page] of expected.pages.entries()) {
+    const actual = pdf.getPage(index), glyphs = (await actual.evaluateDisplayList()).glyphs.filter(glyph => glyph.unicode.trim());
+    assert.deepEqual([actual.width, actual.height], page.size);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), page.spans.map(span => [...span.text].filter(char => char.trim()).join("")).join(""));
+    let offset = 0;
+    for (const span of page.spans) for (const character of span.text) {
+      if (!character.trim()) continue;
+      const glyph = glyphs[offset++]!;
+      assert.equal(glyph.fontName, "Carlito-Regular");
+      assert.equal(glyph.fontSize, span.size);
+      assert.ok(Math.abs(actual.height - glyph.baselineY - span.origin[1]!) < 0.06, `baseline: ${actual.height - glyph.baselineY} != ${span.origin[1]}`);
     }
   }
+});
+
+it("exports document-default snapping, inherited resets and direct overrides without changing run styles", async () => {
+  const parts = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/docx-line-grid/plain.docx", import.meta.url))));
+  const paragraph = (properties: string) => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t>Text</w:t></w:r></w:p>`;
+  parts.set("word/styles.xml", encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+    <w:docDefaults><w:pPrDefault><w:pPr><w:snapToGrid w:val="false"/></w:pPr></w:pPrDefault></w:docDefaults>
+    <w:style w:type="paragraph" w:styleId="On"><w:pPr><w:snapToGrid/></w:pPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="On"/></w:style>
+    <w:style w:type="paragraph" w:styleId="Off"><w:basedOn w:val="Child"/><w:pPr><w:snapToGrid w:val="off"/></w:pPr></w:style>
+    </w:styles>`));
+  const body = ["", '<w:snapToGrid w:val="on"/>', '<w:pStyle w:val="Child"/>', '<w:pStyle w:val="Off"/>',
+    '<w:pStyle w:val="Child"/><w:snapToGrid w:val="0"/>', '<w:pStyle w:val="Off"/><w:snapToGrid w:val="1"/>'].map(paragraph).join("");
+  parts.set("word/document.xml", encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`));
+  const odt = await convert(createStoredZipArchive(Object.fromEntries(parts))), content = nodes(odt, "content.xml");
+  const paragraphs = content.filter(node => node.localName === "p");
+  assert.deepEqual(paragraphs.map(paragraph => {
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"))!;
+    return attr(style.children.find(node => node.localName === "paragraph-properties")!, "snap-to-layout-grid") !== "false";
+  }), [false, true, true, false, false, true]);
+  const runStyles = paragraphs.map(paragraph => {
+    const span = paragraph.children.find(node => node.localName === "span")!;
+    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
+    return style.children.find(node => node.localName === "text-properties")!.attributes;
+  });
+  for (const properties of runStyles) assert.deepEqual(properties, runStyles[0]);
+  assert.ok(nodes(odt, "styles.xml").filter(node => node.localName === "page-layout-properties").every(node => attr(node, "layout-grid-mode") !== "line"));
 });
 
 it("binds distinct page layouts when only the section grid changes or becomes disabled", async () => {
@@ -96,13 +124,13 @@ it("binds distinct page layouts when only the section grid changes or becomes di
 
 for (const failure of ["cancellation", "storage", "output limit"] as const)
   it(`cleans up grid export and preserves existing ODT on ${failure}`, async t => {
-    const input = new Uint8Array(await readFile(new URL("./fixtures/docx-line-grid/lines24.docx", import.meta.url)));
+    const input = new Uint8Array(await readFile(new URL("./fixtures/docx-line-grid/off.docx", import.meta.url)));
     const previous = encode("existing ODT"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
     const scratch = new Set<unknown>(), write = PagedStorage.prototype.write;
     let gridWritten = false;
     t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
       assert.ok(bytes.length <= 16384);
-      if (new TextDecoder().decode(bytes).includes('style:layout-grid-mode="line"')) {
+      if (new TextDecoder().decode(bytes).includes('style:snap-to-layout-grid="false"')) {
         gridWritten = true;
         if (failure === "cancellation") controller.abort();
         if (failure === "storage") throw new Error("grid storage failed");

@@ -1301,6 +1301,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (border ? ` fo:border-bottom="${border.width}pt solid #${border.color}" fo:padding-bottom="${border.space}pt"` : "") +
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(Math.round(line.line * 127 / 72) * 100 / 423)}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
+        ` style:snap-to-layout-grid="${await document.snapToGrid(snapshot, block)}"` +
         ` fo:widows="${widows}" fo:orphans="${widows}"` +
         (breakBefore ? ` fo:break-before="${breakBefore}"` : "");
       const tabs = (await document.tabStops(snapshot, block)).map(stop => {

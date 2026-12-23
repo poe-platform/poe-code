@@ -1,0 +1,153 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "super",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <sup>Target</sup> After.</p></body></html>",
+    "inputSHA256": "42e3f692ec7ba10c2ca7081649a5e4ca866a9b5e338529cfb91f14b10b87e4cb",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12.0,
+        "rise": 0.0
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "rise": 4.55
+      },
+      {
+        "text": " After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "sub",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <sub>Target</sub> After.</p></body></html>",
+    "inputSHA256": "5ab4eea45a08241b974f14c67f340ce8052b7cc36cc28b7df73640586b01eb01",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12.0,
+        "rise": 0.0
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "rise": -1.1
+      },
+      {
+        "text": " After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "adjacent",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <sup>Tar</sup><sub>get</sub> After.</p></body></html>",
+    "inputSHA256": "93d9a6dd988aefad364fd947cd79e73aaaca7bf6f526b60166e2ef56442ffb08",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12.0,
+        "rise": 0.0
+      },
+      {
+        "text": "Tar",
+        "size": 9.6,
+        "rise": 4.55
+      },
+      {
+        "text": "get",
+        "size": 9.6,
+        "rise": -1.1
+      },
+      {
+        "text": " After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "super-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before <sup>Target</sup> After.</td></tr></table></body></html>",
+    "inputSHA256": "2b10ad9225004d5e78cc28c9c58a90691b49ea883412219b1659fa3fc0cd2fcc",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12.0,
+        "rise": 0.0
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "rise": 4.55
+      },
+      {
+        "text": " After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "sub-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before <sub>Target</sub> After.</td></tr></table></body></html>",
+    "inputSHA256": "012507ae29783b1feeb0f4287d2c6fce10effb01708c8e7e569bc087721a6d3a",
+    "runs": [
+      {
+        "text": "Before ",
+        "size": 12.0,
+        "rise": 0.0
+      },
+      {
+        "text": "Target",
+        "size": 9.6,
+        "rise": -1.1
+      },
+      {
+        "text": " After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "plain-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span>Target</span> After.</p></body></html>",
+    "inputSHA256": "d64301e9d96089d66bd5e35f0914b6fb3ffd149d2ad380949a9887f616733cdc",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  },
+  {
+    "name": "plain-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before Target After.</td></tr></table></body></html>",
+    "inputSHA256": "e13fc4ed8e76d1a0c7493c1ecb3141b86e0cbdd1a60b5041e3a404a1cde75761",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "size": 12.0,
+        "rise": 0.0
+      }
+    ]
+  }
+]

@@ -462,7 +462,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
       if (active && active.start <= index) {
-        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.language === active.language && previous.languageAsian === active.languageAsian && previous.languageCs === active.languageCs && previous.uri === active.uri && previous.color === active.color && previous.highlight === active.highlight && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
+        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.language === active.language && previous.languageAsian === active.languageAsian && previous.languageCs === active.languageCs && previous.uri === active.uri && previous.color === active.color && previous.highlight === active.highlight && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.baselineRise === active.baselineRise && previous.htmlEscapement?.size === active.htmlEscapement?.size && previous.htmlEscapement?.percent === active.htmlEscapement?.percent && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
         else styles.push({...active, start: text.length, end: text.length + 1});
       }
       text += space ? " " : character;
@@ -540,26 +540,27 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   };
   const appendRun = (value: string, style: InlineStyle = {}) => {
     const table = tables.at(-1);
+    // Writer's HTML default is 12pt serif in cells as well as body paragraphs.
+    if ((table && !table.caption) || (kind === "paragraph" && !preformatted)) style = {size: 12, fontFamily: "Times-Roman", ...style};
+    else if (kind === "heading") style = {bold: true, fontFamily: "Times New Roman", ...style};
+    const size = style.size ?? (kind === "heading" ? 18 : 11);
+    const percent = style.verticalAlign === "superscript" ? 33 : -8;
+    // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
+    const escapement = style.verticalAlign ? {htmlEscapement: {size, percent} as const, size: Math.round(size * 0.8 * 20) / 20,
+      baselineRise: Math.round(docxFontHeight(size, style.bold ?? false) * (percent / 100) * 20) / 20} : {};
     if (table && !table.caption) {
       if (table.cell !== undefined) {
-        // Writer's HTML default is 12pt serif in cells as well as body paragraphs.
         if (value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
-            language: style.language, languageAsian: style.languageAsian, languageCs: style.languageCs, noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
+            language: style.language, languageAsian: style.languageAsian, languageCs: style.languageCs, noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily, size: style.size, color: style.color, uri: style.uri, ...escapement,
             underline: style.underline ?? 0, highlight: style.highlight,
             ...(style.strike !== undefined ? {strike: style.strike} : {})});
         table.cell += value;
       }
     } else {
-      if (kind === "paragraph" && !preformatted) style = { size: 12, fontFamily: "Times-Roman", ...style };
-      if (kind === "heading") style = { bold: true, fontFamily: "Times New Roman", ...style };
       if ((style.language || style.languageAsian || style.languageCs || style.bold !== undefined || style.italic !== undefined || style.fontFamily || style.color || style.highlight || style.size !== undefined || style.verticalAlign || style.uri || style.strike || style.underline) && value) {
-        const { verticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
-        const size = style.size ?? (kind === "heading" ? 18 : 11);
-        // Writer HTML uses HTML_ESC_PROP=80, HTML_ESC_SUPER=33 and HTML_ESC_SUB=-8, in twips.
-        styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run,
-          ...(verticalAlign ? { htmlEscapement: {size, percent: verticalAlign === "superscript" ? 33 : -8}, size: Math.round(size * 0.8 * 20) / 20,
-            baselineRise: Math.round(docxFontHeight(size, style.bold ?? kind === "heading") * (verticalAlign === "superscript" ? 0.33 : -0.08) * 20) / 20 } : {}) });
+        const { verticalAlign: ignoredVerticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
+        styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run, ...escapement });
       }
       text += value;
     }

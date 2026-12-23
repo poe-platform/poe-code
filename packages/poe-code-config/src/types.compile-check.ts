@@ -1,6 +1,5 @@
 import type { JsonSchemaDocument } from "toolcraft-schema";
 import type {
-  CompileConfigSchemaFromSourceTextsOptions,
   ConfigDocument,
   InferConfig,
   MemoryConfig,
@@ -10,8 +9,9 @@ import type {
 import {
   compileConfigSchemaFromEntrypoints,
   compileConfigSchemaFromSourceTexts,
-  defineScope
-} from "./index.js";
+  type CompileConfigSchemaFromSourceTextsOptions
+} from "./compile/schema-compiler.js";
+import { defineScope } from "./index.js";
 
 type AssertAssignable<To, ignoredFrom extends To> = true;
 

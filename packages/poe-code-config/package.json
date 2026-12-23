@@ -40,15 +40,16 @@
     "test:unit": "cd ../.. && vitest run packages/poe-code-config/src"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/compile",
+    "!dist/types.compile-check.*"
   ],
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.31",
     "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
     "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
     "@poe-code/providers": "npm:@poe-platform/providers@0.0.12",
-    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
-    "ts-morph": "^27.0.2"
+    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1"
   },
   "imports": {
     "#config-filesystem": {
@@ -63,6 +64,7 @@
     "@poe-platform/safe-fs": "^1.0.43"
   },
   "devDependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "ts-morph": "^27.0.2"
   }
 }

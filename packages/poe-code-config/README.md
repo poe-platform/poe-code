@@ -39,32 +39,6 @@ This package resolves only environment variables declared by compiled config sch
 
 Config options are schema-declared scope fields. Built-in scopes documented below include runtime execution options and runner sync options; other packages contribute their own scopes with `defineScope(...)`.
 
-## Schema compilation
-
-Packages can define declarative config fragments with `defineScope(...)` and export them from production entrypoints. `compileConfigSchemaFromEntrypoints(...)` walks static imports and re-exports from those entrypoints, collects reachable exported `defineScope(...)` calls, merges fragments by scope name, and emits a JSON Schema document through `toolcraft-schema`.
-
-```ts
-import { defineScope } from "@poe-code/poe-code-config";
-
-export const pipelineConfigScope = defineScope("pipeline", {
-  plan_directory: {
-    type: "string",
-    default: "docs/plans",
-    env: "POE_PIPELINE_PLAN_DIRECTORY",
-    doc: "Directory where Pipeline plan documents are stored"
-  }
-});
-```
-
-Supported compiled field types are `string`, `number`, and `boolean`. Scope names, field names, field defaults, `doc`, and optional `env` metadata must be static literals. Multiple packages may contribute to the same scope, but duplicate field names in a scope are rejected.
-
-Compiler document options:
-
-- `id`: JSON Schema `$id`.
-- `title`: JSON Schema document title.
-- `description`: JSON Schema document description.
-- `schema`: JSON Schema dialect URI. Defaults to `https://json-schema.org/draft/2020-12/schema`.
-
 ## State locations
 
 Runtime state is global to the local machine and lives under `~/.poe-code/state`.
@@ -80,7 +54,7 @@ owned by the caller.
 
 `resolveRuntime` is asynchronous and resolves host execution without accessing storage. `parseRuntime(...)` accepts `type: "host"`, which is also the default. Other runtime types are rejected.
 
-The `@poe-code/poe-code-config/runtime`, `/merge`, and `/resolve` subpaths expose configuration logic without loading CLI or schema-compilation dependencies.
+The `@poe-code/poe-code-config/runtime`, `/merge`, and `/resolve` subpaths expose configuration logic without loading CLI dependencies.
 
 ## Runner Scope
 

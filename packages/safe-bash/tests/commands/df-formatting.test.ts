@@ -32,3 +32,18 @@ test("bundled df marks an absent file operand directly and in command substituti
     assert.equal(result.stdout, "File Mounted on\n-    /\n");
   }
 });
+
+test("bundled df uses Available for block reports directly and in command substitution", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(printfCommands()).use(dfCommands({ mounts: [
+    { source: "disk", fstype: "vfs", target: "/", totalBytes: 8192, usedBytes: 2048, totalInodes: 10, usedInodes: 2 },
+  ] }));
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  for (const command of ["df -k /", 'printf "%s\\n" "$(df -k /)"']) {
+    const result = await shell.exec(command);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.trimEnd().split("\n").map(line => line.split(" ").filter(Boolean).join(" ")),
+      ["Filesystem 1K-blocks Used Available Use% Mounted on", "disk 8 2 6 25% /"]);
+  }
+});

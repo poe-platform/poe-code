@@ -8,9 +8,11 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand} from "./index.js";
 import reference from "./fixtures/docx-story-external-links/reference.json" with {type: "json"};
+import fieldReference from "./fixtures/docx-pdf-story-hyperlink-fields.json" with {type: "json"};
 
-for (const sample of reference.cases) it(`preserves recorded external link ownership in ${sample.name}`, async () => {
-  const source = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-external-links/${sample.name}.docx`, import.meta.url)));
+for (const sample of [...reference.cases, ...fieldReference.cases]) it(`preserves recorded external link ownership in ${sample.name}`, async () => {
+  const directory = sample.name.endsWith("-simple") || sample.name.endsWith("-complex") ? "docx-odt-hyperlink-fields" : "docx-story-external-links";
+  const source = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${sample.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(source).digest("hex"), sample.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -31,6 +33,7 @@ for (const sample of reference.cases) it(`preserves recorded external link owner
     for (const [index, page] of pdf.getPages().entries()) {
       const expected = sample.pages[index]!, glyphs = display.getPage(index).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.text.split("\n").join(""));
+      assert.ok(glyphs.every(glyph => glyph.fontName === "LiberationSans" && glyph.fontSize === 12));
       const annotations = page.node.Annots();
       assert.equal(annotations?.size() ?? 0, expected.links.length);
       for (const [linkIndex, link] of expected.links.entries()) {

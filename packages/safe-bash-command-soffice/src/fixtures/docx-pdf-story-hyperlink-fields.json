@@ -1,0 +1,76 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "476b092955b566a5fc5e375f0941603e4b90275acecd0048a1e5956ea6b44e1e",
+  "cases": [
+    {
+      "name": "external-header-simple",
+      "inputSHA256": "a3d2049863b94b72eca67521862c87448e65216cb8d9cbdb8b59773619a0a8b6",
+      "pages": [
+        {
+          "text": "Before Open guide after.\nBody page one.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                36.0,
+                190.807,
+                49.8
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before Open guide after.\nBefore target Destination after target.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                36.0,
+                190.807,
+                49.8
+              ]
+            }
+          ]
+        }
+      ],
+      "outputSHA256": "c98f47dcbc5e5e61655f28dd7a528409eb2b1400013cf4f2237e09ae8a70b4e7"
+    },
+    {
+      "name": "external-footer-complex",
+      "inputSHA256": "e050893c2fc98a2b074d3948f32876ccc3628489664a079db01553aa37c18d3d",
+      "pages": [
+        {
+          "text": "Before Open guide after.\nBody page one.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                730.15,
+                190.807,
+                743.95
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Before Open guide after.\nBefore target Destination after target.\n",
+          "links": [
+            {
+              "uri": "https://example.org/guide?topic=one&lang=en#part",
+              "rect": [
+                128.693,
+                730.15,
+                190.807,
+                743.95
+              ]
+            }
+          ]
+        }
+      ],
+      "outputSHA256": "025fa2689b2217dc952046ccf0e61f5efc6cfbf8ef6ffce1d4bdd9f77ae54c8a"
+    }
+  ]
+}

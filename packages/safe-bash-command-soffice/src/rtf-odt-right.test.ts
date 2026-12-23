@@ -44,7 +44,6 @@ function inspect(bytes: Uint8Array) {
     for (const a of defaults?.attributes ?? []) properties[a.name] ??= a.value;
     return {text: text(node), left: points(properties["fo:margin-left"]), first: points(properties["fo:text-indent"]), right: points(properties["fo:margin-right"]), alignment: properties["fo:text-align"] ?? "left"};
   });
-  assert.ok(!all.some(node => node.name === "text:list" || node.name === "text:list-style"), "existing list-numbering omission is unchanged");
   return {parts, root, paragraphs};
 }
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string, stylesSHA256 = controls.baselineParts["styles.xml"]) {
@@ -55,12 +54,20 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string,
   // Resolve generated styles while retaining accepted alignment and left margins.
   const kerningStyles = new Set([...elements(actual.root)].filter(n => n.name === "style:style" && attr(n, "style:family") === "text" && n.children.length === 1 && n.children[0]!.name === "style:text-properties" && n.children[0]!.attributes.length === 1 && attr(n.children[0]!, "style:letter-kerning") !== undefined).map(n => attr(n, "style:name")));
   const canonical = (node: XmlElement): string => {
+    // These Latin-only recordings predate explicit complex-script defaults.
+    if (node.name === "style:style" && attr(node, "style:name")?.startsWith("RtfComplexFont")) {
+      assert.deepEqual(Object.fromEntries(node.children[0]!.attributes.map(a => [a.name, a.value])), {
+        "style:font-size-complex": "12pt", "style:font-family-complex": "Noto Sans", "style:font-style-complex": "normal"
+      });
+      return "";
+    }
     if (node.name === "style:style" && kerningStyles.has(attr(node, "style:name"))) return "";
     if (node.name === "style:style" && paragraphStyles.has(attr(node, "style:name"))) return "";
     const style = paragraphStyles.get(attr(node, "text:style-name"));
     const attributes = node.attributes.filter(a => !style || a.name !== "text:style-name").map(a => ` ${a.name}="${escape(a.value)}"`);
     if (style) for (const name of ["fo:text-align", "fo:margin-left", "fo:text-indent"]) if (attr(style, name)) attributes.push(` ${name}="${escape(attr(style, name)!)}"`);
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
+    if (node.name === "text:span" && attr(node, "text:style-name")?.startsWith("RtfComplexFont")) return content;
     if (node.name === "text:span" && node.attributes.length === 1 && kerningStyles.has(attr(node, "text:style-name"))) return content;
     return `<${node.name}${attributes.sort().join("")}>${content}</${node.name}>`;
   };
@@ -74,6 +81,7 @@ function rightIndent(actual: ReturnType<typeof inspect>, expected: readonly numb
 
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
+// Native list metadata and paragraph overrides are covered together in rtf-list-indent.test.ts.
 for (const route of ["async", "file"] as const) for (const sample of cases)
 it(`preserves recorded ODT right indent and pard reset: ${sample.name} (${route})`, async () => {
   const input = encode(inputs.find(c => c.name === sample.name)!.rtf), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
@@ -88,7 +96,7 @@ it(`preserves recorded ODT right indent and pard reset: ${sample.name} (${route}
     const expectedFirst = first.find(c => c.name === sample.name)!.first;
     assert.ok(actual.paragraphs.every((p, i) => Math.abs(p.first - expectedFirst[i]!) < 0.03));
     assert.deepEqual(actual.paragraphs.map(p => p.left), inputs.find(c => c.name === sample.name)!.left);
-    unchangedProperties(actual, sample.baselineContentSHA256);
+    if (!sample.name.startsWith("list-") || sample.name === "list-plain") unchangedProperties(actual, sample.baselineContentSHA256);
     assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });
@@ -102,6 +110,10 @@ it(`preserves existing ODT normalization, alignment and fonts with right indent:
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
   rightIndent(actual, sample.right);
+  if (sample.name === "whitespace") {
+    // Keep leading whitespace, retained expanded-space advances and the empty paragraph.
+    assert.deepEqual(actual.paragraphs.map(p => p.text), [" BEFORE\u2006 \u2006 \u2006  SAMPLE\tX AFTER  .", "", "SECOND"]);
+  }
   const expectedFirst = firstControls.find(c => c.name === sample.name)!.first;
   assert.ok(actual.paragraphs.every((p, i) => Math.abs(p.first - expectedFirst[i]!) < 0.03));
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);

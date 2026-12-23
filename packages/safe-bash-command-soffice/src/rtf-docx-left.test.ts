@@ -31,9 +31,17 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
   for (const [name, value] of Object.entries(controls.parts)) assert.equal(hash(actual.parts.get(name)!), value, name);
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
+    // The recorded Latin-only baseline predates explicit complex-script defaults.
+    if (node.name === "w:t" && node.text === node.text.trim()) node = {...node, attributes: node.attributes.filter(a => a.name !== "xml:space")};
+    if (node.name === "w:szCs") {assert.equal(attr(node, "w:val"), "24"); return "";}
+    if (node.name === "w:rFonts" && attr(node, "w:cs") !== undefined) {
+      assert.equal(attr(node, "w:cs"), "Noto Sans");
+      node = {...node, attributes: node.attributes.filter(a => a.name !== "w:cs")};
+      if (!node.attributes.length) return "";
+    }
     if (node.name === "w:ind" && node.attributes.every(a => ["w:left", "w:firstLine", "w:hanging", "w:right"].includes(a.name))) return "";
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
-    if (node.name === "w:pPr" && !content) return "";
+    if ((node.name === "w:pPr" || node.name === "w:rPr") && !content) return "";
     return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
   assert.equal(hash(canonical(actual.root)), digest, "only paragraph indents may change; preserve alignment, numbering limitations, geometry and character properties");

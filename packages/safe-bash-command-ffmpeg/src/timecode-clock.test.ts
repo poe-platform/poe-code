@@ -20,7 +20,7 @@ for (const { rate, inputHex, expected, baseline } of cases) {
           ...(movieClock ? ["-movie_timescale", "100"] : []), "/out.mp4"];
         let stderr = "";
         const result = await executeWithVolume(createFfmpegCommand(), {
-          args, cwd: "/", env: {}, signal: new AbortController().signal,
+          command: "ffmpeg", args, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
         }, volume);

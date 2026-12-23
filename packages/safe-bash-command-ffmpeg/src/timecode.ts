@@ -5,7 +5,7 @@ export function authorTimecode(tracks: readonly MediaTrack[], globalTimecode: st
   const generated: MediaTrack[] = [];
   let nextId = Math.max(0, ...tracks.map(track => track.id)) + 1;
   const output = tracks.map(track => {
-    const value = track.metadata?.timecode ?? globalTimecode;
+    const value = globalTimecode ?? track.metadata?.timecode;
     if (track.type !== "video" || !value) return track;
     const fields = value.replace(";", ":").split(":");
     const [hours, minutes, seconds, frames] = fields.map(Number);

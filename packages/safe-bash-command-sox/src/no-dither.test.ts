@@ -49,15 +49,15 @@ it("preserves ordinary copy and help", async () => {
   expect(stderr).toEqual([]);
 });
 
-it.each(["", "--no-dither", "-D"])("retains explicit dither validation with %j", async (option) => {
-  const { fs, stderr, context, command } = await fixture();
-  const previous = Uint8Array.of(1, 2, 3);
-  await writeFuseFile(fs, "/out.wav", previous);
+it.each(["", "--no-dither", "-D"])("applies explicit dither with %j", async (option) => {
+  const { fs, input, stderr, context, command } = await fixture();
   expect(await command.execute({
     ...context, args: [...(option ? [option] : []), "in.wav", "-b", "16", "out.wav", "dither"]
-  })).toEqual({ exitCode: 1 });
-  expect(Buffer.concat(stderr).toString()).toContain("dither supports only non-reducing PCM precision");
-  expect(await readFuseFile(fs, "/out.wav")).toEqual(previous);
+  })).toEqual({ exitCode: 0 });
+  expect(stderr).toEqual([]);
+  expect(Math.abs(decodePcm(await readFuseFile(fs, "/out.wav")).channels[0]![0]! - .25))
+    .toBeLessThanOrEqual(1 / 32768);
+  expect(await readFuseFile(fs, "/in.wav")).toEqual(input);
 });
 
 it.each([

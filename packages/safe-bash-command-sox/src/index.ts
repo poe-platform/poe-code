@@ -414,7 +414,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             continue;
           }
           if (arg === "-D" || arg === "--no-dither") continue; // PCM encoding is deterministic, without automatic dither.
-          if (arg === "-R") continue; // PCM copies already use no randomness or timestamps.
+          if (arg === "-R") { processing.repeatable = true; continue; }
           if (arg === "--norm" || arg.startsWith("--norm=")) {
             processing.norm =
               arg === "--norm" ? 0 : numeric(arg.slice("--norm=".length), "normalization level");

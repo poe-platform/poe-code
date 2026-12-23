@@ -59,6 +59,7 @@ export interface ProcessingOptions {
   combine?: CombineMode;
   guard?: boolean;
   norm?: number;
+  repeatable?: boolean;
 }
 export function processAudio(
   inputs: Uint8Array[],
@@ -270,6 +271,7 @@ export function processAudio(
   };
   const rendered: PcmAudio[] = [];
   let parts: PcmAudio[] = [];
+  let ditherSeed: number | undefined;
   const runChain = (source: PcmAudio, args: readonly string[], trimLengths: number[]) => {
     let pcm = source;
     let precision = options.guard || options.norm !== undefined ? 32 : inputPrecision;
@@ -328,9 +330,36 @@ export function processAudio(
         pcm = memory.allocate(frames() * pcm.channels.length * 8, () => filterAudio(pcm, effect, effectArgs(), charge));
       } else if (effect === "dither") {
         if (effectArgs().length) throw new Error("dither takes no arguments");
-        if (!wav || (bits <= 24 && precision > bits))
-          throw new Error("dither supports only non-reducing PCM precision");
-        // SoX 14.4.2 dither.c:start skips noise/filter setup at this precision.
+        if (!wav) throw new Error("dither supports only PCM WAV output");
+        // SoX skips dither when the signal already fits the output precision.
+        if (!floating && bits <= 24 && precision > bits) {
+          if (![8, 16, 24].includes(bits)) throw new Error("Unsupported WAV precision");
+          checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
+          ditherSeed ??= options.repeatable ? 0 : Math.floor(Math.random() * 2 ** 32);
+          const scale = 2 ** (bits - 1);
+          let clipped = 0;
+          pcm = { ...pcm, channels: pcm.channels.map((channel, index) => {
+            // SoX's ranqd1 recurrence seeds each channel separately. Arithmetic
+            // shifts give two signed half-LSB draws: plain triangular dither.
+            ditherSeed = (Math.imul(1664525, ditherSeed!) + 1013904223) | 0;
+            let state = (ditherSeed + index) | 0;
+            return memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
+              if (frame % 4096 === 0) charge(0);
+              state = (Math.imul(1664525, state) + 1013904223) | 0;
+              const first = state >> bits;
+              state = (Math.imul(1664525, state) + 1013904223) | 0;
+              const value = (Math.trunc(sample * 2 ** 31) + first + (state >> bits)) / 2 ** (32 - bits);
+              const quantized = Math.trunc(value + Math.sign(value) * .5);
+              if (quantized <= -scale || quantized >= scale) clipped++;
+              return Math.max(-scale, Math.min(scale - 1, quantized)) / scale;
+            }));
+          }) };
+          precision = bits;
+          if (clipped) {
+            memory.reserve(512);
+            stderr += `sox WARN dither: dither clipped ${clipped} samples; decrease volume?\n`;
+          }
+        }
       } else if (effect === "hilbert") {
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
         pcm = hilbertAudio(pcm, effectArgs(), bound, charge, options.signal, memory);

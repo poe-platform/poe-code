@@ -35,7 +35,7 @@ async function run(args: string[], limits: Partial<SoxLimits> = {}, bits = 16) {
 }
 
 // SoX 14.4.2 dither.c:start returns SOX_EFF_NULL when input precision <= output
-// precision, or output precision > 24. This does not test TPDF/noise shaping.
+// precision, or output precision > 24.
 it.each([
   ["trim", "0", "4s", "dither"],
   ["dither"],
@@ -79,25 +79,32 @@ it.each([["NaN"], ["Infinity"], ["-p", "NaN"], ["-p", "8"], ["-s"]])(
 
 it.each([
   { args: ["dither"], bits: 8 },
-  { args: ["vol", "0.5", "dither"], bits: 16 }
-])("rejects precision-reducing dithering: $args to $bits bits", async ({ args, bits }) => {
+  { args: ["vol", "0.5", "dither"], bits: 16 },
+  { args: ["vol", "0.5", "dither"], bits: 24 }
+])("dithers to $bits bits: $args", async ({ args, bits }) => {
   const result = await run(args, {}, bits);
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("dither supports only non-reducing PCM precision");
-  expect(encodeWav).not.toHaveBeenCalled();
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  const gain = args[0] === "vol" ? .5 : 1;
+  for (const [index, sample] of decodePcm(result.bytes).channels[0]!.entries())
+    expect(Math.abs(sample - [.25, .5, -.25, -.5][index]! * gain)).toBeLessThanOrEqual(2 ** (1 - bits));
 });
 
-it("checks every input's precision before accepting dither", () => {
+it("dithers when a later input has higher precision and skips a second dither", () => {
   const pcm = { sampleRate: 8000, channels: [Float64Array.of(.25)] };
   const inputs = [encodeWav(pcm, { bitsPerSample: 16 }), encodeWav(pcm, { bitsPerSample: 24 })];
-  expect(() => processAudio(inputs, ["dither"], { bits: 16 }, { maxSamples: 4 }))
-    .toThrow("dither supports only non-reducing PCM precision");
+  const once = processAudio(inputs, ["dither"], { bits: 16 }, { maxSamples: 4 }, [], { repeatable: true });
+  const twice = processAudio(inputs, ["dither", "dither"], { bits: 16 }, { maxSamples: 4 }, [], { repeatable: true });
+  expect(twice).toEqual(once);
+  expect(once.exitCode).toBe(0);
+  expect(once.stderr).toBe("");
+  expect(decodePcm(once.outputs[0]!).channels[0]).toHaveLength(2);
 });
 
 it("retains cancellation and the channel cap", () => {
   const input = encodeWav({ sampleRate: 8000, channels: [Float64Array.of(.25)] });
   const reason = new Error("cancel dither identity");
-  expect(() => processAudio([input], ["dither"], { bits: 16 }, { maxSamples: 65 }, [],
+  expect(() => processAudio([input], ["vol", ".333", "dither"], { bits: 16 }, { maxSamples: 65 }, [],
     { signal: AbortSignal.abort(reason) })).toThrow(reason);
   const wide = encodeWav({
     sampleRate: 8000, channels: Array.from({ length: 65 }, () => Float64Array.of(.25))

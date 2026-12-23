@@ -48,7 +48,7 @@ test("HTML default serif metrics determine wrapping, with author overrides resto
     [Array(20).fill("WW").join(" "), Array(20).fill("WW").join(" "), "ABCDE"]);
   assert.ok(glyphs.every(g => g.bbox[0] >= 56.7 && g.bbox[2] <= 583.652));
   assert.deepEqual(glyphs.slice(-5).map(g => [g.fontName, g.fontSize]),
-    [["Times-Roman", 12], ["LiberationSans", 12], ["Times-Roman", 12], ["LiberationMono", 16], ["Times-Roman", 12]]);
+    [["Times-Roman", 12], ["LiberationSans", 12], ["Times-Roman", 12], ["DejaVuSansMono", 16], ["Times-Roman", 12]]);
   assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
 });
 

@@ -1,0 +1,170 @@
+[
+  {
+    "name": "plain-short",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before iiiWWW001 Target.</p></body></html>",
+    "inputSHA256": "98d2c97bc263c975bdbde24dbcf9f818375934421545e4bd7f07d2a470628d9d",
+    "font": "LiberationSerif",
+    "baselines": [
+      39.55
+    ],
+    "lines": [
+      "Before iiiWWW001 Target."
+    ],
+    "advance": null
+  },
+  {
+    "name": "plain-wrap",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "a87f286fd25e8a5ae3e28c50b825bd1d842975ed5862e471b8cff06a94d0fbdf",
+    "font": "LiberationSerif",
+    "baselines": [
+      39.55,
+      55.4
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": null
+  },
+  {
+    "name": "mono-short",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:monospace\">Before iiiWWW001 Target.</p></body></html>",
+    "inputSHA256": "5711ce2095901d2c1e15d6cdf2393150850bdb8eaa13b1af741d770e12ad3b4e",
+    "font": "DejaVuSansMono",
+    "baselines": [
+      39.5
+    ],
+    "lines": [
+      "Before iiiWWW001 Target."
+    ],
+    "advance": 7.224
+  },
+  {
+    "name": "mono-wrap",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:monospace\">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "2e415d57342fee403988492b8ea248e009a80bf979e7a58c748210a5fe92cc88",
+    "font": "DejaVuSansMono",
+    "baselines": [
+      39.5,
+      55.6
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": 7.224
+  },
+  {
+    "name": "courier-short",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New\">Before iiiWWW001 Target.</p></body></html>",
+    "inputSHA256": "c5866af112fe7f8da3bfce195c036f21cd7fb5fb649ba1e005c6e6effdfb3a44",
+    "font": "LiberationMono",
+    "baselines": [
+      38.35
+    ],
+    "lines": [
+      "Before iiiWWW001 Target."
+    ],
+    "advance": 7.2
+  },
+  {
+    "name": "courier-wrap",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New\">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "56bc421af3edf5d6ecece5d2106be835d6abd47f76756aa403d1b075ce7f3f2c",
+    "font": "LiberationMono",
+    "baselines": [
+      38.35
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": 7.2
+  },
+  {
+    "name": "plain-wrap72",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "f971fb54da60b026d8d1d3c2fa81abb6161b58c5337c7af7e591dd8bbe40c1df",
+    "font": "LiberationSerif",
+    "baselines": [
+      39.55,
+      55.4
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": null
+  },
+  {
+    "name": "plain-wrap74",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "ff7575d8f2ae54c34c0f7245759026ce315bd7d39d0182e4f50e3fdb7d67ff41",
+    "font": "LiberationSerif",
+    "baselines": [
+      39.55,
+      55.4
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": null
+  },
+  {
+    "name": "mono-wrap72",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:monospace\">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "4688568820a2b5fc615622d6c973df5162ea44594ff2b67e782170e0502e53ef",
+    "font": "DejaVuSansMono",
+    "baselines": [
+      39.5
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": 7.224
+  },
+  {
+    "name": "mono-wrap74",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:monospace\">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "a5526c318dccc04282d4a77b95f11dd1a4ceea3296c42ac74c07434b9bdc7fb0",
+    "font": "DejaVuSansMono",
+    "baselines": [
+      39.5,
+      55.6
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": 7.224
+  },
+  {
+    "name": "courier-wrap72",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New\">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "f459e6843b6d011c779a3c695d673800cddef28b38c6c1354f3e064712db6e70",
+    "font": "LiberationMono",
+    "baselines": [
+      38.35
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": 7.2
+  },
+  {
+    "name": "courier-wrap74",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New\">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW</p></body></html>",
+    "inputSHA256": "c7b9edad151b8ec3cc72f59caa77be18171d2ccc9dad5f0481a36045b6a3d005",
+    "font": "LiberationMono",
+    "baselines": [
+      38.35,
+      53.95
+    ],
+    "lines": [
+      "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    ],
+    "advance": 7.2
+  }
+]

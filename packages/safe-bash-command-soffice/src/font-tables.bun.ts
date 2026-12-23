@@ -13,6 +13,7 @@ export const fontTables: typeof import("./font-tables.js").fontTables = {
   get docxItalicUnicodeFontData() { return require("./docx-italic-unicode-font-data.js").docxItalicUnicodeFontData; },
   get docxBoldUnicodeFontData() { return require("./docx-bold-unicode-font-data.js").docxBoldUnicodeFontData; },
   get docxMonoUnicodeFontData() { return require("./docx-mono-unicode-font-data.js").docxMonoUnicodeFontData; },
+  get docxDejavuMonoFontData() { return require("./docx-dejavu-mono-font-data.js").docxDejavuMonoFontData; },
   get pdfaFontData() { return require("./pdfa-font-data.js").pdfaFontData; },
   get pdfaCjkData() { return require("./pdfa-cjk-data.js").pdfaCjkData; }
 };

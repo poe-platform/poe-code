@@ -1,7 +1,7 @@
 import { docxNoteAnchorKind } from "./docx-note-style.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "OpenSymbol", "Symbol", "Wingdings"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "OpenSymbol", "Symbol", "Wingdings", "DejaVu Sans Mono"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 export function docxThemeFont(name: string | undefined, fallback: string | undefined, theme?: {major?: string | undefined; minor?: string | undefined}): string | undefined {

@@ -8,6 +8,7 @@ import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
 import { docxItalicUnicodeFontData } from "./docx-italic-unicode-font-data.js";
 import { docxBoldUnicodeFontData } from "./docx-bold-unicode-font-data.js";
 import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
+import { docxDejavuMonoFontData } from "./docx-dejavu-mono-font-data.js";
 import { pdfaFontData } from "./pdfa-font-data.js";
 import { pdfaCjkData } from "./pdfa-cjk-data.js";
 
@@ -24,6 +25,7 @@ export const fontTables = {
   docxItalicUnicodeFontData,
   docxBoldUnicodeFontData,
   docxMonoUnicodeFontData,
+  docxDejavuMonoFontData,
   pdfaFontData,
   pdfaCjkData
 };

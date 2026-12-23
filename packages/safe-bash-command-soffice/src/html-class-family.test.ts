@@ -78,7 +78,7 @@ test("shared family parsing preserves inline validity, importance and generic fa
     ["font-family:Missing!important;font-family:Arial", "Times-Roman"],
     ["font-family:serif!important;font-family:Arial", "Times-Roman"],
     ["font-family:sans-serif", "Helvetica"],
-    ["font-family:monospace", "Courier"],
+    ["font-family:monospace", "DejaVu Sans Mono"],
   ]) {
     const [block] = parseHtmlBlocks(`<p style='${style}'>Text</p>`);
     assert.equal(block!.styles![0]!.fontFamily, family, style);

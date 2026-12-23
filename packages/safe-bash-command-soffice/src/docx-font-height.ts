@@ -10,7 +10,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 const heights = new Map<string | ParsedTrueTypeFont, {font: ReturnType<typeof fontkit.create>; height: number; ascent: number; leading: number; strikeSize: number; strikePosition: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
-  if (family === "Noto Sans" || family === "DejaVu Sans" || family === "OpenSymbol" || family === "Symbol" || family === "Wingdings") resolved ??= docxEmbeddedFont(style, family);
+  if (family === "Noto Sans" || family === "DejaVu Sans" || family === "DejaVu Sans Mono" || family === "OpenSymbol" || family === "Symbol" || family === "Wingdings") resolved ??= docxEmbeddedFont(style, family);
   const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {

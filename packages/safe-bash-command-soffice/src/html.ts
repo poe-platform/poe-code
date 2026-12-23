@@ -194,7 +194,7 @@ function cssFontFamily(values: CssNode[]): Pick<InlineStyle, "fontFamily"> | und
     const generic = family.toLowerCase();
     try {
       return {fontFamily: generic === "serif" ? "Times-Roman" : generic === "sans-serif" ? "Helvetica" :
-        generic === "monospace" ? "Courier" : docxRunFont(family)};
+        generic === "monospace" ? "DejaVu Sans Mono" : docxRunFont(family)};
     } catch { /* Try the next author fallback without accessing host fonts. */ }
   }
   return {};

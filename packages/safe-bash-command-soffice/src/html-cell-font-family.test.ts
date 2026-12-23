@@ -126,5 +126,5 @@ test("HTML cell family-only spans retain whitespace and generic/fallback selecti
   const [table] = parseHtmlBlocks('<table><tr><td style="font-family:serif"> A <span style="font-family:monospace"> B </span><span style="font-family:sans-serif"> C </span><span style="font-family:Missing, Arial!important;font-family:serif"> D </span> E </td></tr></table>');
   const text = table!.rows![0]![0]!;
   assert.deepEqual(table!.cellStyles![0]![0]!.map(run => [text.slice(run.start, run.end), run.fontFamily]),
-    [["A ", "Times-Roman"], ["B ", "Courier"], ["C ", "Helvetica"], ["D ", "Arial"], ["E", "Times-Roman"]]);
+    [["A ", "Times-Roman"], ["B ", "DejaVu Sans Mono"], ["C ", "Helvetica"], ["D ", "Arial"], ["E", "Times-Roman"]]);
 });

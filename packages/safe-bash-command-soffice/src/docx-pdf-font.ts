@@ -36,7 +36,7 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     }
     return font;
   }
-  const integerWidths = bodyPaint && (family === "Arial" || family === "Times New Roman" || family === "Carlito" || family === "DejaVu Sans")
+  const integerWidths = bodyPaint && (family === "Arial" || family === "Times New Roman" || family === "Carlito" || family === "DejaVu Sans" || family === "DejaVu Sans Mono")
     && (style === "Regular" || style === "Bold" || style === "Italic" || style === "BoldItalic");
   if (family === "DejaVu Sans") {
     if (style === "Regular") style = "Unicode";
@@ -44,7 +44,7 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     if (style === "Italic") style = "UnicodeItalic";
     if (style === "BoldItalic") style = "UnicodeBoldItalic";
   }
-  const data = family === "Arial" ? fontTables.calcFontData : (family === "Times New Roman" || family === "Times-Roman") ? fontTables.calcSerifFontData : family === "Courier" ? fontTables.calcMonoFontData : family === "NotoSerif" ? fontTables.docxNotoSerifFontData : family === "Carlito" ? fontTables.pptxCarlitoFontData : family === "Caladea" ? fontTables.docxCaladeaFontData : undefined;
+  const data = family === "DejaVu Sans Mono" ? fontTables.docxDejavuMonoFontData : family === "Arial" ? fontTables.calcFontData : (family === "Times New Roman" || family === "Times-Roman") ? fontTables.calcSerifFontData : family === "Courier" ? fontTables.calcMonoFontData : family === "NotoSerif" ? fontTables.docxNotoSerifFontData : family === "Carlito" ? fontTables.pptxCarlitoFontData : family === "Caladea" ? fontTables.docxCaladeaFontData : undefined;
   const key = (style === "UnicodeBold" || style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style) + (integerWidths ? "Body" : "");
   let font = fonts.get(key);
   if (!font) {
@@ -102,7 +102,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     return font.getGlyphId(cp) ? font : unsupported();
   }
   if (isDocxSimpleScript(cp)) {
-    if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
+    if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "DejaVu Sans Mono" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family, bodyPaint);
     if (!font.getGlyphId(cp) && docxTypographicSpaces.has(character)) {

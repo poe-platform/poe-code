@@ -45,14 +45,11 @@ for (const fixture of reference.cases) {
     expect(pcm.channels[0]).toHaveLength(fixture.frames);
     const rateIndex = fixture.args.indexOf("rate");
     if (rateIndex >= 0) expect(pcm.sampleRate).toBe(Number(fixture.args.at(-1)));
-    // The bounded FIR and native staged resampler differ at the start of an
-    // upsampled clip by less than 0.1% full scale; steady-state samples use 2 LSB.
-    const upsampledPitch = fixture.args[0] === "pitch" && Number(fixture.args[1]) < 0;
     for (let c = 0; c < fixture.channels; c++) {
       for (let i = 0; i < fixture.indices.length; i++) {
         expect(
           Math.abs(pcm.channels[c]![fixture.indices[i]!]! * 32768 - fixture.samples[c]![i]!)
-        ).toBeLessThanOrEqual(upsampledPitch && fixture.indices[i]! < 3 ? 32 : 2);
+        ).toBeLessThanOrEqual(2);
       }
     }
   });

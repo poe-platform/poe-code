@@ -3,6 +3,7 @@ import { bessel, kaiserBeta } from "./kaiser.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { frequency, numeric } from "./parameters.js";
 import { phaseFilter } from "./rate-phase.js";
+import { stagedRate } from "./rate-staged.js";
 
 interface RateOptions {
   rate: number;
@@ -117,6 +118,13 @@ export function rateAudio(
     quality === "l"
       ? 0.67625
       : 1 - (1 - bandwidth / 100) / ((1.6e-6 * rejection - 7.5e-4) * rejection + 0.646);
+  // Native uses a 2x prefilter plus an arbitrary-rate stage in this range,
+  // except for small rational conversions that fit a single filter.
+  if (phase === 50 && !staged && quality !== "l" && step >= .25 && step <= 1.5
+    && Math.max(numerator, denominator) >= 5 && numerator * denominator >= 6) {
+    return stagedRate(pcm, rate, length, numerator, bits, passband,
+      aliasing ? 2 - bandwidth / 100 : 1, check, charge, memory);
+  }
   const phases = phase === 50 ? 1 : Math.min(16, rate / divisor);
   if (staged) passband = 1.5 - (1.5 - 0.074 - passband * 0.426) * (0.00813 * bits + 0.973);
   const scale = staged ? 1 : Math.max(1, step),

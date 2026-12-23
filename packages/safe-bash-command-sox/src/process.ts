@@ -644,24 +644,41 @@ export function processAudio(
       } else if (effect === "vol") {
         const values = effectArgs();
         const attachedDb = values[0]?.toLowerCase().endsWith("db");
-        const separateDb = values.length === 2 && values[1]!.toLowerCase() === "db";
-        const power = values.length === 2 && values[1] === "power";
+        const separateDb = !attachedDb && values[1]?.toLowerCase() === "db";
+        const power = !attachedDb && values[1] === "power";
         const amount = numeric(attachedDb ? values[0]!.slice(0, -2) : values[0], "vol gain");
-        if (values.length !== 1 && !((separateDb || power) && !attachedDb))
-          throw new Error("vol accepts an amplitude gain, a gain in dB, or a signed power ratio; other forms are unsupported");
+        if (values.length > (attachedDb ? 2 : 3) ||
+          (!attachedDb && values.length > 1 && !separateDb && !power && values[1] !== "amplitude"))
+          throw new Error("vol expects GAIN [amplitude|dB|power [LIMITERGAIN]]");
         const gain = power ? Math.sign(amount) * Math.sqrt(Math.abs(amount))
           : attachedDb || separateDb ? 10 ** (amount / 20) : amount;
         if (!Number.isFinite(gain)) throw new Error("vol gain is out of range");
+        const limiterValue = values[attachedDb ? 1 : 2];
+        const limiter = limiterValue === undefined ? undefined : numeric(limiterValue, "vol limiter gain");
+        if (limiter !== undefined && (limiter <= 0 || limiter >= 1 || Math.abs(gain) < 1))
+          throw new Error("vol limiter gain must be between 0 and 1 with an absolute amplitude gain of at least 1");
+        const threshold = limiter === undefined ? Infinity
+          : (1 - 2 ** -31) * (1 - limiter) / (Math.abs(gain) - limiter);
+        let limited = 0;
         // The effect traversal is charged above before allocating these channels.
         pcm = {
           ...pcm,
           channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
             if (frame % 4096 === 0) charge(0);
-            const value = sample * gain;
+            let value = sample * gain;
+            if (limiter !== undefined && gain !== 1 && Math.abs(sample) > threshold) {
+              // SoX vol.c compresses only peaks, using signed PCM32's positive maximum.
+              value = Math.sign(sample) * ((1 - 2 ** -31) - limiter * ((1 - 2 ** -31) - Math.abs(sample)));
+              limited++;
+            }
             // SoX vol.c truncates in-range samples to int32 before the next effect.
             return Math.abs(value) < 1 ? Math.trunc(value * 2 ** 31) / 2 ** 31 : value;
           })))
         };
+        if (limited) {
+          memory.reserve(512);
+          stderr += `sox WARN vol: limited ${limited} values (${Math.trunc(limited * 100 / (frames() * pcm.channels.length))} percent).\n`;
+        }
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
         const limited = effect === "gain" && args[i + 1] === "-l";

@@ -1,0 +1,262 @@
+{
+  "source": "SoX 14.4.2, signed stereo PCM32LE; recorded 8000 and 44100 Hz fixtures",
+  "inputs": {
+    "pulse": "71819a14000000000000000000000000000000001b2a7af500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "peaks": "4ef5f17715cd5b074ef5f177000000004ef5f177000000004ef5f17715cd5b07b20a0e8800000000b20a0e8800000000b20a0e8815cd5b07b20a0e88000000004ef5f177000000004ef5f17715cd5b074ef5f177000000004ef5f17700000000b20a0e8815cd5b07b20a0e8800000000b20a0e8800000000b20a0e8815cd5b074ef5f177000000004ef5f177000000004ef5f17715cd5b074ef5f17700000000b20a0e8800000000b20a0e8815cd5b07b20a0e8800000000b20a0e88000000004ef5f17715cd5b074ef5f177000000004ef5f177000000004ef5f17715cd5b07b20a0e8800000000b20a0e8800000000b20a0e8815cd5b07b20a0e8800000000",
+    "constant": "0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa0000000889f51cfa"
+  },
+  "cases": [
+    {
+      "name": "8000/pulse/vol/2 amplitude 0.5",
+      "input": "pulse",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0.5"
+      ],
+      "exitCode": 0,
+      "hex": "e2023529000000000000000000000000000000003654f4ea00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "stderr": ""
+    },
+    {
+      "name": "8000/pulse/vol/2 amplitude 0",
+      "input": "pulse",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "8000/pulse/vol/2 amplitude 1",
+      "input": "pulse",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "1"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "8000/peaks/vol/2 amplitude 0.5",
+      "input": "peaks",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0.5"
+      ],
+      "exitCode": 0,
+      "hex": "a6faf87b2a9ab70ea6faf87b00000000a6faf87b00000000a6faf87b2a9ab70e5a050784000000005a050784000000005a0507842a9ab70e5a05078400000000a6faf87b00000000a6faf87b2a9ab70ea6faf87b00000000a6faf87b000000005a0507842a9ab70e5a050784000000005a050784000000005a0507842a9ab70ea6faf87b00000000a6faf87b00000000a6faf87b2a9ab70ea6faf87b000000005a050784000000005a0507842a9ab70e5a050784000000005a05078400000000a6faf87b2a9ab70ea6faf87b00000000a6faf87b00000000a6faf87b2a9ab70e5a050784000000005a050784000000005a0507842a9ab70e5a05078400000000",
+      "stderr": "sox WARN vol: limited 32 values (50 percent).\n"
+    },
+    {
+      "name": "8000/peaks/vol/2 amplitude 0",
+      "input": "peaks",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "8000/peaks/vol/2 amplitude 1",
+      "input": "peaks",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "1"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "8000/constant/vol/2 amplitude 0.5",
+      "input": "constant",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0.5"
+      ],
+      "exitCode": 0,
+      "hex": "0000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f4",
+      "stderr": ""
+    },
+    {
+      "name": "8000/constant/vol/2 amplitude 0",
+      "input": "constant",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "8000/constant/vol/2 amplitude 1",
+      "input": "constant",
+      "rate": 8000,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "1"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "44100/pulse/vol/2 amplitude 0.5",
+      "input": "pulse",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0.5"
+      ],
+      "exitCode": 0,
+      "hex": "e2023529000000000000000000000000000000003654f4ea00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "stderr": ""
+    },
+    {
+      "name": "44100/pulse/vol/2 amplitude 0",
+      "input": "pulse",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "44100/pulse/vol/2 amplitude 1",
+      "input": "pulse",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "1"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "44100/peaks/vol/2 amplitude 0.5",
+      "input": "peaks",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0.5"
+      ],
+      "exitCode": 0,
+      "hex": "a6faf87b2a9ab70ea6faf87b00000000a6faf87b00000000a6faf87b2a9ab70e5a050784000000005a050784000000005a0507842a9ab70e5a05078400000000a6faf87b00000000a6faf87b2a9ab70ea6faf87b00000000a6faf87b000000005a0507842a9ab70e5a050784000000005a050784000000005a0507842a9ab70ea6faf87b00000000a6faf87b00000000a6faf87b2a9ab70ea6faf87b000000005a050784000000005a0507842a9ab70e5a050784000000005a05078400000000a6faf87b2a9ab70ea6faf87b00000000a6faf87b00000000a6faf87b2a9ab70e5a050784000000005a050784000000005a0507842a9ab70e5a05078400000000",
+      "stderr": "sox WARN vol: limited 32 values (50 percent).\n"
+    },
+    {
+      "name": "44100/peaks/vol/2 amplitude 0",
+      "input": "peaks",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "44100/peaks/vol/2 amplitude 1",
+      "input": "peaks",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "1"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "44100/constant/vol/2 amplitude 0.5",
+      "input": "constant",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0.5"
+      ],
+      "exitCode": 0,
+      "hex": "0000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f40000001012eb39f4",
+      "stderr": ""
+    },
+    {
+      "name": "44100/constant/vol/2 amplitude 0",
+      "input": "constant",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "0"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    },
+    {
+      "name": "44100/constant/vol/2 amplitude 1",
+      "input": "constant",
+      "rate": 44100,
+      "effects": [
+        "vol",
+        "2",
+        "amplitude",
+        "1"
+      ],
+      "exitCode": 1,
+      "hex": "",
+      "stderr": "sox FAIL vol: usage: GAIN [TYPE [LIMITERGAIN]]\n\t(default TYPE=amplitude: 1 is constant, < 0 change phase;\n\tTYPE=power 1 is constant; TYPE=dB: 0 is constant, +6 doubles ampl.)\n\tThe peak limiter has a gain much less than 1 (e.g. 0.05 or 0.02) and\n\tis only used on peaks (to prevent clipping); default is no limiter.\n"
+    }
+  ]
+}

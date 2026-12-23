@@ -923,7 +923,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async setSectionStories(index: number, stories: DocxStories<SofficeSnapshot>): Promise<void> {
     const bytes = new TextEncoder().encode(JSON.stringify(stories)), position = this.storage.allocate(bytes.length);
-    await this.storage.write(position, bytes);
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      this.signal.throwIfAborted();
+      await this.storage.write(position + offset, bytes.subarray(offset, offset + 16384));
+    }
     await this.storySections.set(BigInt(index * 2), BigInt(position));
     await this.storySections.set(BigInt(index * 2 + 1), BigInt(bytes.length));
   }

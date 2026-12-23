@@ -24,7 +24,7 @@ function inspect(output: Uint8Array, region: string) {
   const nodes = ["styles.xml", "content.xml"].flatMap(name => [...elements(parseXml(decode(entries.get(name)), {retainContent: true}))]);
   const root = nodes.find(node => node.localName === region)!;
   assert.ok(root, region);
-  return [...elements(root)].filter(node => node.localName === "span").map(span => {
+  return [...elements(root)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     return {text: text(span), shadow: attr(properties, "text-shadow") ?? "none", font: attr(properties, "font-family"), size: attr(properties, "font-size"), color: attr(properties, "color")};

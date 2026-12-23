@@ -33,7 +33,7 @@ it(`retains thick underline and controls in ${font} ${story} text`, async () => 
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(files.get("/source.docx"), saved);
   const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(files.get("/source.odt")!).get("styles.xml"))))];
-  const spans = [...elements(nodes.find(node => node.localName === story)!)].filter(node => node.localName === "span");
+  const spans = [...elements(nodes.find(node => node.localName === story)!)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span"));
   assert.equal(spans.length, cases.length);
   for (const [index, span] of spans.entries()) {
     const [name, , width, type, color] = cases[index]!;

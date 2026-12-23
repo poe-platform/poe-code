@@ -72,15 +72,19 @@ it("preserves story scale transitions, inherited values, resets and equivalent r
   for (const kind of ["header", "footer"]) {
     const runs = inspect(files.get("/source.odt")!, kind);
     assert.deepEqual(runs.map(({text, scale, spacing, kerning}) => ({text, scale, spacing, kerning})), [
-      {text: "Inherited equivalent direct", scale: "130%", spacing: "normal", kerning: "false"},
+      {text: "Inherited", scale: "130%", spacing: "normal", kerning: "false"},
+      {text: " equivalent", scale: "130%", spacing: "normal", kerning: "false"},
+      {text: " direct", scale: "130%", spacing: "normal", kerning: "false"},
       {text: "Narrow", scale: "70%", spacing: "normal", kerning: "false"},
-      {text: "Reset inherited normal", scale: "100%", spacing: "normal", kerning: "false"},
+      {text: "Reset", scale: "100%", spacing: "normal", kerning: "false"},
+      {text: " inherited normal", scale: "100%", spacing: "normal", kerning: "false"},
       {text: "Tracked", scale: "70%", spacing: "2pt", kerning: "false"},
       {text: "Tight", scale: "70%", spacing: "-1pt", kerning: "false"},
       {text: "Kerned", scale: "130%", spacing: "normal", kerning: "true"},
       {text: " unkerned", scale: "130%", spacing: "normal", kerning: "false"},
       {text: "Narrow inherited", scale: "70%", spacing: "normal", kerning: "false"},
-      {text: " resetOmitted normal", scale: "100%", spacing: "normal", kerning: "false"},
+      {text: " reset", scale: "100%", spacing: "normal", kerning: "false"},
+      {text: "Omitted normal", scale: "100%", spacing: "normal", kerning: "false"},
       ...["Before", "Target", "After"].map(text => ({text, scale: "130%", spacing: "normal", kerning: "false"}))
     ]);
     for (const run of runs) {assert.equal(run.font, "Arial"); assert.equal(run.size, "18pt"); assert.equal(run.color, "#3466a3");}

@@ -28,7 +28,15 @@ function inspect(output: Uint8Array, kind: string) {
   return [...elements(story)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = styles.find(node => attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), transform: attr(properties, "text-transform") ?? "none", properties};
+    let transform = attr(properties, "text-transform");
+    const wrapper = [...elements(story)].find(node => node.children.includes(span))!;
+    let named = styles.find(node => attr(node, "name") === attr(wrapper, "style-name"));
+    while (named && transform === undefined) {
+      const inherited = named.children.find(node => node.localName === "text-properties");
+      transform = inherited && attr(inherited, "text-transform");
+      named = styles.find(node => attr(node, "name") === attr(named!, "parent-style-name"));
+    }
+    return {text: text(span), transform: transform ?? "none", properties};
   });
 }
 async function convert(source: Uint8Array) {

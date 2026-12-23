@@ -99,8 +99,8 @@ it(`preserves story kerning boundaries and bounded atomic output (${mode})`, asy
       for (const kind of ["header", "footer"]) {
         const runs = inspect(output, kind);
         assert.deepEqual(runs.map(({text, kerning}) => ({text, kerning})), [
-          {text: "AVATAR", kerning: "true"}, {text: " reset omitted", kerning: "false"},
-          {text: " inherited " + "café 🙂 ".repeat(8), kerning: "true"}
+          {text: "AVATAR", kerning: "true"}, {text: " reset ", kerning: "false"}, {text: "omitted", kerning: "false"},
+          {text: " inherited ", kerning: "true"}, {text: "café 🙂 ".repeat(8), kerning: "true"}
         ]);
         for (const run of runs) {assert.equal(run.font, "Arial"); assert.equal(run.size, "18pt"); assert.equal(run.color, "#3466a3");}
       }

@@ -72,14 +72,18 @@ it("preserves signed story transitions, inherited values, resets and equivalent 
   for (const kind of ["header", "footer"]) {
     const runs = inspect(files.get("/source.odt")!, kind);
     assert.deepEqual(runs.map(({text, spacing, kerning}) => ({text, spacing, kerning})), [
-      {text: "Inherited equivalent direct", spacing: "2pt", kerning: "false"},
+      {text: "Inherited", spacing: "2pt", kerning: "false"},
+      {text: " equivalent", spacing: "2pt", kerning: "false"},
+      {text: " direct", spacing: "2pt", kerning: "false"},
       {text: "Negative", spacing: "-1pt", kerning: "false"},
-      {text: "Reset inherited zero", spacing: "normal", kerning: "false"},
+      {text: "Reset", spacing: "normal", kerning: "false"},
+      {text: " inherited zero", spacing: "normal", kerning: "false"},
       {text: "Fraction", spacing: "0.05pt", kerning: "false"},
       {text: "Kerned", spacing: "2pt", kerning: "true"},
       {text: " unkerned", spacing: "2pt", kerning: "false"},
       {text: "Negative inherited", spacing: "-1pt", kerning: "false"},
-      {text: " resetOmitted zero", spacing: "normal", kerning: "false"},
+      {text: " reset", spacing: "normal", kerning: "false"},
+      {text: "Omitted zero", spacing: "normal", kerning: "false"},
       ...["Before", "Target", "After"].map(text => ({text, spacing: "2pt", kerning: "false"}))
     ]);
     for (const run of runs) {assert.equal(run.font, "Arial"); assert.equal(run.size, "18pt"); assert.equal(run.color, "#3466a3");}

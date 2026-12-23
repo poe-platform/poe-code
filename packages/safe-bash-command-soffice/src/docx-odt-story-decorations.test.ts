@@ -19,7 +19,7 @@ function inspect(output: Uint8Array) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
-  const runs = (nodes: XmlElement[]) => nodes.filter(node => node.localName === "span" && text(node)).map(span => {
+  const runs = (nodes: XmlElement[]) => nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span") && text(node)).map(span => {
     const style = [...styles, ...content].find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"));
     assert.ok(style);
     const properties = style.children.find(node => node.localName === "text-properties");

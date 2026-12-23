@@ -750,6 +750,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
     let paragraphOpen = false, tableOpen = false;
     let textProperties = "";
+    let characterStyle: number | undefined;
     let storyHref: SofficeSnapshot | undefined;
     let ruby: {id: number; annotation: RetainedSpans; name: string} | undefined;
     const finishRuby = async () => {
@@ -761,7 +762,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     for (const part of parts) {
       if (textProperties && (!("text" in part) || part.paragraphEnd || part.bookmarks || ruby?.id !== part.ruby?.id || part.ruby?.annotation || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
-        await append(masters, "</text:span>" + (storyHref ? "</text:a>" : "")); textProperties = ""; storyHref = undefined;
+        await append(masters, "</text:span>" + (characterStyle ? "</text:span>" : "") + (storyHref ? "</text:a>" : "")); textProperties = ""; characterStyle = undefined; storyHref = undefined;
       }
       if (ruby && (!("text" in part) || part.paragraphEnd || part.ruby?.id !== ruby.id)) await finishRuby();
       if (tableOpen && (!("row" in part) || !part.continuesTable)) {
@@ -822,8 +823,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           ` style:letter-kerning="${part.autoKerning ? "true" : "false"}"` +
           ` fo:letter-spacing="${part.characterSpacing ? `${part.characterSpacing / 20}pt` : "normal"}"` +
           ` style:text-scale="${part.horizontalScale ?? 100}%"` +
-          (part.smallCaps ? ' fo:font-variant="small-caps"' : "") +
-          (part.caps ? ' fo:text-transform="uppercase"' : "") +
+          (part.smallCaps ? ' fo:font-variant="small-caps"' : part.characterStyle ? ' fo:font-variant="normal"' : "") +
+          (part.caps ? ' fo:text-transform="uppercase"' : part.characterStyle ? ' fo:text-transform="none"' : "") +
           (part.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
           (part.outline ? ' style:text-outline="true"' : "") +
           (part.imprint ? ' style:font-relief="engraved"' : part.emboss ? ' style:font-relief="embossed"' : "") +
@@ -858,8 +859,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
         // Even equal formatting boundaries affect Writer's line metrics around
         // breaks. Compare the exported properties and stream one contiguous span.
-        if (properties !== textProperties) {
-          if (textProperties) await append(masters, "</text:span>");
+        if (properties !== textProperties || characterStyle !== part.characterStyle) {
+          if (textProperties) await append(masters, "</text:span>" + (characterStyle ? "</text:span>" : ""));
           if (!textProperties && part.storyHref) {
             storyHref = part.storyHref;
             await append(masters, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
@@ -871,6 +872,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             await append(masters, `${escape(decoder.decode())}">`);
           }
           const name = await style("text", properties);
+          characterStyle = part.characterStyle;
+          if (characterStyle) await append(masters, `<text:span text:style-name="C${characterStyle}">`);
           await append(masters, `<text:span text:style-name="${name}">`);
           textProperties = properties;
         }
@@ -915,9 +918,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             part.strike === false ? ' style:text-line-through-style="none"' : "") +
           (part.fontFamily && !part.inheritedFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "");
         const name = properties ? await style("text", `<style:text-properties${properties}/>`) : "";
+        if (part.characterStyle) await append(masters, `<text:span text:style-name="C${part.characterStyle}">`);
         if (name) await append(masters, `<text:span text:style-name="${name}">`);
         await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
         if (name) await append(masters, "</text:span>");
+        if (part.characterStyle) await append(masters, "</text:span>");
       }
       else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
@@ -937,7 +942,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, "</table:table-row>");
       }
     }
-    if (textProperties) await append(masters, "</text:span>" + (storyHref ? "</text:a>" : ""));
+    if (textProperties) await append(masters, "</text:span>" + (characterStyle ? "</text:span>" : "") + (storyHref ? "</text:a>" : ""));
     await finishRuby();
     if (tableOpen) await append(masters, "</table:table>");
     if (paragraphOpen) await append(masters, "</text:p>");
@@ -1392,6 +1397,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
+    const emittedCharacterStyles = new IntegerTable(storage);
     for (let offset = 0; definitions && offset < definitions.size; offset += 97) {
       await yieldTurn(signal);
       const bytes = await storage.read(definitions.position + offset, 97), view = new DataView(bytes.buffer, bytes.byteOffset, 97);
@@ -1402,6 +1408,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const underlineColor = view.getUint32(67);
       const underline = bytes[64]! - 1, bold = bytes[65]!, italic = bytes[66]!, kerning = bytes[87]!;
       const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;
+      // Body and stories index the same source catalog, including shared parents.
+      if (await emittedCharacterStyles.get(BigInt(id))) continue;
+      await emittedCharacterStyles.set(BigInt(id), 1n);
       yield encoder.encode(`<style:style style:name="C${id}" style:family="text"${parent ? ` style:parent-style-name="C${parent}"` : ""} style:display-name="`);
       const decoder = new TextDecoder();
       for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));

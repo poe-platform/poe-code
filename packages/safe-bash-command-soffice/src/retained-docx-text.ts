@@ -410,6 +410,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let autoHyphenation = false;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, defaultAsianFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined, complexThemeLanguage: string | undefined;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
+  const storyCharacterStyles = new RetainedSpans(storage, signal);
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
@@ -2085,6 +2086,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               try {
                 properties = await retainDocxParagraphProperties(story, styleXml, storage, context, pdf);
                 storyRuns = await retainDocxRunProperties(story, styleXml, storage, context, true, pdf);
+                if (documentBlocks.preserveTextCase && storyRuns) await storyCharacterStyles.add(storyRuns.characterStyleDefinitions);
                 const themeXml = fontTheme ? await open(fontTheme) : undefined;
                 try { storyFonts = await retainDocxFonts(story, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage, pdf); }
                 finally { await themeXml?.xml.close(); }
@@ -3147,7 +3149,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     } finally { try { await theme?.xml.close(); } finally { await settings?.xml.close(); } }
     if (documentBlocks) {
-      if (documentBlocks.preserveTextCase) documentBlocks.characterStyleDefinitions = runProperties?.characterStyleDefinitions;
+      if (documentBlocks.preserveTextCase) {
+        if (runProperties) await storyCharacterStyles.add(runProperties.characterStyleDefinitions);
+        documentBlocks.characterStyleDefinitions = await storyCharacterStyles.finish();
+      }
       const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
       documentBlocks.defaultFont = {size, fontFamilyAsian: defaultAsianFontFamily, sourceFontFamily: defaultSourceFontFamily, fontFamily: docxFontFamilies[family - 1], bold: !!(font & 2n), italic: !!(font & 4n)};

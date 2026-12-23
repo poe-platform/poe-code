@@ -1,0 +1,144 @@
+[
+  {
+    "name": "p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:bold;}</style></head><body><p class=\"heavy\">Before Target After.</p></body></html>",
+    "inputSHA256": "adf29b6c5971dc55ee9ee3e52d9255d2831b96d9a4bb6254b85952c7e4bf00e2",
+    "referencePdfSHA256": "af9963f82d249d3a43f0f6a3da3d76ef2f3aa67baf330a681e257c3917ce959b",
+    "referenceOdtRereadPdfSHA256": "4ee099119b64f9ab0fddb57d45ee7366acdd9bf229aed6451409976c56c39214",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": true
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:bold\">Before Target After.</p></body></html>"
+  },
+  {
+    "name": "standalone",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.heavy {font-weight:bold;}</style></head><body><p class=\"heavy\">Before Target After.</p></body></html>",
+    "inputSHA256": "57844ac250f92acdcbcc96cdaa278d4cb09e31cd2afb6681c264fd19bb8c4206",
+    "referencePdfSHA256": "9f7815a1a99471d171a8d9c5d873d573e01246fe8b532698a8f9f48ec6f91489",
+    "referenceOdtRereadPdfSHA256": "9f9b53cd1039cabee5ad879838a6bf40a90bcd422a91effcf8de932ab56f9acb",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": true
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:bold\">Before Target After.</p></body></html>"
+  },
+  {
+    "name": "span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>.heavy {font-weight:bold;}</style></head><body><p>Before <span class=\"heavy\">Target</span> After.</p></body></html>",
+    "inputSHA256": "6b38042b890e4f153d339ca275523f2f139f3eb3f92a53e705b2cbba14336607",
+    "referencePdfSHA256": "fb73c49c3c8fa2fe3fde37dc3ee0103fd74daf26e89f3259c9e3e4221cbd7d6c",
+    "referenceOdtRereadPdfSHA256": "067108d2d6b4682d2935dd093eef05d55cbdf99339864558f33bad39b0279c1c",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>"
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:bold;}</style></head><body><p class=\"heavy\">Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "8e30a8708e7e7ea2826fade51b24d48b63b0b0fcf7856e7ddc8ec4241d386a9e",
+    "referencePdfSHA256": "a9410f41eaae47a036588cec99b756de7863e4f6f79a3e49e5905ccf715a764d",
+    "referenceOdtRereadPdfSHA256": "df8f3d57f9456de3b9195f0aa1c8d416a7839ad97d388ac1d3342d086b6b60a6",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": true
+      },
+      {
+        "text": "Target",
+        "bold": false
+      },
+      {
+        "text": " After.",
+        "bold": true
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>"
+  },
+  {
+    "name": "normal-then-bold",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:normal;font-weight:bold;}</style></head><body><p class=\"heavy\">Before Target After.</p></body></html>",
+    "inputSHA256": "e88eeeb989f306c2f78338cdf7350abcc04c9a774d0fe1f68c189db77c3cc5de",
+    "referencePdfSHA256": "0842e0fa83e96ee91bff755d897bd0949435fa2a8b1d72e789800c6e28a88255",
+    "referenceOdtRereadPdfSHA256": "c8ce62cc7e73d6dd34504ac8149dbf59a15680dd703344c6009367b25509c126",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": true
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:bold\">Before Target After.</p></body></html>"
+  },
+  {
+    "name": "inline-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:bold;}</style></head><body><p class=\"heavy\" style=\"font-weight:normal\">Before Target After.</p></body></html>",
+    "inputSHA256": "e0201864f8cda11c53fe37400b3ff7c0ffb494d7ef3afb839bde6438087a52cc",
+    "referencePdfSHA256": "c3fac54633484333070785801e0df8f2e8e40d7a97cd2362a39c2bc8af250f09",
+    "referenceOdtRereadPdfSHA256": "53bc2eefaf06f2ab0a7bf860913f742d1ffa85b8429e7efda4767d40ed2be01a",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:normal\">Before Target After.</p></body></html>"
+  },
+  {
+    "name": "normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:normal;}</style></head><body><p class=\"heavy\">Before Target After.</p></body></html>",
+    "inputSHA256": "c8cebce5153d7704c8bf900aaf4e4124da9c03bceabadd7243776a2baa81d159",
+    "referencePdfSHA256": "25f8a87ebfa5d5ddcc2fc567af3233716035fc54bd4cc9b4309bdba2b7bab733",
+    "referenceOdtRereadPdfSHA256": "811691c6be7c80ecb92267aaf3d5ca0920c378c6e2af974c3958a5c1ccdaa518",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:normal\">Before Target After.</p></body></html>"
+  },
+  {
+    "name": "unmatched",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:bold;}</style></head><body><p class=\"other\">Before Target After.</p></body></html>",
+    "inputSHA256": "27e2140b73222ab6b8c5f36eecef4545af6129e026f34f80669b717adfa0d366",
+    "referencePdfSHA256": "b2342cceb6c4c1481c1f955060e6e7e924ccb5a81eb7919f41712b2c68b0b63d",
+    "referenceOdtRereadPdfSHA256": "11ab5726aadfeaacccca698096b68c5d460e1b0533afa0f325df0f7880c5f0a7",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>"
+  },
+  {
+    "name": "bold-then-normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p.heavy {font-weight:bold;font-weight:normal;}</style></head><body><p class=\"heavy\">Before Target After.</p></body></html>",
+    "inputSHA256": "d3b4430b6eedfd35db7db6957212d7c15092a3c8b7c30c680dcd782ae2f7e5ed",
+    "referencePdfSHA256": "9f8f525413a3bdb9c17c41303d9a1ade2fb1dd404b18c7c24ec8f10fe7195851",
+    "referenceOdtRereadPdfSHA256": "70830f32bd8e3824be2d8876f6fb60e07870dc50b0267a95c330dd6754f4bfcd",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ],
+    "inlineHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"font-weight:normal\">Before Target After.</p></body></html>"
+  }
+]

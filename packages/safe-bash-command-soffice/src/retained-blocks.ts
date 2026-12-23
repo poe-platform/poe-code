@@ -18,7 +18,7 @@ export type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./ret
 type CellShapedLine = ReturnType<NonNullable<Awaited<ReturnType<typeof docxBidiParagraph>>>["line"]>;
 
 /** Scalar handles into a shared bounded collection of retained text blocks. */
-export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
+export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number; readonly trackRevisions?: boolean }
 
 export interface RetainedTextFrame {
   writer?: boolean | undefined;

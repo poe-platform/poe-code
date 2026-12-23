@@ -4,9 +4,10 @@ import {escapeHtmlText as escape} from "./html-escape.js";
 import type {RtfRevision} from "./rtf-revisions.js";
 
 /** Keep deleted content in its change record and a single anchor in the body. */
-export function rtfOdtRevisions(parts: Map<string, Uint8Array>, blocks: readonly DocBlock[], signal: AbortSignal): void {
+export function rtfOdtRevisions(parts: Map<string, Uint8Array>, blocks: readonly DocBlock[], signal: AbortSignal, trackRevisions: boolean): void {
   const paragraphs = blocks.filter(block => block.kind === "paragraph" || block.kind === "heading");
-  if (!paragraphs.some(block => block.styles?.some(style => style.trackedChange))) return;
+  const hasRevisions = paragraphs.some(block => block.styles?.some(style => style.trackedChange));
+  if (!trackRevisions && !hasRevisions) return;
   const root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
   const nodes: XmlElement[] = [], pending = [root];
   while (pending.length) {
@@ -15,12 +16,12 @@ export function rtfOdtRevisions(parts: Map<string, Uint8Array>, blocks: readonly
     if (node.name === "text:p" || node.name === "text:h") nodes.push(node);
     else if (node.name !== "text:note" && node.name !== "draw:frame") pending.push(...[...node.children].reverse());
   }
-  if (nodes.length !== paragraphs.length) throw new Error("RTF ODT revision paragraph mismatch");
+  if (hasRevisions && nodes.length !== paragraphs.length) throw new Error("RTF ODT revision paragraph mismatch");
   const records = new Map<number, RtfRevision>(), deleted = new Map<number, string>(), replacements = new Map<XmlElement, string>();
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).join("")}>${content}</${node.name}>`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(c => c.kind === "element" ? serialize(c) : c.kind === "text" || c.kind === "cdata" ? escape(c.text) : "").join(""));
   let active: RtfRevision | undefined;
-  for (const [index, paragraph] of paragraphs.entries()) {
+  if (hasRevisions) for (const [index, paragraph] of paragraphs.entries()) {
     let offset = 0, cursor = 0;
     const styles = paragraph.styles ?? [];
     const append = (result: Map<number, string>, owner: number, xml: string) => result.set(owner, (result.get(owner) ?? "") + xml);
@@ -72,6 +73,6 @@ export function rtfOdtRevisions(parts: Map<string, Uint8Array>, blocks: readonly
   const findBody = (node: XmlElement): XmlElement | undefined => node.name === "office:text" ? node : node.children.map(findBody).find(Boolean);
   const body = findBody(root)!;
   const regions = [...records.values()].map(record => `<text:changed-region text:id="rtf${record.id}"><text:${record.kind}><office:change-info xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>${escape(record.author)}</dc:creator>${record.date ? `<dc:date>${record.date.slice(0, -1)}</dc:date>` : ""}</office:change-info>${deleted.get(record.id) ?? ""}</text:${record.kind}></text:changed-region>`).join("");
-  replacements.set(body, tag(body, `<text:tracked-changes>${regions}</text:tracked-changes>` + body.content.map(c => c.kind === "element" ? serialize(c) : c.kind === "text" ? escape(c.text) : "").join("")));
+  replacements.set(body, tag(body, `<text:tracked-changes text:track-changes="${trackRevisions}">${regions}</text:tracked-changes>` + body.content.map(c => c.kind === "element" ? serialize(c) : c.kind === "text" ? escape(c.text) : "").join("")));
   parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
 }

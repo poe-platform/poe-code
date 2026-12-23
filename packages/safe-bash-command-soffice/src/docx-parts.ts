@@ -10,6 +10,19 @@ export const docxTabMetadata = {
   "word/_rels/document.xml.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
   "word/settings.xml": '<?xml version="1.0" encoding="UTF-8"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="720"/></w:settings>'
 } as const;
+/** Add recording independently of revision ranges, retaining existing tab settings. */
+export function docxRecordChanges(metadata: Record<string, string>): void {
+  if (!metadata["word/settings.xml"]) {
+    metadata["[Content_Types].xml"] = metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
+    metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>')
+      .replace("</Relationships>", '<Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>');
+    metadata["word/settings.xml"] = '<?xml version="1.0" encoding="UTF-8"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:settings>';
+  }
+  const settings = metadata["word/settings.xml"]!;
+  const before = settings.includes("<w:defaultTabStop") ? "<w:defaultTabStop" : "</w:settings>";
+  metadata["word/settings.xml"] = settings.replace(before, "<w:trackRevisions/>" + before);
+}
+
 export const docxDocumentPrefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
 export const docxDocumentSuffix = "</w:body></w:document>";
 

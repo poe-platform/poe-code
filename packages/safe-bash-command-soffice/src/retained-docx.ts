@@ -9,7 +9,7 @@ import type { DocxDocumentField } from "./docx-body-fields.js";
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
-import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxRecordChanges, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
@@ -26,6 +26,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     for await (const bytes of text.streamBlock(snapshot, block)) if (bytes.includes(9)) { hasTabs = true; break; }
   }
   const metadata: Record<string, string> = {...hasTabs ? docxTabMetadata : docxMetadata};
+  if (snapshot.trackRevisions) docxRecordChanges(metadata);
   const stories = await text.sectionStories?.(snapshot.firstBlock) ?? text.stories;
   const storyReferences = rtfDocxStories(stories, metadata);
   const notes = {footnote: await text.notePart?.(snapshot, "footnote"), endnote: await text.notePart?.(snapshot, "endnote")};

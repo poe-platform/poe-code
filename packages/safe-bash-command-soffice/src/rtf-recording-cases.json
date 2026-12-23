@@ -1,0 +1,100 @@
+[
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "023f136ea854da55c73b32de9203e5895cadf20419dfb67058b2ee0fae4944cd",
+    "recording": false
+  },
+  {
+    "name": "docx-insertion",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "250bb329e3f2c376747cc2e1bfa15238cbe338a7f1abb93909677f78045f2d7b",
+    "recording": false
+  },
+  {
+    "name": "docx-deletion",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\deleted\\revauthdel2\\revdttmdel131683020 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "89aeb88b906c6a62d2a60294c1b382537f41e99401e0befe1eaa8e8b6b71a11f",
+    "recording": false
+  },
+  {
+    "name": "docx-authors",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 Ada}{\\revised\\revauth2\\revdttm131683020 Ben} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "bb56d7bbed9df0298647bd987381efc4f9f78f5d8cee01e449ee0ff73fa38367",
+    "recording": false
+  },
+  {
+    "name": "docx-record-on",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions\\pard\\plain\\f0\\fs22\\kerning1 Before {\\revised\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "a49b2c039188aca8c06113840b90b1302d0deccd489dc141beece6a8d0edaa19",
+    "recording": true
+  },
+  {
+    "name": "docx-record-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "95031d61341c7a9e68471b6eb1980d40b1e325be6ce97cc4caa0cbff6a384212",
+    "recording": true
+  },
+  {
+    "name": "docx-record-zero",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions0\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "5457b7d84b51020ce0d847c772513d8be1c013f747cc6dd323c7f974ee486770",
+    "recording": true
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6df54f584fe5f06873ebe0fbf36ad5667f19df031f5ff2ba18662e763b43d912",
+    "recording": false
+  },
+  {
+    "name": "odt-insertion",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "d1b94122713ab58361db35b452d6c42b4130f2c291f9a9a030ee5eb25e03ba21",
+    "recording": false
+  },
+  {
+    "name": "odt-deletion",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\deleted\\revauthdel2\\revdttmdel131683020 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "6cfb3ffe9ec81a33a16a6a29e84b0fd023e351ade0353c61b2a22df0680a47b2",
+    "recording": false
+  },
+  {
+    "name": "odt-authors",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 Ada}{\\revised\\revauth2\\revdttm131683020 Ben} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "f9f52dd67b8b8b9e24cadb484522c7145f17246cde696bade2bb4a10c2e7b0d1",
+    "recording": false
+  },
+  {
+    "name": "odt-record-on",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions\\pard\\plain\\f0\\fs24\\kerning0 Before {\\revised\\revauth1\\revdttm130363848 draft} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "59214c9675c6ba2ffc80625f6e67f4ea276a879b954be76a741e4dc736003d4d",
+    "recording": true
+  },
+  {
+    "name": "odt-record-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "825a8e59d9b00fc6ebd881bf699b5ba90b691c4185248309e821811436083f2a",
+    "recording": true
+  },
+  {
+    "name": "odt-record-zero",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\revtbl{Unknown;}{Ada;}{Ben;}}\\revisions0\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "9b14a7d680ef9ba2a154dbe03fd2b81a0b60279a6b6afc3118ed1939c58cf9b2",
+    "recording": true
+  }
+]

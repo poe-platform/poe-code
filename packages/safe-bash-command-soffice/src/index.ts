@@ -105,7 +105,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
-import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxRecordChanges, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
 import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
@@ -5725,7 +5725,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {trackRevisions: boolean; pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
   let pageReferences = false;
   const comments = new RtfDocxComments();
   const notesXml = {footnote: "", endnote: ""};
@@ -5747,6 +5747,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const referenceGroups: number[] = [], referenceLists = new Map<number, number>(), referenceFonts = new Set<number>();
   const referenceStarts = new Map<string, number>(), referenceTargets = new Map<string, {start: number; end: number}>();
   let referenceSource = "", referenceName = "", referenceValue = "";
+  let trackRevisions = false;
   const revisionAuthors = new Map<number, string>();
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt, html), blocks: DocBlock[] = [];
   let pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
@@ -5875,6 +5876,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       sequenceCounters.set(step.name, value); next = steps.next(value);
     }
     else if (step.kind === "page-reference") {pageReferences = true; next = steps.next(referencePages ? referencePages.get(step.target) ?? 0 : undefined);}
+    else if (step.kind === "track-revisions") {trackRevisions = true; next = steps.next();}
     else if (step.kind === "revision-author") {revisionAuthors.set(step.index, (revisionAuthors.get(step.index) ?? "") + step.value); next = steps.next();}
     else if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "list-read") next = steps.next(listState.get(step.index));
@@ -6076,10 +6078,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;
-  return {pageReferences, blocks, stories: [stories], notesXml, footnotesHtml, comments};
+  return {trackRevisions, pageReferences, blocks, stories: [stories], notesXml, footnotesHtml, comments};
 }
 
-function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>, comments?: RtfDocxComments): Uint8Array {
+function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>, comments?: RtfDocxComments, trackRevisions = false): Uint8Array {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
@@ -6257,6 +6259,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     }
   }
   const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
+  if (trackRevisions) docxRecordChanges(metadata);
   const lists = new Map(blocks.filter(block => block.list).map(block => [block.list!.id, block.list!]));
   if (lists.size) {
     rtfListMetadata(metadata);
@@ -6554,10 +6557,10 @@ function* runSofficeSteps(
           outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"), docx && "footnotesHtml" in docx ? docx.footnotesHtml : undefined);
           if (lowerIn.endsWith(".rtf")) {
             const html = outBytes;
-            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0], docx && "comments" in docx && docx.comments.xml ? inputBytes : undefined))!;
+            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0], docx && "comments" in docx && docx.comments.xml ? inputBytes : undefined, docx && "trackRevisions" in docx ? docx.trackRevisions : false))!;
           }
         } else if (targetExt === "docx") {
-          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0], docx && "notesXml" in docx ? docx.notesXml : undefined, docx && "comments" in docx ? docx.comments : undefined);
+          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0], docx && "notesXml" in docx ? docx.notesXml : undefined, docx && "comments" in docx ? docx.comments : undefined, docx && "trackRevisions" in docx ? docx.trackRevisions : false);
         } else {
           outBytes = renderBlocksToText(blocks, (isWordPackage(lowerIn) || lowerIn.endsWith(".rtf")) && targetExt === "txt" ? "\n" : "\n\n");
           if ((isWordPackage(lowerIn) || (!filterNameRaw && lowerIn.endsWith(".odt"))) && targetExt === "txt") {

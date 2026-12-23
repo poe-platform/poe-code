@@ -131,6 +131,7 @@ export class RetainedRtfText {
   }
   async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false, referencePages?: SpanMap): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
+    let trackRevisions = false;
     this.referencePages = referencePages; this.hasPageReferences = false; this.pageReferencesChanged = false;
     if (pdf || docx) this.defaultTabStop = 36;
     else delete this.defaultTabStop;
@@ -355,7 +356,8 @@ export class RetainedRtfText {
       }
       if (++work % 16384 === 0) await yieldTurn(signal);
       const step = next.value;
-      if (step.kind === "revision-author") {
+      if (step.kind === "track-revisions") {trackRevisions = true; next = steps.next();}
+      else if (step.kind === "revision-author") {
         const bytes = encoder.encode(step.value);
         await authorSpans.add({position: await storage.append(bytes), size: bytes.length});
         if (step.end) {
@@ -772,7 +774,7 @@ export class RetainedRtfText {
     await this.storySections.set(BigInt(firstBlock * 2 + 1), BigInt(storyBytes.length));
     if (pageNumberStart !== undefined) await this.margins.set(BigInt(firstBlock * 7 + 6), BigInt(pageNumberStart));
     await comments.finish();
-    return { firstPage, firstBlock, count: this.count - firstBlock };
+    return { firstPage, firstBlock, count: this.count - firstBlock, trackRevisions };
   }
   async tabStops(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]> {
     let head = Number(await this.paragraphTabs.get(BigInt(snapshot.firstBlock + index)) ?? 0n);

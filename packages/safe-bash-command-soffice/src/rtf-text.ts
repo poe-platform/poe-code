@@ -17,6 +17,7 @@ export interface RtfNoteStyle {
 export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
 
 export type RtfTextStep =
+  | {readonly kind: "track-revisions"}
   | {readonly kind: "revision-author"; readonly index: number; readonly value: string; readonly end: boolean}
   | {readonly kind: "sequence"; readonly name: string; readonly restart?: number; readonly repeat?: boolean}
   | {readonly kind: "page-reference"; readonly target: string}
@@ -755,6 +756,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           continue;
         }
         if (!hidden && !revisionTableDepth && !storyDepth && !noteDepth) {
+          // Writer treats REVISIONS as a document flag, including REVISIONS0.
+          if (word === "revisions") yield {kind: "track-revisions"};
           if (word === "revised" || word === "deleted") revisionId = ++revisionCount * 2 + Number(word === "deleted");
           else if ((word === "revauth" || word === "revauthdel") && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
             revisionAuthor = parameter; if (revisionId) revisionId = ++revisionCount * 2 + revisionId % 2;

@@ -47,8 +47,15 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
     }
     const scales = name === "displace" && args !== undefined
         ? args.toLowerCase().replaceAll(",", "x").split("x").map(value => Number.parseFloat(value)) : [];
-    const scaleX = scales[0] ?? (overlay.width - 1) / 2;
-    const scaleY = scales[1] ?? scales[0] ?? (overlay.height - 1) / 2;
+    let scaleX = scales[0] ?? (overlay.width - 1) / 2;
+    let scaleY = scales[1] ?? scales[0] ?? (overlay.height - 1) / 2;
+    if (name === "displace" && args?.includes("%")) {
+        const relative = args.includes("!") ? base : overlay;
+        // Native scales each supplied axis by half its extent, then copies X
+        // into an omitted Y. The ! flag measures percentages against the base.
+        scaleX *= (relative.width - 1) / 200;
+        scaleY = scales[1] === undefined ? scaleX : scaleY * (relative.height - 1) / 200;
+    }
     const displace = name === "displace" && !outsideCanvas;
     // ImageMagick 7.1.2-35 packs left-clipped map samples at the start of its
     // intermediate canvas, then composites that canvas at the original offset.

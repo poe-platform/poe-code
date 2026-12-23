@@ -1,0 +1,1151 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 actual WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; supplied direct PDFs and footer PAGE RTF reread. Font sizes only; no font family or baseline parity assertion.",
+  "cases": [
+    {
+      "name": "odt-story-field-size-field24",
+      "inputBase64": "UEsDBBQAAAAAAEIGk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAQgaTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAEIGk11RIdc+1wEAAF8GAAAKAAAAc3R5bGVzLnhtbMVVTY+bMBD9K8h3Qljtql0ESF1Vqx6rtreqhwkYsOQv2aZN+utrbEMCZtUcKvUC5M3Me88zY6UUXUcaXLSiGRnmJtXmQrFOzoxyXXSiQqPihQBNdMGBYV2YphAS87mg8JlnTdNOpI1gEgw5UVzkhyMKNF7jXqrg6Kbeebq33CXfVht8NvcWT7m+Nrj4iZUmglcoPzygugyob1Jdei33TPz3RF6hr0aoy2clThgFvANG6KVCEhT0CuSA5upJMpXKmlGG2M53wrbdDmKu+KAIULTAmvy2AnkuDUqyusxuLLzt54X0rwTTdutm0v6rEa/48LirmG06En7CaASzi9Ck61ZJ6HFK4SJGszIoWY52cjZ2XOQXac1QofeHJ8LRgg6Y9IOZGhNQBqonPKW4s+jx8O5pjRsh92DlWeLASRh7omskm90OGFqs0tUAAtYJYexrfQZmyRazrqexSH5c93pPI5D/E13XjK3oWiCLZnOdfTzsEGCgF4plBQI4MW3uDPAW1LKjt2sQL4k/al26CysT93KRNLqB9aePX5LvPlNL4HHycj1mvkmaj+xkFZ6fyywCAzSx1T8SSuyBgCbX1M3k1jO7z/Trt/9meraZRQO7znwz2mz/b6T+A1BLAwQUAAAACABCBpNdqvDCPLgAAAC+AQAAFQAAAE1FVEEtSU5GL21hbmlmZXN0LnhtbJWRwQ6CMAyGX4X0DlNPZmFw8wn0AZZRdMnWLawYeXuBRMQYE7ytWf/va9OyfniX3bFLNpCCfbGDDMmExtJVweV8yo9QV6XXZFtMLF+PbIxRWkoFfUcy6GSTJO0xSTYyRKQmmN4jsfzsl7NoqVb+A6xsrXWYj+luePe2vXN51HxTIFYIj43VOQ8RFegYnTWaR6S4U1PMcxXrcQrGB4PYrjKBeMqNa/yQTkQxff9BTTw4TBuh4usI1RNQSwECFAMUAAAAAABCBpNdXsYyDCcAAAAnAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAACABCBpNdeYxaIEMBAACyAwAACwAAAAAAAAAAAAAAgAFNAAAAY29udGVudC54bWxQSwECFAMUAAAACABCBpNdUSHXPtcBAABfBgAACgAAAAAAAAAAAAAAgAG5AQAAc3R5bGVzLnhtbFBLAQIUAxQAAAAIAEIGk12q8MI8uAAAAL4BAAAVAAAAAAAAAAAAAACAAbgDAABNRVRBLUlORi9tYW5pZmVzdC54bWxQSwUGAAAAAAQABADqAAAAowQAAAAA",
+      "inputSHA256": "70299f499d91dbcd348672b4e95d44723d4e44d5a1ba4705f28607f9c2ae2e3c",
+      "pdfSHA256": "fe779a4b6ec65b35850c3bf1b157ef56d294bc58043d73716a9806affcfe22b9",
+      "field": "PAGE",
+      "fieldSize": 24,
+      "formats": [
+        "pdf",
+        "docx"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "HDR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[2]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[2]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[3]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[3]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-field-size-literal24",
+      "inputBase64": "UEsDBBQAAAAAAEIGk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAQgaTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAEIGk10fM0XGzAEAABMGAAAKAAAAc3R5bGVzLnhtbLVUy27bMBD8FYF3WlaQoI0gCWhQBD0GbW9FD2uJkgjwBZJO7X59KZKSrUcQH9KLJM8+Zji7dCHbltYkb2R95ERYbOyZEZOcOBMmb2WJjlrkEgw1uQBOTG7rXCoixoI8ZJ4Mw63EteQKLD0wkme7PYptAsetraKiq3qv6dZyn3xdbcnJ3lo85IbaqOKVaEOlKFG2u0NVEdFgUlUELv9MwvfQvEQ/rNTnFy0PBEW8BU7ZuUQKNHQaVI/G6oESK+3EaEud8610trtBjBVfNAWGJtjQv44gy5RFSVoV6ZWEt/U80e6ZEtYs1Qzc7woJjHf3m4zpwpH4E45WcrcINZ5bpaAjmMFZHu1MoOIZ2shZyPGRP7SxfYk+7x6oQBPaE9r1djAmohx0RwVmpHXofvfpYY5bqbZgHbqsAwdp3YkukXRU2xNoiMazAUSsldK61/wM3DWbxHpP1yTZfu71Fkds/iG83owl6ZwgXc3mMvv1sGOAg5laTCsQwaHT4s6AaEBPO3q9BuslCUetCn9hVeJfPoJXN7D69vV78itkGgVinTxdjyor0imv+p0w6qQCSx4fI64WM5lP4zY5zz//g5xRQLoy+TKnxTjS7b/+6h9QSwMEFAAAAAgAQgaTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAQgaTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAQgaTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAQgaTXR8zRcbMAQAAEwYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACABCBpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAGtAwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAJgEAAAAAA==",
+      "inputSHA256": "adf58e1836b9d03253c739316a00a436c5fcc7da68c8944b64e04cd8521129f2",
+      "pdfSHA256": "c2aed11fcf5fd1b7c99ab94cd185feac31bc783209e882ef5bcbb5f7d40513f1",
+      "field": null,
+      "fieldSize": 24,
+      "formats": [
+        "pdf",
+        "docx"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "HDR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-fields-page",
+      "inputBase64": "UEsDBBQAAAAAAPkFk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgA+QWTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAPkFk12a4/GAtQEAAIkFAAAKAAAAc3R5bGVzLnhtbK1UTW+cMBD9K8h3w1I1SoMAqVJV9RglvUU5zIJZLNkeyzbJ0l9fA4ZdYA97yIWPNx/v+c1Ajk3DK5bVWHWSKUet6wWz0VkKZbMGC9IZlSFYbjMFktnMVRlqpuaCbMo8W0EbpBVKDY4fBcvS+EBCm4nj3lZB0VX9qOne8jH5utqxs7u3eMidaoOKD2YsR1WQNP5Gyjygk0llPnGN12h6HpoX5NWh6Z8NHhkJeAOSi74gGgycDOiWzNUDJdXGizGOe+cb9Lb7QcwVPw0HQRbY8n+eIE21I1FS5smVBP+20RdeoXMo/Vgquhau4cSogB47t5KvZUpu5GxUjpFPXru2ID/iB67IgraMn1o3yAyoBHPiigrWePQQPz6scYf6FmymLvvAEZ0/0SWSzGpbBjUzNNixwhpE52/rM0jfbBH7ffB0T5Ie1l7f4gjNv4R3NGNLuiZIdrO5zH4/7BCQYJcWywoEcOi02WBQNZh63t/rNdgvyXTUMh8/Hx2NtzFCd99D+efXS/QWMoemqpNHX/v0lCc78D0S3MsDEV3CmzmsJ3CfhN9/v0jCTJrszLzMY2N7cvuHW/4HUEsDBBQAAAAIAPkFk12q8MI8uAAAAL4BAAAVAAAATUVUQS1JTkYvbWFuaWZlc3QueG1slZHBDoIwDIZfhfQOU09mYXDzCfQBllF0ydYtrBh5e4FExBgTvK1Z/+9r07J+eJfdsUs2kIJ9sYMMyYTG0lXB5XzKj1BXpddkW0wsX49sjFFaSgV9RzLoZJMk7TFJNjJEpCaY3iOx/OyXs2ipVv4DrGytdZiP6W5497a9c3nUfFMgVgiPjdU5DxEV6BidNZpHpLhTU8xzFetxCsYHg9iuMoF4yo1r/JBORDF9/0FNPDhMG6Hi6wjVE1BLAQIUAxQAAAAAAPkFk11exjIMJwAAACcAAAAIAAAAAAAAAAAAAACAAQAAAABtaW1ldHlwZVBLAQIUAxQAAAAIAPkFk115jFogQwEAALIDAAALAAAAAAAAAAAAAACAAU0AAABjb250ZW50LnhtbFBLAQIUAxQAAAAIAPkFk12a4/GAtQEAAIkFAAAKAAAAAAAAAAAAAACAAbkBAABzdHlsZXMueG1sUEsBAhQDFAAAAAgA+QWTXarwwjy4AAAAvgEAABUAAAAAAAAAAAAAAIABlgMAAE1FVEEtSU5GL21hbmlmZXN0LnhtbFBLBQYAAAAABAAEAOoAAACBBAAAAAA=",
+      "inputSHA256": "25f27a8618eaa560624a552f9613cb0f4b0a38af26c4c7de99fcef4b52cfe421",
+      "pdfSHA256": "83bd692d94d4b070ea3029f11beccac7fc961a3edf2eb35c00ab4368710eb3da",
+      "field": "PAGE",
+      "fieldSize": 11,
+      "formats": [
+        "pdf",
+        "docx"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "HDR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[1]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[2]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[2]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[3]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[3]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-story-fields-plain",
+      "inputBase64": "UEsDBBQAAAAAAPkFk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgA+QWTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAPkFk11VLLbIrgEAAD8FAAAKAAAAc3R5bGVzLnhtbK1UTW+jMBT8K8h3h1C16gYBUqWq6nG13dtqDy9ggiXbz7Kd3WR//RpsSIBIzaEXPub5zYzHDwpsW16zvMH6KJly1LqzYDY5SaFs3mJJjkblCJbbXIFkNnd1jpqpsSEPK09W0BZpjVKD43vB8myzJZEmaNxLFR1d9Q+e7m0fFl93O3Zy9zb3a0NvdPGHGctRlSTbPJCqiGgIqSqC1nBNwnNPXpIPh+b83eCekYi3ILk4l0SDgYMB3ZGxu5ek2ngzxnGffIs+dn8QY8eL4SDIBFv+zwtkmXYkSasivbLg3xb+4iscHUp/LDWdG9dwYFTAGY9uZl/LjNxYs3A5VP7yxnUl+bZ54opMaMf4oXO9zYhKMAeuqGCtR7eb56c57lDfgk1gWRf26PyOLpV0dNsxaJihMY4Z1iI6f5vvQXqyyexjn+laJNvOs76lEcm/RHcIYyk6F0hXZ3M5+/Vhx4IEO1FMIxDBnmkxwaAaMM04v9djsB6SsNWqGD4fnQy3oUJX30P1/voj+bXb/U4E98ogkt2uSEPjIuJ5uPexv/38nH3kS1cRXFJchJXe/k1W/wFQSwMEFAAAAAgA+QWTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAA+QWTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgA+QWTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgA+QWTXVUstsiuAQAAPwUAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACAD5BZNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAGPAwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAHoEAAAAAA==",
+      "inputSHA256": "1e08464173bebe1a4858180e397de0e2b1640e2298117311b2b5efef32c7062b",
+      "pdfSHA256": "edc7feff3eea0755f33bebcb110b9ac34cbdd80726b17659fba2832d06d82b8d",
+      "field": null,
+      "fieldSize": 11,
+      "formats": [
+        "pdf",
+        "docx"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "HDR[99]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[99]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[99]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[99]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "HDR[99]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            },
+            {
+              "text": "FTR[99]literal99",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-size-span-field",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk12hSnRk2wEAAFQGAAAKAAAAc3R5bGVzLnhtbK1Vy27bMBD8FYF3WVbQII0gEcgl5yLJreiBlkiLAF8gqcbO15cvyXo4iIv2IkqzuzPDXdKuJSG0xVUn24FjYXNjzwyb7MSZMBWRDRi0qCQy1FQCcWwq21ZSYTEWVDHzZFhOZN5KrpClB4arcrcHiSZq3EqVHM3qg6dby0PyvNrik7212OfG2uTiN9aGStGAcncHYJ3Q2CRYR63wzOK7J2/Aq5X6/EPLAwYJJ4hTdm6AQhodNVI9GKu9ZK60M6MtdZ0n0rXdDWKseNIUMTDBhn44gbJUFmQFrIuZhc/9PFPMulcPrP149S+tRM27b3+v+YINtv+g+ck+i9Uc0icarOTu+LX5ckAKHXHO0FkOdmFR8RJcyVnZCZF32tm+Ad9391SACe0xPfbW20woR/pIRc4wceh+93C/xK1U12AdWbaBg7RuR5dIMbrtMeqwzhcjSBiR0rpluQfuyCazYY5bkXK/7PU1jUT+X3RDM9aiS4FiM5vL7LfDTgGOzEQxHYEEeqbVTUWiQ7obz+j8GGwPSXQH6/AzobKwhEi+uffw+e3lZ0w0Colt7uxOjoReu5WDsPDxsS7WWEI8G/z1JXO8eTAL67w0eyJuDyP9qvHT56xfl5avOltc/++AfwBQSwMEFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAgAqTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAgAqTXaFKdGTbAQAAVAYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACACACpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAG8AwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAKcEAAAAAA==",
+      "inputSHA256": "f9432c4938e3cdca399cacb60761d04e8bbc7b9ad19750cd944efc9d166a0675",
+      "pdfSHA256": "751267e2e7fa6c01d4a8b1a9860b9a12836654a86516b57d56cc4e9308af6ea3",
+      "field": "NUMPAGES",
+      "fieldSize": 24,
+      "formats": [
+        "pdf",
+        "docx",
+        "rtf"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-size-span-literal",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk10SqpzI0AEAADAGAAAKAAAAc3R5bGVzLnhtbK1Vy27jIBT9FYs9cdyHZmTZSN10XbWzq7ogNsRIvASkk8zXDwbs+JEqqWY2xj73nnsO90JSKUpZQ8pWNQdBpIPWnTix2VFwaUuqanAwslTYMltKLIgtXVMqTeRAKGPm0XJIFWyU0NixHSdlsdmCVCZq3FoqOZrwg6db6SF5ynbk6G4l97mRm1x8EmOZkjUoNncAVQmNTUJV1ArPLL73xWvw5pQ5vRi1IyDhFAvGTzXQ2OC9wboDA7uXhNp4M8Yx33mqfNv9IAbGk2GYgxG27I8XKArtQJajKp9Y+NrPMyO8feuBpZ9e/aqVqHn38H3NV2KJ+wfNL/aZL+aQPvHBKeGPXwPnA9J4TyDHJ3VwM4taFOBCzsJOiPxmretq8HPzyCQY0Y6wfed6mwkV2OyZhJxQj243Px7nuFP6EmxilXVgp5zf0TmSD247glti4GwECaNKOb/M9yB8sdFsmONapNjOe31JIxX/L7qhGUvRuUC+ms159uthp4DAdiwxHoEE9pUWNxXLFpt2OKPTY7A+JNEdqsLPhM7CEiJwde/R86/X95hoNZbr3MmdRPdVPmaij6useKtQFtYpNXui3l9C9KKp4+ekF+d2LrqWX/5fQH8BUEsDBBQAAAAIAIAKk12q8MI8uAAAAL4BAAAVAAAATUVUQS1JTkYvbWFuaWZlc3QueG1slZHBDoIwDIZfhfQOU09mYXDzCfQBllF0ydYtrBh5e4FExBgTvK1Z/+9r07J+eJfdsUs2kIJ9sYMMyYTG0lXB5XzKj1BXpddkW0wsX49sjFFaSgV9RzLoZJMk7TFJNjJEpCaY3iOx/OyXs2ipVv4DrGytdZiP6W5497a9c3nUfFMgVgiPjdU5DxEV6BidNZpHpLhTU8xzFetxCsYHg9iuMoF4yo1r/JBORDF9/0FNPDhMG6Hi6wjVE1BLAQIUAxQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAAAAAAAAAAACAAQAAAABtaW1ldHlwZVBLAQIUAxQAAAAIAIAKk115jFogQwEAALIDAAALAAAAAAAAAAAAAACAAU0AAABjb250ZW50LnhtbFBLAQIUAxQAAAAIAIAKk10SqpzI0AEAADAGAAAKAAAAAAAAAAAAAACAAbkBAABzdHlsZXMueG1sUEsBAhQDFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAAAAAAAAAAAAAIABsQMAAE1FVEEtSU5GL21hbmlmZXN0LnhtbFBLBQYAAAAABAAEAOoAAACcBAAAAAA=",
+      "inputSHA256": "9d1b40ae5d21dcd7e91c3af432f497c5e9b37174c9890f8b47f00646125c6b9a",
+      "pdfSHA256": "250aca03c0ac98d0ca1038906125ed7ce14c2c1e0da34ad3957372cf5c85a0db",
+      "field": null,
+      "fieldSize": 24,
+      "formats": [
+        "pdf",
+        "docx",
+        "rtf"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                24.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-default-span-field",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk101VD2A1QEAACwGAAAKAAAAc3R5bGVzLnhtbK1VTW/jIBT8KxZ34ni1VbeWjdRLz1Xb22oPxIYYiS8BbpP++gWDHX+k2qx2LyEe3psZDw+5UpSyhpStanpBpIPWnTmx2UlwaUuqatAbWSpsmS0lFsSWrimVJnJsKGPlyXJIFWyU0NixAydlsduDRBM1bqVKjmb9g6db24fiebcjJ3drc6iNvcnFOzGWKVmDYvcNoCqhMSRURa3hN4v/A3kNXp0y52ejDgQknGLB+LkGGht8NFh3YOwOklAbb8Y45pOnysfuD2LseDQMczDBln16gaLQDmQ5qvKZha/9PDHC29cArP0E9S+t/B3/C7HE/Rt/vso3PeLeKeHHqoHL4DU+EsjxWfVuYUeLAlypWaU87Hyw1nU1+LG7YxJMaEfYsXMh5oQKbI5MQk6oR/e7+7sl7pS+BpvIst04KOff6LKTj247glti4CLuhFGlnF+W7yA82WT2e5iJrUixX87KNY1E/l90hzDWokuBfHM2l7PfHnbaENhOFNMIJDAwrW4gli027TiP8zHYDkl0h6rh+utsWIYduLnP6Ont5WcstBrLbe3sro2EQbtRvXTo4aHK11hCAhv69UfmeMtQNqzz1uyR+ncY6VfBT4+zvC6Rr5LNr38T0G9QSwMEFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAgAqTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAgAqTXTVUPYDVAQAALAYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACACACpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAG2AwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAAKEEAAAAAA==",
+      "inputSHA256": "d400338fc5a062a98ae2e18358622fb466fbcf9a6e6fae331161f89f40263bfa",
+      "pdfSHA256": "b174ac801d7798517d264d9b4e4a14768a6079844afe27f7f7e596e4902308ee",
+      "field": "NUMPAGES",
+      "fieldSize": 11,
+      "formats": [
+        "pdf",
+        "docx",
+        "rtf"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-count-styles-default-span-literal",
+      "inputBase64": "UEsDBBQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAgAqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAIAKk133qfqVygEAAAgGAAAKAAAAc3R5bGVzLnhtbK1UTW/jIBD9KxZ34ni7VSvLRsql56rdW9UDsSFG4ktAdpP99YsBO/5I1VTdS4jfzLx5fsy4UpSyhpStao6CSAetO3Nis5Pg0pZU1eBoZKmwZbaUWBBbuqZUmsihoIyZJ8shVbBRQmPH9pyUxWYLEk3scStVUjSpD5puLQ/J02pHTu7W4j431iYVv4mxTMkaFJsfAFUJjSahKvYKv1n835PX4NUpc342ak9AwikWjJ9roLHBB4N1B4bqviXUxosxjnnnqfK2+4sYKnaGYQ5G2LK/vkFRaAeyHFX5RMLHep4Y4e1rDyz19N0/lPI1/hdiifsef77wNz3io1PCj1UD58ZrfCCQ47M6upkcLQpwJWfhcoj8Ya3ravC4uWcSjGhH2KFzvc0JFdgcmIScUI9uNw/3c9wpfQ02kWUd2Cvn3+gSyQe1HcEtMXBmd8KoUs4f83cQnmwU+7OfiXWTYjuflWs9Evl/6RvMWDadN8hXd3O5+/Vlp4DAdqQYRyCBPdNiA7FssWmHeZyOwXpIojpUhfXXWThCBK72GT39enmLiVZjuc6d7Bq6q/IxE71/WhU3CGXhnJZmO+r1JUQvTB0fJ15c7Fy4ll//3qN/UEsDBBQAAAAIAIAKk12q8MI8uAAAAL4BAAAVAAAATUVUQS1JTkYvbWFuaWZlc3QueG1slZHBDoIwDIZfhfQOU09mYXDzCfQBllF0ydYtrBh5e4FExBgTvK1Z/+9r07J+eJfdsUs2kIJ9sYMMyYTG0lXB5XzKj1BXpddkW0wsX49sjFFaSgV9RzLoZJMk7TFJNjJEpCaY3iOx/OyXs2ipVv4DrGytdZiP6W5497a9c3nUfFMgVgiPjdU5DxEV6BidNZpHpLhTU8xzFetxCsYHg9iuMoF4yo1r/JBORDF9/0FNPDhMG6Hi6wjVE1BLAQIUAxQAAAAAAIAKk11exjIMJwAAACcAAAAIAAAAAAAAAAAAAACAAQAAAABtaW1ldHlwZVBLAQIUAxQAAAAIAIAKk115jFogQwEAALIDAAALAAAAAAAAAAAAAACAAU0AAABjb250ZW50LnhtbFBLAQIUAxQAAAAIAIAKk133qfqVygEAAAgGAAAKAAAAAAAAAAAAAACAAbkBAABzdHlsZXMueG1sUEsBAhQDFAAAAAgAgAqTXarwwjy4AAAAvgEAABUAAAAAAAAAAAAAAIABqwMAAE1FVEEtSU5GL21hbmlmZXN0LnhtbFBLBQYAAAAABAAEAOoAAACWBAAAAAA=",
+      "inputSHA256": "15f717328c7dfeb6c0f57701fd766c047d7bf41408e2d94eba3df039175e6e42",
+      "pdfSHA256": "70a5abbe0666c1e11c75b768dcc017510a9a16ac0edcecb979df46f715282d22",
+      "field": null,
+      "fieldSize": 11,
+      "formats": [
+        "pdf",
+        "docx",
+        "rtf"
+      ],
+      "pages": [
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0,
+                11.0
+              ]
+            }
+          ],
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-footer-page-rtf-styles-size-span-field",
+      "inputBase64": "UEsDBBQAAAAAAKsKk11exjIMJwAAACcAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi92bmQub2FzaXMub3BlbmRvY3VtZW50LnRleHRQSwMEFAAAAAgAqwqTXXmMWiBDAQAAsgMAAAsAAABjb250ZW50LnhtbJ1TTU+EMBD9K6T3bmW9NUCi8a7JnjwOMKyN9CNtMYu/3pYCssZdN14o05k3771OW+iuEw3yVjeDROVpo5UPa3aSvXK80yUZrOIanHBcgUTHfcO1QbUgeKo8uZ52OsClAS/qHnm+uyNzm0Rya6tZ0gbv/NjfDJ+Kt2iPJ38rONYm7KziA60TWpUk3+1JVcy7MHgtg8+GTmyuKhLr9M3Sf6QpyUtO5rgDKfqxJAYsHC2YtyUhwXm01MARaQIdPKgWbEuWviuGGhtUWy/QZWzJRtHbRKfD4MIsF8YHK6An67YTn4Ejz40nsQfbSL/iA6zw4wHD/Wj/dBQ24l2aArqew1UzQVxtEd5pjZ22GJse8Rd97OIE5kSt23EN4slUxTRUk03LT02Pz0+vWV6wVHOldus/ofb/Qt1/o9iZSnZmgF14mNUXUEsDBBQAAAAIAKsKk126Uw6B6gEAAHEGAAAKAAAAc3R5bGVzLnhtbK1Vy26jMBT9FeQ9IVRTdYrAUjddj9ruRrNw4BIs+SXbTJN+/RjbEB6pmtHMJg7nPs7xPTaUsm1pDUUj656DsKmxZwYmOXEmTNHKCvVaFJIYagpBOJjC1oVUIMaCImSeDEtbmdaSK2LpgUGR7/Yotgkct7aKimb1XtOt5T55Xm3hZG8tHnJDbVTxG7ShUlQo390hXEY0DAmXgcv/JuH/0LxCr1bq8w8tD4Ai3hJO2blCimhy1ER1aKweKFOlnRhtqZt8K93YnRFjxZOmhKEJNvTDEeS5sijJcJnNJHyu55kCa14HYK1nYP9SSuC8+/b3nC9gwP4D5yf7zFY+xEfSW8nd8avTpUGKHCFl5Cx7u5CoeI6u5Kzk+Mg7bWxXoe+7eyrQhHZAj50dZEaUE32kImXQOnS/e7hf4laqa7AOXbaBg7RuR5dINqrtgDSg04UFEWultG5Z7oG7ZpNY7+OWJN8vZ32NIzb/L7x+GGvSJUG28ebi/dbsGODETC2mIxDBodPqphLREN2MZ3R+DLaHJKjDpX9NqMQvPpJu7j1+fnv5GRKNImKbO7uTY8OBW/T8ADqmA4PaetEVqnut3YsK4cfHMlvn4wgNVPjXl7ThWuLEr/PS5Kl1Gxz7r1yZHmfDvPixGnt2/cOC/wBQSwMEFAAAAAgAqwqTXarwwjy4AAAAvgEAABUAAABNRVRBLUlORi9tYW5pZmVzdC54bWyVkcEOgjAMhl+F9A5TT2ZhcPMJ9AGWUXTJ1i2sGHl7gUTEGBO8rVn/72vTsn54l92xSzaQgn2xgwzJhMbSVcHlfMqPUFel12RbTCxfj2yMUVpKBX1HMuhkkyTtMUk2MkSkJpjeI7H87JezaKlW/gOsbK11mI/pbnj3tr1zedR8UyBWCI+N1TkPERXoGJ01mkekuFNTzHMV63EKxgeD2K4ygXjKjWv8kE5EMX3/QU08OEwboeLrCNUTUEsBAhQDFAAAAAAAqwqTXV7GMgwnAAAAJwAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAqwqTXXmMWiBDAQAAsgMAAAsAAAAAAAAAAAAAAIABTQAAAGNvbnRlbnQueG1sUEsBAhQDFAAAAAgAqwqTXbpTDoHqAQAAcQYAAAoAAAAAAAAAAAAAAIABuQEAAHN0eWxlcy54bWxQSwECFAMUAAAACACrCpNdqvDCPLgAAAC+AQAAFQAAAAAAAAAAAAAAgAHLAwAATUVUQS1JTkYvbWFuaWZlc3QueG1sUEsFBgAAAAAEAAQA6gAAALYEAAAAAA==",
+      "inputSHA256": "7db04218a33fbba7e0d918f9c6f6afb7d69f99f6bd671b6a1c880eaa6a8081bd",
+      "pdfSHA256": "e4e73a8e3ffd5b0accf4d242728ec1c1400e89a4221ae99d0623fd4a05110277",
+      "field": "PAGE",
+      "fieldSize": 24,
+      "formats": [
+        "rtf"
+      ],
+      "pages": [
+        {
+          "size": [
+            612,
+            792
+          ],
+          "stories": [
+            {
+              "text": "FTR[1]ResetAfter",
+              "sizes": [
+                11,
+                11,
+                11,
+                11,
+                24,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11
+              ]
+            }
+          ]
+        },
+        {
+          "size": [
+            612,
+            792
+          ],
+          "stories": [
+            {
+              "text": "FTR[2]ResetAfter",
+              "sizes": [
+                11,
+                11,
+                11,
+                11,
+                24,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11
+              ]
+            }
+          ]
+        },
+        {
+          "size": [
+            612,
+            792
+          ],
+          "stories": [
+            {
+              "text": "FTR[3]ResetAfter",
+              "sizes": [
+                11,
+                11,
+                11,
+                11,
+                24,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11,
+                11
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

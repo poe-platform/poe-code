@@ -103,7 +103,11 @@ export function convolve(
         if (work++ % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
         value += (channel[frame + lookahead - tap] ?? 0) * taps[tap]!;
       }
-      filtered[frame] = value;
+      // dft_filter.c emits signed PCM32 via lsx_save_samples. Keep the
+      // convolution sum precise, then round before the next effect consumes it.
+      // The caller retains clipping and its diagnostic accounting.
+      const sample = value * 2 ** 31;
+      filtered[frame] = Math.trunc(sample + Math.sign(sample) * .5) / 2 ** 31;
     }
     return filtered;
   });

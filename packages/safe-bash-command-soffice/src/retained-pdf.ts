@@ -5144,6 +5144,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               - docxRunWidth(run.text, size, !!run.bold, !!run.italic, paintFamily, false, 0, integerPaintWidths);
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
+            if (run.storyHref && run.text) {
+              const {ascent, descent} = docxHighlightMetrics(size, !!run.bold, !!run.italic, run.fontFamily);
+              await pdf.link(run.storyHref, [paintX, baseline - descent, paintX + advance, baseline + ascent]);
+            }
             await pdf.append("ET\n");
             if (run.emphasis) {
               let x = finalLayout.left + run.x, previous = "";

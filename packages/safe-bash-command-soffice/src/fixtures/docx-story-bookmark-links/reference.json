@@ -1,0 +1,87 @@
+{
+  "reference": "LibreOfficeDev 24.8.8.0.0 Emscripten, @matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "kind": "header",
+      "pages": [
+        {
+          "text": "Reference: Manual link End.Body page 1.",
+          "links": [
+            {
+              "page": 1,
+              "destination": [
+                162.7,
+                72
+              ],
+              "rect": [
+                152.043,
+                742.2,
+                212.807,
+                756
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Reference: Manual link End.Before target Target phrase after target.",
+          "links": [
+            {
+              "page": 1,
+              "destination": [
+                162.7,
+                72
+              ],
+              "rect": [
+                152.043,
+                742.2,
+                212.807,
+                756
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "footer",
+      "pages": [
+        {
+          "text": "Reference: Manual link End.Body page 1.",
+          "links": [
+            {
+              "page": 1,
+              "destination": [
+                162.7,
+                72
+              ],
+              "rect": [
+                152.043,
+                36,
+                212.807,
+                49.8
+              ]
+            }
+          ]
+        },
+        {
+          "text": "Reference: Manual link End.Before target Target phrase after target.",
+          "links": [
+            {
+              "page": 1,
+              "destination": [
+                162.7,
+                72
+              ],
+              "rect": [
+                152.043,
+                36,
+                212.807,
+                49.8
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

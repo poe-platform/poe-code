@@ -1,3 +1,4 @@
+import { encodedTextEncoder } from "./encoded-text.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { textEncodings } from "./encoded-text.js";
 import { starCalcCsvEncoder } from "./starcalc-csv.js";
@@ -30,7 +31,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   const colon = convertSpec.indexOf(":"), nextColon = colon < 0 ? -1 : convertSpec.indexOf(":", colon + 1);
   const format = (colon < 0 ? convertSpec : convertSpec.slice(0, colon)).toLowerCase();
   const explicitFilter = colon < 0 ? "" : convertSpec.slice(colon + 1, nextColon < 0 ? undefined : nextColon);
-  if (["xls", "fods", "pptx", "odp", "doc"].includes(format) || explicitFilter === "Text (encoded)" ||
+  if (["xls", "fods", "pptx", "odp", "doc"].includes(format) || explicitFilter === "Text (encoded)" && !(format === "txt" && inputs.every(isWordPackage)) ||
       inputs.some(input => input.toLowerCase().endsWith(".fods") ||
         format === "odt" && !isWordPackage(input) && !input.toLowerCase().endsWith(".doc") || format === "ods" && !input.toLowerCase().endsWith(".xlsx"))) return undefined;
   const structured = [".xls", ".pdf", ".docx", ".dotx", ".docm", ".odt", ".ods", ".odp", ".xlsx", ".pptx", ".html", ".htm", ".csv"];
@@ -385,6 +386,28 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             await storage.write(position + 3 + offset, new Uint8Array(await storage.read(output.position + offset, Math.min(16384, output.size - offset))));
           }
           output = { position, size: output.size + 3 };
+        }
+      }
+      if (format === "txt" && explicitFilter === "Text (encoded)") {
+        try {
+          const encode = encodedTextEncoder(filterOptions), position = storage.allocate(0);
+          let offset = 0, size = 0;
+          do {
+            signal.throwIfAborted();
+            const chunk = await storage.read(output.position + offset, Math.min(16384, output.size - offset));
+            offset += chunk.length;
+            const bytes = encode(chunk, offset < output.size);
+            for (let start = 0; start < bytes.length; start += 16384) {
+              signal.throwIfAborted();
+              await storage.append(bytes.subarray(start, start + 16384));
+            }
+            size += bytes.length;
+          } while (offset < output.size);
+          output = {position, size};
+        } catch (error) {
+          signal.throwIfAborted();
+          stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0; break;
         }
       }
       sources.set(path, output);

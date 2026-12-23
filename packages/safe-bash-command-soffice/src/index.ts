@@ -19,7 +19,7 @@ import {docxWord97Comment} from "./docx-word97-comment.js";
 import {docxWord97Endnotes} from "./docx-word97-endnotes.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
-import { encodedText, textEncodings } from "./encoded-text.js";
+import { encodedTextEncoder, textEncodings } from "./encoded-text.js";
 import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
 import {docxWord97Footnotes} from "./docx-word97-footnotes.js";
 import { writeWord97 } from "./word97-writer.js";
@@ -6976,7 +6976,7 @@ function* runSofficeSteps(
           return result.bytes;
         })!;
       }
-      if (targetExt === "txt" && filterNameRaw === "Text (encoded)") outBytes = encodedText(outBytes, filterOpts);
+      if (targetExt === "txt" && filterNameRaw === "Text (encoded)") outBytes = encodedTextEncoder(filterOpts)(outBytes, false);
       if (targetExt === "txt" && filterNameRaw === "Text") {
         const charset = filterOpts?.split(",")[0] ?? "", encoding = textEncodings[charset.toUpperCase()];
         if (encoding && encoding !== "76") outBytes = starCalcCsvEncoder(encoding).encode(new TextDecoder().decode(outBytes));
@@ -7005,6 +7005,23 @@ export function runSofficeCliSync(
     return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
   if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "odt")
     return { exitCode: 1, stdout: "", stderr: "Error: ODT conversion requires the asynchronous runSofficeCli API\n" };
+  if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "txt" && parsed.convertSpec.split(":")[1] === "Text (encoded)") {
+    for (const input of parsed.inputs.filter(isWordPackage)) {
+      const bytes = files.get(input) ?? files.get(resolvePath(cwd, input));
+      if (!bytes) continue;
+      try {
+        const document = readZipArchiveEntries(bytes).get("word/document.xml");
+        if (!document) continue;
+        const fields = new DocxBodyFields();
+        for (const element of pptxElements(parseXml(new TextDecoder().decode(document)), "fldSimple", "fldChar", "instrText")) {
+          const attribute = (name: string) => element.attributes.find(attr => attr.localName === name)?.value;
+          if (element.localName === "instrText") { fields.addInstruction(element.text); continue; }
+          const field = element.localName === "fldSimple" ? docxPageField(attribute("instr") ?? "") : fields.marker(attribute("fldCharType"));
+          if (field === "PAGE") return {exitCode: 1, stdout: "", stderr: "Error: DOCX PAGE text conversion requires the asynchronous runSofficeCli API\n"};
+        }
+      } catch { /* The normal conversion reports invalid input. */ }
+    }
+  }
   const steps = runSofficeSteps(argv, files, cwd, new AbortController().signal);
   let step = steps.next();
   while (!step.done && step.value === undefined) step = steps.next();

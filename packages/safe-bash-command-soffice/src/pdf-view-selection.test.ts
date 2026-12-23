@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
+import {posix} from "node:path";
 import {it} from "node:test";
 import {PDFDocument, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, decodePDFRawStream} from "pdf-lib";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
@@ -35,8 +36,11 @@ it(`exports recorded PDFViewSelection actions from ${directory}${name}`, async t
     await mkdirFusePath(fs, directory, {recursive: true});
     await writeFuseFile(fs, source, input);
     let baseline: PDFDocument | undefined;
-    for (const mode of [undefined, 0, 1, 2]) {
-      const filter = mode === undefined ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify({PDFViewSelection: {type: "long", value: String(mode)}})}`;
+    for (const [mode, relativeLinks] of [[undefined, undefined], [0, undefined], [1, undefined], [2, undefined], [1, true], [1, false]] as const) {
+      const filter = mode === undefined ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify({
+        PDFViewSelection: {type: "long", value: String(mode)},
+        ...(relativeLinks === undefined ? {} : {ExportLinksRelativeFsys: {type: "boolean", value: String(relativeLinks)}})
+      })}`;
       let stderr = "";
       const result = await createSofficeCommand().execute({
         command: "soffice", cwd: directory, env: {}, fs, signal: new AbortController().signal,
@@ -49,11 +53,12 @@ it(`exports recorded PDFViewSelection actions from ${directory}${name}`, async t
       const expected = reference.expectedActions[mode === undefined ? "plain" : `mode${mode}` as "mode0" | "mode1" | "mode2"].map(([action, uri, destination]) => {
         const relative = uri!.startsWith("file:///tmp/input/") ? uri!.slice(18)
           : uri!.startsWith("file:///tmp/shared/") ? `../shared/${uri!.slice(19)}` : uri!;
-        return [action, new URL(relative, `file://${directory}`).href, destination];
+        const target = new URL(relative, `file://${directory}`);
+        return [action, relativeLinks && target.protocol === "file:"
+          ? posix.relative(directory, target.pathname) + target.search + target.hash : target.href, destination];
       });
-      // Relative-file output is an independent filter default; compare resolved targets.
-      assert.deepEqual(annotations(pdf).filter(a => a.tuple[0] !== "/GoTo").map(({tuple: [action, uri, destination]}) =>
-        [action, new URL(uri!, `file://${directory}`).href, destination]).sort(), expected.sort(), `mode ${mode}`);
+      assert.deepEqual(annotations(pdf).filter(a => a.tuple[0] !== "/GoTo").map(a => a.tuple).sort(),
+        expected.sort(), `mode ${mode}, relative links ${relativeLinks}`);
       assert.deepEqual(annotations(pdf).map(a => a.rect), annotations(baseline).map(a => a.rect));
       assert.deepEqual(annotations(pdf).filter(a => a.tuple[0] === "/GoTo"), annotations(baseline).filter(a => a.tuple[0] === "/GoTo"));
       assert.equal(pdf.getPageCount(), baseline.getPageCount());

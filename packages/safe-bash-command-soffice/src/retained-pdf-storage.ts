@@ -808,7 +808,7 @@ export class RetainedPdf {
       const convertTargets = unwrap("ConvertOOoTargetToPDFTarget");
       convertDocumentTargets = convertTargets === true || convertTargets === "true";
       const relativeLinks = unwrap("ExportLinksRelativeFsys");
-      exportRelativeFileLinks = relativeLinks === undefined || relativeLinks === true || relativeLinks === "true";
+      exportRelativeFileLinks = Object.keys(filter).length === 0 || relativeLinks === true || relativeLinks === "true";
       const initialView = unwrap("InitialView");
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";

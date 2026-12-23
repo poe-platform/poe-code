@@ -158,6 +158,19 @@
         "file:///tmp/shared/appendix.docx#section-1",
         "https://example.test/docs/reference.odt#overview"
       ]
+    },
+    {
+      "source": "links.odt",
+      "variant": "page-range",
+      "inputSHA256": "34de4c3daab8fa5095de608adabef0b7feb5eb33884f0516148d14dd7d2949cf",
+      "uris": [
+        "file:///documents/reference.odt#overview",
+        "file:///tmp/input/doc.odt/guides/Guide%20One.odt#intro",
+        "file:///tmp/input/doc.odt/manual.odt",
+        "file:///tmp/input/doc.odt/reports/report.pdf#page=2",
+        "file:///tmp/input/shared/appendix.docx#section-1",
+        "https://example.test/docs/reference.odt#overview"
+      ]
     }
   ]
 }

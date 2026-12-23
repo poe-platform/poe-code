@@ -33,7 +33,9 @@ it(`exports recorded relative file links from ${directory}${name}`, async t => {
     for (const recorded of reference.cases.filter(row => row.source === name)) {
       assert.equal(createHash("sha256").update(input).digest("hex"), recorded.inputSHA256);
       const relative = recorded.variant === "empty" || recorded.variant === "relative-true";
-      const filter = recorded.variant === "plain" ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify(recorded.variant === "empty" ? {} : {
+      const filter = recorded.variant === "plain" ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify(recorded.variant === "empty" ? {} : recorded.variant === "page-range" ? {
+        PageRange: {type: "string", value: "1"}
+      } : {
         ExportLinksRelativeFsys: {type: "boolean", value: String(relative)}
       })}`;
       let stderr = "";
@@ -89,10 +91,11 @@ for (const route of ["file", "bytes"]) it(`exports relative links through the ${
   }
 });
 
-it("preserves plain and invalid-filter defaults while applying the profile to valid filter JSON", async () => {
+it("uses relative links by default only for empty filter JSON", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/pdf-relative-links/links.odt", import.meta.url)));
   for (const [filter, relative] of [["pdf:writer_pdf_Export", false], ["pdf:writer_pdf_Export:{", false],
-    ['pdf:writer_pdf_Export:{"PageRange":{"type":"string","value":"1"}}', true]] as const) {
+    ['pdf:writer_pdf_Export:{"PageRange":{"type":"string","value":"1"}}', false],
+    ['pdf:writer_pdf_Export:{ }', true]] as const) {
     const files = new Map([["/documents/project/links.odt", input]]);
     const result = await runSofficeCli(["--convert-to", filter, "/documents/project/links.odt"], files);
     assert.equal(result.exitCode, 0, result.stderr);

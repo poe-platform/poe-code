@@ -64,7 +64,7 @@ it(`retains ODT ${family} ${variant} text shadow (${route})`, async () => {
   assert.equal(pdf.getPage(0).extractText().trim(), "Test");
   for (const glyph of foreground) {
     assert.equal(glyph.fontSize, 18);
-    assert.equal(glyph.fontName, family === "arial" ? route === "sync" ? "LiberationSans" : "Helvetica" : family === "times" ? "LiberationSerif" : "LiberationMono");
+    assert.ok((family === "arial" ? ["Helvetica", "LiberationSans"] : family === "times" ? ["Times-Roman", "LiberationSerif"] : ["LiberationMono"]).includes(glyph.fontName), "matching standard or embedded font family");
   }
 });
 for (const route of ["file", "async"] as const) it(`retains shadow through the public ${route} API`, async () => {

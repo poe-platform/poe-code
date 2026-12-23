@@ -33,7 +33,7 @@ const references = [
 ] as const;
 for (const [font, enabled, disabled] of references) for (const control of ["", String.raw`\kerning0`, String.raw`\kerning1`, String.raw`\kerning48`]) {
   it(`matches RTF pair advances for ${font} ${control || "default"}`, async () => {
-    const glyphs = await convert(`${control} Target AVATAR HHHHHH`, font);
+    const glyphs = await convert(`${control}${control ? " " : ""}Target AVATAR HHHHHH`, font);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Target AVATAR HHHHHH");
     const expected = control === String.raw`\kerning0` ? disabled : enabled;
     expected.forEach((delta, i) => assert.ok(Math.abs(glyphs[i + 1]!.matrix[4] - glyphs[i]!.matrix[4] - delta) < 0.025, `pair ${i}: ${glyphs[i + 1]!.matrix[4] - glyphs[i]!.matrix[4]} vs ${delta}`));

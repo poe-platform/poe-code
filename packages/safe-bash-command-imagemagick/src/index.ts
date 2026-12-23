@@ -23093,6 +23093,28 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
 // Keep read settings before those inputs, then replay the prefix in its original order.
 function legacyConvertArguments(argv: readonly string[]): readonly string[] {
     if (argv[0] === "-bench") return [...argv.slice(0, 2), ...legacyConvertArguments(argv.slice(2))];
+    if (argv.includes("-support")) {
+        // Legacy convert accepts this obsolete numeric option without changing
+        // resize pixels. Modern magick never passes through this normalization.
+        const tokens: string[] = [];
+        const state = createDefaultState();
+        for (let index = 0; index < argv.length;) {
+            const token = argv[index]!;
+            if (token === "-support" && index + 2 < argv.length) {
+                const value = argv[index + 1]!;
+                if (!value.trim() || !Number.isFinite(Number(value))) return argv;
+                index += 2;
+                continue;
+            }
+            let setting: number | undefined;
+            try { setting = applyMagickReadSetting(argv, state, index); }
+            catch { return argv; }
+            const end = setting ?? index + (flagsWithTwoArgs.has(token) ? 2
+                : flagsWithOneArg.has(token) || token === "-format" || token === "--" ? 1 : 0);
+            for (; index <= end && index < argv.length; index++) tokens.push(argv[index]!);
+        }
+        argv = tokens;
+    }
     const state = createDefaultState();
     const readSettings: string[] = [];
     let index = 0;

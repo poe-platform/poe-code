@@ -9822,6 +9822,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "datatype") {
                 return { exitCode: 0, stdout: "Byte\nLong\nShort\nString\n", stderr: "" };
             }
+            if (listType === "dither") {
+                return { exitCode: 0, stdout: "None\nFloydSteinberg\nRiemersma\n", stderr: "" };
+            }
             if (listType === "boolean") {
                 return { exitCode: 0, stdout: "False\nTrue\n0\n1\n", stderr: "" };
             }

@@ -2542,7 +2542,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const alignmentWidth = paintWidth + alignmentAdjustment + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
         ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
-      if ((endnoteSeparator !== undefined && alignment === "both" || bodyPaint && !odtBodyPaint && text.writerPageGeometry && paintWidth <= lineWidth(firstLine, lineIndex) && (alignment === "both" || alignment === "distribute")) && end > first) {
+      if ((endnoteSeparator !== undefined || bodyPaint && !odtBodyPaint && text.writerPageGeometry && paintWidth <= lineWidth(firstLine, lineIndex)) && (alignment === "both" || alignment === "distribute") && end > first) {
         if (endnoteSeparator !== undefined) gaps = 0;
         const start = Number(await words.get(BigInt(first * 9)));
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));

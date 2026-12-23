@@ -438,7 +438,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const firstBlock = documentBlocks!.snapshot().count;
           if (end > start || bytes[i] === 30 && firstBlock === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
-              alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabStops.length ? tabStops : tabbed ? [{position: 36, alignment: "left"}] : []);
+              alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : alignment === 4 ? "distribute" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabStops.length ? tabStops : tabbed ? [{position: 36, alignment: "left"}] : []);
           const paragraphMarks = new RetainedSpans(storage, signal);
           while (markOffset < marks.size) {
             signal.throwIfAborted();
@@ -2946,7 +2946,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.tabStops = await readDocxTabStops(storage, indentView.getFloat64(32));
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
-            lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
+            lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : alignment === 4 ? "distribute" : "left";
             lines.addParagraphText(marker, {...labelComplex, noteLabel: true, underline: labelUnderlineKind, underlineColor: labelUnderlineColor, autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             const marks = readBookmarkRanges(storage, signal, (await noteBookmarks.get(key))!);
@@ -2970,7 +2970,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 lines.tabStops = await readDocxTabStops(storage, indentView.getFloat64(32));
                 lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
                 const alignment = indentView.getFloat64(0);
-                lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
+                lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : alignment === 4 ? "distribute" : "left";
               }
               firstLine = lines.lines.length;
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");

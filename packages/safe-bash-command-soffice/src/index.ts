@@ -566,7 +566,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (lines) lines.tabStops = tabStops;
           noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
           lines?.setIndent(noteIndent);
-          noteAlignment = alignment === "center" || alignment === "right" || alignment === "both" ? alignment : undefined;
+          noteAlignment = alignment === "center" || alignment === "right" || alignment === "both" || alignment === "distribute" ? alignment : undefined;
           if (lines) { lines.direction = direction; lines.alignment = noteAlignment ?? "left"; lines.doNotExpandShiftReturn = doNotExpandShiftReturn; }
           if (lines && firstLine === 0) {
             text = marker;
@@ -2814,7 +2814,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading));
           }
           // Justification uses complete integer-twip layout portions.
-          if (alignment === "both" && block.endnoteSeparator !== undefined || bodyPaint && writerPageGeometry && !odtFonts && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0) && (alignment === "both" || alignment === "distribute")) {
+          if ((block.endnoteSeparator !== undefined || bodyPaint && writerPageGeometry && !odtFonts && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) && (alignment === "both" || alignment === "distribute")) {
             const paintSize = docxScript(style.size ?? runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily, style.emphasis).size;
             const portion = text.slice(Math.max(start, style.start), Math.min(end, style.end));
             const width = docxRunWidth(portion, paintSize, style.bold, !!style.italic, style.fontFamily, false, 0, bodyPaint && shrinkLines);

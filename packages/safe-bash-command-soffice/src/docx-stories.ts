@@ -348,7 +348,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       }
     }
     else if ("text" in part) {
-      lines.doNotExpandShiftReturn = !!part.paragraphEnd;
+      lines.doNotExpandShiftReturn = !!part.paragraphEnd && lines.alignment !== "distribute";
       // A completed field keeps its own layout advance even when the
       // following literal has identical formatting. Glyph widths stay intact.
       const add = part.input || part.assignment || part.reference || part.fillin !== undefined || part.mergefield || part.custom || part.formula || part.formulaFromCache || part.sequenceValue !== undefined ? lines.addField.bind(lines) : lines.add.bind(lines);
@@ -767,7 +767,7 @@ export class DocxStoryLines<Image = never> {
     this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
-  endLine(height = this.lineHeight || 15, justify = false): void {
+  endLine(height = this.lineHeight || 15, justify = this.alignment === "distribute"): void {
     this.changeBorder();
     if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
@@ -791,7 +791,7 @@ export class DocxStoryLines<Image = never> {
         });
       });
     }
-    const expand = this.alignment === "distribute" || justify && this.alignment === "both";
+    const expand = justify && (this.alignment === "both" || this.alignment === "distribute");
     if (expand && !this.hasTab) {
       // Boundary blanks do not belong to the stretched line, including blanks
       // left in an earlier run when the next styled word is moved to a new line.

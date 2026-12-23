@@ -53,6 +53,7 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
   const headers: Uint8Array[] = [new Uint8Array()];
   const streams: Stream[] = [];
   let streamCount = 0;
+  let containerDurationSeconds: number | undefined;
   while (pos < bytes.length) {
     budget.checkCpu();
     if (bytes[pos] === 78) {
@@ -167,6 +168,14 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
           if (!stream) throw new Error("Missing NUT stream header");
           stream.lastPts = Math.floor(Math.floor(timestamp / bases.length) * base.num / base.den * stream.track.timescale / stream.numerator);
         }
+      } else if (code === startcodes[4] && packetEnd === bytes.length) {
+        // The terminal index stores max_pts in one of the main header's clocks,
+        // not the end of the last packet's decoded samples.
+        const timestamp = v();
+        const base = bases[timestamp % bases.length];
+        if (!base) throw new Error("Invalid NUT index time base");
+        containerDurationSeconds = Math.round(Math.floor(timestamp / bases.length) * base.num / base.den * 1_000_000) / 1_000_000;
+        budget.checkDuration(containerDurationSeconds);
       }
       pos = packetEnd;
       end = bytes.length;
@@ -267,7 +276,7 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
   });
   const durationSeconds = Math.max(...tracks.map(track => track.duration / track.timescale));
   return { containerFormat: "nut", timescale: 1000, duration: durationSeconds * 1000, durationSeconds,
-    byteLength: bytes.length, metadata: {}, tracks };
+    containerDurationSeconds, byteLength: bytes.length, metadata: {}, tracks };
 }
 
 function serializeNut(doc: MediaDocument, options: SerializeMediaOptions = {}): Uint8Array {

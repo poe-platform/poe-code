@@ -2341,6 +2341,7 @@ export function concatMp4(
     timescale: movieTimescale,
     duration: Math.round(maxSeconds * movieTimescale),
     durationSeconds: maxSeconds,
+    containerDurationSeconds: undefined,
     faststart: options.faststart ?? baseDoc.faststart ?? true,
     tracks: finalTracks,
     metadata: {
@@ -2602,6 +2603,7 @@ export function* sliceMp4Steps(doc: MediaDocument, options: SliceMediaOptions = 
     ...doc,
     duration: Math.round(maxSeconds * movieTimescale),
     durationSeconds: maxSeconds,
+    containerDurationSeconds: undefined,
     tracks: slicedTracks
   };
 }
@@ -3003,7 +3005,8 @@ export function buildProbeResultFromDoc(
   }
 
   const startTime = Number.isFinite(formatStart) ? formatStart : 0;
-  const duration = Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds;
+  const duration = (options.seekable === false ? undefined : doc.containerDurationSeconds) ??
+    (Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds);
   const unknownDuration = unknownStreamDuration || doc.containerFormat === "apng" || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
     (doc.containerFormat === "aiff" && duration === 0);
   // Buffered pipe bytes are not an avio_size: IRCAM and AMR use stream rates,

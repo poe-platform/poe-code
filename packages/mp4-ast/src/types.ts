@@ -528,6 +528,8 @@ export interface MediaDocument {
   readonly timescale: number;
   readonly duration: number; // in document timescale
   readonly durationSeconds: number;
+  /** Seekable demuxer duration, independent of decoded sample ends. */
+  readonly containerDurationSeconds?: number | undefined;
   readonly creationTime?: number | undefined;
   readonly modificationTime?: number | undefined;
   readonly isFragmented?: boolean | undefined;

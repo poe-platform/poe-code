@@ -58,6 +58,8 @@ big-endian 32 kb/s mono audio at 8000 Hz, including a padded final nibble. MOV a
 retaining encoded packets and exact audio duration. MOV output supports `audioCodec: "pcm_f32le"` with float32 samples and QuickTime `fl32` little-endian signaling. MP3 byte and seekable-source probes expose ID3 cover art as selectable video streams with one packet and frame per picture. Matroska PNG covers expose one packet with the original attachment bytes; text attachments remain metadata-only. Matroska/WebM packet payloads borrow their original input bytes, excluding block and lacing headers. Fixed, Xiph, and EBML laces expose each frame separately. ASF and MXF expose stream metadata and encoded
 packets; NUT probing also accepts compressed audio and video codecs. NUT audio
 output supports linear PCM and G.711 A-law/mu-law, including lossless packet copy.
+Seekable NUT probes report the indexed container duration while parsing and copying
+retain every decoded sample, including the full final packet.
 AVI stream probes report the encoded scale/rate clock and declared tick duration, including
 empty video chunks, while parsed samples retain their internal timestamps. AVI output preserves I420 (`yuv420p`) packet bytes and retains or constructs the matching bitmap header. Unsupported AVI streams retain their original slots as `unknown` tracks and preserve their packet bytes, so later audio and video stream indices stay unchanged.
 RealText probes retain time tags, markup, and whitespace in packet sizes and

@@ -1,0 +1,60 @@
+[
+  {
+    "target": "docx",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "4c5e920d29d3862982e0390fc0d212c718d592e00191ba6e5905ba49c1f24407",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "0747aafa71c55ac553a668553d9604736001fd5803aa813efb466b160d258586",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "110c1a62526bdcb99455ac5c1c4ecf66283961ac852d7d74785bd71ae51fe3d1",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "bb0b76ed59fe35cbd6546121dfedadba9f376b50efcd9fa958bd7fac5f64635d",
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "a95c71e1f541afd519d08c015e96643ca339c775622406f8b013be1958985eda",
+    "text": "Firstitem.Seconditem.AFTER."
+  },
+  {
+    "target": "pdf",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "a5476a39050a88f54f5788f4bf52824c5c19a3207acbee17ed1c0b438fdaec8d",
+    "text": "1.Firstitem.2.Seconditem.AFTER."
+  }
+]

@@ -3164,7 +3164,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (inCell && pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text table image");
             if (pdf && pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
             let margins: RetainedImage["margins"], continues = false;
-            if (!pagePosition && !inCell) {
+            if (!pagePosition && (!inCell || pdf)) {
               for await (const inline of xml.elements(drawing.open + 1, drawing.end, ["inline"], true, true)) {
                 // Inline distance values are ignored by Writer; presence clears the default.
                 margins = {
@@ -3173,7 +3173,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 };
                 break;
               }
-              if (margins) for await (const next of xml.elements(drawing.end + 1, paragraphEnd, ["inline", "anchor", "pict", "t", "tab", "br", "cr", "oMath", "fldChar", "fldSimple", "sym"], true, true)) {
+              if (margins && !inCell) for await (const next of xml.elements(drawing.end + 1, paragraphEnd, ["inline", "anchor", "pict", "t", "tab", "br", "cr", "oMath", "fldChar", "fldSimple", "sym"], true, true)) {
                 continues = await xml.name(next.name) === "inline";
                 break;
               }

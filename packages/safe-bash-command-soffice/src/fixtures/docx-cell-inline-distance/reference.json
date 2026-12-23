@@ -1,0 +1,57 @@
+{
+  "reference": "@matbee/libreoffice-converter2.7.2 local WASM",
+  "sourceRevision": "29fad4cbe2c896cecc2b2e74b57716d67342c069",
+  "cases": [
+    {
+      "file": "font12-default.docx",
+      "sha256": "e4b686440c489f3ccd3ec6d1b0ed9c9fab64cbee8c7ece6a286caaa684970f97",
+      "image": {
+        "matrix": [
+          36,
+          0,
+          0,
+          36,
+          68.95,
+          701.05
+        ],
+        "width": 40,
+        "height": 40
+      },
+      "text": "Left0Right0After"
+    },
+    {
+      "file": "font12-zero.docx",
+      "sha256": "048d06ee2d0de35aeb450c86ab91e3c653f190f492e5843010851e2449f590d9",
+      "image": {
+        "matrix": [
+          36,
+          0,
+          0,
+          36,
+          59.9,
+          701.05
+        ],
+        "width": 40,
+        "height": 40
+      },
+      "text": "Left0Right0After"
+    },
+    {
+      "file": "font12-margin72.docx",
+      "sha256": "d6ca40a2c54e3736ce3f8d4522b37bd7fd659e3f2db8ec04c4d75276e638b6c8",
+      "image": {
+        "matrix": [
+          36,
+          0,
+          0,
+          36,
+          77.9,
+          683.05
+        ],
+        "width": 40,
+        "height": 40
+      },
+      "text": "Left0Right0After"
+    }
+  ]
+}

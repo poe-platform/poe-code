@@ -1478,7 +1478,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
             await pdf.append(`q\n${x} ${bottom} ${cellWidth} ${height} re\nW n\n`);
             await pdf.image(retained, {
-              x: x + 6 + (image.flipHorizontal ? imageWidth : 0),
+              x: x + 6 + (image.margins?.left ?? 0) + (image.flipHorizontal ? imageWidth : 0),
               y: image.flipVertical ? imageTop : imageTop - imageHeight,
               width: image.flipHorizontal ? -imageWidth : imageWidth,
               height: image.flipVertical ? -imageHeight : imageHeight,

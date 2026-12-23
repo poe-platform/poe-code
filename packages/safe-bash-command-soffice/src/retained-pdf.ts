@@ -2233,6 +2233,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const portions = endnotePaint ? text.bookmarkRanges?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let portion = await portions?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
+    // Measure wrapped blanks with a forward style cursor, independently of the
+    // line-fit gap which includes kerning into the following word.
+    const gapStyles = !alignment && bodyPaint && !frame && retainGaps ? text.styles?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    let gapStyle = await gapStyles?.next();
     let isolatedIndex = 0, isolatedStart = 0, isolatedEnd = 0;
     let commonIndex = 0, commonStart = 0, commonEnd = 0, commonFontSize = 0;
     let style = await styles?.next(), followingStyle = await styles?.next();
@@ -4419,7 +4423,34 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const gapStart = offset;
         const limit = retainGaps && !frame ? Number(await words.get(BigInt(end * 9))) : offset + 1;
         const encodedGap = Number(await words.get(BigInt(end * 9 + 5)));
-        const gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
+        let gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
+        if (!alignment && bodyPaint && !frame && retainGaps) {
+          let physicalGapWidth = 0, lastGapStyle: typeof paragraphStyle;
+          for (let position = offset; position < limit;) {
+            while (gapStyle && !gapStyle.done && gapStyle.value.start + gapStyle.value.length <= position) {
+              signal.throwIfAborted();
+              gapStyle = await gapStyles!.next();
+            }
+            const active = gapStyle && !gapStyle.done && gapStyle.value.start <= position ? gapStyle.value : undefined;
+            const next = Math.min(limit, active ? active.start + active.length : gapStyle && !gapStyle.done ? gapStyle.value.start : limit);
+            const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+            const width = active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+              ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+              : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint);
+            physicalGapWidth += Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize))) * (next - position);
+            lastGapStyle = active;
+            position = next;
+          }
+          while (gapStyle && !gapStyle.done && gapStyle.value.start + gapStyle.value.length <= limit) {
+            signal.throwIfAborted();
+            gapStyle = await gapStyles!.next();
+          }
+          const following = gapStyle && !gapStyle.done && gapStyle.value.start <= limit ? gapStyle.value : undefined;
+          // A continued portion keeps its measured pair into the following word.
+          // A paint or URI boundary ends the blanks' own physical extent.
+          if (!sameDocxRunProperties(lastGapStyle, following) || lastGapStyle?.uri?.position !== following?.uri?.position)
+            gapWidth = physicalGapWidth;
+        }
         const emitSpaces = !alignment && bodyPaint && !frame && retainGaps
           && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
         let omitGap = false;
@@ -4466,7 +4497,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const portionWidth = Math.max(0, fitWidth + Math.min(0, docxFitSpacing(active?.characterSpacing, paintSize)) * (next - offset - 1));
           if (!emitSpaces) fitX = Math.round((fitX + kern) * 20) / 20;
           if (offset === gapStart && pdf.tags && text instanceof RetainedOfficeBlocks && !odtBodyPaint
-            && !alignment && bodyPaint && !frame && !emitSpaces && !omitGap) taggedSpaceX = fitX;
+            && !alignment && bodyPaint && !frame && !emitSpaces && !omitGap) {
+            // A continued portion with no retained blank ends at the visible
+            // line's physical endpoint, before its pair with an omitted space.
+            taggedSpaceX = sameDocxRunProperties(paintedStyle, active) && paintedStyle?.uri?.position === active?.uri?.position
+              ? Math.round((lineLeft + paintWidth) * 20) / 20 : fitX;
+          }
           const paintEnd = omitGap ? offset : emitSpaces ? next : !alignment && bodyPaint && !frame && retainGaps
             && (!sameDocxRunProperties(paintedStyle, active) || paintedStyle?.uri?.position !== active?.uri?.position)
             ? fitX + portionWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine) ? next

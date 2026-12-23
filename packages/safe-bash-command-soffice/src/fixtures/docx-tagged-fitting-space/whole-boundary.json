@@ -327,7 +327,8 @@
         ],
         "tags": []
       }
-    ]
+    ],
+    "qualifiedCommandOutputSHA256": "65b1e4c199db8d1b65eaae7a5dab05cf7a8e40961e8cb6ebe197dee13c33bdef"
   },
   {
     "group": "whole",
@@ -688,7 +689,8 @@
           ]
         ]
       }
-    ]
+    ],
+    "qualifiedCommandOutputSHA256": "b4891278071cf3a03c2c37a2e585eeaa1f0903322cfd8b619cac96eb053ab500"
   },
   {
     "group": "whole",

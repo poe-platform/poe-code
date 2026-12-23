@@ -45,10 +45,11 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    // The whole-boundary command control already admits an extra authored blue
-    // blank. Preserve that separately recorded residual, without claiming parity.
+    // Keep whole-gap byte guards, including independently qualified command
+    // admission corrections. Historical before/reference records remain intact.
     if (sample.syntheticIndex === null || "preserveRoutes" in sample && Array.isArray(sample.preserveRoutes) && sample.preserveRoutes.includes(route)) {
-      assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      assert.equal(createHash("sha256").update(output).digest("hex"),
+        route === "command" && "qualifiedCommandOutputSHA256" in sample ? sample.qualifiedCommandOutputSHA256 : before.outputSHA256);
       return;
     }
     assert.equal(sample.taggedPDF, true);

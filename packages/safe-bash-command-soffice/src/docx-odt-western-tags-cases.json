@@ -1,0 +1,12 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "evidenceSha256": "6c33f7553c1b9fc1789ba41241e107748ec03f086951abc618ea1eae2f149323",
+  "source": "docx-language-export/western-<input>-{direct,inherited,nested}.docx; recorded WASM ODT exports and DOCX rereads",
+  "cases": [
+    {"input": "fr-FR", "tag": "fr-FR"},
+    {"input": "fr", "tag": "fr-FR"},
+    {"input": "sr-Latn-RS", "tag": "sr-Latn-RS"},
+    {"input": "ca-ES-valencia", "tag": "ca-ES-valencia"},
+    {"input": "en-US-u-nu-latn", "tag": "en-US-u-nu-latn"}
+  ]
+}

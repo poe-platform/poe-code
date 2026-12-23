@@ -14467,7 +14467,7 @@ export class Runtime {
     };
     let offset = await evaluate(part.substring!.offset);
     if (offset < 0n) offset += BigInt(state.positional.length - (state.positionalOffset ?? 0) + 1);
-    if (offset < 0n || offset > BigInt(state.positional.length - (state.positionalOffset ?? 0))) return [];
+    if (offset < 0n || offset > BigInt(state.positional.length - (state.positionalOffset ?? 0) + 1)) return [];
     const count = part.substring!.length ? await evaluate(part.substring!.length) : undefined;
     if (count !== undefined && count < 0n) throw new ExpansionFailure("substring expression < 0", io.diagnosticLine ?? part.line);
     if (count === 0n) return [];

@@ -1,0 +1,20 @@
+[
+  {"source": "set -- ; i=1; z=(\"${@:0:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:virtual-bash\n"},
+  {"source": "set -- ; i=1; z=(\"${@:1:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:0:\n"},
+  {"source": "set -- ; i=1; z=(\"${@:2:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "1:0:\n"},
+  {"source": "set -- ; i=1; z=(\"${*:0:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:virtual-bash\n"},
+  {"source": "set -- ; i=1; z=(\"${*:1:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:\n"},
+  {"source": "set -- ; i=1; z=(\"${*:2:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "1:1:\n"},
+  {"source": "set -- a; i=1; z=(\"${@:1:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:a\n"},
+  {"source": "set -- a; i=1; z=(\"${@:2:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:0:\n"},
+  {"source": "set -- a; i=1; z=(\"${@:3:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "1:0:\n"},
+  {"source": "set -- a; i=1; z=(\"${*:1:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:a\n"},
+  {"source": "set -- a; i=1; z=(\"${*:2:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:\n"},
+  {"source": "set -- a; i=1; z=(\"${*:3:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "1:1:\n"},
+  {"source": "set -- a b c; i=1; z=(\"${@:3:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:c\n"},
+  {"source": "set -- a b c; i=1; z=(\"${@:4:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:0:\n"},
+  {"source": "set -- a b c; i=1; z=(\"${@:5:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "1:0:\n"},
+  {"source": "set -- a b c; i=1; z=(\"${*:3:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:c\n"},
+  {"source": "set -- a b c; i=1; z=(\"${*:4:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "2:1:\n"},
+  {"source": "set -- a b c; i=1; z=(\"${*:5:i++}\"); echo \"$i:${#z[@]}:${z[*]}\"", "stdout": "1:1:\n"}
+]

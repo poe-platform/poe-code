@@ -553,6 +553,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       };
       // Only a whole paragraph owns an empty line, not fragments around frames.
       inline(element, format); flush(word && body && blocks.length === firstBlock);
+      if (word && body && heading) {
+        const authored = Number(attribute(element, "outline-level"));
+        const level = Number.isInteger(authored) && authored >= 1 ? Math.min(authored, 9) : 1;
+        const paragraphs = blocks.slice(firstBlock).filter(block => block.kind === "heading");
+        const first = paragraphs.find(block => block.text?.trim());
+        if (first) first.outline = {level, title: paragraphs.map(block => block.text ?? "").join(" ").trim()};
+      }
       for (let at = firstBlock; at + 1 < blocks.length; at++) {
         if (blocks[at]!.kind === "image" && !blocks[at]!.pagePosition && blocks[at + 1]!.kind === "image" && !blocks[at + 1]!.pagePosition) blocks[at]!.imageContinues = true;
       }

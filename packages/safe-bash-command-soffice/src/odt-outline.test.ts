@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from "pdf-lib";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import reference from "./fixtures/odt-sync-heading-outline/reference.json" with {type: "json"};
 
 async function outlines(bytes: Uint8Array) {
   const pdf = await PDFDocument.load(bytes), result: {title: string; depth: number; page: number}[] = [];
@@ -46,6 +48,53 @@ const supplied = new Uint8Array(readFileSync(new URL("./fixtures/odt-navigation-
 const nested = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:style="style" xmlns:fo="fo">
 <office:automatic-styles><style:style style:name="Break" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style></office:automatic-styles>
 <office:body><office:text><text:h text:outline-level="1">Chapter One</text:h><text:p>Plain body</text:p><text:h text:outline-level="2">Section Two</text:h><text:h text:outline-level="3">Detail Three</text:h><text:h text:outline-level="2">Section Two</text:h><text:h text:outline-level="1" text:style-name="Break">Chapter Four</text:h><text:p>Last body</text:p></office:text></office:body></office:document-content>`)});
+
+for (const route of ["sync", "command"] as const) it(`retains recorded ODT heading navigation (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/odt-sync-heading-outline/source.odt", import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSha256);
+  const original = input.slice(), displays = [];
+  for (const sample of reference.cases) {
+    const args = ["--convert-to", sample.format, "/input.odt"];
+    let output: Uint8Array;
+    if (route === "sync") {
+      const files = new Map([["/input.odt", input]]), result = runSofficeCliSync(args, files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      output = files.get("/input.pdf")!;
+      assert.deepEqual(files.get("/input.odt"), original);
+    } else {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await writeFuseFile(fs, "/input.odt", input);
+        const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+          ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+          stdout: {async write() {}}, stderr: {async write() {}}});
+        assert.equal(result.exitCode, 0);
+        output = await readFuseFile(fs, "/input.pdf");
+        assert.deepEqual(await readFuseFile(fs, "/input.odt"), original);
+      } finally {await fs.destroy();}
+    }
+    const actual = await outlines(output);
+    // Synchronous page-break import is separate: validate destinations against
+    // the rendered headings, without claiming the reference's two-page layout.
+    assert.deepEqual(actual.map(({title, depth}) => ({title, depth})), sample.outlines.map(({title, depth}) => ({title, depth})));
+    if (route === "command") assert.deepEqual(actual, sample.outlines);
+    const pdf = PdfDocument.load(output);
+    displays.push(Array.from({length: pdf.getPageCount()}, (_, page) => pdf.getPage(page).evaluateDisplayList()));
+  }
+  assert.deepEqual(displays[0], displays[1], "bookmark export leaves page painting unchanged");
+  assert.deepEqual(input, original);
+});
+
+it("keeps synchronous ODT authored hierarchy and ordinary paragraphs distinct", async () => {
+  const files = new Map([["/input.odt", nested]]), result = runSofficeCliSync(["--convert-to", "pdf", "/input.odt"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const output = files.get("/input.pdf")!;
+  assert.deepEqual((await outlines(output)).map(({title, depth}) => ({title, depth})), [
+    {title: "Chapter One", depth: 0}, {title: "Section Two", depth: 1},
+    {title: "Detail Three", depth: 2}, {title: "Section Two", depth: 1}, {title: "Chapter Four", depth: 0}
+  ]);
+  assert.ok(PdfDocument.load(output).getPage(0).extractText().includes("Plain body"));
+});
 
 for (const size of [9, 12, 18]) it(`anchors ${size}pt headings after padding, minimum leading and page breaks`, async () => {
   const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:style="style" xmlns:fo="fo">

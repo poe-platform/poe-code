@@ -1,0 +1,27 @@
+{
+  "renderer": "LibreOffice WASM (Matbee 2.7.2)",
+  "inputSha256": "6faa5ed9bb0bad2941e926864d331cf30b4551320042c912fda96c72fa65842b",
+  "cases": [
+    {
+      "format": "pdf",
+      "pdfSha256": "a577a1f33c2d48e05723060aa1c84565711789544c358a282f8e087ebf5d8b98",
+      "outlines": [
+        {
+          "title": "Section One",
+          "depth": 0,
+          "page": 0
+        },
+        {
+          "title": "Section Two",
+          "depth": 0,
+          "page": 1
+        }
+      ]
+    },
+    {
+      "format": "pdf:writer_pdf_Export:{\"ExportBookmarksToPDFDestination\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pdfSha256": "511e15324f393f0c5cd1e54e88ff6fd4a1abf3dac12ede48e8b04f2126dfa164",
+      "outlines": []
+    }
+  ]
+}

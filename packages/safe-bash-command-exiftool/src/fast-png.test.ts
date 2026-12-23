@@ -24,9 +24,9 @@ test("fast2 reads only metadata before IDAT in async and synchronous extraction"
   const fs = createMemoryFuseFileSystem();
   for (const bytes of [before, after]) {
     await writeFuseFile(fs, "/a.png", bytes);
-    for (const fast of [false, true]) {
-      const args = [...(fast ? ["-fast2"] : []), "-s3", "-Title", "a.png"];
-      const expected = fast && bytes === after ? "" : "Late\n";
+    for (const fast of [undefined, "-fast", "-fast2"]) {
+      const args = [...(fast ? [fast] : []), "-s3", "-Title", "a.png"];
+      const expected = fast === "-fast2" && bytes === after ? "" : "Late\n";
       assert.deepEqual(await invoke(args, fs), { exitCode: 0, stdout: expected, stderr: "" });
       assert.equal(evalSyncExiftool(undefined, args, () => bytes), expected);
     }
@@ -85,6 +85,6 @@ test("fast2 keeps header validation and refuses unsupported levels and formats",
   assert.equal(write.exitCode, 1);
   assert.match(write.stderr, /truncated/);
   assert.deepEqual(await readFuseFile(fs, "/a.png"), after.subarray(0, 41));
-  await writeFuseFile(fs, "/a.jpg", new Uint8Array([255, 216, 255, 217]));
-  assert.match((await invoke(["-fast2", "a.jpg"], fs)).stderr, /only for PNG/);
+  await writeFuseFile(fs, "/a.gif", new TextEncoder().encode("GIF89a"));
+  assert.match((await invoke(["-fast2", "a.gif"], fs)).stderr, /only for PNG and JPEG/);
 });

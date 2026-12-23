@@ -32,7 +32,7 @@ export interface Invocation {
   plot?: boolean;
   diff?: string;
   preserve?: boolean;
-  fast?: 2;
+  fast?: 1 | 2;
   verbose?: 0 | 1;
   quiet: number;
   progress?: boolean;
@@ -119,7 +119,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (option === "-diff") { result.diff = value(); continue; }
     if (option === "-progress") { result.progress = true; continue; }
-    if (option === "-fast2") { result.fast = 2; continue; }
+    if (option === "-fast" || option === "-fast2") { result.fast = option === "-fast" ? 1 : 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
     if (option === "-lang") {

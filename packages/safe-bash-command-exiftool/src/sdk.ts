@@ -37,8 +37,8 @@ export interface ExiftoolInvocationOptions {
   readonly preserve?: boolean;
   /** Ordered literal messages: 1/2 before processing, 3/4 after; odd stdout, even stderr. */
   readonly echo?: readonly EchoMessage[];
-  /** PNG extraction stops at IDAT; ignored when writing (-fast2). */
-  readonly fast?: 2;
+  /** JPEG header extraction (-fast/-fast2); PNG stops at IDAT at level 2. Ignored when writing. */
+  readonly fast?: 1 | 2;
   /** JPEG traversal before selected text tags (-v0/-v1). */
   readonly verbose?: 0 | 1;
   /** List admitted file extensions without opening operands (-listf). */
@@ -149,8 +149,8 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append("-v", String(options.verbose));
   }
   if (options.fast !== undefined) {
-    if (options.fast !== 2) throw new TypeError("Unsupported ExifTool fast level");
-    append("-fast2");
+    if (options.fast !== 1 && options.fast !== 2) throw new TypeError("Unsupported ExifTool fast level");
+    append(options.fast === 1 ? "-fast" : "-fast2");
   }
   if (options.sourceFile !== undefined) { append("-srcfile"); append(options.sourceFile); }
   if ((options.appendTextOut || options.overwriteTextOut) && options.textOut === undefined) throw new TypeError("Text report modes require textOut");

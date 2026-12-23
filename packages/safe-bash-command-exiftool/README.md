@@ -68,7 +68,7 @@ Use `-ext png` (or `-extension png`) to process only explicit files with that ex
 
 `-echo TEXT` (or `-echo1`) prints literal text plus a newline to stdout before file processing; `-echo2` uses stderr. `-echo3`/`-echo4` print afterward to stdout/stderr, replacing only the exact `${status}` token with the exit code. Messages retain their order within each phase and remain literal UTF-8 regardless of metadata escaping, charset or quiet options. The SDK accepts `echo: [{ number: 1, text: "before" }, { number: 4, text: "status=${status}" }]`. Messages share the invocation’s output/work/memory limits and await their sinks.
 
-`-fast2` (SDK: `fast: 2`) reads PNG metadata only before the first `IDAT` chunk. Later metadata and image payload validation are skipped; ordinary extraction reads the full file. Acquisition limits still apply to the entire input. This profile supports fast extraction only for PNG and ignores the option when writing.
+`-fast` and `-fast2` (SDK: `fast: 1` or `fast: 2`) retain JPEG EXIF metadata such as ISO from the APP1 directory before image data. For PNG, `-fast2` reads metadata only before the first `IDAT` chunk, skipping later metadata and image payload validation; ordinary extraction and `-fast` read the full PNG. Acquisition limits still apply to the entire input. Fast extraction supports PNG and JPEG and ignores the option when writing.
 
 `-listf` lists this package’s supported extensions without opening input files. Add `-l` or `-long` for descriptions. The SDK exposes the same operation with `{ files: [], listFormats: true, long: true }`. The list includes only admitted metadata readers; it does not imply full upstream format or tag support.
 

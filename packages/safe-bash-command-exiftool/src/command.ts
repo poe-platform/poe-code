@@ -190,16 +190,16 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       ...(tag.listValues ? { listValues: tag.listValues.map(value => escapeValue(value, invocation.escape!, resources)) } : {}) };
   });
 }
-function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast = false): readonly MetadataTag[] {
+function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast?: 1 | 2): readonly MetadataTag[] {
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
-  if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast).tags;
-  if (fast) throw new Error("Fast extraction is currently supported only for PNG");
+  if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast === 2).tags;
+  if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite).tags;
+  if (fast) throw new Error("Fast extraction is currently supported only for PNG and JPEG");
   if (extension === "JP2" || extension === "JPEG2000" || (bytes[4] === 106 && bytes[5] === 80 && bytes[6] === 32 && bytes[7] === 32)) return inspectJpeg2000(bytes, resources, composite);
   if (bytes[0] === 80 && (bytes[1] === 52 || bytes[1] === 53 || bytes[1] === 54)) return inspectNetpbm(bytes, resources, composite);
   if (bytes[0] === 66 && bytes[1] === 77) return inspectBmp(bytes, resources, composite);
   if (bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70) return inspectGif(bytes, resources, composite);
   if ((bytes[0] === 10 && bytes[1]! <= 5) || extension === "PCX") return inspectPcx(bytes, resources, composite);
-  if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite).tags;
   if (extension === "PDF" || (bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45)) return getPdf().inspectPdf(bytes, resources).tags;
   if ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42)) return inspectTiff(bytes, resources).tags;
   if (extension === "XMP") return inspectXmpFile(bytes, resources).tags;
@@ -470,7 +470,7 @@ Limits:
               const other = await acquire(comparisonFile);
               const compared: (readonly MetadataTag[])[] = [];
               for (const [name, input] of [[file, bytes], [comparisonFile, other.bytes]] as const) {
-                const metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast === 2);
+                const metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast);
                 resources.admit("work", metadata.length);
                 resources.admit("retained", metadata.length * 32 + 256);
                 const all = [...systemTags(name, input.length, metadata, invocation, resources), ...metadata];
@@ -602,7 +602,7 @@ Limits:
               const inspected = inspectJpeg(bytes, resources, invocation.composite, file);
               tags = inspected.tags;
               await output(inspected.verbose);
-            } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast === 2);
+            } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
             for (const source of invocation.alternateFiles) {
@@ -614,7 +614,7 @@ Limits:
                 if (error instanceof FsError && error.code === "ENOENT") continue;
                 throw error;
               }
-              const metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast === 2);
+              const metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast);
               const system = systemTags(alternateFile, alternate.bytes.length, metadata, invocation, resources);
               resources.admit("work", metadata.length + system.length);
               resources.admit("retained", (metadata.length + system.length) * 544 + tags.length * 8);
@@ -999,7 +999,7 @@ export function evalSyncExiftool(
         }
         continue;
       }
-      if (invocation.fast === 2 && !png) return undefined;
+      if (invocation.fast && !png && !jpeg) return undefined;
       if (invocation.verbose && !jpeg) return undefined;
       const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined) : undefined;
       if (invocation.verbose) emit(inspected!.verbose);

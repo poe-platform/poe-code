@@ -112,7 +112,7 @@ test.each([
 });
 
 
-test.each([[[], "1,23\n"], [["-G"], "123\n"]] as const)("csvstat strips terminal zeroes from decimal patterns (%s)", async (args, stdout) => {
+test.each([[[], "1,230\n"], [["-G"], "1230\n"]] as const)("csvstat preserves integer zeroes in portable decimal patterns (%s)", async (args, stdout) => {
   expect(await invoke("csvstat", "a\n1230\n", ["--min", "--decimal-format", "#,##0.###", ...args]))
     .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
 });

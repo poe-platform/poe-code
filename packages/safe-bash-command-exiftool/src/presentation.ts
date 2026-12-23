@@ -43,7 +43,7 @@ export function sortTags(tags: MetadataTag[], invocation: Invocation, resources:
   for (let index = 0; index < tags.length; index++) tags[index] = entries[index]!.tag;
 }
 
-export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string {
+export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string | { warning: string } {
   if (invocation.php) {
     resources.admit("work", tags.length + invocation.tags.length + 1);
     const extent = file.length + 32 + tags.reduce((sum, tag) => {
@@ -198,7 +198,18 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     let outputBytes = 1;
     for (const part of parts) {
       resources.admit("work", tags.length * 32);
-      const value = part.literal ?? tags.find(tag => part.tag !== undefined && matchesTag(part.tag, tag, resources))?.value ?? "-";
+      const selected = part.literal ?? tags.find(tag => part.tag !== undefined && matchesTag(part.tag, tag, resources))?.value;
+      if (selected === undefined && !invocation.missing) {
+        if (invocation.quiet >= 2) return "";
+        const prefix = "Warning: [Minor] Tag '", suffix = "' not defined - ";
+        const length = prefix.length + part.tag!.length + suffix.length + file.length + 1;
+        resources.admit("work", length * 2);
+        resources.admit("retained", length * 2 + 64);
+        const bytes = prefix.length + shellValueByteLength(part.tag!) + suffix.length + shellValueByteLength(file) + 1;
+        if (bytes > resources.limits.maxOutputBytes - resources.usage.output) throw new ResourceLimitError("ExifTool output budget exceeded");
+        return { warning: prefix + part.tag + suffix + file + "\n" };
+      }
+      const value = selected ?? "-";
       resources.admit("retained", value.length * 8 + 64);
       resources.admit("work", value.length * 4);
       outputBytes += shellValueByteLength(value);

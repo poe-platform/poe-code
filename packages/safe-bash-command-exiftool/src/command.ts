@@ -830,6 +830,7 @@ Limits:
           if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
             const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
+            if (typeof rendered !== "string") { await output(rendered.warning, true); continue; }
             if (invocation.php) php.push(rendered);
             else if (invocation.xml) xml.push(rendered);
             else await output(rendered);
@@ -1172,6 +1173,7 @@ export function evalSyncExiftool(
       if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
         const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
+        if (typeof rendered !== "string") return undefined;
         if (invocation.php) php.push(rendered);
         else if (invocation.xml) xml.push(rendered);
         else emit(rendered);

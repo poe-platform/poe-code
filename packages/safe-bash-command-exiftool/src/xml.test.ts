@@ -54,9 +54,11 @@ test("XML whitespace follows XML 1.0 Char production, independently of plain tex
   const value = "\t\n\r\x7f &  ";
   const resources = new Resources({ signal });
   const result = renderPresentation("image.png", [{ ...tag, value }], parseArguments(["-X", "image.png"], exiftoolLimits), resources);
+  assert.ok(typeof result === "string");
   assert.ok(result.includes("<PNG:Title>\t\n\r\x7f &amp;  </PNG:Title>"));
   const cleaned = renderPresentation("a&'  ", [{ ...tag, value: "\0\x08\x0b\x0c\x1f\ud800\ufffe😀" }],
     parseArguments(["-X", "image.png"], exiftoolLimits), new Resources({ signal }));
+  assert.ok(typeof cleaned === "string");
   assert.ok(cleaned.includes("rdf:about='a&amp;&apos;  '"));
   assert.ok(cleaned.includes("<PNG:Title>.....\uFFFD\uFFFD😀</PNG:Title>"));
 });
@@ -66,6 +68,7 @@ test("XML charges escaped output cumulatively before joining descriptions", () =
   const tags = [{ ...tag, value: title }];
   const baseline = new Resources({ signal });
   const rendered = renderPresentation("image.png", tags, invocation, baseline);
+  assert.ok(typeof rendered === "string");
   const output = rendered.length * 3;
   assert.equal(baseline.usage.output, output);
   const resources = new Resources({ signal, maxOutputBytes: output * 2 - 1 });

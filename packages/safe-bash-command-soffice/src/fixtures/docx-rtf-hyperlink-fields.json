@@ -60,6 +60,54 @@
         "Before Open guide after.",
         "Before target Destination after target."
       ]
+    },
+    {
+      "file": "internal-body-simple.docx",
+      "inputSHA256": "38aac5b9f4c53b6d7b4fff270affeaaebe6846a02afec56b06fcbc7f7a331311",
+      "outputSHA256": "1a45663463f89ba4f640505b76a0dddace6fd718fa127e3ed0794e4b523361a4",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "links": [
+        {
+          "uri": "#Topic",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "internal-body-complex.docx",
+      "inputSHA256": "3f1513ff9da6efe67af651fd92a75b411a491efbc47c2b861c34f35ae54a0a83",
+      "outputSHA256": "1a45663463f89ba4f640505b76a0dddace6fd718fa127e3ed0794e4b523361a4",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "links": [
+        {
+          "uri": "#Topic",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
+    },
+    {
+      "file": "internal-body-element.docx",
+      "inputSHA256": "1a2f9ead2501dae62120afaf851eb88ed895b9d84d5924272d15caed65fe77c2",
+      "outputSHA256": "1a45663463f89ba4f640505b76a0dddace6fd718fa127e3ed0794e4b523361a4",
+      "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+      "links": [
+        {
+          "uri": "#Topic",
+          "text": "Open guide"
+        }
+      ],
+      "paragraphs": [
+        "Before Open guide after.",
+        "Before target Destination after target."
+      ]
     }
   ]
 }

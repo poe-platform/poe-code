@@ -12,10 +12,11 @@ import reference from "./fixtures/docx-rtf-hyperlink-fields.json" with {type: "j
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array) => new TextDecoder().decode(value);
 function inspect(output: Uint8Array) {
-  const parser = rtfTextSteps(output.length), groups = new Map<number, number>(), colors = new Map<number, number>();
+  const parser = rtfTextSteps(output.length, false, "docx"), groups = new Map<number, number>(), colors = new Map<number, number>();
   const links = new Map<number, {uri: string; text: string}>();
+  const bookmarks: {name: string; start: boolean; offset: number}[] = [];
   const runs: {text: string; linked: boolean; bold: boolean; italic: boolean; color: number}[] = [];
-  let uri = "", step = parser.next();
+  let uri = "", bookmark = "", offset = 0, step = parser.next();
   while (!step.done) {
     const event = step.value;
     let value: number | undefined;
@@ -28,13 +29,17 @@ function inspect(output: Uint8Array) {
     else if (event.kind === "uri-end") {
       assert.ok(event.valid);
       links.set(event.index, {uri, text: ""}); uri = "";
+    } else if (event.kind === "bookmark-text") bookmark += event.value;
+    else if (event.kind === "bookmark-end") {
+      bookmarks.push({name: bookmark, start: event.start, offset}); bookmark = "";
     } else if (event.kind === "text") {
       if (event.uri) links.get(event.uri)!.text += event.value;
       runs.push({text: event.value, linked: !!event.uri, bold: event.bold, italic: event.italic, color: event.color});
+      offset += event.value.length;
     }
     step = parser.next(value);
   }
-  return {links: [...links.values()], runs};
+  return {links: [...links.values()], runs, bookmarks};
 }
 async function convert(input: Uint8Array) {
   const files = new Map([["/input.docx", input]]);
@@ -63,6 +68,13 @@ for (const expected of reference.cases) it(`retains the recorded RTF body field 
   assert.equal(actual.runs.filter(run => !run.linked).map(run => run.text).join("").split("\n")[0], expected.links.length ? "Before  after." : expected.paragraphs[0]);
   assert.ok(actual.runs.filter(run => run.linked).every(run => !run.bold && !run.italic && run.color === 0));
   if (expected.links.length) assert.ok(decode(output).includes(`{\\*\\fldinst HYPERLINK "${expected.links[0]!.uri}"}`));
+  if (expected.links[0]?.uri === "#Topic") {
+    const offset = expected.paragraphs[0]!.length + 1 + "Before target ".length;
+    assert.deepEqual(actual.bookmarks, [
+      {name: "Topic", start: true, offset},
+      {name: "Topic", start: false, offset: offset + "Destination".length}
+    ]);
+  }
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => decode(entry.name)), ["input.rtf"]);
 });
@@ -76,12 +88,15 @@ function field(instruction: string, cache: string, complex: boolean) {
 function document(body: string) {
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 }
-for (const complex of [false, true]) it(`keeps styled, escaped and adjacent HYPERLINK results scoped in a table (${complex})`, async t => {
+for (const complex of [false, true]) for (const internal of [false, true])
+it(`keeps styled, escaped and adjacent HYPERLINK results scoped in a table (${complex}, internal=${internal})`, async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => {throw new Error("Must not fetch hyperlinks");});
-  const uri = 'https://example.org/{café}?q="quoted"&path=back\\slash#part';
+  const uri = internal ? '#Topic{café}"back\\slash' : 'https://example.org/{café}?q="quoted"&path=back\\slash#part';
+  const instruction = internal ? `HYPERLINK \\l "${uri.slice(1).replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+    : `HYPERLINK "${uri.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
   const cache = run("Open ", '<w:b/><w:color w:val="123456"/>') + field("UNKNOWN", run("guide", "<w:i/>"), complex);
   const output = await convert(document('<w:tbl><w:tr><w:tc><w:p>' + run("Before ")
-    + field(`HYPERLINK "${uri.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`, cache, complex)
+    + field(instruction, cache, complex)
     + field('HYPERLINK "https://example.org/empty"', "", complex)
     + field('HYPERLINK "https://example.org/other"', run("Second"), complex) + run(" after.")
     + '</w:p></w:tc></w:tr></w:tbl>'));
@@ -107,7 +122,7 @@ for (const mode of ["storage failure", "cancel storage", "cancel publication", "
 it(`keeps hyperlink-field output atomic and releases scratch storage (${mode})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), scratch = new Set<unknown>();
   t.after(() => fs.destroy());
-  const input = document('<w:p>' + field('HYPERLINK "https://example.org/guide"', run("Open guide"), true) + '</w:p>');
+  const input = document('<w:p>' + field('HYPERLINK \\l "Topic"', run("Open guide"), true) + '</w:p>');
   const saved = encode("previous RTF"), outputLimit = (await convert(input)).length - 1;
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

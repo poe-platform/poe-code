@@ -1,0 +1,101 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "cases": [
+    {
+      "name": "story-plain",
+      "kind": "story",
+      "inputSha256": "2d77568bed9b2d85643de06902a47f27b58b4350a41b5c9d0341988ec0bad629",
+      "referenceSha256": {"pdf": "245062db64ee3540b03f5954771279b94b2526afc0151e58cd8716c0c90097af","docx": "73ac35e103ce95c3f51be153dd4602dcdb3cd3f584f73bd324246f371e345c8f","rtf": "1af810bb4e23bb0279587f7012d890ee588bca6c98aedbeea187e8cdbcc8b9e4"},
+      "paragraphs": {"word/header1.xml": [{"text": "HDR One","before": 0,"after": 0},{"text": "HDR Two","before": 0,"after": 0},{"text": "HDR Three","before": 0,"after": 0}],"word/footer1.xml": [{"text": "FTR One","before": 0,"after": 0},{"text": "FTR Two","before": 0,"after": 0},{"text": "FTR Three","before": 0,"after": 0}]},
+      "baselines": [[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 1","y": 112.25},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 2","y": 113.15},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 3","y": 113.15},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}]]
+    },
+    {
+      "name": "story-zero",
+      "kind": "story",
+      "inputSha256": "5739f2aa2a7ed89c34bccba17c8345e968e0926b01576e0bb6834e42febcc383",
+      "referenceSha256": {"pdf": "d91485ae7f444075bb96d6ed4a27e2b7d6bd9b4238ea0e3c829d9d856d4f4dab","docx": "0d2d22728f883410401dc28131036f3ea5576832034345ee6b660dae1dc10d9b","rtf": "656dd1876a9c6b5dbb01ccc6ba57c4e75562f266ffa7dd546493635412c0f04b"},
+      "paragraphs": {"word/header1.xml": [{"text": "HDR One","before": 0,"after": 0},{"text": "HDR Two","before": 0,"after": 0},{"text": "HDR Three","before": 0,"after": 0}],"word/footer1.xml": [{"text": "FTR One","before": 0,"after": 0},{"text": "FTR Two","before": 0,"after": 0},{"text": "FTR Three","before": 0,"after": 0}]},
+      "baselines": [[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 1","y": 112.25},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 2","y": 113.15},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 3","y": 113.15},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}]]
+    },
+    {
+      "name": "story-after-12",
+      "kind": "story",
+      "inputSha256": "36ac4e0d3549447ba72b382a956cde1a8b02cefdf882a6665b8d40349f58f2c6",
+      "referenceSha256": {"pdf": "5d54408160168c38fc00c2fed3738cc5083d57713e1fa20d8edbb1d8d47d439c","docx": "b65ec66ece816fd45cb37620d06aea356994dc11b2f00110cef3263b4003ed75","rtf": "76de3211c2cac1b7595d98f26067890bd97c7df9107703adaacc8aa80ee092dd"},
+      "paragraphs": {"word/header1.xml": [{"text": "HDR One","before": 0,"after": 0},{"text": "HDR Two","before": 0,"after": 240},{"text": "HDR Three","before": 0,"after": 0}],"word/footer1.xml": [{"text": "FTR One","before": 0,"after": 0},{"text": "FTR Two","before": 0,"after": 240},{"text": "FTR Three","before": 0,"after": 0}]},
+      "baselines": [[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 101.6},{"text": "BODY 1","y": 124.25},{"text": "FTR One","y": 698.35},{"text": "FTR Two","y": 711.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 101.6},{"text": "BODY 2","y": 125.15},{"text": "FTR One","y": 698.35},{"text": "FTR Two","y": 711.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 101.6},{"text": "BODY 3","y": 125.15},{"text": "FTR One","y": 698.35},{"text": "FTR Two","y": 711.0},{"text": "FTR Three","y": 735.65}]]
+    },
+    {
+      "name": "story-after-24",
+      "kind": "story",
+      "inputSha256": "65f32873ae5ebdadad57ca1533f6becf511e35f9a4806b653a3912dd00c0bcc2",
+      "referenceSha256": {"pdf": "67fe8226ad98c15a16a7d61391434b52339f94f7f0ad01accb6f413550c0cf6b","docx": "b6fc0eb4a68e689ffc94ee92babb6e3ae2dc15b220d3d94b907e4a36e82a6da6","rtf": "3cd76c7e8eb70e7001076d74796697db32a8192004319964e76ec1dd6b803fe5"},
+      "paragraphs": {"word/header1.xml": [{"text": "HDR One","before": 0,"after": 0},{"text": "HDR Two","before": 0,"after": 480},{"text": "HDR Three","before": 0,"after": 0}],"word/footer1.xml": [{"text": "FTR One","before": 0,"after": 0},{"text": "FTR Two","before": 0,"after": 480},{"text": "FTR Three","before": 0,"after": 0}]},
+      "baselines": [[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 113.6},{"text": "BODY 1","y": 136.25},{"text": "FTR One","y": 686.35},{"text": "FTR Two","y": 699.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 113.6},{"text": "BODY 2","y": 137.15},{"text": "FTR One","y": 686.35},{"text": "FTR Two","y": 699.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 113.6},{"text": "BODY 3","y": 137.15},{"text": "FTR One","y": 686.35},{"text": "FTR Two","y": 699.0},{"text": "FTR Three","y": 735.65}]]
+    },
+    {
+      "name": "story-after-inherited",
+      "kind": "story",
+      "inputSha256": "c59c6476f4ba0c7dde71caf5c64b5f88cd34344ce624372ca766dde0ba1c79cc",
+      "referenceSha256": {"pdf": "0ef9290a7d82ac1686b8e2dae0763e0e91ff49af83d17262ff6707e94156bbc8","docx": "26143378f2e805447a11500c1d4666095d4d66035fcffa40c5723c35d2e661a4","rtf": "21185f69a8cb80a816dad7edc9c7624bc0db4a9b294cc1fe2898d7adc0962e07"},
+      "paragraphs": {"word/header1.xml": [{"text": "HDR One","before": 0,"after": 0},{"text": "HDR Two","before": 0,"after": 480},{"text": "HDR Three","before": 0,"after": 0}],"word/footer1.xml": [{"text": "FTR One","before": 0,"after": 0},{"text": "FTR Two","before": 0,"after": 480},{"text": "FTR Three","before": 0,"after": 0}]},
+      "baselines": [[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 113.6},{"text": "BODY 1","y": 136.25},{"text": "FTR One","y": 686.35},{"text": "FTR Two","y": 699.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 113.6},{"text": "BODY 2","y": 137.15},{"text": "FTR One","y": 686.35},{"text": "FTR Two","y": 699.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 113.6},{"text": "BODY 3","y": 137.15},{"text": "FTR One","y": 686.35},{"text": "FTR Two","y": 699.0},{"text": "FTR Three","y": 735.65}]]
+    },
+    {
+      "name": "story-after-reset",
+      "kind": "story",
+      "inputSha256": "77322aeb41b927e8b7d5380972fde28cd788e410e70d3cc1a31754859b02d498",
+      "referenceSha256": {"pdf": "d024776fd52a3090b089d527b3c519f113326d3051e231be65667413ca6e5a42","docx": "593e57e56c7ff6c377415f0d6c1d076b300efa211053d59683a5654a391808c0","rtf": "8eb88a9fde1f1cf11819b7adf200eff81e75c66d6b8e5d62a435e3f420c397e3"},
+      "paragraphs": {"word/header1.xml": [{"text": "HDR One","before": 0,"after": 0},{"text": "HDR Two","before": 0,"after": 0},{"text": "HDR Three","before": 0,"after": 0}],"word/footer1.xml": [{"text": "FTR One","before": 0,"after": 0},{"text": "FTR Two","before": 0,"after": 0},{"text": "FTR Three","before": 0,"after": 0}]},
+      "baselines": [[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 1","y": 112.25},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 2","y": 113.15},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}],[{"text": "HDR One","y": 64.3},{"text": "HDR Two","y": 76.95},{"text": "HDR Three","y": 89.6},{"text": "BODY 3","y": 113.15},{"text": "FTR One","y": 710.35},{"text": "FTR Two","y": 723.0},{"text": "FTR Three","y": 735.65}]]
+    },
+    {
+      "name": "body-plain",
+      "kind": "body",
+      "inputSha256": "3940b9931c5531042f14627ef7dcde6aa4f99af75f7f9d25baa7d2d60f819379",
+      "referenceSha256": {"pdf": "129100ac421f0829f9301b993e2c520559f01f528f5062ae92dc1806d5720cc0","docx": "f143fa11e3d50ec218b088030e3115b7ed9de87fcc6855342c69bba1b5f3ae67","rtf": "591574951c69bbd87281cb74c03ebdafe01b37e8efe62f6c202f36698b796df6"},
+      "paragraphs": {"body": [{"text": "First markerBody line","before": 0,"after": 0},{"text": "Middle markerBody line","before": 0,"after": 0},{"text": "Last markerBody line","before": 0,"after": 0}]},
+      "baselines": [[{"text": "First marker","y": 70.9},{"text": "Body line","y": 91.6},{"text": "Middle marker","y": 112.3},{"text": "Body line","y": 133.0},{"text": "Last marker","y": 153.7},{"text": "Body line","y": 174.4}]]
+    },
+    {
+      "name": "body-zero",
+      "kind": "body",
+      "inputSha256": "4479a4a735e8c5d38708d8acfdf97374795595f78507cde4af003b0c8f68cf63",
+      "referenceSha256": {"pdf": "18b21c53385fcfadcd32937f0f7e6d4e86f1249060399d09d2f73bbb45da8e03","docx": "97549b80ae7dae577eeebb3005be8926e5fcb0e871a3851918adda0ebab413d3","rtf": "6ef605462ddda7e0b1f1f04ad53d642e279868318e6e9209dc53d3e727e1be7e"},
+      "paragraphs": {"body": [{"text": "First markerBody line","before": 0,"after": 0},{"text": "Middle markerBody line","before": 0,"after": 0},{"text": "Last markerBody line","before": 0,"after": 0}]},
+      "baselines": [[{"text": "First marker","y": 70.9},{"text": "Body line","y": 91.6},{"text": "Middle marker","y": 112.3},{"text": "Body line","y": 133.0},{"text": "Last marker","y": 153.7},{"text": "Body line","y": 174.4}]]
+    },
+    {
+      "name": "body-after-12",
+      "kind": "body",
+      "inputSha256": "22b86da9269d52ebf9c70d94bd9bb03c12e7cc97818392fc44af679fe21eda18",
+      "referenceSha256": {"pdf": "f862d6544d516b707f010cfb8032932d86d8c585d47f8ea66a31c339be2c86d3","docx": "9cc424a0805c74a948554cc9c055c11aa76c0186d9d57ad22395d7e3ad649a48","rtf": "49d0d3c59eadd6be16a3e1e58e85c9529e59d76eddad20a80f89d399c5203308"},
+      "paragraphs": {"body": [{"text": "First markerBody line","before": 0,"after": 0},{"text": "Middle markerBody line","before": 0,"after": 240},{"text": "Last markerBody line","before": 0,"after": 0}]},
+      "baselines": [[{"text": "First marker","y": 70.9},{"text": "Body line","y": 91.6},{"text": "Middle marker","y": 112.3},{"text": "Body line","y": 133.0},{"text": "Last marker","y": 165.7},{"text": "Body line","y": 186.4}]]
+    },
+    {
+      "name": "body-after-24",
+      "kind": "body",
+      "inputSha256": "e13273ee4f71a1bda5a34f4968a5d5cc6e26bcb84af4250120a1634c6954fee0",
+      "referenceSha256": {"pdf": "08868888b2721762811a66f475e4236cbfa719af66dc70ecc29371b3c28f427b","docx": "dcd7458bce49e8fa1716633e03a7bdd0e7787dbd1fecace40df459ffe3f74419","rtf": "784f9a6905300c3126bd0759ae13b9d2c9f67e0353cea5c62d01943dbf22d473"},
+      "paragraphs": {"body": [{"text": "First markerBody line","before": 0,"after": 0},{"text": "Middle markerBody line","before": 0,"after": 480},{"text": "Last markerBody line","before": 0,"after": 0}]},
+      "baselines": [[{"text": "First marker","y": 70.9},{"text": "Body line","y": 91.6},{"text": "Middle marker","y": 112.3},{"text": "Body line","y": 133.0},{"text": "Last marker","y": 177.7},{"text": "Body line","y": 198.4}]]
+    },
+    {
+      "name": "body-after-inherited",
+      "kind": "body",
+      "inputSha256": "99a8c8c76932938ac4adf8174c4c85ea16e354a979bf36fcf3293f59f78cc874",
+      "referenceSha256": {"pdf": "faeeb7d15aee387b3433120b99710357248321225a0a7711e54add799ca3d131","docx": "3eb21a80c58700110b062dfa83fc4ac96f85c95f2cf4fc67c613543123729295","rtf": "1b42edb236bbe111ec0ed6547f35e94a1669e7116d27f5b42576b42c33d25e77"},
+      "paragraphs": {"body": [{"text": "First markerBody line","before": 0,"after": 0},{"text": "Middle markerBody line","before": 0,"after": 480},{"text": "Last markerBody line","before": 0,"after": 0}]},
+      "baselines": [[{"text": "First marker","y": 70.9},{"text": "Body line","y": 91.6},{"text": "Middle marker","y": 112.3},{"text": "Body line","y": 133.0},{"text": "Last marker","y": 177.7},{"text": "Body line","y": 198.4}]]
+    },
+    {
+      "name": "body-after-reset",
+      "kind": "body",
+      "inputSha256": "77c74824e2985d0fed6478a07a1eda67707d2864bbecdf2646ddcca312e04bed",
+      "referenceSha256": {"pdf": "7ab4cf60744be389f113c282d61a54db636c7f104e38408bb68f25348f995ab2","docx": "ef768a723a33948b73af2d269585754e34f1caf2e3605b5cb8186299154a0ce5","rtf": "95f0db990f735b2e3f4daa3565b0d8da79682a282e952544738d7d1898ca6058"},
+      "paragraphs": {"body": [{"text": "First markerBody line","before": 0,"after": 0},{"text": "Middle markerBody line","before": 0,"after": 0},{"text": "Last markerBody line","before": 0,"after": 0}]},
+      "baselines": [[{"text": "First marker","y": 70.9},{"text": "Body line","y": 91.6},{"text": "Middle marker","y": 112.3},{"text": "Body line","y": 133.0},{"text": "Last marker","y": 153.7},{"text": "Body line","y": 174.4}]]
+    }
+  ]
+}

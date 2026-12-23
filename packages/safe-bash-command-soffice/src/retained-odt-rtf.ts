@@ -413,6 +413,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         paragraphFont = font ? `\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font.sourceFontFamily ?? "Times New Roman")))} \\i${Number(!!font.italic)} \\b${Number(!!font.bold)} \\fs${Math.round((font.size ?? 12) * 2)} ` : "";
         await append("\\pard");
         if (part.before !== undefined) await append(`\\sb${Math.round(part.before * 20)}`);
+        if (part.after !== undefined) await append(`\\sa${Math.round(part.after * 20)}`);
         const spacing = odtExportLineSpacing(part.lineSpacing, part.paragraphFont);
         if (spacing && spacing.rule !== "auto") await append(`\\sl${spacing.rule === "exact" ? -spacing.line : spacing.line}\\slmult0`);
         if (spacing?.rule === "auto") await append(`\\sl${spacing.line}\\slmult1`);

@@ -47,7 +47,7 @@ it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
         assert.equal(paragraphs.length, sample.kind === "body" ? 3 : 1);
         assert.deepEqual(paragraphs.map((paragraph, index) => {
           const spacing = [...elements(paragraph)].find(node => node.localName === "spacing");
-          if (!spacing) return 240;
+          if (!spacing || attribute(spacing, "line") === undefined) return 240;
           assert.equal(attribute(spacing, "lineRule"), sample.kind === "body" && index === 1 && sample.rule !== "atLeast" ? "auto" : sample.rule);
           return Number(attribute(spacing, "line"));
         }), sample.kind === "body" ? [sample.line, reset, sample.line] : [sample.line]);

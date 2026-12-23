@@ -255,7 +255,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
               const font = part.paragraphFont;
               const family = escapeHtmlText(font?.sourceFontFamily ?? "Times New Roman");
               const mark = font ? `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:b w:val="${Number(!!font.bold)}"/><w:i w:val="${Number(!!font.italic)}"/><w:sz w:val="${Math.max(1, Math.round((font.size ?? 12) * 2))}"/></w:rPr>` : "";
-              paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${part.before !== undefined || line ? `<w:spacing${part.before === undefined ? "" : ` w:before="${Math.round(part.before * 20)}"`}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${mark}</w:pPr>`;
+              paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${part.before !== undefined || part.after !== undefined || line ? `<w:spacing${part.before === undefined ? "" : ` w:before="${Math.round(part.before * 20)}"`}${part.after === undefined ? "" : ` w:after="${Math.round(part.after * 20)}"`}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${mark}</w:pPr>`;
             } else if ("text" in part && part.paragraphEnd) {
               body += `<w:p>${paragraph}</w:p>`; paragraph = "";
             } else if ("image" in part) {

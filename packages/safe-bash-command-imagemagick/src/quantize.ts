@@ -50,7 +50,7 @@ interface ColorNode {
 }
 
 /** A bounded histogram and error-pruned color tree shared by both raster backends. */
-export function* quantizePixelSteps(length: number, requested: number, grayscale: boolean | "bilevel" = false, treeDepth = 0, hasAlpha = true, highDepth = false, cycle?: { amount: number; width: number; region?: Region | undefined; writeMask?: boolean; alphaActive: boolean; channels?: MaskChannels | undefined }, dither?: { width: number; height: number; method: "riemersma" | "floydsteinberg"; diffusionAmount: number }, evaluate = false, working?: "hue" | "cmyk", images?: readonly { length: number; hasAlpha: boolean }[], width?: number, colormap?: number[][]): Generator<ConvolveRequest | undefined, number[], Uint8Array | undefined> {
+export function* quantizePixelSteps(length: number, requested: number, grayscale: boolean | "bilevel" = false, treeDepth = 0, hasAlpha = true, highDepth = false, cycle?: { amount: number; width: number; region?: Region | undefined; writeMask?: boolean; alphaActive: boolean; channels?: MaskChannels | undefined }, dither?: { width: number; height: number; method: "riemersma" | "floydsteinberg"; diffusionAmount: number }, evaluate = false, working?: "hue" | "cmyk" | "rgb", images?: readonly { length: number; hasAlpha: boolean }[], width?: number, colormap?: number[][]): Generator<ConvolveRequest | undefined, number[], Uint8Array | undefined> {
     if (!Number.isSafeInteger(requested) || requested < 1) throw new Error("colors must be a positive integer");
     const clamp = (value: number) => Math.max(0, Math.min(255, value));
     // Keep fractional palette means alongside byte output for later arithmetic and deeper output.
@@ -98,10 +98,10 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
     };
     let imageIndex = 0, imageStart = 0;
     const chunkSize = evaluate ? 2048 : 4096;
-    // ImageMagick 7.1.2-37 makes a single grayscale palette opaque before
+    // ImageMagick 7.1.2-37 makes an explicitly RGB-quantized grayscale palette opaque before
     // reduction, including hidden grays. Inspect RGB before transparent grouping
     // using the existing bounded reads and cancellation points.
-    if (requested === 1 && !grayscale && !working && !cycle && !images && hasAlpha) {
+    if (requested === 1 && !grayscale && working === "rgb" && !cycle && !images && hasAlpha) {
         opaqueGray = true;
         for (let position = 0; position < length && opaqueGray; position += chunkSize) {
             yield;

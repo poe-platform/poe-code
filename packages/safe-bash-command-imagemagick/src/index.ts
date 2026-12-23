@@ -15640,13 +15640,13 @@ function* quantizeMagickImageSteps(image: RgbaImage, count: number, state: Magic
     if (colorspace && colorspace !== "gray") image = yield* parseMagickPixelOperation(["-colorspace", colorspace === "cmyk" ? "sRGB" : colorspace], state, 0, signal)!.apply(image);
     else if (image.space === "cmyk") image = yield* parseMagickPixelOperation(["-colorspace", "sRGB"], state, 0, signal)!.apply(image);
     else if (!nativeRgb && image.magickColorspace && image.magickColorspace !== "RGB" && image.magickColorspace !== "scRGB" && image.magickColorspace !== "Gray") image = yield* convertHuePixels(image, "sRGB");
-    const working = colorspace === "cmyk" ? "cmyk" : (colorspace || nativeRgb) && colorspace !== "gray" && image.hueSamples ? "hue" : undefined;
+    const working = colorspace === "cmyk" ? "cmyk" : (colorspace || nativeRgb) && colorspace !== "gray" && image.hueSamples ? "hue" : colorspace === "srgb" || colorspace === "rgb" ? "rgb" : undefined;
     const { hueSamples: ignoredHue, ...pixels } = image;
     const colormap: number[][] = [];
     const output = yield* applyMagickRasterSteps({ ...pixels, isPalette: true }, quantizePixelSteps(image.data.length, count, colorspace === "gray" || colorspace === "lineargray" && count === 2, state.treeDepth, image.hasAlpha || image.inactiveAlpha === true && (!image.alphaSeparate || image.alphaBlend !== false), false, undefined, state.dither ? { width: image.width, height: image.height, method: state.dither, diffusionAmount: state.diffusionAmount ?? 1 } : undefined, true, working, undefined, image.width, colormap), signal, image, [image]);
     if (colormap.length) output.indexedColorSamples = colormap;
     if (working === "cmyk") return { ...output, space: "cmyk", channels: 4 };
-    if (working) return output;
+    if (working === "hue") return output;
     // Native classifies the resulting colormap, even without reducing its size.
     if (!output.indexedColors?.every(color => (color >>> 16 & 255) === (color >>> 8 & 255) && (color >>> 8 & 255) === (color & 255))) return output;
     const { magickColorspace: ignoredSpace, ...gray } = output;
@@ -15659,12 +15659,12 @@ async function quantizeStoredMagickImage(image: StoredRgbaImage, count: number, 
     if (conversion) image = await transformStoredMagickPixels(image, backend, conversion, signal);
     else if (image.space === "cmyk") image = await transformStoredMagickPixels(image, backend, parseMagickPixelOperation(["-colorspace", "sRGB"], state, 0, signal)!, signal);
     else if (!nativeRgb && image.magickColorspace && image.magickColorspace !== "RGB" && image.magickColorspace !== "scRGB" && image.magickColorspace !== "Gray") image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, apply: frame => convertHuePixels(frame, "sRGB") }, signal);
-    const working = colorspace === "cmyk" ? "cmyk" : (colorspace || nativeRgb) && colorspace !== "gray" && image.storedHueSamples !== undefined ? "hue" : undefined;
+    const working = colorspace === "cmyk" ? "cmyk" : (colorspace || nativeRgb) && colorspace !== "gray" && image.storedHueSamples !== undefined ? "hue" : colorspace === "srgb" || colorspace === "rgb" ? "rgb" : undefined;
     const colormap: number[][] = [];
     const output = await transformStoredMagickRaster({ ...image, isPalette: true }, backend, quantizePixelSteps(image.width * image.height * 4, count, colorspace === "gray" || colorspace === "lineargray" && count === 2, treeDepth, image.hasAlpha || image.inactiveAlpha === true && (!image.alphaSeparate || image.alphaBlend !== false), false, undefined, dither ? { width: image.width, height: image.height, method: dither, diffusionAmount } : undefined, true, working, undefined, image.width, colormap), signal);
     if (colormap.length) output.indexedColorSamples = colormap;
     if (working === "cmyk") return { ...output, space: "cmyk", channels: 4 };
-    if (working) return output;
+    if (working === "hue") return output;
     if (!output.indexedColors?.every(color => (color >>> 16 & 255) === (color >>> 8 & 255) && (color >>> 8 & 255) === (color & 255))) return output;
     const { magickColorspace: ignoredSpace, ...gray } = output;
     return { ...gray, space: "b-w", channels: output.hasAlpha ? 2 : 1 };

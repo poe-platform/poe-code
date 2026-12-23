@@ -14,7 +14,7 @@ it.each(fixtures)("makes the single grayscale palette opaque: $name", ({ args, f
 it.each([false, true])("checks every bounded chunk before discarding alpha (chromatic tail: %s)", (chromatic) => {
     const source = Uint8Array.from(Array(1025).fill([128, 128, 128, 128]).flat());
     if (chromatic) source[source.length - 4] = 255;
-    const steps = quantizePixelSteps(source.length, 1);
+    const steps = quantizePixelSteps(source.length, 1, false, 0, true, false, undefined, undefined, false, "rgb");
     let next = steps.next(), pauses = 0;
     while (!next.done) {
         const request = next.value;

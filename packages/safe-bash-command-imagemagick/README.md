@@ -232,6 +232,8 @@ See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and
 
 Lossy WebP supports `-define webp:partition-limit=0..100` to reduce 4×4 prediction headers. Use 100 for only 16×16 prediction, or `+define webp:partition-limit` to restore the default.
 
+Scitex CT RGB and grayscale inputs accept `SCT:path` or `.sct` filenames, including padded odd-width rows. CMYK and other Scitex record types are unsupported.
+
 AVS input and output (`image.avs` or `avs:image`) use big-endian dimensions followed by
 8-bit alpha, red, green and blue samples, preserving transparent pixel colors.
 Conversion and identification read concatenated frames with bounded retained reads.

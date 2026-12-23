@@ -9097,6 +9097,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "mtv";
     case "cut":
       return "cut";
+    case "sct":
+      return "sct";
     case "hrz":
       return "hrz";
     case "aai":
@@ -9818,7 +9820,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         }
         return yield* applyMod(frames);
     }
-    const format = (["pix", "mat", "mtv", "aai", "avs", "hrz", "sf3", "cut"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
+    const format = (["pix", "mat", "mtv", "aai", "avs", "hrz", "sf3", "cut", "sct"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
     const coderOptions = format ? { format } : {};
     rawBytes = yield* readMpc(rawBytes, cleanToken, files);
     let totalPages = 1;
@@ -10512,7 +10514,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         };
         if (requestedCoder) baseInPath = baseInPath.slice(colon + 1);
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
-        const format = (["pix", "mat", "mtv", "aai", "avs", "hrz", "sf3", "cut"] as const).find(coder => requestedCoder === coder || (!requestedCoder && baseInPath.toLowerCase().endsWith(`.${coder}`)));
+        const format = (["pix", "mat", "mtv", "aai", "avs", "hrz", "sf3", "cut", "sct"] as const).find(coder => requestedCoder === coder || (!requestedCoder && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const coderOptions = format ? { format } : {};
         const readerPath = requestedCoder && ["apng", "heic", "heif", "avif"].includes(requestedCoder) ? parsed.baseToken : baseInPath;
         const inlineInput = baseInPath.toLowerCase().startsWith("xc:") || baseInPath.toLowerCase().startsWith("canvas:");
@@ -24298,7 +24300,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
     else if (readOptions.source !== null) await backend.read(path, consume);
     return image;
    }
-   const format = (["pix", "mat", "mtv", "aai", "avs", "hrz", "sf3", "cut"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
+   const format = (["pix", "mat", "mtv", "aai", "avs", "hrz", "sf3", "cut", "sct"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
    let path=baseToken;const colon=path.indexOf(":");
    const prefix = colon > 0 ? path.slice(0, colon).toLowerCase() : "";
    if (isInputCoder(prefix)) path = path.slice(colon + 1);

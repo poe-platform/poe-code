@@ -75,6 +75,7 @@ export interface DocBlock {
   pageBreakBefore?: boolean;
   keepNext?: boolean;
   widowControl?: boolean;
+  hyphenate?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
   textAlignment?: import("./docx-text-alignment.js").DocxTextAlignment | undefined;

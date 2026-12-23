@@ -6,7 +6,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
@@ -34,16 +34,21 @@ function inspect(output: Uint8Array) {
 
 // Actual Matbee 2.7.2 WASM exports. These flags describe editable metadata;
 // the reference does not demonstrate automatic hyphen insertion or PDF layout changes.
-for (const row of recorded.cases) it(`preserves recorded automatic-hyphenation eligibility: ${row.name}`, async () => {
+for (const run of [runSofficeCli, runSofficeCliSync]) for (const row of recorded.cases)
+it(`preserves recorded automatic-hyphenation eligibility: ${row.name} (${run.name})`, async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => {throw new Error("Hyphenation export must not fetch");});
   const source = input(row.name), saved = source.slice(), files = new Map([["/source.odt", source]]);
   assert.equal(createHash("sha256").update(source).digest("hex"), row.sha256);
-  const result = await runSofficeCli(["--headless", "--convert-to", "docx", "/source.odt"], files);
+  const result = await run(["--headless", "--convert-to", "docx", "--outdir", "/output", "/source.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(source, saved);
-  assert.deepEqual(inspect(files.get("/source.docx")!), row.paragraphs);
+  assert.deepEqual(inspect(files.get("/output/source.docx")!), row.paragraphs);
+  assert.equal(files.size, 2);
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
-for (const enabled of [false, true]) it(`resolves default, named and automatic ODT styles with default ${enabled}`, async () => {
+for (const run of [runSofficeCli, runSofficeCliSync]) for (const enabled of [false, true])
+it(`resolves default, named and automatic ODT styles with default ${enabled} (${run.name})`, async () => {
   const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
   const style = (name: string, parent: string, flag?: boolean) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${parent}"` : ""}>${flag === undefined ? "" : `<style:text-properties fo:hyphenate="${flag ? "1" : "0"}"/>`}</style:style>`;
   const paragraphs = ["", "Child", "Override", "Automatic", "Child", "", "Unrelated"];
@@ -53,9 +58,25 @@ for (const enabled of [false, true]) it(`resolves default, named and automatic O
     "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles>${style("Override", "Child", enabled)}${style("Automatic", "Child")}</office:automatic-styles><office:body><office:text>${paragraphs.map((name, index) => `<text:p${name ? ` text:style-name="${name}"` : ""}>Paragraph ${index}</text:p>`).join("")}</office:text></office:body></office:document-content>`)
   });
   const files = new Map([["/source.odt", source]]);
-  const result = await runSofficeCli(["--convert-to", "docx", "/source.odt"], files);
+  const result = await run(["--convert-to", "docx", "/source.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(inspect(files.get("/source.docx")!), [enabled, !enabled, enabled, !enabled, !enabled, enabled, enabled].map((hyphenate, index) => ({text: `Paragraph ${index}`, hyphenate})));
+});
+
+for (const [enabled, disabled] of [["en-US-on", "en-US-off"], ["de-DE-on", "de-DE-off"], ["style-enable", "style-disable"], ["override-enable", "override-disable"]])
+it(`changes only hyphenation metadata for ${enabled} and ${disabled}`, () => {
+  const outputs = [enabled!, disabled!].map(name => {
+    const files = new Map([["/source.odt", input(name)]]);
+    const result = runSofficeCliSync(["--convert-to", "docx", "/source.odt"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const entries = readZipArchiveEntries(files.get("/source.docx")!);
+    const document = decode(entries.get("word/document.xml"));
+    const property = `<w:suppressAutoHyphens w:val="${name === enabled ? 0 : 1}"/>`;
+    assert.equal(document.split(property).length - 1, 2);
+    entries.set("word/document.xml", encode(document.split(property).join("")));
+    return entries;
+  });
+  assert.deepEqual(outputs[0], outputs[1], "all ZIP members and ordinary formatting stay unchanged");
 });
 
 for (const mode of ["command", "storage", "cancel storage", "cancel publication", "output limit"] as const)

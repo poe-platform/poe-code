@@ -535,7 +535,12 @@ Limits:
               }
               continue;
             }
-            tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast === 2);
+            if (invocation.verbose) {
+              if (!jpeg) throw new Error("Verbose output currently requires JPEG text extraction");
+              const inspected = inspectJpeg(bytes, resources, invocation.composite, file);
+              tags = inspected.tags;
+              await output(inspected.verbose);
+            } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast === 2);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
           } catch (error) {
             if (budgetFailure) throw budgetFailure.reason;
@@ -780,7 +785,10 @@ export function evalSyncExiftool(
         continue;
       }
       if (invocation.fast === 2 && !png) return undefined;
-      const metadata = jpeg ? inspectJpeg(bytes, resources, invocation.composite).tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
+      if (invocation.verbose && !jpeg) return undefined;
+      const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined) : undefined;
+      if (invocation.verbose) emit(inspected!.verbose);
+      const metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
       const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
       sortTags(rawChosen, invocation, resources);

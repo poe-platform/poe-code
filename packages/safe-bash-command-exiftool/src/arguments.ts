@@ -21,6 +21,7 @@ export interface Invocation {
   language?: "en" | "fr";
   preserve?: boolean;
   fast?: 2;
+  verbose?: 0 | 1;
   quiet: number;
   listFormats?: boolean;
   listItem?: number;
@@ -58,6 +59,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (["-echo", "-echo1", "-echo2", "-echo3", "-echo4"].includes(option)) {
       echo.push({ number: option === "-echo2" ? 2 : option === "-echo3" ? 3 : option === "-echo4" ? 4 : 1, text: value() });
+      continue;
+    }
+    if (["-v0", "-verbose0", "-v", "-v1", "-verbose", "-verbose1"].includes(option)) {
+      result.verbose = option.endsWith("0") ? 0 : 1;
       continue;
     }
     if (option === "-fast2") { result.fast = 2; continue; }
@@ -193,6 +198,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
+  if (result.verbose && (writing || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Verbose output currently requires JPEG text extraction");
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
   if (!result.files.length && !result.listFormats) throw new Error("No file specified");
   if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");

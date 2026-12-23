@@ -53,7 +53,7 @@ const interopIndexes: Readonly<Record<string, string>> = {
 };
 const decimal = (value: number): string => String(Number(value.toPrecision(15)));
 
-export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0): void {
+export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0, verbose?: (line: string) => void): void {
   const header = (data: Uint8Array) => {
     if (data.length < 8) throw new Error("Truncated EXIF header");
     const little = data[0] === 73 && data[1] === 73;
@@ -63,12 +63,10 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     return { data, view, little };
   };
   const root = header(bytes);
-  type Directory = typeof root & { offset: number; group: string; names: Readonly<Record<number, string>>; base: number };
-  const pending: Directory[] = [{ ...root, offset: root.view.getUint32(4, root.little), group: "IFD0", names: exifTags, base: absolute }];
+  type Directory = typeof root & { offset: number; group: string; names: Readonly<Record<number, string>>; base: number; depth: number };
   const visited = new Set<string>();
   let make = "";
-  while (pending.length) {
-    const directory = pending.pop()!;
+  function* readDirectory(directory: Directory): Generator<Directory> {
     const { data, view, little, offset, group, names, base } = directory;
     resources.admit("work", 64);
     const key = base + ":" + offset;
@@ -79,6 +77,9 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     const count = view.getUint16(offset, little), end = offset + 2 + count * 12;
     // Some camera MakerNotes omit the next-directory pointer.
     if (end + (group === "Canon" || group === "Nikon" || group === "FujiFilm" ? 0 : 4) > data.length) throw new Error("Truncated EXIF directory");
+    resources.admit("retained", directory.depth * 4 + 128);
+    const indent = verbose ? "  " + "| ".repeat(directory.depth) : "";
+    verbose?.(indent + "+ [" + group + " directory with " + count + " entries]\n");
     let thumbnailOffset = 0, thumbnailLength = 0;
     const gps = new Map<number, { value: string; numbers: number[]; start: number }>();
     for (let index = 0; index < count; index++) {
@@ -95,8 +96,10 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           const child = view.getUint32(start + i * 4, little);
           if (!child) continue;
           resources.admit("retained", 128);
-          pending.push({ ...directory, offset: child, group: id === 0x8825 ? "GPS" : id === 0xa005 ? "InteropIFD" : id === 0x014a ? "SubIFD" : "ExifIFD",
-            names: id === 0x8825 ? gpsTags : id === 0xa005 ? interopTags : exifTags });
+          verbose?.(indent + "| " + index + ")  " + ({ 0x8769: "ExifOffset", 0x8825: "GPSInfo", 0xa005: "InteropOffset", 0x014a: "SubIFD" }[id]) + " (SubDirectory) -->\n");
+          yield { ...directory, offset: child, depth: directory.depth + 1,
+            group: id === 0x8825 ? "GPS" : id === 0xa005 ? "InteropIFD" : id === 0x014a ? "SubIFD" : "ExifIFD",
+            names: id === 0x8825 ? gpsTags : id === 0xa005 ? interopTags : exifTags };
         }
         continue;
       }
@@ -159,15 +162,15 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           if (make === "Canon") maker = { ...directory, offset: start, group: "Canon", names: canonTags };
           else if (signature.startsWith("Nikon\0") && raw[6] === 2) {
             const embedded = header(raw.subarray(10));
-            maker = { ...embedded, offset: embedded.view.getUint32(4, embedded.little), base: base + start + 10, group: "Nikon", names: nikonTags };
+            maker = { ...embedded, offset: embedded.view.getUint32(4, embedded.little), base: base + start + 10, group: "Nikon", names: nikonTags, depth: directory.depth + 1 };
           } else if (make.startsWith("NIKON") && !signature.startsWith("Nikon")) {
             maker = { ...directory, offset: start, group: "Nikon", names: nikonTags };
           } else if (signature.startsWith("FUJIFILM")) {
             const view = new DataView(raw.buffer, raw.byteOffset, raw.length);
             if (raw.length < 12) throw new Error("Truncated FujiFilm MakerNote");
-            maker = { data: raw, view, little: true, offset: view.getUint32(8, true), base: base + start, group: "FujiFilm", names: fujiTags };
+            maker = { data: raw, view, little: true, offset: view.getUint32(8, true), base: base + start, group: "FujiFilm", names: fujiTags, depth: directory.depth + 1 };
           }
-          if (maker) { resources.admit("retained", 128); pending.push(maker); }
+          if (maker) { resources.admit("retained", 128); yield maker; }
         }
         continue;
       } else {
@@ -193,6 +196,20 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         if (["ShutterSpeedValue", "ApertureValue", "MaxApertureValue"].includes(name) && numbers.length === 1) {
           value = decimal(2 ** (numbers[0]! / (name === "ShutterSpeedValue" ? -1 : 2)));
         }
+      }
+      if (verbose) {
+        resources.admit("work", length * 4 + value.length);
+        resources.admit("retained", length * 32 + value.length * 2 + 256);
+        let rawValue = value;
+        if (type === 5 || type === 10) {
+          const fractions: string[] = [];
+          for (let i = 0; i < count; i++) {
+            const p = start + i * width;
+            fractions.push((type === 5 ? view.getUint32(p, little) : view.getInt32(p, little)) + "/" + (type === 5 ? view.getUint32(p + 4, little) : view.getInt32(p + 4, little)));
+          }
+          rawValue = numbers.map(decimal).join(" ") + " (" + fractions.join(" ") + ")";
+        }
+        verbose(indent + "| " + index + ")  " + name + " = " + rawValue + "\n");
       }
       if (name === "Make") make = value;
       if (group === "GPS") { gps.set(id, { value, numbers, start }); continue; }
@@ -264,7 +281,17 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
     }
     if (group === "IFD0" || group === "IFD1" || group.startsWith("IFD")) {
       const next = view.getUint32(end, little);
-      if (next) { resources.admit("retained", 128); pending.push({ ...directory, offset: next, group: "IFD" + (Number(group.slice(3)) + 1) }); }
+      if (next) { resources.admit("retained", 128); yield { ...directory, offset: next, group: "IFD" + (Number(group.slice(3)) + 1) }; }
+    }
+  }
+  resources.admit("retained", 512);
+  const stack = [readDirectory({ ...root, offset: root.view.getUint32(4, root.little), group: "IFD0", names: exifTags, base: absolute, depth: 0 })];
+  while (stack.length) {
+    const next = stack[stack.length - 1]!.next();
+    if (next.done) stack.pop();
+    else {
+      resources.admit("retained", 512);
+      stack.push(readDirectory(next.value));
     }
   }
 }

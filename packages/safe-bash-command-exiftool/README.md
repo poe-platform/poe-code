@@ -53,6 +53,8 @@ Use `-ext png` (or `-extension png`) to process only explicit files with that ex
 
 `-listf` lists this package’s supported extensions without opening input files. Add `-l` or `-long` for descriptions. The SDK exposes the same operation with `{ files: [], listFormats: true, long: true }`. The list includes only admitted metadata readers; it does not imply full upstream format or tag support.
 
+`-v1` (or `-v`, `-verbose`; SDK: `verbose: 1`) prints JPEG segment headings and supported EXIF entries in directory traversal order before the selected text tags. `-v0` (`verbose: 0`) keeps ordinary output. Virtual paths and input sizes are reported; host timestamps and permissions are not read. Verbose output shares the normal input, work, memory and output limits.
+
 Reading multiple files as plain text includes a `======== filename` heading before each file and a final count, preserving operand order. Single-file reads omit both. CSV sends its count to stderr. Use `-q` (or `-quiet`; SDK: `quiet: 1`) to suppress headings and informational summaries while retaining metadata output and errors. Repeat `-q` (SDK: `quiet: 2`) to suppress warnings too. Edits, backups and exit status keep their ordinary behavior.
 
 Use `-lang fr` (SDK: `language: "fr"`) for French ISO and Artist descriptions. `-lang en` keeps English descriptions. Values and tag identifiers stay unchanged; other descriptions retain their English fallback. Other languages are not supported.

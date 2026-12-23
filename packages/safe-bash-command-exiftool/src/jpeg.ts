@@ -1,3 +1,4 @@
+import { exiftoolRegistry } from "./registry.js";
 import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
 import { editScalar } from "./shifts.js";
 import { readJpegApp } from "./jpeg-app.js";
@@ -80,16 +81,37 @@ function isAdobe(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 238 && p[0] === 65 && p[1] === 100 && p[2] === 111 && p[3] === 98 && p[4] === 101;
 }
-export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true): { readonly tags: readonly MetadataTag[] } {
+export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true, verboseFile?: string): { readonly tags: readonly MetadataTag[]; readonly verbose: string } {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
   const parts = segments(input, resources);
+  const lines: string[] = [];
+  let traceLength = 0;
+  const verbose = verboseFile === undefined ? undefined : (line: string): void => {
+    resources.admit("work", line.length * 2);
+    resources.admit("decoded", line.length * 2);
+    resources.admit("retained", line.length * 4 + 128);
+    traceLength += line.length;
+    lines.push(line);
+  };
+  if (verbose && verboseFile !== undefined) {
+    resources.admit("work", verboseFile.length + 256);
+    resources.admit("retained", verboseFile.length * 4 + 1024);
+    verbose("  ExifToolVersion = " + exiftoolRegistry.source.version + "\n");
+    if (verboseFile !== "-") {
+      const slash = verboseFile.lastIndexOf("/");
+      verbose("  FileName = " + verboseFile.slice(slash + 1) + "\n  Directory = " + (slash < 0 ? "." : verboseFile.slice(0, slash) || "/") + "\n");
+    }
+    verbose("  FileSize = " + input.length + "\n  FileType = JPEG\n  FileTypeExtension = JPG\n  MIMEType = image/jpeg\n");
+  }
   const tags: MetadataTag[] = [];
   const instances = new Map<string, number>();
+  let traceTags = false;
   const add: AddJpegTag = (name, value, group, offset, details) => {
     resources.admit("decoded", (value.length + (details?.printValue?.length ?? 0)) * 2);
     resources.admit("retained", (value.length + (details?.printValue?.length ?? 0)) * 8 + 256);
+    if (traceTags && group !== "Composite") verbose?.("  " + name + " = " + value.split("\0")[0] + "\n");
     const instance = instances.get(name) ?? 0;
     instances.set(name, instance + 1);
     tags.push({ name, rawName: name, chunkType: "JPEG", index: tags.length, group, instance, offset, value, raw: details?.raw ?? new TextEncoder().encode(value), ...details });
@@ -108,6 +130,21 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   }
   for (const part of parts) {
     const encodingProcess = encodingProcesses[part.marker];
+    if (verbose) {
+      const marker = part.marker;
+      const label = marker >= 224 && marker <= 239 ? "APP" + (marker - 224)
+        : marker === 254 ? "COM" : marker === 219 ? "DQT" : marker === 196 ? "DHT"
+        : encodingProcess !== undefined ? "SOF" + (marker - 192)
+        : marker === 218 ? "SOS" : marker === 217 ? "EOI" : "0x" + marker.toString(16);
+      verbose("JPEG " + label + (marker === 218 || marker === 217 ? "" : " (" + part.payload.length + " bytes):") + "\n");
+      if (marker === 224 && part.payload.length >= 14 && part.payload[0] === 74 && part.payload[1] === 70 && part.payload[2] === 73 && part.payload[3] === 70 && part.payload[4] === 0) {
+        verbose("  + [BinaryData directory, " + (part.payload.length - 5) + " bytes]\n");
+        resources.admit("work", tags.length);
+        for (const tag of tags) if (tag.group === "JFIF" && tag.offset >= part.start && tag.offset < part.end) verbose("  | " + tag.name + " = " + tag.value + "\n");
+        verbose("  | ThumbnailWidth = " + part.payload[12] + "\n  | ThumbnailHeight = " + part.payload[13] + "\n");
+      }
+    }
+    traceTags = verbose !== undefined;
     if (encodingProcess !== undefined) {
       if (part.payload.length < 6) throw new Error("Truncated JPEG frame");
       const height = part.payload[1]! * 256 + part.payload[2]!;
@@ -163,10 +200,14 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       add("DCTEncodeVersion", String(part.payload[5]! * 256 + part.payload[6]!), "Adobe", part.end - part.payload.length + 5);
     }
     if (!isExif(part)) continue;
-    inspectExif(part.payload.subarray(6), resources, add, part.start + 10);
+    traceTags = false;
+    verbose?.("  ExifByteOrder = " + (part.payload[6] === 73 ? "II" : "MM") + "\n");
+    inspectExif(part.payload.subarray(6), resources, add, part.start + 10, verbose);
   }
+  traceTags = false;
   readJpegApp(parts, resources, add);
-  return { tags };
+  resources.admit("retained", traceLength * 2);
+  return { tags, verbose: lines.join("") };
 }
 export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources): Uint8Array {
   const resources = options instanceof Resources ? options : new Resources(options);

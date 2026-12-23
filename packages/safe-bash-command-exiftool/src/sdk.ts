@@ -18,6 +18,8 @@ export interface ExiftoolInvocationOptions {
   readonly echo?: readonly EchoMessage[];
   /** PNG extraction stops at IDAT; ignored when writing (-fast2). */
   readonly fast?: 2;
+  /** JPEG traversal before selected text tags (-v0/-v1). */
+  readonly verbose?: 0 | 1;
   /** List admitted file extensions without opening operands (-listf). */
   readonly listFormats?: boolean;
   /** 1 suppresses informational messages; 2 also suppresses warnings. */
@@ -71,7 +73,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["verbose", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -104,6 +106,10 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };
+  if (options.verbose !== undefined) {
+    if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");
+    append("-v", String(options.verbose));
+  }
   if (options.fast !== undefined) {
     if (options.fast !== 2) throw new TypeError("Unsupported ExifTool fast level");
     append("-fast2");

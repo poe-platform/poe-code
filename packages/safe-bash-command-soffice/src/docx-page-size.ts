@@ -45,6 +45,8 @@ export interface DocxPageSize {
   height: number;
   orientation?: "portrait" | "landscape";
   columnCount?: number;
+  columnGap?: number;
+  columnGaps?: readonly number[];
   margins?: DocxStories["margins"] | undefined;
   pageNumberStart?: number | undefined;
   pageNumberFormat?: string;

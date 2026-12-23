@@ -7,6 +7,7 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import recorded from "./fixtures/rtf-section-columns.json" with {type: "json"};
+import spacing from "./fixtures/rtf-column-spacing.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
@@ -46,13 +47,74 @@ function columns(bytes: Uint8Array, format: string) {
     const style = nodes.find(n => n.name === "style:style" && attr(n, "style:name") === attr(section, "text:style-name"))!;
     const props = style.children.find(n => n.name === "style:section-properties")!, cols = props.children.find(n => n.name === "style:columns")!;
     assert.equal(attr(props, "text:dont-balance-text-columns"), "true");
-    assert.equal(attr(cols, "fo:column-gap"), "36pt");
     return Number(attr(cols, "fo:column-count"));
   });
 }
+function gaps(bytes: Uint8Array, format: string): number[][] {
+  const parts = readZipArchiveEntries(bytes);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get(format === "docx" ? "word/document.xml" : "content.xml")), {retainContent: true}))];
+  if (format === "docx") return nodes.filter(node => node.name === "w:cols").map(node => node.children.length
+    ? node.children.slice(0, -1).map(column => Number(attr(column, "w:space") ?? 0) / 20)
+    : Array.from({length: Number(attr(node, "w:num") ?? 1) - 1}, () => Number(attr(node, "w:space") ?? 720) / 20));
+  const points = (value: string) => Number.parseFloat(value) * (value.endsWith("mm") ? 72 / 25.4 : 1);
+  return nodes.filter(node => node.name === "text:section").map(section => {
+    const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(section, "text:style-name"))!;
+    const columns = [...elements(style)].find(node => node.name === "style:columns")!;
+    const gap = attr(columns, "fo:column-gap");
+    return gap !== undefined ? Array.from({length: Number(attr(columns, "fo:column-count")) - 1}, () => points(gap))
+      : columns.children.slice(0, -1).map((column, index) => points(attr(column, "fo:end-indent") ?? "0pt") + points(attr(columns.children[index + 1]!, "fo:start-indent") ?? "0pt"));
+  });
+}
+
+for (const route of ["command", "async"] as const) for (const sample of spacing.cases)
+it(`preserves recorded editable column spacing: ${sample.name} (${route})`, async () => {
+  const format = sample.name.startsWith("odt") ? "odt" : "docx";
+  const output = await convert(encode(sample.rtf), route, format);
+  const actual = gaps(output, format);
+  assert.equal(actual.length, 1); assert.equal(actual[0]!.length, 1);
+  assert.ok(Math.abs(actual[0]![0]! - sample.gap) < 0.05, `${actual[0]} vs ${sample.gap}`);
+});
+for (const route of ["command", "async"] as const) for (const format of ["docx", "odt"])
+it(`keeps section-local gaps, zero, and resets (${route}, ${format})`, async () => {
+  const source = String.raw`{\rtf1\sectd\cols2\colsx1440\plain\pard First\par\sect Second\par\sect\colsx0 Third\par\sect\sectd\cols2 Fourth\par}`;
+  assert.deepEqual(gaps(await convert(encode(source), route, format), format), [[72], [72], [0], [36]]);
+  const explicit = String.raw`{\rtf1\sectd\cols2\colsx1440\colno1\colw4680\colsr0\colno2\colw4680 First\par\sect\sectd\cols2 Second\par}`;
+  assert.deepEqual(gaps(await convert(encode(explicit), route, format), format), [[0], [36]]);
+  assert.deepEqual(gaps(await convert(encode(String.raw`{\rtf1\cols2{\*\unknown\colsx0\colno1\colsr0} Body\par}`), route, format), format), [[36]]);
+});
+for (const format of ["docx", "odt"]) for (const name of ["docx-gap", "docx-zero-gap", "docx-explicit-gap"])
+it(`reopens ${name} spacing from ${format}`, async () => {
+  const sample = spacing.cases.find(sample => sample.name === name)!;
+  const editable = await convert(encode(sample.rtf), "command", format);
+  const pdf = PdfDocument.load(await convert(editable, "command", "pdf", format));
+  assert.equal(pdf.pageCount, sample.pages.length);
+  const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
+  assert.equal(compact(text), compact(sample.pages[0]!.text));
+  for (const start of sample.pages[0]!.starts) {
+    const glyph = glyphs[text.indexOf(start.text)]; assert.ok(glyph, start.text);
+    assert.ok(Math.abs(glyph.matrix[4] - start.origin[0]!) < 0.12, `${start.text}: ${glyph.matrix[4]} vs ${start.origin[0]}`);
+  }
+});
+for (const format of ["docx", "odt"])
+it(`keeps distinct explicit gaps and page margins in ${format}`, async () => {
+  const source = String.raw`{\rtf1\margl1440\margr1440\margt1440\margb1440\sectd\cols3\colno1\colsr1440\colno2\colsr360\colno3 Body\par}`;
+  const output = await convert(encode(source), "command", format), actual = gaps(output, format);
+  assert.equal(actual.length, 1); assert.equal(actual[0]!.length, 2);
+  for (const [index, expected] of [72, 18].entries()) assert.ok(Math.abs(actual[0]![index]! - expected) < 0.05);
+  const part = format === "docx" ? "word/document.xml" : "styles.xml";
+  const geometry = (bytes: Uint8Array) => [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get(part))))]
+    .filter(node => ["w:pgMar", "w:pgSz", "style:page-layout-properties"].includes(node.name)).map(node => node.attributes);
+  const baseline = await convert(encode(source.replace("\\colsr1440", "\\colsr0").replace("\\colsr360", "\\colsr0")), "command", format);
+  assert.deepEqual(geometry(output), geometry(baseline));
+});
+for (const route of ["command", "sync"] as const)
+it(`rejects unusable gaps and bounds explicit metadata (${route})`, async () => {
+  for (const controls of [String.raw`\cols2\colsx2147483647`, String.raw`\cols2\colno1\colsr2147483647`, String.raw`\cols2147483647\colno2147483647\colsr0`])
+    await convert(encode(`{\\rtf1${controls} Body\\par}`), route, "pdf", "rtf", false);
+});
 
 // Recorded WASM pages exercise both implementations without running an oracle in CI.
-for (const route of ["command", "sync"] as const) for (const sample of recorded.cases)
+for (const route of ["command", "sync"] as const) for (const sample of [...recorded.cases, ...spacing.cases])
 it(`flows recorded RTF section columns: ${sample.name} (${route})`, async () => {
   const input = encode(sample.rtf);
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
@@ -86,8 +148,11 @@ it(`retains columns across text resets and restores defaults at sectd (${route},
 });
 for (const route of ["file", "async"] as const)
 it(`exposes column flow through the ${route} wrapper`, async () => {
-  const sample = recorded.cases.find(c => c.name === "docx-long-three")!;
-  assert.equal(PdfDocument.load(await convert(encode(sample.rtf), route, "pdf")).pageCount, 1);
+  const sample = spacing.cases.find(c => c.name === "docx-gap")!;
+  const pdf = PdfDocument.load(await convert(encode(sample.rtf), route, "pdf"));
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
+  assert.ok(Math.abs(glyphs[text.indexOf("Row49")]!.matrix[4] - sample.pages[0]!.starts[1]!.origin[0]!) < 0.12);
 });
 for (const format of ["docx", "odt"])
 it(`keeps unbalanced columns when reopening exported ${format}`, async () => {
@@ -112,7 +177,7 @@ it(`rejects unusable column counts before allocating frames (${route})`, async (
 for (const format of ["docx", "odt", "pdf"]) for (const mode of ["output limit", "cancel", "publish"] as const)
 it(`cleans up column conversion and preserves the destination on ${mode} (${format})`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), handles = new Set<unknown>();
-  const input = encode(recorded.cases.find(c => c.name === "docx-two")!.rtf), saved = encode("previous output");
+  const input = encode(spacing.cases.find(c => c.name === "docx-explicit-gap")!.rtf), saved = encode("previous output");
   const fs = {...backing,
     async open(...args: Parameters<typeof backing.open>) {
       if (args[1]?.access === "write" && mode === "publish") throw failure;
@@ -137,12 +202,20 @@ it(`cleans up column conversion and preserves the destination on ${mode} (${form
   } finally {await backing.destroy();}
 });
 it("keeps section columns independent across files in one conversion", async () => {
-  const fs = createMemoryFuseFileSystem(), names = ["docx-two", "docx-plain", "docx-three"];
+  const fs = createMemoryFuseFileSystem(), names = ["docx-gap", "docx-zero-gap", "docx-two", "docx-plain", "docx-three"];
   try {
-    for (const name of names) await writeFuseFile(fs, `/${name}.rtf`, encode(recorded.cases.find(c => c.name === name)!.rtf));
+    for (const name of names) await writeFuseFile(fs, `/${name}.rtf`, encode([...spacing.cases, ...recorded.cases].find(c => c.name === name)!.rtf));
     assert.equal((await runSofficeFileCli(["--convert-to", "pdf", ...names.map(name => `/${name}.rtf`)], {
       filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}
     })).exitCode, 0);
-    for (const name of names) assert.equal(PdfDocument.load(await readFuseFile(fs, `/${name}.pdf`)).pageCount, name === "docx-plain" ? 2 : 1);
+    for (const name of names) {
+      const pdf = PdfDocument.load(await readFuseFile(fs, `/${name}.pdf`));
+      assert.equal(pdf.pageCount, name === "docx-plain" ? 2 : 1);
+      const sample = spacing.cases.find(c => c.name === name);
+      if (sample) {
+        const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
+        assert.ok(Math.abs(glyphs[text.indexOf("Row49")]!.matrix[4] - sample.pages[0]!.starts[1]!.origin[0]!) < 0.12);
+      }
+    }
   } finally {await fs.destroy();}
 });

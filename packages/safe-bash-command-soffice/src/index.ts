@@ -1,4 +1,5 @@
 import {rtfDocxSection} from "./rtf-docx-section.js";
+import {rtfColumns} from "./rtf-columns.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, rtfDocxStyleMetadata, type RtfStyle} from "./rtf-styles.js";
 import {rtfRevisionDate, rtfRevisionAttributes, type RtfRevision} from "./rtf-revisions.js";
 import {rtfListDefinition, rtfListMetadata, type RtfList} from "./rtf-lists.js";
@@ -3044,6 +3045,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ensureSpace(protectedNeed);
         if (flowingColumns && previousWidth !== contentWidth()) {
           // This line has not been painted; fit it again in the destination column.
+          forcedLineEnds.delete(lineIndex);
           wrappedComplete = false;
           wrapped = wrapLines(start, lineIndex);
           lineIndex--;
@@ -6147,7 +6149,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;
   const storySections = Array.from({length: pageSize.sectionIndex + 1}, () => stories);
   for (const block of blocks) if ((block.pageSize?.columnCount ?? 1) > 1 && storySections[block.pageSize!.sectionIndex ?? 0] === stories)
-    storySections[block.pageSize!.sectionIndex ?? 0] = {...stories, columnCount: block.pageSize!.columnCount!, columnGap: 36};
+    storySections[block.pageSize!.sectionIndex ?? 0] = {...stories, ...rtfColumns(block.pageSize!)};
   return {namedStyles: [...paragraphStyles.values(), ...characterStyles.values()], trackRevisions, pageReferences, blocks, stories: storySections, notesXml, footnotesHtml, comments};
 }
 

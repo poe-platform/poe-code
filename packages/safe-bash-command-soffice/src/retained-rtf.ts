@@ -407,7 +407,7 @@ export class RetainedRtfText {
           const fontPosition = docx ? Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n) : 0;
           const fontSize = docx ? Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n) : 0;
           const sourceFontFamily = docx ? fontSize ? new TextDecoder().decode(await storage.read(fontPosition, fontSize)) : "Times New Roman" : undefined;
-          const style = {...metrics, ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: pdf && step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else if (pdf && step.dropdown) {
             const dropdown = Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n), row = BigInt(dropdown * 5);
@@ -417,7 +417,7 @@ export class RetainedRtfText {
               signal.throwIfAborted();
               story.add(decoder.decode(await storage.read(position + offset, Math.min(4096, size - offset)), {stream: offset + 4096 < size}), style);
             }
-          } else story.add(step.value, style);
+          } else story.add(!pdf && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : step.value, style);
         }
         next = steps.next();
       }
@@ -520,7 +520,7 @@ export class RetainedRtfText {
             const script = docx && !inRow ? step.script : 0;
             const {size, baselineRise} = step.script && !script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             const color = docx && step.autoColor ? 0x1000000 : step.color;
-            const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
+            const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
             if (runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
@@ -535,7 +535,7 @@ export class RetainedRtfText {
                 for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
               }
             } else {
-              const bytes = encoder.encode(emptyParagraph ? "" : step.value);
+              const bytes = encoder.encode(emptyParagraph ? "" : !pdf && step.expandedSpace && docxFontFamilies[font] !== "Courier" ? "\u2006 " : step.value);
               for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
             }
             // A zero-length run retains the paragraph mark or empty editable result.

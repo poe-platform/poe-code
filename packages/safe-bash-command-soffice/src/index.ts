@@ -5784,9 +5784,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
             stories.footerDescent = footerLineDescent;
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-          const style = {...metrics, ...(editable ? {sourceFontFamily: fontNames.get(step.font) ?? "Times New Roman"} : {}), spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, ...(editable ? {sourceFontFamily: fontNames.get(step.font) ?? "Times New Roman"} : {}), spaceExpansion: pdf && step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
-          else story.add(step.value, style);
+          else story.add(!pdf && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : step.value, style);
         }
       }
       else if (step.kind === "row-start") {
@@ -5841,12 +5841,12 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || (pdf || editable) && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
-        text += emptyParagraph ? "" : step.value;
         const sourceFontFamily = fontNames.get(step.font);
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
+        text += emptyParagraph ? "" : !pdf && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : step.value;
         const verticalAlign = editable !== undefined && !inRow ? step.script === 1 ? "superscript" : step.script === 2 ? "subscript" : undefined : undefined;
         const {size, baselineRise} = step.script && !verticalAlign ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-        const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
+        const spaceExpansion = pdf && step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const previous = styles.at(-1), uri = uris.get(step.uri), documentField = step.formField ?? citations.get(step.uri);
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;

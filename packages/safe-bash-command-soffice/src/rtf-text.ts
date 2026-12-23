@@ -203,8 +203,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield previous;
     }
     const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: ruby?.size ?? fontSize / 2, baselineRise: 0, value } as const;
-    // Retain only one lookahead character: expansion is layout metadata, never text.
-    if (pdf && longerSpaceSequence && value === " ") {
+    // Retain one lookahead character; importers materialize legacy spaces after resolving the font.
+    if (longerSpaceSequence && value === " ") {
       if (pendingSpace) {
         yield {...pendingSpace, expandedSpace: true};
         pendingSpace = {...step, expandedSpace: true};

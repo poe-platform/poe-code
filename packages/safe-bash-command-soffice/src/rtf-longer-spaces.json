@@ -1,0 +1,104 @@
+[
+  {
+    "name": "times-legacy-three",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha   Beta\\par}",
+    "inputSHA256": "3e5835f9f23ee8d357fc89f33a2b961c7eb8878093e38d0701335f14131fcf70",
+    "text": "Alpha\u2006 \u2006 \u2006 Beta"
+  },
+  {
+    "name": "times-modern-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "3d670d9949b5c61e20d92888a0911f8edbd30b9dc17d51969c3eee3fdc511028",
+    "text": "Alpha  Beta"
+  },
+  {
+    "name": "times-modern-three",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\stshfdbch0\\f0\\fs24 Alpha   Beta\\par}",
+    "inputSHA256": "4d78517a1d7413b06ec55e0f3d5f3eb9f0e4470ec7bd71e4cfa7c5fde9f1897b",
+    "text": "Alpha   Beta"
+  },
+  {
+    "name": "times-lo-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}{\\*\\generator LibreOffice;}\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "0e3a3e7b16cdc7c25c083d52da1236343bebb45a3e204622b0553bbe95147584",
+    "text": "Alpha  Beta"
+  },
+  {
+    "name": "times-ms-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}{\\*\\generator Microsoft Word;}\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "37a32c64b16565770e0fd6ae08d7e7bd0106e0dec7bf9edbf07946ae5e72da64",
+    "text": "Alpha\u2006 \u2006 Beta"
+  },
+  {
+    "name": "courier-legacy-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}}\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "ef9df0b2025a21b5fffe11d0a8423ecd6a6018f748835da4727f08a90610d79d",
+    "text": "Alpha  Beta"
+  },
+  {
+    "name": "courier-modern-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}}\\dntblnsbdb\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "ad345ebf035149de0d6f6f94220116ae9fbc661b8588127ebfa59fdf6352efc9",
+    "text": "Alpha  Beta"
+  },
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta\\par}",
+    "inputSHA256": "5f640a59f90f54194e348beb3cc5cf0cccc9d8fe830c2d10aee027420d306203",
+    "text": "Alpha Beta"
+  },
+  {
+    "name": "leading",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24  Alpha Beta\\par}",
+    "inputSHA256": "b82874c6d8346b8e966dbe805b8f0db8f688030821ae917dc7217b4122b2a35a",
+    "text": " Alpha Beta"
+  },
+  {
+    "name": "trailing",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha Beta \\par}",
+    "inputSHA256": "abe53b196d029944a4541414564c3ae9fe12b1cbdb927f81a02b65ec44f193bd",
+    "text": "Alpha Beta "
+  },
+  {
+    "name": "double",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha  Beta\\par}",
+    "inputSHA256": "823f994378c4a9ac37b3ecfa6d89bea53e64a0d8d9ba56ad8f59c568990aaf04",
+    "text": "Alpha\u2006 \u2006 Beta"
+  },
+  {
+    "name": "nbsp",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\~Beta\\par}",
+    "inputSHA256": "4b81b3fdf8b03a93778f1fcac4a38d45fd6d45123dc3b97ddd725f3871646c6f",
+    "text": "Alpha\u00a0Beta"
+  },
+  {
+    "name": "unicode-nbhyphen",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\u8209?Beta\\par}",
+    "inputSHA256": "b3e916ba809b299864f63c9a326e227f12e5bd9e2b3b29b841d7636cd2ea656a",
+    "text": "Alpha\u2011Beta"
+  },
+  {
+    "name": "unicode-soft-hyphen",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\\u173?Beta\\par}",
+    "inputSHA256": "03ebfbf9ea7d913e71847890be340ba8ed28f311fce4d6cd933a11594ec5d91c",
+    "text": "Alpha\u00adBeta"
+  },
+  {
+    "name": "lexical-newline",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\f0\\fs24 Alpha\nBeta\\par}",
+    "inputSHA256": "289866a04e7496eefaa59f9a6c5775f7da45ad9e38ed5341dd62cf4671c75dc8",
+    "text": "AlphaBeta"
+  },
+  {
+    "name": "spaces-leading-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24   Alpha Beta\\par}",
+    "inputSHA256": "df91714f8476dc5435a62198b36d5e94e70472e9a44d4b4628cd0d47c5e203b2",
+    "text": "  Alpha Beta"
+  },
+  {
+    "name": "spaces-trailing-two",
+    "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 Alpha Beta  \\par}",
+    "inputSHA256": "a97558f7959941e49cc4b4ff00d56729985deaf9e6df5b6104172dfbae08a947",
+    "text": "Alpha Beta  "
+  }
+]

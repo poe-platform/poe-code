@@ -1,6 +1,6 @@
 import {retainSoftEdgePicture} from "./odt-picture-soft-edge.js";
 import { invertPicturePixels } from "./odt-picture-inversion.js";
-import { encodeJpegFromStorage, decodePngToStorage, decodeJpegToStorage } from "@poe-code/image-ast";
+import { encodeJpegFromStorage, decodePngToStorage, decodeJpegToStorage, decodeBmpToStorage } from "@poe-code/image-ast";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { resamplePdfImage } from "./retained-image-resample.js";
@@ -61,11 +61,19 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
   let decoded: Awaited<ReturnType<typeof decodePngToStorage>>;
   const source = {size: image.size, read: (position: number, length: number) => storage.read(image.position + position, length)};
   const signature = await source.read(0, Math.min(8, image.size));
-  if (image.size > 8 && signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71) {
+  const bmp = signature[0] === 66 && signature[1] === 77;
+  if (bmp) {
+    if (image.size < 54) return undefined;
+    const bytes = await source.read(0, 54), header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Ordinary BITMAPINFOHEADER, 24-bit BI_RGB only; retain the existing
+    // bounded decoder without admitting palettes, alpha, profiles or compression.
+    if (header.getUint32(14, true) !== 40 || header.getUint16(28, true) !== 24 || header.getUint32(30, true) !== 0) return undefined;
+  }
+  if (bmp || image.size > 8 && signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71) {
     let failed = false, failure: unknown;
     const guarded = async <T>(operation: () => Promise<T>): Promise<T> => { try { return await operation(); } catch (error) { failed = true; failure = error; throw error; } };
     try {
-      decoded = await decodePngToStorage({size: source.size, read: (position, length) => guarded(() => source.read(position, length))}, {
+      decoded = await (bmp ? decodeBmpToStorage : decodePngToStorage)({size: source.size, read: (position, length) => guarded(() => source.read(position, length))}, {
         allocate: length => { try { return storage.allocate(length); } catch (error) { failed = true; failure = error; throw error; } },
         read: (position, length) => guarded(() => storage.read(position, length)),
         write: (position, bytes) => guarded(() => storage.write(position, bytes))
@@ -184,7 +192,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     position ||= start; size += bytes.length;
     await yieldTurn(signal);
   }
-  if (jpeg && signature[0] === 137) {
+  if (jpeg && (bmp || signature[0] === 137)) {
     // PDFWriterImpl compares newly encoded JPEGs with a compressed DIB, not
     // with the final PDF Flate stream. Estimate that bitmap in bounded chunks:
     // bottom-up BGR rows, four-byte padding, and file/info/compression headers

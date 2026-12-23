@@ -1,0 +1,114 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOffice 24.8.8 d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+  "archiveSHA256": "2dae4a53ed2b8d76d145e42f4eaba1523a7b451a6812d4adf6cbbd320f2e26ee",
+  "cases": [
+    {
+      "name": "editable-story-position-lower-body-on",
+      "story": "body",
+      "mode": "on",
+      "sha256": "cb3a5982d9048cb36c12572bdb6e82d7e5a21f6cc93e0edac8ffbf6e5d9d0992",
+      "size": 18.0,
+      "y": 200.4,
+      "normalY": 196.9
+    },
+    {
+      "name": "editable-story-position-lower-body-off",
+      "story": "body",
+      "mode": "off",
+      "sha256": "9791bb61f75cc5bebf02bc09636788da91807cea6fd11c54a7bfd46359442b1b",
+      "size": 18.0,
+      "y": 196.9,
+      "normalY": 196.9
+    },
+    {
+      "name": "editable-story-position-lower-body-inherited",
+      "story": "body",
+      "mode": "inherited",
+      "sha256": "69f2eb1a1b7b4259a65a8510f2c9bd61ccef15c943a433d55086cc2a92e8de73",
+      "size": 10.4,
+      "y": 198.5,
+      "normalY": 196.9
+    },
+    {
+      "name": "editable-story-position-lower-body-inherited-reset",
+      "story": "body",
+      "mode": "inherited-reset",
+      "sha256": "aa56200a29bd850be460eeca521c85cad690762ad6ca26e93607d317186a3f8c",
+      "size": 10.4,
+      "y": 198.5,
+      "normalY": 196.9
+    },
+    {
+      "name": "editable-story-position-lower-header-on",
+      "story": "header",
+      "mode": "on",
+      "sha256": "35a115d5f4c8dd7b2f1b2480ce615d08fed157083fbd228c3bceed6d35bbd3af",
+      "size": 18.0,
+      "y": 38.4,
+      "normalY": 34.9
+    },
+    {
+      "name": "editable-story-position-lower-header-off",
+      "story": "header",
+      "mode": "off",
+      "sha256": "667afa1dd01f61923ff94e00e08596d1f0325b6795e357788bef75294a78de61",
+      "size": 18.0,
+      "y": 34.9,
+      "normalY": 34.9
+    },
+    {
+      "name": "editable-story-position-lower-header-inherited",
+      "story": "header",
+      "mode": "inherited",
+      "sha256": "db259a982aca67ee6bc3065f9f1dace7e64ea88818de152a93b204564596820a",
+      "size": 10.4,
+      "y": 36.5,
+      "normalY": 34.9
+    },
+    {
+      "name": "editable-story-position-lower-header-inherited-reset",
+      "story": "header",
+      "mode": "inherited-reset",
+      "sha256": "b36427342cebb4cf669f959af77870f9b668101639022c0de767e99dbe174f7b",
+      "size": 10.4,
+      "y": 36.5,
+      "normalY": 34.9
+    },
+    {
+      "name": "editable-story-position-lower-footer-on",
+      "story": "footer",
+      "mode": "on",
+      "sha256": "965777fc3d5c79b9ccf28142d4d8e5d98e904f069950aba280501620b15e22fb",
+      "size": 18.0,
+      "y": 770.2,
+      "normalY": 766.7
+    },
+    {
+      "name": "editable-story-position-lower-footer-off",
+      "story": "footer",
+      "mode": "off",
+      "sha256": "700f1e6403de8a5e621e913f8c193fe6f07ccf9fe4a71ca0bc7da905a165e217",
+      "size": 18.0,
+      "y": 770.2,
+      "normalY": 770.2
+    },
+    {
+      "name": "editable-story-position-lower-footer-inherited",
+      "story": "footer",
+      "mode": "inherited",
+      "sha256": "89d13dc34a3028b557a1a9fe5d0aa38172668bfea7b14f68f9f052c21582cef5",
+      "size": 10.4,
+      "y": 771.8,
+      "normalY": 770.2
+    },
+    {
+      "name": "editable-story-position-lower-footer-inherited-reset",
+      "story": "footer",
+      "mode": "inherited-reset",
+      "sha256": "2751614a2ac590b96ebd49a8d84158fd0dd740164def6fcac34a51c4a7560c93",
+      "size": 10.4,
+      "y": 771.8,
+      "normalY": 770.2
+    }
+  ]
+}

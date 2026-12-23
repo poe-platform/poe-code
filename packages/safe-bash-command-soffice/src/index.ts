@@ -1289,7 +1289,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               if (attribute(property, "val") !== undefined) underline = docxRunUnderline(attribute(property, "val"));
               underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined), pdf) : undefined;
             }
-            if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
+            if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "") || undefined;
             if (outputFormat === "doc" && property.localName === "rFonts") fontFamily = docxRunFont(attribute(property, "ascii"), attribute(property, "hAnsi"));
             if (property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "vertAlign") {

@@ -4,7 +4,7 @@ import { docxRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
-import { docxRunSize, docxRunSpacing, docxRunScale } from "./docx-run-size.js";
+import { docxRunSize, docxRunSpacing, docxRunScale, docxRunPosition } from "./docx-run-size.js";
 import { docxRunUnderline, docxRunUnderlineColor, inheritDocxUnderline } from "./docx-underline.js";
 import { docxRunStrike } from "./docx-strike.js";
 
@@ -149,6 +149,20 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return undefined;
   };
+  const characterAlignment = (style: XmlElement | undefined): string | undefined => {
+    for (let count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const properties = child(style, "rPr");
+      const alignment = child(properties, "vertAlign");
+      if (alignment) return attribute(alignment, "val") ?? "";
+      const offset = pdf && child(properties, "position");
+      const position = offset ? docxRunPosition(attribute(offset, "val") ?? "") : 0;
+      // Match the retained resolver: character styles use automatic scripts.
+      if (position) return position < 0 ? "subscript" : "superscript";
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
+    return undefined;
+  };
   const inheritSize = (style: XmlElement | undefined) => {
     let size: number | undefined;
     for (let count = 0; style; count++) {
@@ -270,8 +284,9 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const eastAsianLayout = pdf ? child(properties, "eastAsianLayout") ?? inheritedProperty(characterStyle, "eastAsianLayout") ?? inheritedProperty(paragraphStyle, "eastAsianLayout") ?? child(defaults, "eastAsianLayout") : undefined;
     const rotation = pdf ? [child(properties, "eastAsianLayout"), inheritedProperty(characterStyle, "eastAsianLayout", "vert"), inheritedProperty(paragraphStyle, "eastAsianLayout", "vert"), child(defaults, "eastAsianLayout")]
       .find(property => attribute(property, "vert") !== undefined || attribute(property, "vertCompress") !== undefined) : undefined;
-    const alignment = child(properties, "vertAlign") ?? inheritedProperty(characterStyle, "vertAlign") ?? inheritedProperty(paragraphStyle, "vertAlign") ?? tableVerticalAlign ?? child(defaults, "vertAlign");
-    const value = attribute(alignment, "val");
+    const directAlignment = child(properties, "vertAlign");
+    const value = directAlignment ? attribute(directAlignment, "val") : characterAlignment(characterStyle)
+      ?? attribute(inheritedProperty(paragraphStyle, "vertAlign") ?? tableVerticalAlign ?? child(defaults, "vertAlign"), "val");
     const verticalAlign: "superscript" | "subscript" | undefined = value === "superscript" || value === "subscript" ? value : undefined;
     return {characterStyle: characterStyle ? characterStyles.get(characterStyle) : undefined, baselineRise: value === "baseline" ? 0 : undefined, autoColor: !color || attribute(color, "val") === "auto", combineBrackets: attribute(eastAsianLayout, "combineBrackets"), combine: ["1", "true", "on"].includes(attribute(eastAsianLayout, "combine") ?? ""), rotation: ["1", "true", "on"].includes(attribute(rotation, "vert") ?? ""), autoKerning: threshold !== 0, hidden: pdf && resolve("vanish"), turkishCase: language?.toLowerCase().split("-")[0] === "tr", fontFamilyCs, italicCs: pdf && resolve("iCs"), sizeCs, boldCs: pdf && resolve("bCs"), border: docxRunBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"), attribute(border, "space")), shadow: pdf && resolve("shadow"), imprint: pdf && resolve("imprint"), emboss: pdf && resolve("emboss"), shading: background, emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underlineColor: underline && docxRunUnderline(underlineKind) ? docxRunUnderlineColor(attribute(underline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(underline, name) !== undefined), pdf) : undefined, underline: underline ? docxRunUnderline(underlineKind) : paragraphHidden ? docxRunUnderline("dotted") : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? attribute(color, "val") === "auto" ? automaticColor : docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: doubleStrike && word(doubleStrike, "dstrike") && docxRunStrike("dstrike", attribute(doubleStrike, "val")) ? "double" as const : resolve("strike"), noteLabelFonts, noteAnchorUnderlines, noteAnchorColors, noteAnchorSizes, noteAnchorBolds, noteAnchorItalics, noteAnchorStrikes, bold: resolve("b"), italic: resolve("i"), caps: resolve("caps"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };

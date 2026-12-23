@@ -1,0 +1,104 @@
+[
+  {
+    "name": "paragraph-position-mixed-body",
+    "story": "body",
+    "inputSHA256": "b06834aaee44e846c27c094f195ee319126d85da9c9f480cd350d7a91712ffac",
+    "spans": [
+      {
+        "text": "Header",
+        "origin": [
+          54.099998474121094,
+          34.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      },
+      {
+        "text": "Mixed Case",
+        "origin": [
+          54.099998474121094,
+          203.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      },
+      {
+        "text": " Normal",
+        "origin": [
+          149.14999389648438,
+          196.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      }
+    ]
+  },
+  {
+    "name": "paragraph-position-mixed-header",
+    "story": "header",
+    "inputSHA256": "3ea42cd4b269ce08535fe13db5ade6b871f89fe47dac5603ec8e82bcecd7b3c8",
+    "spans": [
+      {
+        "text": "Mixed Case",
+        "origin": [
+          54.099998474121094,
+          41.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      },
+      {
+        "text": " Normal",
+        "origin": [
+          149.14999389648438,
+          34.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      },
+      {
+        "text": "Body",
+        "origin": [
+          54.099998474121094,
+          196.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      }
+    ]
+  },
+  {
+    "name": "paragraph-position-mixed-footer",
+    "story": "footer",
+    "inputSHA256": "7d2562c6ce788997693c8d51263a2b897764649b3fb6b1e601e2dafe58aa3637",
+    "spans": [
+      {
+        "text": "Mixed Case",
+        "origin": [
+          54.099998474121094,
+          770.2000122070312
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      },
+      {
+        "text": " Normal",
+        "origin": [
+          149.14999389648438,
+          763.2000122070312
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      },
+      {
+        "text": "Body",
+        "origin": [
+          54.099998474121094,
+          196.9000244140625
+        ],
+        "size": 18.0,
+        "font": "LiberationSans"
+      }
+    ]
+  }
+]

@@ -1,0 +1,160 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "1b73753840be8fe7150363e1fe862b344824cf4b6951eeec4331373b85cb4172",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "color": "000000"
+      }
+    ]
+  },
+  {
+    "name": "span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"color:#c02030\">Target</span> After.</p></body></html>",
+    "inputSHA256": "0436120b4c17ad39d310ba83d238a11c6df53f605b0f05095102e11b9db1eb0f",
+    "runs": [
+      {
+        "text": "Before ",
+        "color": "000000"
+      },
+      {
+        "text": "Target",
+        "color": "C02030"
+      },
+      {
+        "text": " After.",
+        "color": "000000"
+      }
+    ]
+  },
+  {
+    "name": "paragraph",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"color:#2040c0\">Before Target After.</p></body></html>",
+    "inputSHA256": "c10804364a00df008796cfab2470f3826a99f01351b6922eb775c739edbd3925",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "color": "2040C0"
+      }
+    ]
+  },
+  {
+    "name": "container",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><div style=\"color:#c02030\"><p>Before Target After.</p></div></body></html>",
+    "inputSHA256": "29c810e18e256b71fdfc89eeecd71dcfdfd073a9ec5b137a85d97a72d170e7c9",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "color": "C02030"
+      }
+    ]
+  },
+  {
+    "name": "nested-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"color:#c02030\">Before <span style=\"color:#000000\">Target</span> After.</p></body></html>",
+    "inputSHA256": "71bb3d17e89254f86307b21c0b9a5fd9e8bfe7e51d3bd38911e10f6604394c03",
+    "runs": [
+      {
+        "text": "Before ",
+        "color": "C02030"
+      },
+      {
+        "text": "Target",
+        "color": "000000"
+      },
+      {
+        "text": " After.",
+        "color": "C02030"
+      }
+    ]
+  },
+  {
+    "name": "black",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p style=\"color:#000000\">Before Target After.</p></body></html>",
+    "inputSHA256": "177ae4749f439a6fb081a998b9c3867aaae0461e54950dcda0af9ad328cad65e",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "color": "000000"
+      }
+    ]
+  },
+  {
+    "name": "named",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"color:red\">Target</span> After.</p></body></html>",
+    "inputSHA256": "206a36cd54242737f3cba5000572e018e1c5e9a5d6bbd31a5da7d087edcfbfb2",
+    "runs": [
+      {
+        "text": "Before ",
+        "color": "000000"
+      },
+      {
+        "text": "Target",
+        "color": "FF0000"
+      },
+      {
+        "text": " After.",
+        "color": "000000"
+      }
+    ]
+  },
+  {
+    "name": "short-hex",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"color:#abc\">Target</span> After.</p></body></html>",
+    "inputSHA256": "05e66dcaee8820f2786a7033db2dbaa88b5cda298db5caecb95393057f1a61ca",
+    "runs": [
+      {
+        "text": "Before ",
+        "color": "000000"
+      },
+      {
+        "text": "Target",
+        "color": "AABBCC"
+      },
+      {
+        "text": " After.",
+        "color": "000000"
+      }
+    ]
+  },
+  {
+    "name": "rgb",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><p>Before <span style=\"color:rgb(192,32,48)\">Target</span> After.</p></body></html>",
+    "inputSHA256": "d0e46eaa6622969f97b10d5e7f6d67547f89b2a59b2ddd1119ddb64b7b3f4fa9",
+    "runs": [
+      {
+        "text": "Before ",
+        "color": "000000"
+      },
+      {
+        "text": "Target",
+        "color": "C02030"
+      },
+      {
+        "text": " After.",
+        "color": "000000"
+      }
+    ]
+  },
+  {
+    "name": "cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style></style></head><body><table border=\"0\"><tr><td>Before <span style=\"color:#c02030\">Target</span> After.</td></tr></table></body></html>",
+    "inputSHA256": "84ac676cb3729f4e5514b6d7418f9ccab74b20987fb4a1489f6a05caa42f4365",
+    "runs": [
+      {
+        "text": "Before ",
+        "color": "000000"
+      },
+      {
+        "text": "Target",
+        "color": "C02030"
+      },
+      {
+        "text": " After.",
+        "color": "000000"
+      }
+    ]
+  }
+]

@@ -24,7 +24,7 @@ test("OpenDocument MIME identification skips compressed content.xml", () => {
 
 test("content.xml alone does not identify an OpenDocument text file", () => {
   const result = inspectContainerOrWebp(zip([{ name: "content.xml", text: "<r/>", stored: true }]), "ZIP", new Resources({ signal }));
-  assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["FileType", "ZIP"], ["MIMEType", "application/zip"], ["ZipFileName", "content.xml"]]);
+  assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["ZipCompression", "0"], ["FileType", "ZIP"], ["MIMEType", "application/zip"], ["ZipFileName", "content.xml"]]);
 });
 
 test("ZIP identification skips compressed document bodies and unrelated XML", () => {

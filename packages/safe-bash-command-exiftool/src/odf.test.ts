@@ -16,7 +16,7 @@ for (const [fileType, subtype] of [["ODS", "spreadsheet"], ["ODP", "presentation
     for (const extension of ["ODS", "ODP", "ODT", "ZIP", "BIN", "DOCX", "PPTX", "XLSX", "EPUB", ""]) {
       const resources = new Resources({ signal: new AbortController().signal, maxDecodedBytes: mimeType.length * 3 + "mimetype".length * 2 });
       const result = inspectContainerOrWebp(bytes, extension, resources);
-      assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["FileType", fileType], ["MIMEType", mimeType], ["ZipFileName", "mimetype"]], extension);
+      assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["ZipCompression", "0"], ["FileType", fileType], ["MIMEType", mimeType], ["ZipFileName", "mimetype"]], extension);
       assert.equal(resources.usage.decoded, mimeType.length * 3 + "mimetype".length * 2, "decode the MIME member and its name once and skip content.xml");
     }
   });

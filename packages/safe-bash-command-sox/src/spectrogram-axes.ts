@@ -16,7 +16,7 @@ function ticks(end: number, count: number) {
 }
 
 export function spectrogramAxes(
-  raster: Uint8Array, width: number, height: number, duration: number, sampleRate: number, maximum: number,
+  raster: Uint8Array, width: number, height: number, duration: number, sampleRate: number, maximum: number, quantisation: number,
   checkpoint: () => void
 ): void {
   const columns = width + 144, rows = height + 78;
@@ -82,7 +82,7 @@ export function spectrogramAxes(
   for (let y = 0; y < scaleHeight; y++) {
     // Keep the floating-point dB conversion used by the native color scale.
     const db = 120 * (y / (scaleHeight - 1) - 1);
-    const color = 4 + (db >= 0 ? 250 : Math.floor(1 + (1 + db / 120) * 249));
+    const color = 4 + (db >= 0 ? quantisation + 1 : Math.floor(1 + (1 + db / 120) * quantisation));
     for (let x = columns - 49; x < columns - 35; x++) pixel(x, base + y, color);
   }
   const scaleStep = 10 * Math.ceil(12 * 14 / (scaleHeight - 1));

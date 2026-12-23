@@ -21,7 +21,7 @@ export function spectrogram(
   let adjustment = 0;
   let maximum = 0;
   let slack = false;
-  let start = 0, permutation = 0;
+  let start = 0, permutation = 0, quantisation = 249;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
@@ -57,6 +57,10 @@ export function spectrogram(
       const value = numeric(args[++index], "spectrogram -Z");
       if (value < -100 || value > 100) throw new Error("Invalid spectrogram -Z");
       maximum = Math.trunc(value);
+    } else if (option === "-q") {
+      quantisation = numeric(args[++index], "spectrogram -q");
+      if (!Number.isInteger(quantisation) || quantisation < 0 || quantisation > 249)
+        throw new Error("Invalid spectrogram -q");
     } else if (option === "-X") {
       density = numeric(args[++index], "spectrogram -X");
       if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
@@ -79,9 +83,10 @@ export function spectrogram(
   if (!width) width = density === undefined ? 800 :
     Math.max(1, Math.min(200000, Math.round(density * span)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
+  const paletteBytes = (quantisation + 6) * 3;
   // Admit even the smallest annotated canvas before allocating transform storage.
   const minimumRasterBytes = (raw ? 2 : 146) * (height + (raw ? 0 : 78));
-  if (maxBytes < 69 + 255 * 3 + minimumRasterBytes + 5 * Math.ceil(minimumRasterBytes / 65535) + 6)
+  if (maxBytes < 69 + paletteBytes + minimumRasterBytes + 5 * Math.ceil(minimumRasterBytes / 65535) + 6)
     throw new Error("Output byte limit exceeded");
   const scratchSamples = size * 3 + height;
   check(pcm.channels[0]!.length + scratchSamples, 1);
@@ -107,7 +112,6 @@ export function spectrogram(
     const imageWidth = width + (raw ? 0 : 144), imageHeight = height + (raw ? 0 : 78);
     const rasterBytes = (imageWidth + 1) * imageHeight;
     const deflateBytes = rasterBytes + 5 * Math.ceil(rasterBytes / 65535) + 6;
-    const paletteBytes = 255 * 3;
     const length = 69 + paletteBytes + deflateBytes;
     check(pcm.channels[0]!.length + length + rasterBytes + scratchSamples, 1);
     if (length > maxBytes) throw new Error("Output byte limit exceeded");
@@ -156,11 +160,11 @@ export function spectrogram(
         // SoX retains dB values as float before selecting the default 120dB palette.
         const db = Math.fround(10 * Math.log10(power[bin]! / Math.max(1, count)) - maximum);
         raster[(height - 1 - bin + (raw ? 0 : 30)) * (imageWidth + 1) + column + 1 + (raw ? 0 : 58)] =
-          4 + (db < -120 ? 0 : db >= 0 ? 250 : Math.floor(1 + (1 + db / 120) * 249));
+          4 + (db < -120 ? 0 : db >= 0 ? quantisation + 1 : Math.floor(1 + (1 + db / 120) * quantisation));
       }
     }
     if (!raw) spectrogramAxes(raster, width, height, width * step * blockSteps / pcm.sampleRate,
-      pcm.sampleRate, maximum, () => { signal?.throwIfAborted(); charge(0); });
+      pcm.sampleRate, maximum, quantisation, () => { signal?.throwIfAborted(); charge(0); });
     signal?.throwIfAborted();
     const output = memory.allocate(length, () => new Uint8Array(length));
     bytes = output;
@@ -189,8 +193,8 @@ export function spectrogram(
     chunk("PLTE", paletteBytes, (start) => {
       output.set(light ? [221, 216, 208, 0, 0, 0, 63, 63, 63, 63, 63, 63]
         : [0, 0, 0, 255, 255, 255, 191, 191, 191, 127, 127, 127], start);
-      for (let i = 0; i <= 250; i++) {
-        const x = i / 250;
+      for (let i = 0; i <= quantisation + 1; i++) {
+        const x = i / (quantisation + 1);
         let red: number, green: number, blue: number;
         if (highColour) {
           // SoX's seven phases: black, magenta, blue, cyan, green, yellow, red, white.
@@ -205,7 +209,7 @@ export function spectrogram(
           blue = x < .60 ? .5 * Math.sin(x / .60 * Math.PI) : x < .78 ? 0 : (x - .78) / .22;
         }
         const colors = [red, green, blue];
-        const at = start + 12 + (light ? 250 - i : i) * 3;
+        const at = start + 12 + (light ? quantisation + 1 - i : i) * 3;
         output[at] = Math.round(255 * colors[permutation % 3]!);
         output[at + 1] = Math.round(255 * colors[(1 + permutation + permutation % 2) % 3]!);
         output[at + 2] = Math.round(255 * colors[(2 + permutation - permutation % 2) % 3]!);

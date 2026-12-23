@@ -152,6 +152,8 @@ Read the first 24-bit Alias PIX RLE frame with `magick PIX:input.pix[0] -depth 8
 
 MTV input (`image.mtv` or `mtv:image`) supports conversion and identification of RGB images, including concatenated frames. Metadata reads skip pixels; retained decoding bounds reads and checks storage limits and cancellation.
 
+TIM input (`image.tim` or `TIM:image`) reads direct-color RGB555 and 24-bit PlayStation rasters for conversion and identification. Indexed palettes, semi-transparency, TIM2, and TIM output are not supported.
+
 CUT input (`image.cut` or `CUT:image`) reads Dr. Halo grayscale rasters with literal and repeated pixels for conversion and identification. External `.PAL` files are not loaded.
 
 HRZ input (`image.hrz` or `hrz:image`) reads fixed 256×240 RGB rasters with six-bit channels for conversion and identification.

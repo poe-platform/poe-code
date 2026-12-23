@@ -37,8 +37,10 @@ async function convert(input: Uint8Array, format: string, route: "command" | "sy
 
 function normalizeNoteIds(node: XmlElement): XmlElement {
   // Generated endnote IDs use source offsets, which differ with style inheritance.
-  return {...node, attributes: node.attributes.map(attribute => node.localName === "note" && attribute.localName === "id"
-    ? {...attribute, value: "note"} : attribute), children: node.children.map(normalizeNoteIds)};
+  const content = node.content.map(child => child.kind === "element" ? normalizeNoteIds(child) : child);
+  return {...node, content, children: content.filter(child => child.kind === "element"),
+    attributes: node.attributes.map(attribute => node.localName === "note" && attribute.localName === "id"
+      ? {...attribute, value: "note"} : attribute)};
 }
 
 // Recorded WASM conversions admit all six cases. Compare direct and inherited

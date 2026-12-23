@@ -1,0 +1,42 @@
+[
+  {
+    "story": "header",
+    "rtfSHA256": "406e7effeb51e0a2590e5641366feeb2a4333dbfe50816a5e01890de055b205c",
+    "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+    "rereadPdfSHA256": "9dc6f238d44423dea5dd0a8ac7b8cfdff8e13205b1c94b6eaff239624fa8d76b",
+    "rereadLinks": [
+      [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ]
+    ]
+  },
+  {
+    "story": "footer",
+    "rtfSHA256": "c9068d7969acb70eecbbb5cb23a4941f1a251626192cdfc25265d855ebc8d8e4",
+    "field": "{\\field{\\*\\fldinst HYPERLINK \"https://example.org/guide?topic=one&lang=en#part\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+    "rereadPdfSHA256": "d78b85e541988cb7cafdee905bf69ec16dcbf5c145f63dcbf227ca8865e5630a",
+    "rereadLinks": [
+      [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ],
+      [
+        {
+          "uri": "https://example.org/guide?topic=one&lang=en#part",
+          "text": "Open guide"
+        }
+      ]
+    ]
+  }
+]

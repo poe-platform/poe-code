@@ -555,9 +555,25 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   for (const kind of ["header", "footer"] as const) if (stories?.[`${kind}Present`]) {
     await append(`\\${kind === "header" ? "headery" : "footery"}${Math.round(stories.margins[kind] * 20)}{\\${kind} \\pard\\plain `);
     const parts = stories[kind];
+    // Keep one field across style changes, ending it before adjacent plain text.
+    let storyHref: SofficeSnapshot | undefined;
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index]!;
       await yieldTurn(signal);
+      const href = "text" in part || "field" in part ? part.storyHref : undefined;
+      if (href?.position !== storyHref?.position || href?.size !== storyHref?.size) {
+        if (storyHref) await append("}}");
+        storyHref = href;
+        if (storyHref) {
+          await append('{\\field{\\*\\fldinst HYPERLINK "');
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          for (let offset = 0; offset < storyHref.size; offset += 16384) {
+            await yieldTurn(signal);
+            await append(escape(decoder.decode(await storage.read(storyHref.position + offset, Math.min(16384, storyHref.size - offset)), {stream: true}), true));
+          }
+          await append(escape(decoder.decode(), true) + '"}{\\fldrslt ');
+        }
+      }
       if ("text" in part && (part.section || part.sectionPages)) {
         const field = (part.section ?? part.sectionPages)!;
         await append(field.end ? "}}" : `{\\field{\\*\\fldinst ${escape(field.instruction)}}{\\fldrslt `);
@@ -623,6 +639,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append("text" in part && (part.bookmarkReference || part.styleReference || part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined) ? "}}}" : "}");
       }
     }
+    if (storyHref) await append("}}");
     await append("}\n");
   }
   if (!snapshot.count) await append("\\pard\\plain\\par\n");

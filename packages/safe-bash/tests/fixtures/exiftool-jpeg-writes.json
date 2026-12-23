@@ -71,6 +71,20 @@
         "DateTimeOriginal": "2024:02:01 01:00:00",
         "Artist": "Keeper"
       }
+    },
+    {
+      "args": [
+        "-DateTimeOriginal-=0:0:0.5",
+        "image.jpg"
+      ],
+      "tags": {
+        "ISO": 100,
+        "ExposureTime": 0.008,
+        "FNumber": 2.8,
+        "FocalLength": 50,
+        "DateTimeOriginal": "2024:01:31 23:29:59",
+        "Artist": "Keeper"
+      }
     }
   ]
 }

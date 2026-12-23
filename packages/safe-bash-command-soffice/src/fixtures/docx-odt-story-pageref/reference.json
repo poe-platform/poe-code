@@ -1,0 +1,65 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "name": "header-pageref-simple-target-later",
+      "story": "header",
+      "inputSHA256": "7d010473b479541ec252b11203537fb5219830ecf85b63cefdc40f98d37329d5",
+      "odtSHA256": "cbb441e3d160e77b67fea2f6946fc0d36b79b18d7cd8e2574750cc37729a5522",
+      "fields": [
+        {
+          "target": "Topic",
+          "format": "page"
+        }
+      ],
+      "storyText": "Reference: 8 End.",
+      "txt": "Body page 1.\nBefore target Target phrase after target.\n",
+      "sourceCache": "77"
+    },
+    {
+      "name": "header-pageref-complex-target-later",
+      "story": "header",
+      "inputSHA256": "16022a3cbfb6777f3b05235cbec69f2aaf6215a68d8f00269208a51cc795cb1c",
+      "odtSHA256": "a66e52bd43eac585ae60561a9bc215d1cc9769ca4995b1e8c8224df1ff8bbbaa",
+      "fields": [
+        {
+          "target": "Topic",
+          "format": "page"
+        }
+      ],
+      "storyText": "Reference: 8 End.",
+      "txt": "Body page 1.\nBefore target Target phrase after target.\n",
+      "sourceCache": "77"
+    },
+    {
+      "name": "footer-pageref-simple-target-later",
+      "story": "footer",
+      "inputSHA256": "1e5de4735c1277fbe809f83cd6fa6d9464edecfb8cd66ae2a0331787d6e38bc7",
+      "odtSHA256": "c6db09ded258c55e48e49defc3f5551adffbb0799f28a374edbc0996ff24b4de",
+      "fields": [
+        {
+          "target": "Topic",
+          "format": "page"
+        }
+      ],
+      "storyText": "Reference: 8 End.",
+      "txt": "Body page 1.\nBefore target Target phrase after target.\n",
+      "sourceCache": "77"
+    },
+    {
+      "name": "footer-pageref-complex-target-later",
+      "story": "footer",
+      "inputSHA256": "82b0fdf159b139d1181f94380b4e86718ffa4ab8e753414b2b22b5cbff7463cd",
+      "odtSHA256": "6bb0d2bca3fbb18f7e5b4877dcca52cf9f23dc6f4515ca20872f4b6377327c82",
+      "fields": [
+        {
+          "target": "Topic",
+          "format": "page"
+        }
+      ],
+      "storyText": "Reference: 8 End.",
+      "txt": "Body page 1.\nBefore target Target phrase after target.\n",
+      "sourceCache": "77"
+    }
+  ]
+}

@@ -151,6 +151,7 @@ export function compandAudio(
   signal?.throwIfAborted();
   charge(0);
   releaseState();
+  memory.free([envelopes, gains]);
   return { ...pcm, channels: output };
 }
 

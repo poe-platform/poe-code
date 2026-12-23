@@ -16,6 +16,7 @@ import { tempoAudio } from "./tempo.js";
 import { phaserAudio } from "./phaser.js";
 import { reverbAudio } from "./reverb.js";
 import { compandAudio, silenceAudio } from "./dynamics.js";
+import { mcompandAudio } from "./mcompand.js";
 import { rateAudio, rateOptions } from "./rate.js";
 import { effects, numeric, seconds } from "./parameters.js";
 import { earwaxAudio } from "./earwax.js";
@@ -401,21 +402,8 @@ export function processAudio(
         pcm = reverbAudio(pcm, effectArgs(), check, charge, options.signal, memory);
       } else if (effect === "compand" || effect === "mcompand") {
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
-        let parameters = effectArgs();
-        if (effect === "mcompand") {
-          if (parameters.length !== 1)
-            throw new Error("mcompand supports one quoted band without crossover");
-          const band = parameters[0]!;
-          // Bound the quoted parameter storage and parsing before splitting it.
-          charge(band.length);
-          check(2 * frames() * pcm.channels.length + band.length, 1);
-          parameters = band.trim().split(/[ \t]+/);
-          if (parameters.length < 2 || parameters.length > 5)
-            throw new Error("Expected mcompand times, transfer points, and optional gain/volume");
-          if (parameters[4] !== undefined && numeric(parameters[4], "mcompand delay") !== 0)
-            throw new Error("mcompand lookahead delay is unsupported");
-        }
-        pcm = compandAudio(pcm, parameters, check, charge, options.signal, memory);
+        pcm = (effect === "mcompand" ? mcompandAudio : compandAudio)(
+          pcm, effectArgs(), check, charge, options.signal, memory);
       } else if (effect === "vad") {
         checkWavOutput(0, pcm.channels.length, 0);
         pcm = vadAudio(pcm, effectArgs(), bound, charge, options.signal);

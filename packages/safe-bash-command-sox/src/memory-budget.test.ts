@@ -60,7 +60,8 @@ function ledger(maximum = Infinity, denyAt = -1) {
   };
 }
 
-it.each([[], ["repeat", "1"], ["pad", "1s", "1s"], ["gain", "-l", "6"], ["vol", "2", "power"], ["vol", "-3dB"], ["stat"]])(
+it.each([[], ["repeat", "1"], ["pad", "1s", "1s"], ["gain", "-l", "6"], ["vol", "2", "power"], ["vol", "-3dB"], ["stat"],
+  ["mcompand", "0,0 -60,-60,0,0 -6", "1", "0,0 -60,-60,0,0"]])(
   "unwinds a denial at every allocation boundary without changing output: %j", async (...effects) => {
     const { context } = await fixture();
     const args = ["in.wav", "out.wav", "reverse", ...effects];

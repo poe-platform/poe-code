@@ -88,7 +88,7 @@ it("accepts the exact output byte boundary and a following effect", async () => 
   expect(decodePcm(result.bytes).channels).toEqual([Float64Array.of(.25, -.125)]);
 });
 it.each([
-  [], [band, "1000", band], ["0,0"], [band + " 0 .1"],
+  [], [band, "1000"], ["0,0"], [band + " 0 .1"],
   [band + " 0 0 extra"]
 ])("rejects unsupported bands or malformed parameters: %j", async (...args) => {
   const result = await run(["trim", "0", "4s", "mcompand", ...args]);

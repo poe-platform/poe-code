@@ -1,0 +1,243 @@
+{
+  "oracle": "Direct Matbee @matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "archiveSHA256": "26b89e1b8c07c9fc5f36305ce3baaf82d7e64cd41abede53a215e087706483fa",
+  "roundtrip": "Recorded Arabic ODT reread: 7/8/9, then 10 after appending a page. Reference RTF exports PAGE \\\\* ARABIC but rereads as i/ii/iii, then iv: it loses start=7 and treats uppercase ARABIC as inherited. This oracle limitation does not imply decimal RTF reread support.",
+  "cases": [
+    {
+      "file": "header-page-Arabic-simple.docx",
+      "sha256": "2ccf98323c8eaebf790879c829942ad93afd3ae6679fe41a89061a1a131c595c",
+      "format": "Arabic",
+      "pages": [
+        [
+          "Header field: 7",
+          "Body page 1"
+        ],
+        [
+          "Header field: 8",
+          "Body page 2"
+        ],
+        [
+          "Header field: 9",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}num-format": "1",
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "9"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE \\\\* ARABIC }{\\fldrslt 9}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard"
+    },
+    {
+      "file": "header-page-ARABIC-simple.docx",
+      "sha256": "1d354fe2952c6120571fe3b520decf38b92da5d074f6399ec65cc620117ea192",
+      "format": "ARABIC",
+      "pages": [
+        [
+          "Header field: vii",
+          "Body page 1"
+        ],
+        [
+          "Header field: viii",
+          "Body page 2"
+        ],
+        [
+          "Header field: ix",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "ix"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE }{\\fldrslt ix}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard\\plain \\s0"
+    },
+    {
+      "file": "header-page-arabic-simple.docx",
+      "sha256": "45aa729d5fd75c2fe087356ed4ae330653f46b36d50db09e1891f00f0e278089",
+      "format": "arabic",
+      "pages": [
+        [
+          "Header field: vii",
+          "Body page 1"
+        ],
+        [
+          "Header field: viii",
+          "Body page 2"
+        ],
+        [
+          "Header field: ix",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "ix"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE }{\\fldrslt ix}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard\\plain \\s0"
+    },
+    {
+      "file": "footer-page-Arabic-simple.docx",
+      "sha256": "a9146b2bff05d803c936c99a533b1891b6d42ebcc8a1191459cecd9c646baeb8",
+      "format": "Arabic",
+      "pages": [
+        [
+          "Footer field: 7",
+          "Body page 1"
+        ],
+        [
+          "Footer field: 8",
+          "Body page 2"
+        ],
+        [
+          "Footer field: 9",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}num-format": "1",
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "9"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE \\\\* ARABIC }{\\fldrslt 9}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard"
+    },
+    {
+      "file": "footer-page-ARABIC-simple.docx",
+      "sha256": "07f7f18741044708dff0d7166440958c267561cfb61ad6f3dd715c2874a3a554",
+      "format": "ARABIC",
+      "pages": [
+        [
+          "Footer field: vii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: viii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: ix",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "ix"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE }{\\fldrslt ix}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard\\plain \\s0"
+    },
+    {
+      "file": "footer-page-arabic-simple.docx",
+      "sha256": "ccc4abf09bad462894afd54654c79efc5ae2870ea89769e422f8fb1987331814",
+      "format": "arabic",
+      "pages": [
+        [
+          "Footer field: vii",
+          "Body page 1"
+        ],
+        [
+          "Footer field: viii",
+          "Body page 2"
+        ],
+        [
+          "Footer field: ix",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "ix"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE }{\\fldrslt ix}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard\\plain \\s0"
+    },
+    {
+      "file": "header-page-Arabic-complex.docx",
+      "sha256": "cd0ec02f47af003c633d431e01bdec904c04fbe47570ea49e88eda97bfc78d83",
+      "format": "Arabic",
+      "pages": [
+        [
+          "Header field: 7",
+          "Body page 1"
+        ],
+        [
+          "Header field: 8",
+          "Body page 2"
+        ],
+        [
+          "Header field: 9",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}num-format": "1",
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "9"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE \\\\* ARABIC }{\\fldrslt 9}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard"
+    },
+    {
+      "file": "footer-page-Arabic-complex.docx",
+      "sha256": "2108d952d1ed279a2f1a85516a80cb56873756b3c35f6eb911c5af3bd2385fb6",
+      "format": "Arabic",
+      "pages": [
+        [
+          "Footer field: 7",
+          "Body page 1"
+        ],
+        [
+          "Footer field: 8",
+          "Body page 2"
+        ],
+        [
+          "Footer field: 9",
+          "Body page 3"
+        ]
+      ],
+      "odtFields": [
+        {
+          "tag": "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}page-number",
+          "attributes": {
+            "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}num-format": "1",
+            "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}select-page": "current"
+          },
+          "cache": "9"
+        }
+      ],
+      "rtfExcerpt": "fldinst  PAGE \\\\* ARABIC }{\\fldrslt 9}}}\n\\par }\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\\htmautsp\n{\\*\\ftnsep\\chftnsep}\\pgnlcrm\\pard"
+    }
+  ]
+}

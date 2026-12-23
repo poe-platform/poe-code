@@ -1693,14 +1693,21 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup("<w:tab/></w:r>");
         collapseSpace = false; wordStart = true;
       } else if (token.kind === "start-name" && await name(token) === "text:line-break") {
+        const numeric = await runs?.positions.get(BigInt(token.range.start)) ?? 0n;
+        const size = Number((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) >> 23n) || (numeric || ordinaryParagraph ? 24 : 0);
+        const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
         await markup("<w:r>");
         // A break's family affects blank-line height independently of its size.
         const familySize = Number(await runs?.families.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
+        if (familySize || halfPoints) await markup("<w:rPr>");
         if (familySize) {
           const family = await escaped({position: Number(await runs!.families.get(BigInt(token.range.start * 2))), size: familySize}, true);
-          await markup('<w:rPr><w:rFonts w:ascii="'); await add(family);
-          await markup('" w:hAnsi="'); await add(family); await markup('"/></w:rPr>');
+          await markup('<w:rFonts w:ascii="'); await add(family);
+          await markup('" w:hAnsi="'); await add(family); await markup('"/>');
         }
+        // Keep the break's size separate from paragraph-mark defaults.
+        if (halfPoints) await markup(`<w:sz w:val="${halfPoints}"/>`);
+        if (familySize || halfPoints) await markup("</w:rPr>");
         await markup("<w:br/></w:r>");
         collapseSpace = false; wordStart = true;
       } else if (token.kind === "text" || token.kind === "start-name" && await name(token) === "text:s") {

@@ -1,0 +1,898 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "file": "odt-break-font-size-middle-12.odt",
+      "sha256": "6a469c288de93a2040917302d50c1e0a33b7fde98a539d8c4311ba9999991328",
+      "place": "middle",
+      "breakSize": 12,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            77.5999755859375
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-middle-24.odt",
+      "sha256": "8e33b2a91f16aae9ab1b5b31082121ed8090e1522fcf1a083b2d18691c8c04e0",
+      "place": "middle",
+      "breakSize": 24,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            77.5999755859375
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-middle-36.odt",
+      "sha256": "8748c7a157b109d4b4914ac1f7711d6e9e1292e7584b1806e35e06449a492715",
+      "place": "middle",
+      "breakSize": 36,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            77.5999755859375
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-leading-12.odt",
+      "sha256": "7c248a6e8c08dbe838fc24fc64cf67394a7e08d83499283884a4d04ea76b10e6",
+      "place": "leading",
+      "breakSize": 12,
+      "paragraphs": [
+        [
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            77.5999755859375
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-leading-24.odt",
+      "sha256": "b404661a6b5b8c39b1214176f3cdba8f92a4531000cc4cb0bf0ddbead98d110e",
+      "place": "leading",
+      "breakSize": 24,
+      "paragraphs": [
+        [
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            145.5999755859375
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-leading-36.odt",
+      "sha256": "c908f19604da5dfabb44240e34f73997cc25f0e684c505687db4ef057d2df321",
+      "place": "leading",
+      "breakSize": 36,
+      "paragraphs": [
+        [
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            172.79998779296875
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-consecutive-12.odt",
+      "sha256": "adef1a55c52423fa1e852d9395b6a1433afa8925d3ad21ab5e35604b5b63836a",
+      "place": "consecutive",
+      "breakSize": 12,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            145.5999755859375
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-consecutive-24.odt",
+      "sha256": "989029176b0990f65713c03debb27e15605481f5d176efe6cd4389f3c99b1851",
+      "place": "consecutive",
+      "breakSize": 24,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            132.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            172.79998779296875
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-consecutive-36.odt",
+      "sha256": "e2d0eada0d3c8816ffeae26c99e432a786c50d4903932212a8e884e7c1e01a8a",
+      "place": "consecutive",
+      "breakSize": 36,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          },
+          {
+            "text": "B",
+            "size": 12
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            118.4000244140625
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            132.0
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            145.5999755859375
+          ]
+        },
+        {
+          "text": "B",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            200.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-trailing-12.odt",
+      "sha256": "db3c676a8d78b4df04088c993f5d81cfc63b896ef204a5354f0c6355fa91b961",
+      "place": "trailing",
+      "breakSize": 12,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 12.0
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-trailing-24.odt",
+      "sha256": "c3f572f5509d9dd9482b4deebdeae2da70206ef84c744d19bd83608f5dc21e9f",
+      "place": "trailing",
+      "breakSize": 24,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 24.0
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-break-font-size-trailing-36.odt",
+      "sha256": "f203da547b5d8950fa4e2a880c0c6e4a7f2c43a3be97c2a068d6212c3d1a8dec",
+      "place": "trailing",
+      "breakSize": 36,
+      "paragraphs": [
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          }
+        ],
+        [
+          {
+            "text": "Reset",
+            "size": 12
+          }
+        ],
+        [
+          {
+            "text": "A",
+            "size": 12
+          },
+          {
+            "text": "\n",
+            "size": 36.0
+          }
+        ]
+      ],
+      "spans": [
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            64.0
+          ]
+        },
+        {
+          "text": "Reset",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            91.20001220703125
+          ]
+        },
+        {
+          "text": "A",
+          "size": 12.0,
+          "origin": [
+            54.099998474121094,
+            104.79998779296875
+          ]
+        }
+      ]
+    }
+  ]
+}

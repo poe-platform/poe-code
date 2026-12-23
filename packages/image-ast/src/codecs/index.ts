@@ -1,4 +1,5 @@
 import { isSf3Bytes, readSf3Metadata, decodeSf3Image } from "./sf3-input.js";
+import { readCutHeader, decodeCutImage } from "./cut-input.js";
 import { isMatBytes, readMatEntry, decodeMatImage } from "./mat-input.js";
 import { readMtvEntry, decodeMtvImage } from "./mtv-input.js";
 import { readRgfHeader, decodeRgfImage } from "./rgf-input.js";
@@ -286,6 +287,7 @@ export function readImageMetadata(
     case "rgf": meta = readRgfHeader(bytes); break;
     case "mat": meta = readMatEntry(bytes, options).metadata; break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
+    case "cut": meta = readCutHeader(bytes, bytes.length, options); break;
     case "hrz": meta = readHrzMetadata(bytes.length, options); break;
     case "mtv": meta = readMtvEntry(bytes, options).metadata; break;
     case "aai": meta = readAaiEntry(bytes, options).metadata; break;
@@ -559,6 +561,7 @@ export function decodeImage(
     case "rgf": decoded = decodeRgfImage(bytes, options); break;
     case "mat": decoded = decodeMatImage(bytes, options); break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
+    case "cut": decoded = decodeCutImage(bytes, options); break;
     case "hrz": decoded = decodeHrzImage(bytes, options); break;
     case "mtv": decoded = decodeMtvImage(bytes, options); break;
     case "aai": decoded = decodeAaiImage(bytes, options); break;

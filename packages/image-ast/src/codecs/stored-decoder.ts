@@ -1,4 +1,5 @@
 import { isSf3Bytes, decodeSf3ToStorage } from "./sf3-input.js";
+import { decodeCutToStorage } from "./cut-input.js";
 import { isMatBytes, decodeMatToStorage } from "./mat-input.js";
 import { decodeMtvToStorage } from "./mtv-input.js";
 import { decodeRgfToStorage } from "./rgf-input.js";
@@ -67,6 +68,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(options?.format === "rgf")return decodeRgfToStorage;
  if(options?.format === "mat")return decodeMatToStorage;
  if(options?.format === "avs")return decodeAvsToStorage;
+ if(options?.format === "cut")return decodeCutToStorage;
  if(options?.format === "hrz")return decodeHrzToStorage;
  if(options?.format === "mtv")return decodeMtvToStorage;
  if(options?.format === "aai")return decodeAaiToStorage;

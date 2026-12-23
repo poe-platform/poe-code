@@ -1,0 +1,203 @@
+{
+  "source": "ExifTool 13.59 recorded reference",
+  "files": {
+    "input.jpg": "ffd8ffe800225350494646000102010300000000000800000008030805010000004800000090ffe000104a46494600010200000100010000ffe1010e4578696600004d4d002a000000080006011a00050000000100000056011b0005000000010000005e012800030000000100010000013b00020000000d0000006602130003000000010001000087690004000000010000007400000000000000010000000100000001000000014120262042203c426c75653e00000008829a000500000001000000da829d000500000001000000e28827000300000001006400009000000700000004303233329003000200000014000000ea910100070000000401020300920a000500000001000000fea001000300000001ffff000000000000000000010000007d0000000e00000005323032343a30313a33312032333a33303a3030000000003200000001fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+  },
+  "cases": [
+    {
+      "name": "spiff-ResolutionUnit",
+      "args": [
+        "-j",
+        "-G1",
+        "-a",
+        "-ResolutionUnit",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"SPIFF:ResolutionUnit\": \"inches\",\n  \"JFIF:ResolutionUnit\": \"None\",\n  \"IFD0:ResolutionUnit\": \"None\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-ResolutionUnitN",
+      "args": [
+        "-j",
+        "-G1",
+        "-a",
+        "-n",
+        "-ResolutionUnit",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"SPIFF:ResolutionUnit\": 1,\n  \"JFIF:ResolutionUnit\": 0,\n  \"IFD0:ResolutionUnit\": 1\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-XResolution",
+      "args": [
+        "-j",
+        "-G1",
+        "-a",
+        "-XResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"SPIFF:XResolution\": 144,\n  \"JFIF:XResolution\": 1,\n  \"IFD0:XResolution\": 1\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-XResolutionN",
+      "args": [
+        "-j",
+        "-G1",
+        "-a",
+        "-n",
+        "-XResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"SPIFF:XResolution\": 144,\n  \"JFIF:XResolution\": 1,\n  \"IFD0:XResolution\": 1\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-YResolution",
+      "args": [
+        "-j",
+        "-G1",
+        "-a",
+        "-YResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"SPIFF:YResolution\": 72,\n  \"JFIF:YResolution\": 1,\n  \"IFD0:YResolution\": 1\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-YResolutionN",
+      "args": [
+        "-j",
+        "-G1",
+        "-a",
+        "-n",
+        "-YResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"SPIFF:YResolution\": 72,\n  \"JFIF:YResolution\": 1,\n  \"IFD0:YResolution\": 1\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-ResolutionUnit-json",
+      "args": [
+        "-j",
+        "-ResolutionUnit",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"ResolutionUnit\": \"inches\"\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-ResolutionUnit-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-ResolutionUnit",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[SPIFF]         ResolutionUnit                  : inches\n[JFIF]          ResolutionUnit                  : None\n[IFD0]          ResolutionUnit                  : None\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-ResolutionUnit-raw",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-n",
+        "-ResolutionUnit",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[SPIFF]         ResolutionUnit                  : 1\n[JFIF]          ResolutionUnit                  : 0\n[IFD0]          ResolutionUnit                  : 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-XResolution-json",
+      "args": [
+        "-j",
+        "-XResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"XResolution\": 144\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-XResolution-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-XResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[SPIFF]         XResolution                     : 144\n[JFIF]          XResolution                     : 1\n[IFD0]          XResolution                     : 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-XResolution-raw",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-n",
+        "-XResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[SPIFF]         XResolution                     : 144\n[JFIF]          XResolution                     : 1\n[IFD0]          XResolution                     : 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-YResolution-json",
+      "args": [
+        "-j",
+        "-YResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[{\n  \"SourceFile\": \"input.jpg\",\n  \"YResolution\": 72\n}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-YResolution-text",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-YResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[SPIFF]         YResolution                     : 72\n[JFIF]          YResolution                     : 1\n[IFD0]          YResolution                     : 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "spiff-YResolution-raw",
+      "args": [
+        "-s",
+        "-a",
+        "-G1",
+        "-n",
+        "-YResolution",
+        "input.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[SPIFF]         YResolution                     : 72\n[JFIF]          YResolution                     : 1\n[IFD0]          YResolution                     : 1\n",
+      "stderr": ""
+    }
+  ]
+}

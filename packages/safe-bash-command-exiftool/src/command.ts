@@ -77,10 +77,12 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
       if (group) group.push(tag); else groups.set(key, [tag]);
     }
     for (const instances of groups.values()) {
+      const spiffResolution = instances.find(tag => tag.group === "SPIFF" && (tag.name === "ResolutionUnit" || tag.name === "XResolution" || tag.name === "YResolution"));
       if (duplicates || name.includes(":")) {
-        // Photoshop resolution takes precedence, followed by the original duplicates.
+        // Preferred resolution precedes the original duplicates.
+        if (spiffResolution) values.push(spiffResolution);
         for (const tag of instances) if (tag.group === "Photoshop") values.push(tag);
-        for (const tag of instances) if (tag.group !== "Photoshop") values.push(tag);
+        for (const tag of instances) if (tag.group !== "Photoshop" && tag !== spiffResolution) values.push(tag);
         continue;
       }
       let chosen = instances[instances.length - 1]!;
@@ -91,7 +93,7 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
         chosen = instances.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
       }
       if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0") chosen = instances.find(tag => tag.group === "IFD0") ?? chosen;
-      values.push(chosen);
+      values.push(spiffResolution ?? chosen);
     }
     if (valueConvTags.includes(index)) {
       resources.admit("retained", (values.length - first) * 512);

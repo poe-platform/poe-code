@@ -175,6 +175,14 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       add("Compression", String(p[22]), "SPIFF", offset + 22, {
         printValue: spiffCompressions[p[22]!] ?? `Unknown (${p[22]})`,
       });
+      // Two uint32 values, one byte, and its possible unknown-unit label.
+      resources.admit("decoded", 72);
+      resources.admit("retained", 72);
+      add("ResolutionUnit", String(p[23]), "SPIFF", offset + 23, {
+        printValue: ["None", "inches", "cm"][p[23]!] ?? `Unknown (${p[23]})`,
+      });
+      add("YResolution", String(view.getUint32(24)), "SPIFF", offset + 24);
+      add("XResolution", String(view.getUint32(28)), "SPIFF", offset + 28);
     }
     if (encodingProcess !== undefined) {
       if (part.payload.length < 6) throw new Error("Truncated JPEG frame");

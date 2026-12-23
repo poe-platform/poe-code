@@ -9972,7 +9972,7 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "autothreshold") {
                 return { exitCode: 0, stdout: "Kapur\nOTSU\nTriangle\n", stderr: "" };
             }
-            if (listType === "virtual-pixel") {
+            if (listType === "virtualpixel" || listType === "virtual-pixel") {
                 return {
                     exitCode: 0,
                     stdout: [

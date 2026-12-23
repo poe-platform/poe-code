@@ -7,8 +7,7 @@ import { docxCircleFont } from "./docx-circle-font.js";
 import {docxMathRise, docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
-import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
-import {docxFitSpacing, docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
+import {docxFitSpacing, sameDocxRunProperties} from "./docx-run-size.js";
 import {docxFontHeight, docxParagraphAscent, docxScript, rtfSuperscript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
@@ -262,9 +261,6 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       || char >= "A" && char <= "Z" || char >= "a" && char <= "z");
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedWidth?: boolean; rubyFitWidth?: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>; checkbox?: {checked: boolean; size: number; style: T}}[] = [];
-    const preserveRtfTracking = shapeLigatures && styles.some(style => style.rtfNoLigatures);
-    let plainStyle: T | undefined, plainPaint: ReturnType<typeof docxTrackedGlyphs> | undefined;
-    let plainWidth = 0, plainPrevious = "";
     let colorStyle: T | undefined, colorOffset = 0;
     for (let start = first; start < end;) {
       signal.throwIfAborted();
@@ -575,26 +571,6 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
           for (const glyph of glyphs) glyph.x += colorOffset;
           colorOffset += colorPaint + Math.round((x - colorOrigin) * 20) / 20 - x;
         }
-      }
-      // Optional-cluster admission must not reset the old plain RTF painter's
-      // cumulative grid at a tracking-only boundary. Feed source characters to
-      // its bounded cursor, but consume offsets only for suppressed portions.
-      if (preserveRtfTracking && style?.rtfNoLigatures !== undefined) {
-        if (!plainPaint || plainStyle?.uri !== style.uri || !sameDocxRunProperties(plainStyle && {...plainStyle, rtfNoLigatures: style.rtfNoLigatures}, style)) {
-          plainPaint = docxTrackedGlyphs(size, style.bold ?? heading, !!style.italic, style.fontFamily, 0);
-          plainWidth = 0; plainPrevious = "";
-        }
-        let origin = 0, index = 0;
-        for (const char of value) {
-          const kern = style.autoKerning ? fontPairKerning(engine, plainPrevious, char) * size : 0;
-          plainWidth += kern;
-          const painted = plainWidth + plainPaint(char, kern);
-          if (!index) origin = painted;
-          if (style.rtfNoLigatures) glyphs[index]!.x = painted - origin;
-          plainWidth += docxRunWidth(char, size, style.bold ?? heading, !!style.italic, style.fontFamily, false, 0, true);
-          plainPrevious = char; index++;
-        }
-        plainStyle = style;
       }
       // Completed Arabic/Latin portions each round to twips before the next
       // bidi transition. Rounding their sum instead accumulates a twip per

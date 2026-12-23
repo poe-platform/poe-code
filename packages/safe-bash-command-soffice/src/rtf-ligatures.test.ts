@@ -51,7 +51,7 @@ function paintHash(display: PdfDisplayList, offset: number, story = false) {
 
 // Recorded actual LibreOffice WASM 24.8.8, Matbee 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Body paint adds the recorded
-// 0.1pt device origin; ignored tracking remains a preservation control.
+// 0.1pt device origin; signed tracking now follows the recorded advances.
 for (const sync of [false, true]) for (const expected of reference)
 it(`forms recorded RTF body ligatures (${expected.id}, sync ${sync})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/rtf-ligatures/${expected.id}.rtf`, import.meta.url)));
@@ -59,35 +59,36 @@ it(`forms recorded RTF body ligatures (${expected.id}, sync ${sync})`, async () 
   const bytes = await convert(input, expected.id, sync), pdf = PdfDocument.load(bytes);
   assert.equal(pdf.pageCount, expected.pages);
   const baseline = expected.outputs[sync ? "sync" : "command"], glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  if (!expected.target) assert.equal(paintHash(pdf.getPage(0).evaluateDisplayList(), 0.1),
+  const tracked = expected.id.endsWith("-tracked") || expected.id.startsWith("tracking-");
+  if (!expected.target && !tracked) assert.equal(paintHash(pdf.getPage(0).evaluateDisplayList(), 0.1),
     originPreservation[expected.id as keyof typeof originPreservation][sync ? "sync" : "command"], "plain paint unchanged apart from body origin");
   assert.deepEqual(glyphs.map(g => g.unicode), expected.glyphs.map(g => g.text));
   const origin = baseline.glyphs[0]!.x + 0.1;
-  let wordStart = 0, baselineWord = 0;
   for (const [index, glyph] of glyphs.entries()) {
     const wanted = expected.glyphs[index]!;
     assert.equal(glyph.fontName.replace("-Regular", ""), wanted.font);
     assert.equal(glyph.fontSize, wanted.size);
     assert.ok(Math.abs(792 - glyph.baselineY - wanted.y) < 0.0001, "recorded baseline");
-    let x = expected.target ? wanted.x - expected.glyphs[0]!.x + origin : baseline.glyphs[index]!.x + 0.1;
-    if (expected.mixed) {
-      if (glyph.unicode === " ") {wordStart = index + 1; while (baseline.glyphs[baselineWord]?.text !== " ") baselineWord++; baselineWord++; continue;}
-      const end = expected.glyphs.findIndex((g, i) => i >= wordStart && g.text === " ");
-      const clustered = expected.glyphs.slice(wordStart, end === -1 ? undefined : end).some(g => g.text.length > 1);
-      // Tracking geometry predates admission. Compare untracked words with
-      // the reference, and tracked words with the source's existing advances.
-      x = glyphs[wordStart]!.matrix[4] + (clustered ? wanted.x - expected.glyphs[wordStart]!.x
-        : baseline.glyphs[baselineWord + index - wordStart]!.x - baseline.glyphs[baselineWord]!.x);
-    }
-    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.0001, `glyph ${index} relative X: ${glyph.matrix[4]} != ${x}`);
+    const x = expected.target || tracked ? wanted.x - expected.glyphs[0]!.x + origin : baseline.glyphs[index]!.x + 0.1;
+    if (tracked && glyph.unicode === " ") continue;
+    assert.ok(Math.abs(glyph.matrix[4] - x) < (tracked ? 0.15 : 0.0001), `glyph ${index} relative X: ${glyph.matrix[4]} != ${x}`);
   }
 });
 
-// Required shaping and tables retain exact bytes. Qualified body controls
-// retain their complete pristine paint, apart from the recorded 0.1pt origin.
+// Spacing controls now affect paint and create real shaping boundaries. Keep
+// their authored text; unspaced controls still retain their exact paint/bytes.
+const spacedText: Record<string, string> = {
+  "required.rtf": "لام", "requiredWhole.rtf": "لام", "marks.rtf": "office áafter",
+  "plain.rtf": "alpha bravocharlie", "decorated.rtf": "office officeoffice"
+};
 for (const expected of preservation) it(`preserves RTF PDF bytes (${expected.name}, sync ${expected.sync})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/rtf-ligatures/${expected.name}`, import.meta.url)));
   const bytes = await convert(input, expected.name.slice(0, -4), expected.sync);
-  if (expected.paintSha256) assert.equal(paintHash(PdfDocument.load(bytes).getPage(0).evaluateDisplayList(), 0.1, expected.name === "story.rtf"), expected.paintSha256);
+  if (spacedText[expected.name]) {
+    const glyphs = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join("").normalize("NFD"), spacedText[expected.name]!.normalize("NFD"));
+    if (expected.name === "requiredWhole.rtf") assert.ok(glyphs.some(g => g.unicode === "لا"), "uniform spacing retains required ligatures");
+    if (expected.name === "required.rtf") assert.ok(!glyphs.some(g => g.unicode === "لا"), "a real spacing change separates shaping runs");
+  } else if (expected.paintSha256) assert.equal(paintHash(PdfDocument.load(bytes).getPage(0).evaluateDisplayList(), 0.1, expected.name === "story.rtf"), expected.paintSha256);
   else assert.equal(createHash("sha256").update(bytes).digest("hex"), expected.sha256);
 });

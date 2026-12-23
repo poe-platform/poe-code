@@ -50,7 +50,7 @@ import { RetainedRtfText } from "./retained-rtf.js";
 import { rtfPictureFrame } from "./rtf-picture-frame.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { useTaggedPdf } from "./pdf-tags.js";
-import { retainPdfImage } from "./retained-pdf-image.js";
+import { retainPdfImage, retainPdfImageShadow } from "./retained-pdf-image.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedImage, RetainedTextBlocks, RetainedTextSnapshot } from "./retained-blocks.js";
@@ -5187,9 +5187,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               image = retained; storyImages.set(key, image);
             }
             const placement = {
-              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.y ?? 0) + (run.flipVertical ? run.height : 0),
+              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.y ?? 0) + (run.flipVertical ? run.height : 0) + (run.shadow ? 0.05 : 0),
               width: run.flipHorizontal ? -run.width : run.width, height: run.flipVertical ? -run.height : run.height, ...(run.rotation ? {rotation: run.rotation} : {})
             };
+            if (run.shadow?.opacity && (run.shadow.x || run.shadow.y)) {
+              const key = `${image.position}:shadow:${run.shadow.color}:${run.shadow.opacity}`;
+              let shadow = storyImages.get(key);
+              if (!shadow) {
+                shadow = await retainPdfImageShadow(storage, image, run.shadow.color, run.shadow.opacity, signal);
+                storyImages.set(key, shadow);
+              }
+              // Drawing offsets round through twips. PDF bitmap origins sit a
+              // twip above the drawing plane, so cancel it for the silhouette.
+              await pdf.image(shadow, {...placement,
+                x: placement.x + Math.round(run.shadow.x * 1440 / 25.4) / 20,
+                y: placement.y - Math.round(run.shadow.y * 1440 / 25.4) / 20 - 0.05
+              }, docxImagePdfCrop(run));
+            }
             // Writer paints vertically reflected pictures over adjacent text.
             // Queue only descriptors; source pixels remain in retained storage.
             if (run.flipVertical) foregroundImages.push([image, placement, docxImagePdfCrop(run)]);

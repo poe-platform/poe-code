@@ -7,6 +7,35 @@ import { resamplePdfImage } from "./retained-image-resample.js";
 import { gammaPicturePixels, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, bluePicturePixels } from "./odt-image.js";
 import type { RetainedImage } from "./retained-blocks.js";
 
+/** Tint the source silhouette in bounded chunks, retaining alpha and RGB off heap. */
+export async function retainPdfImageShadow(storage: PagedStorage, image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, color: number, opacity: number, signal: AbortSignal) {
+  if (image.chart) throw new Error("Unsupported chart picture shadow");
+  const width = image.alpha ? image.width : 1, height = image.alpha ? image.height : 1;
+  const count = width * height, alpha = storage.allocate(count);
+  let offset = 0, position = 0, size = 0;
+  const reader = new ReadableStream<BufferSource>({async pull(controller) {
+    signal.throwIfAborted();
+    if (offset === count) { controller.close(); return; }
+    const pixels = Math.min(4096, count - offset), bytes = new Uint8Array(pixels * 3);
+    const mask = image.alpha ? await storage.read(image.alpha + offset, pixels) : new Uint8Array(pixels).fill(255);
+    for (let i = 0; i < pixels; i++) {
+      bytes[i * 3] = color >> 16 & 255; bytes[i * 3 + 1] = color >> 8 & 255; bytes[i * 3 + 2] = color & 255;
+      mask[i] = Math.round(mask[i]! * opacity / 100);
+    }
+    await storage.write(alpha + offset, mask);
+    offset += pixels; controller.enqueue(bytes);
+    await yieldTurn(signal);
+  }}).pipeThrough(new CompressionStream("deflate")).getReader();
+  try {
+    for (;;) {
+      const item = await reader.read(); if (item.done) break;
+      const at = await storage.append(item.value); if (!size) position = at;
+      size += item.value.length; await yieldTurn(signal);
+    }
+  } finally { await reader.cancel(); reader.releaseLock(); }
+  return {width, height, components: 3, jpeg: false, position, size, alpha};
+}
+
 /** Image samples and encoded payloads remain in the document's caller backing. */
 export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true, quality = 90, maxResolution = 0) {
   if (image.chart) return {chart: image.chart, position: image.position, size: image.size, width: image.width, height: image.height};

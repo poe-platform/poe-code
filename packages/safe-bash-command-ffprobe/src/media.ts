@@ -922,7 +922,11 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       const sep = paramMap.item_sep ?? (fmt === "csv" ? "," : "|");
       const printSection = parseWriterBoolean(paramMap.print_section ?? "1");
       let first = true;
-      if (printSection && name !== "side_data") { yield name; first = false; }
+      if (printSection && name !== "side_data") {
+        yield name;
+        if (name === "chapter") yield sep;
+        else first = false;
+      }
       for (const [key, value] of probeEntries(section, "tag:", "disposition:")) {
         if (value === undefined || typeof value === "object" && !isProbeText(value)) continue;
         if (!first) yield sep;

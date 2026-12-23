@@ -62,6 +62,34 @@ it("shares chapter rendering with the synchronous command and flat writer option
     .toBe(outputs.flat.replaceAll("chapters.", "").replaceAll("chapter.0.", "chapter_0_").replaceAll("chapter.1.", "chapter_1_").replaceAll("tags.title", "tags_title"));
 });
 
+// Recorded FFprobe 7.0.2 output for two chapters, including an empty projection.
+it.each([
+  ["csv", "chapter=missing", "chapter,\nchapter,\n"],
+  ["compact", "chapter=missing", "chapter|\nchapter|\n"],
+  ["csv=s=;", "chapter=missing", "chapter;\nchapter;\n"],
+  ["compact=s=;", "chapter=missing", "chapter;\nchapter;\n"],
+  ["csv=p=0", "chapter=missing", "\n\n"],
+  ["compact=p=0", "chapter=missing", "\n\n"],
+  ["csv=s=;:p=0", "chapter=missing", "\n\n"],
+  ["compact=s=;:p=0", "chapter=missing", "\n\n"],
+  ["csv", "chapter=", ""],
+  ["compact", "chapter=", ""],
+  ["csv", "chapter=id", "chapter,0\nchapter,1\n"],
+  ["compact", "chapter=id", "chapter|id=0\nchapter|id=1\n"]
+])("preserves chapter row separators with %s and %s", async (printFormat, showEntries, expected) => {
+  let output = "";
+  for await (const part of formatFfprobeSourceChunks({ streams: [], chapters }, {
+    printFormat, showEntries, showChapters: false, showFormat: false, showStreams: false,
+    showPackets: false, showFrames: false, showPrograms: false
+  })) output += part;
+  expect(output).toBe(expected);
+});
+
+it("shares empty chapter row rendering with the synchronous command", () => {
+  expect(evalSyncFfprobe(bytes, ["-show_entries", "chapter=missing", "-of", "csv", "-"]))
+    .toBe("chapter,\nchapter,\n");
+});
+
 for (const printFormat of ["csv", "compact", "flat", "default", "ini", "xml"]) {
   for (const mode of ["limit", "cancel"]) {
     it(`retires lazy ${printFormat} chapters before publication on ${mode}`, async () => {

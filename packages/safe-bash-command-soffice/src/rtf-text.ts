@@ -54,6 +54,7 @@ export type RtfTextStep =
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
   | { readonly kind: "text"; readonly languageId: number; readonly languageCsId: number; readonly listLabel?: boolean; readonly list?: RtfList | undefined; readonly ruby?: DocxRuby | undefined; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly direction: "ltr" | "rtl"; readonly alignment: "left" | "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly fontCs: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly characterSpacing: number | undefined; readonly horizontalScale?: number | undefined; readonly smallCaps?: boolean | undefined; readonly caps?: boolean | undefined; readonly outline?: boolean | undefined; readonly shadow?: boolean | undefined; readonly bold: boolean; readonly boldCs: boolean; readonly italicCs: boolean; readonly italic: boolean; readonly imprint?: boolean | undefined; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly sizeCs: number; readonly baselineRise: number; readonly position?: number | undefined };
+const groupSize = 30;
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -327,37 +328,37 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (byte === 123) {
       yield {kind: "tab-group", active: true};
       skip = 0;
-      yield {kind: "group-write", index: depth * 30 + 28, value: languageId * 4 + languageRun};
-      yield {kind: "group-write", index: depth * 30 + 29, value: languageCsId};
-      yield {kind: "group-write", index: depth * 30 + 26, value: fontCs + 1};
-      yield {kind: "group-write", index: depth * 30 + 27, value: fontSizeCs};
-      yield { kind: "group-write", index: depth * 30, value: hidden ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 30 + 1, value: (italicCs ? 16777216 : 0) | (boldCs ? 8388608 : 0) | (complexRun ? 4194304 : 0) | (outline === undefined ? 0 : outline ? 256 : 128) | (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (imprint === true ? 4096 : imprint === false ? 8192 : 0) | (smallCaps === undefined ? 0 : smallCaps ? 64 : 32) | (caps === undefined ? 0 : caps ? 24 : 8) | (shadow === true ? 1048576 : shadow === false ? 2097152 : 0) };
-      yield { kind: "group-write", index: depth * 30 + 2, value: fontSize };
-      yield { kind: "group-write", index: depth * 30 + 3, value: font + 1 };
-      yield { kind: "group-write", index: depth * 30 + 4, value: italic ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 30 + 5, value: color };
-      yield { kind: "group-write", index: depth * 30 + 6, value: underline };
-      yield { kind: "group-write", index: depth * 30 + 7, value: unicodeFallback };
-      yield { kind: "group-write", index: depth * 30 + 8, value: strikeState };
-      yield { kind: "group-write", index: depth * 30 + 9, value: script };
-      yield { kind: "group-write", index: depth * 30 + 10, value: alignment === "left" ? 4 : alignment === "both" ? 3 : alignment === "right" ? 2 : alignment === "center" ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 30 + 11, value: fieldDepth };
-      yield { kind: "group-write", index: depth * 30 + 12, value: 0 };
-      yield {kind: "group-write", index: depth * 30 + 13, value: field};
-      yield {kind: "group-write", index: depth * 30 + 14, value: uri};
-      yield {kind: "group-write", index: depth * 30 + 15, value: before};
-      yield {kind: "group-write", index: depth * 30 + 16, value: after};
+      yield {kind: "group-write", index: depth * groupSize + 28, value: languageId * 4 + languageRun};
+      yield {kind: "group-write", index: depth * groupSize + 29, value: languageCsId};
+      yield {kind: "group-write", index: depth * groupSize + 26, value: fontCs + 1};
+      yield {kind: "group-write", index: depth * groupSize + 27, value: fontSizeCs};
+      yield { kind: "group-write", index: depth * groupSize, value: hidden ? 1 : 0 };
+      yield { kind: "group-write", index: depth * groupSize + 1, value: (italicCs ? 16777216 : 0) | (boldCs ? 8388608 : 0) | (complexRun ? 4194304 : 0) | (outline === undefined ? 0 : outline ? 256 : 128) | (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (imprint === true ? 4096 : imprint === false ? 8192 : 0) | (smallCaps === undefined ? 0 : smallCaps ? 64 : 32) | (caps === undefined ? 0 : caps ? 24 : 8) | (shadow === true ? 1048576 : shadow === false ? 2097152 : 0) };
+      yield { kind: "group-write", index: depth * groupSize + 2, value: fontSize };
+      yield { kind: "group-write", index: depth * groupSize + 3, value: font + 1 };
+      yield { kind: "group-write", index: depth * groupSize + 4, value: italic ? 1 : 0 };
+      yield { kind: "group-write", index: depth * groupSize + 5, value: color };
+      yield { kind: "group-write", index: depth * groupSize + 6, value: underline };
+      yield { kind: "group-write", index: depth * groupSize + 7, value: unicodeFallback };
+      yield { kind: "group-write", index: depth * groupSize + 8, value: strikeState };
+      yield { kind: "group-write", index: depth * groupSize + 9, value: script };
+      yield { kind: "group-write", index: depth * groupSize + 10, value: alignment === "left" ? 4 : alignment === "both" ? 3 : alignment === "right" ? 2 : alignment === "center" ? 1 : 0 };
+      yield { kind: "group-write", index: depth * groupSize + 11, value: fieldDepth };
+      yield { kind: "group-write", index: depth * groupSize + 12, value: 0 };
+      yield {kind: "group-write", index: depth * groupSize + 13, value: field};
+      yield {kind: "group-write", index: depth * groupSize + 14, value: uri};
+      yield {kind: "group-write", index: depth * groupSize + 15, value: before};
+      yield {kind: "group-write", index: depth * groupSize + 16, value: after};
       // IntegerTable stores unsigned values; keep signed twips in the group state.
-      yield {kind: "group-write", index: depth * 30 + 17, value: Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)};
-      yield {kind: "group-write", index: depth * 30 + 18, value: Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)};
-      yield {kind: "group-write", index: depth * 30 + 20, value: Math.abs(lineSpace) * 2 + (lineSpace < 0 ? 1 : 0)};
-      yield {kind: "group-write", index: depth * 30 + 21, value: (lineMultiple ? 1 : 0) | (keepLines ? 2 : 0) | (keepNext ? 4 : 0) | (widowControl ? 8 : 0) | (direction === "rtl" ? 16 : 0)};
-      yield {kind: "group-write", index: depth * 30 + 19, value: highlight};
-      yield {kind: "group-write", index: depth * 30 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
-      yield {kind: "group-write", index: depth * 30 + 23, value: characterSpacing === undefined ? 0 : Math.abs(characterSpacing) * 2 + (characterSpacing < 0 ? 2 : 1)};
-      yield {kind: "group-write", index: depth * 30 + 24, value: horizontalScale ?? 0};
-      yield {kind: "group-write", index: depth * 30 + 25, value: Math.abs(textPosition) * 2 + (textPosition < 0 ? 1 : 0)};
+      yield {kind: "group-write", index: depth * groupSize + 17, value: Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)};
+      yield {kind: "group-write", index: depth * groupSize + 18, value: Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)};
+      yield {kind: "group-write", index: depth * groupSize + 20, value: Math.abs(lineSpace) * 2 + (lineSpace < 0 ? 1 : 0)};
+      yield {kind: "group-write", index: depth * groupSize + 21, value: (lineMultiple ? 1 : 0) | (keepLines ? 2 : 0) | (keepNext ? 4 : 0) | (widowControl ? 8 : 0) | (direction === "rtl" ? 16 : 0)};
+      yield {kind: "group-write", index: depth * groupSize + 19, value: highlight};
+      yield {kind: "group-write", index: depth * groupSize + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
+      yield {kind: "group-write", index: depth * groupSize + 23, value: characterSpacing === undefined ? 0 : Math.abs(characterSpacing) * 2 + (characterSpacing < 0 ? 2 : 1)};
+      yield {kind: "group-write", index: depth * groupSize + 24, value: horizontalScale ?? 0};
+      yield {kind: "group-write", index: depth * groupSize + 25, value: Math.abs(textPosition) * 2 + (textPosition < 0 ? 1 : 0)};
       yield {kind: "list-write", index: depth * 4096 + 3, value: listSelection * 16 + listLevel};
       yield {kind: "list-write", index: depth * 4096 + 7, value: legacySelected};
       depth++;
@@ -481,7 +482,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         resultDepth = 0;
       }
       if (formFieldDepth && depth === formFieldDepth) {
-        if (formFieldType === 1 && fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 27 + 12, value: formFieldResult === 1 ? 5 : 4};
+        if (formFieldType === 1 && fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * groupSize + 12, value: formFieldResult === 1 ? 5 : 4};
         formFieldDepth = 0;
       }
       if (instructionDepth && depth === instructionDepth) {
@@ -490,8 +491,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         const field = instruction.length < 128 && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT") && words[0]?.toUpperCase();
         if (fieldDepth) {
           const form = (pdf && instruction.trim().toUpperCase() === "FORMCHECKBOX" || editable === "docx" || editable === "odt" && ["FORMTEXT", "FORMCHECKBOX"].includes(instruction.trim().toUpperCase())) && instruction.length < 128 ? instruction.trim().toUpperCase() : "";
-          const checked = form === "FORMCHECKBOX" && (yield {kind: "group-read", index: (fieldDepth - 1) * 27 + 12}) === 5;
-          yield {kind: "group-write", index: (fieldDepth - 1) * 27 + 12, value: field === "PAGE" ? 2 : field === "NUMPAGES" ? 1 : form === "FORMTEXT" ? 3 : form === "FORMCHECKBOX" ? checked ? 5 : 4 : 0};
+          const checked = form === "FORMCHECKBOX" && (yield {kind: "group-read", index: (fieldDepth - 1) * groupSize + 12}) === 5;
+          yield {kind: "group-write", index: (fieldDepth - 1) * groupSize + 12, value: field === "PAGE" ? 2 : field === "NUMPAGES" ? 1 : form === "FORMTEXT" ? 3 : form === "FORMCHECKBOX" ? checked ? 5 : 4 : 0};
         }
         instructionDepth = 0; instruction = "";
       }
@@ -508,49 +509,49 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       if (depth) {
         yield {kind: "tab-group", active: false};
         depth--;
-        const languageState = (yield {kind: "group-read", index: depth * 30 + 28}) ?? 0;
+        const languageState = (yield {kind: "group-read", index: depth * groupSize + 28}) ?? 0;
         languageId = Math.floor(languageState / 4); languageRun = languageState % 4;
-        languageCsId = (yield {kind: "group-read", index: depth * 30 + 29}) ?? 0;
-        highlight = (yield {kind: "group-read", index: depth * 30 + 19}) ?? 0;
-        const retainedLine = (yield {kind: "group-read", index: depth * 30 + 20}) ?? 0;
+        languageCsId = (yield {kind: "group-read", index: depth * groupSize + 29}) ?? 0;
+        highlight = (yield {kind: "group-read", index: depth * groupSize + 19}) ?? 0;
+        const retainedLine = (yield {kind: "group-read", index: depth * groupSize + 20}) ?? 0;
         lineSpace = Math.floor(retainedLine / 2) * (retainedLine % 2 ? -1 : 1);
-        const paragraphFlags = (yield {kind: "group-read", index: depth * 30 + 21}) ?? 0;
+        const paragraphFlags = (yield {kind: "group-read", index: depth * groupSize + 21}) ?? 0;
         direction = paragraphFlags & 16 ? "rtl" : "ltr";
         lineMultiple = !!(paragraphFlags & 1); keepLines = !!(paragraphFlags & 2); keepNext = !!(paragraphFlags & 4); widowControl = !!(paragraphFlags & 8);
-        before = (yield {kind: "group-read", index: depth * 30 + 15}) ?? 0;
-        after = (yield {kind: "group-read", index: depth * 30 + 16}) ?? 0;
-        fieldDepth = (yield {kind: "group-read", index: depth * 30 + 11}) ?? 0;
-        hidden = Boolean(yield { kind: "group-read", index: depth * 30 });
-        const characterFlags = (yield { kind: "group-read", index: depth * 30 + 1 }) ?? 0;
+        before = (yield {kind: "group-read", index: depth * groupSize + 15}) ?? 0;
+        after = (yield {kind: "group-read", index: depth * groupSize + 16}) ?? 0;
+        fieldDepth = (yield {kind: "group-read", index: depth * groupSize + 11}) ?? 0;
+        hidden = Boolean(yield { kind: "group-read", index: depth * groupSize });
+        const characterFlags = (yield { kind: "group-read", index: depth * groupSize + 1 }) ?? 0;
         outline = characterFlags & 256 ? true : characterFlags & 128 ? false : undefined;
         italicCs = !!(characterFlags & 16777216); boldCs = !!(characterFlags & 8388608); bold = !!(characterFlags & 1); autoKerning = !!(characterFlags & 2);
-        const retainedSpacing = (yield {kind: "group-read", index: depth * 30 + 23}) ?? 0;
-        horizontalScale = (yield {kind: "group-read", index: depth * 30 + 24}) || undefined;
+        const retainedSpacing = (yield {kind: "group-read", index: depth * groupSize + 23}) ?? 0;
+        horizontalScale = (yield {kind: "group-read", index: depth * groupSize + 24}) || undefined;
         characterSpacing = retainedSpacing ? Math.floor((retainedSpacing - 1) / 2) * (retainedSpacing % 2 ? 1 : -1) : undefined;
         imprint = characterFlags & 4096 ? true : characterFlags & 8192 ? false : undefined;
         caps = characterFlags & 8 ? !!(characterFlags & 16) : undefined;
         smallCaps = characterFlags & 64 ? true : characterFlags & 32 ? false : undefined;
         shadow = characterFlags & 1048576 ? true : characterFlags & 2097152 ? false : undefined;
-        fontCs = ((yield {kind: "group-read", index: depth * 30 + 26}) ?? 0) - 1;
-        fontSizeCs = (yield {kind: "group-read", index: depth * 30 + 27}) ?? 24;
+        fontCs = ((yield {kind: "group-read", index: depth * groupSize + 26}) ?? 0) - 1;
+        fontSizeCs = (yield {kind: "group-read", index: depth * groupSize + 27}) ?? 24;
         complexRun = !!(characterFlags & 4194304);
-        fontSize = (yield { kind: "group-read", index: depth * 30 + 2 }) ?? 24;
-        font = ((yield { kind: "group-read", index: depth * 30 + 3 }) ?? defaultFont + 1) - 1;
-        italic = Boolean(yield { kind: "group-read", index: depth * 30 + 4 });
-        color = (yield { kind: "group-read", index: depth * 30 + 5 }) ?? 0;
-        unicodeFallback = (yield { kind: "group-read", index: depth * 30 + 7 }) ?? 1;
-        underline = (yield { kind: "group-read", index: depth * 30 + 6 }) ?? 0;
-        strikeState = (yield { kind: "group-read", index: depth * 30 + 8 }) ?? 0;
-        script = (yield { kind: "group-read", index: depth * 30 + 9 }) ?? 0;
-        const retainedPosition = (yield {kind: "group-read", index: depth * 30 + 25}) ?? 0;
+        fontSize = (yield { kind: "group-read", index: depth * groupSize + 2 }) ?? 24;
+        font = ((yield { kind: "group-read", index: depth * groupSize + 3 }) ?? defaultFont + 1) - 1;
+        italic = Boolean(yield { kind: "group-read", index: depth * groupSize + 4 });
+        color = (yield { kind: "group-read", index: depth * groupSize + 5 }) ?? 0;
+        unicodeFallback = (yield { kind: "group-read", index: depth * groupSize + 7 }) ?? 1;
+        underline = (yield { kind: "group-read", index: depth * groupSize + 6 }) ?? 0;
+        strikeState = (yield { kind: "group-read", index: depth * groupSize + 8 }) ?? 0;
+        script = (yield { kind: "group-read", index: depth * groupSize + 9 }) ?? 0;
+        const retainedPosition = (yield {kind: "group-read", index: depth * groupSize + 25}) ?? 0;
         textPosition = Math.floor(retainedPosition / 2) * (retainedPosition % 2 ? -1 : 1);
-        const retainedAlignment = yield { kind: "group-read", index: depth * 30 + 10 };
+        const retainedAlignment = yield { kind: "group-read", index: depth * groupSize + 10 };
         alignment = retainedAlignment === 4 ? "left" : retainedAlignment === 3 ? "both" : retainedAlignment === 2 ? "right" : retainedAlignment === 1 ? "center" : undefined;
-        field = (yield {kind: "group-read", index: depth * 30 + 13}) ?? 0;
-        uri = (yield {kind: "group-read", index: depth * 30 + 14}) ?? 0;
-        const left = (yield {kind: "group-read", index: depth * 30 + 17}) ?? 0;
-        const first = (yield {kind: "group-read", index: depth * 30 + 18}) ?? 0;
-        const right = (yield {kind: "group-read", index: depth * 30 + 22}) ?? 0;
+        field = (yield {kind: "group-read", index: depth * groupSize + 13}) ?? 0;
+        uri = (yield {kind: "group-read", index: depth * groupSize + 14}) ?? 0;
+        const left = (yield {kind: "group-read", index: depth * groupSize + 17}) ?? 0;
+        const first = (yield {kind: "group-read", index: depth * groupSize + 18}) ?? 0;
+        const right = (yield {kind: "group-read", index: depth * groupSize + 22}) ?? 0;
         rightIndent = Math.floor(right / 2) * (right % 2 ? -1 : 1);
         leftIndent = Math.floor(left / 2) * (left % 2 ? -1 : 1);
         firstLineIndent = Math.floor(first / 2) * (first % 2 ? -1 : 1);
@@ -595,7 +596,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if ((pdf || editable) && !storyDepth && !noteDepth && depth &&
             ["annotation", "atnauthor", "atnid", "atndate", "atnref", "atrfstart", "atrfend"].includes(word) &&
-            !(yield {kind: "group-read", index: (depth - 1) * 27})) {
+            !(yield {kind: "group-read", index: (depth - 1) * groupSize})) {
           if (pending) {yield pending; pending = undefined;}
           yield* flushComment();
           const destination = word as RtfCommentDestination;
@@ -608,7 +609,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else yield {kind: "comment-destination", destination, active: true};
           continue;
         }
-        if ((pdf || txt || html || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 27})) {
+        if ((pdf || txt || html || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * groupSize})) {
           if (noteDepth) throw new Error("Unsupported nested RTF footnote");
           if (pending) { yield pending; pending = undefined; }
           noteAnchor = pdf ? currentNoteStyle() : undefined;
@@ -625,7 +626,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           continue;
         }
         if (word === "pn" && !legacyDepth && !storyDepth && !noteDepth && depth &&
-            !(yield {kind: "group-read", index: (depth - 1) * 27})) {
+            !(yield {kind: "group-read", index: (depth - 1) * groupSize})) {
           legacyDepth = depth; legacyBody = legacyDecimal = legacyBullet = false; legacyStart = 1; hidden = true;
           listText = ""; listFont = font;
           legacyBefore = ""; legacyAfter = undefined;
@@ -715,7 +716,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if ((pdf || editable !== undefined && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;
         if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
         if (word === "fldrslt" && !hidden && fieldDepth) {
-          const field = yield {kind: "group-read", index: (fieldDepth - 1) * 27 + 12};
+          const field = yield {kind: "group-read", index: (fieldDepth - 1) * groupSize + 12};
           if (field === 2 || editable !== undefined && field === 1) { resultDepth = depth; resultEmitted = false; resultField = field === 2 ? "PAGE" : "NUMPAGES"; }
           else if (field === 3) { resultDepth = depth; resultField = "FORMTEXT"; yield* text(""); }
           else if (field === 4 || field === 5) { resultDepth = depth; resultField = "FORMCHECKBOX"; resultChecked = field === 5; resultEmitted = false; yield* text(""); }

@@ -15,6 +15,6 @@ export class RtfPdfEndnote {
     }
     return {kind: "text", languageId: 0, languageAsianId: 0, languageCsId: 0, italicCs: false, boldCs: false, sizeCs: 12, fontCs: -1, ...this.style, value, paragraphEnd, outlineLevel: 0, keepLines: false, keepNext: false, widowControl: false,
       leftIndent: 0, rightIndent: 0, firstLineIndent: 0, uri: 0, alignment: undefined, direction: "ltr", color: 0, autoColor: true,
-      highlight: 0, characterSpacing: undefined, strike: false, underline: 0, baselineRise: 0};
+      highlight: 0, shading: 0, characterSpacing: undefined, strike: false, underline: 0, baselineRise: 0};
   }
 }

@@ -1,0 +1,561 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "c9167a3f882e570f03b660af417b15d48bf0a00ba14d207dd6ee4b9529549a77",
+  "cases": [
+    {
+      "cohort": "docx",
+      "variant": "plain",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before shaded after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before shaded after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "run-fill",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chcbpat1 shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "shaded",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "run-nested",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chcbpat1 warm {\\chcbpat2 cool} warm} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "warm ",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": "cool",
+          "fill": "b4dcff",
+          "highlight": null
+        },
+        {
+          "text": " warm",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "run-zero",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chcbpat1 shaded\\chcbpat0 clear} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "shaded",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": "clear",
+          "fill": "auto",
+          "highlight": null
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "run-plain",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chcbpat1 shaded {\\plain\\f0\\fs22\\kerning1 clear} shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "shaded ",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": "clear",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": " shaded",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "run-pard",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\chcbpat1 shaded\\pard still} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "shadedstill",
+          "fill": "ffdcb4",
+          "highlight": null
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "paragraph-fill",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Before shaded after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before shaded after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "paragraph-pard",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Shaded paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Clear paragraph.\\par}",
+      "runs": [
+        {
+          "text": "Shaded paragraph.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Clear paragraph.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "paragraph-plain",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Shaded \\plain\\f0\\fs22\\kerning1paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Shaded paragraph.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "paragraph-zero",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1\\cbpat0 Before shaded after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before shaded after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "combined",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1\\cbpat1 Before {\\chcbpat2 shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "shaded",
+          "fill": "b4dcff",
+          "highlight": null
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "docx",
+      "variant": "highlight-control",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs22\\kerning1 Before {\\highlight1 shaded} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "shaded",
+          "fill": null,
+          "highlight": "yellow"
+        },
+        {
+          "text": " after.",
+          "fill": null,
+          "highlight": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "plain",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before shaded after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before shaded after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "run-fill",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chcbpat1 shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "shaded",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "run-nested",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chcbpat1 warm {\\chcbpat2 cool} warm} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "warm ",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": "cool",
+          "fill": "#b4dcff"
+        },
+        {
+          "text": " warm",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "run-zero",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chcbpat1 shaded\\chcbpat0 clear} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "shaded",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": "clear",
+          "fill": "transparent"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "run-plain",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chcbpat1 shaded {\\plain\\f0\\fs24\\kerning0 clear} shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "shaded ",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": "clear",
+          "fill": null
+        },
+        {
+          "text": " shaded",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "run-pard",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\chcbpat1 shaded\\pard still} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "shadedstill",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "paragraph-fill",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Before shaded after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before shaded after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "paragraph-pard",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Shaded paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Clear paragraph.\\par}",
+      "runs": [
+        {
+          "text": "Shaded paragraph.",
+          "fill": null
+        },
+        {
+          "text": "Clear paragraph.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "paragraph-plain",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Shaded \\plain\\f0\\fs24\\kerning0paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Shaded paragraph.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "paragraph-zero",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1\\cbpat0 Before shaded after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before shaded after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "combined",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0\\cbpat1 Before {\\chcbpat2 shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "shaded",
+          "fill": "#b4dcff"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    },
+    {
+      "cohort": "odt",
+      "variant": "highlight-control",
+      "source": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\colortbl;\\red255\\green220\\blue180;\\red180\\green220\\blue255;}\\pard\\plain\\f0\\fs24\\kerning0 Before {\\highlight1 shaded} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+      "runs": [
+        {
+          "text": "Before ",
+          "fill": null
+        },
+        {
+          "text": "shaded",
+          "fill": "#ffdcb4"
+        },
+        {
+          "text": " after.",
+          "fill": null
+        },
+        {
+          "text": "Second visible.",
+          "fill": null
+        }
+      ]
+    }
+  ]
+}

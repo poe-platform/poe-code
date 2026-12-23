@@ -25,7 +25,15 @@ function run(value: string, bold: boolean, complex?: boolean, properties = ""): 
   return `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="DejaVu Sans"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:b w:val="${Number(bold)}"/>${complex === undefined ? "" : `<w:bCs w:val="${Number(complex)}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
+  const parts = readZipArchiveEntries(output);
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const common = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))].filter(node => node.localName === "style");
+  function weight(name: string | undefined): string | undefined {
+    const style = common.find(node => attr(node, "name") === name);
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "font-weight-complex")) ?? weight(attr(style, "parent-style-name"));
+  }
   return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
@@ -33,7 +41,7 @@ function inspect(output: Uint8Array) {
     assert.equal(attr(properties, "font-family-complex"), "DejaVu Sans");
     assert.equal(attr(properties, "font-size"), "12pt");
     assert.equal(attr(properties, "font-size-complex"), "12pt");
-    return {text: text(span), latin: attr(properties, "font-weight"), complex: attr(properties, "font-weight-complex")};
+    return {text: text(span), latin: attr(properties, "font-weight"), complex: attr(properties, "font-weight-complex") ?? weight(attr(nodes.find(node => node.children.includes(span))!, "style-name"))};
   });
 }
 

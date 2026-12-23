@@ -1,0 +1,40 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "edit": "Change only common Effect style:font-weight-complex to normal.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "462da2e7483f4bac04aa27412070b82f738b7a7b0e34515bfe3ae5b69e281386",
+      "commonWeight": "bold",
+      "originalWeight": "bold",
+      "editedWeight": "normal"
+    },
+    {
+      "name": "child",
+      "sha256": "00ed9f1aa5c2b94bfc539fd8f35568466d3fddcb44ff5f18a8b1166c78519b70",
+      "commonWeight": "bold",
+      "originalWeight": "bold",
+      "editedWeight": "normal"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "a997b10768ea1f9d1c8693e3968a278cced308802edd353c37926aeb08e156d3",
+      "commonWeight": "bold",
+      "originalWeight": "bold",
+      "editedWeight": "bold"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "7fa030415c86f5d65fc216414c687b0c8ed455eb59b9fd7fd203486a07199b88",
+      "commonWeight": "bold",
+      "originalWeight": "normal",
+      "editedWeight": "normal"
+    }
+  ]
+}

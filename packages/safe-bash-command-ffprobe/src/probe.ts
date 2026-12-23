@@ -183,13 +183,15 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
   // an encoder delay is available from the Xing/LAME header.
   const mp3TimeBase = 14112000;
   const encoderDelay = firstFrame?.fields?.encoderDelay;
-  const startPts = audio.format === "flac" ? 0 : audio.format === "mp3"
-    ? typeof encoderDelay === "number"
-      ? (encoderDelay + 529) * (mp3TimeBase / audio.streams[0]!.sampleRate)
-      : 0
-    : undefined;
-  const startTime = startPts === undefined ? undefined
-    : (startPts / (audio.format === "mp3" ? mp3TimeBase : audio.streams[0]!.sampleRate)).toFixed(6);
+  const startPts = audio.streams.map(stream =>
+    audio.format === "flac" || audio.format === "ogg" && stream.codec === "opus" ? 0 : audio.format === "mp3"
+      ? typeof encoderDelay === "number"
+        ? (encoderDelay + 529) * (mp3TimeBase / stream.sampleRate)
+        : 0
+      : undefined);
+  const startTimes = startPts.map((pts, index) => pts === undefined ? undefined
+    : (pts / (audio.format === "mp3" ? mp3TimeBase : audio.streams[index]!.sampleRate)).toFixed(6));
+  const startTime = startTimes.find(time => time !== undefined);
   const mp3Bitrate = mp3HeaderBitrate(firstFrame?.fields, audio.streams[0]!.sampleRate) ?? audio.streams[0]!.bitrate;
   const formatTags = audio.format === "ogg" ? {} : audio.format === "flac" ? flacFormatTags(audio.nodes) : audio.format === "mp3" && !retainedTags ? mp3FormatTags(audio, parsed.filename) : { ...audio.tags };
   const brands = audio.nodes.find((node) => node.type === "ftyp")?.fields;
@@ -270,7 +272,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
         avg_frame_rate: "0/0",
         ...(audio.format === "wav" && stream.codec.startsWith("pcm") ? { initial_padding: 0 } : {}),
         time_base: `1/${stream.codec === "mp3" ? mp3TimeBase : stream.sampleRate}`,
-        ...(startPts === undefined ? {} : { start_pts: startPts, start_time: startTime! }),
+        ...(startPts[index] === undefined ? {} : { start_pts: startPts[index]!, start_time: startTimes[index]! }),
         ...(!stdinAudio && !unknownFlacDuration && !(audio.format === "wav" && durations[index] === 0) ? {
           duration_ts: Math.round(durations[index]! * (stream.codec === "mp3" ? mp3TimeBase : stream.sampleRate)),
           duration: durations[index]!.toFixed(6)

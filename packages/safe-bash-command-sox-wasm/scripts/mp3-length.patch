@@ -1,0 +1,13 @@
+--- a/src/formats.c
++++ b/src/formats.c
+@@ -973,7 +973,9 @@
+ size_t sox_read(sox_format_t * ft, sox_sample_t * buf, size_t len)
+ {
+   size_t actual;
+-  if (ft->signal.length != SOX_UNSPEC)
++  /* MPEG scan estimates and ID3 TLEN describe metadata, not a PCM boundary.
++   * Decode through EOF even when the duration hint is shorter. */
++  if (ft->signal.length != SOX_UNSPEC && ft->encoding.encoding != SOX_ENCODING_MP3)
+     len = min(len, ft->signal.length - ft->olength);
+   actual = ft->handler.read? (*ft->handler.read)(ft, buf, len) : 0;
+   actual = actual > len? 0 : actual;

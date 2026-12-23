@@ -50,6 +50,7 @@ run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mp3-signature.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/wav-extensible.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/aiff-loops.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/mp3-length.patch')]);
 env.ac_cv_func_popen = 'no';
 run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-openmp', '--without-libltdl', '--without-magic', '--with-png', '--without-ladspa',

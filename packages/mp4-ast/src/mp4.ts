@@ -1605,7 +1605,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     const sampleRate = t.codecDescriptions[0]?.sampleRate;
     const isOpus = t.codecDescriptions[0]?.codecName === "opus";
     const targetTimescale = t.type === "subtitle" && t.codecDescriptions[0]?.codecName !== "mov_text"
-      ? 1_000_000 : isOpus ? 48000 : t.codecDescriptions[0]?.codecName === "mp3" ? sampleRate : undefined;
+      ? 1_000_000 : isOpus ? 48000 : ["mp3", "aac"].includes(t.codecDescriptions[0]?.codecName ?? "") ? sampleRate : undefined;
     if (targetTimescale && targetTimescale !== t.timescale) {
       const scale = targetTimescale / t.timescale;
       t = { ...t, timescale: targetTimescale, duration: Math.round(t.duration * scale),

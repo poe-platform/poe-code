@@ -1,0 +1,61 @@
+{
+  "source": "FFmpeg/FFprobe 7.0.2: 16x24 H264 (two frames, no B frames), mono 16000 Hz AAC. Native MP4 to MKV copy, then -map 0 -c copy -video_track_timescale 12000.",
+  "audioTimescale": 16000,
+  "videoTimescale": 12000,
+  "audioPackets": [
+    [
+      0.0,
+      0.0,
+      0.064,
+      "1f8a1d3683f7023a9126d917370bdd6f09846242adb96be91ae75487a07fd352"
+    ],
+    [
+      0.064,
+      0.064,
+      0.064,
+      "0647c253a582ffee952e09d7eff3094cca4b967bf3e33c51d5d5120e73e4e8d6"
+    ],
+    [
+      0.128,
+      0.128,
+      0.064,
+      "4f699d5e8365bfe6b3176ea8e89bb3f44fac8378e897b116fa45623ff011b8ca"
+    ],
+    [
+      0.192,
+      0.192,
+      0.064,
+      "0474f2cde40d4d32e799c355561817c510a9c9533f19ef2067b018a716ee903c"
+    ],
+    [
+      0.256,
+      0.256,
+      0.064,
+      "8ecdb1f3f566037a0692b7ce05261439b8f284f19129e1cd46489c15f4223f37"
+    ],
+    [
+      0.32,
+      0.32,
+      0.064,
+      "efea02397a9b2c02f5d925edd7a85035bdbd3eb11d055262555a7e79387fefb7"
+    ],
+    [
+      0.384,
+      0.384,
+      0.064,
+      "6e11471441aa3246f5252b91f10c1436626aac015fecea7e335eff0a50198c3d"
+    ],
+    [
+      0.448,
+      0.448,
+      0.064,
+      "c8c7ac29a23ea754f94aec38f5c8be747e38c4d95039b54dc173032894e2a4b6"
+    ],
+    [
+      0.512,
+      0.512,
+      0.064,
+      "016cf5a7001449a9ea312a212ee81dba9381b8ac8acb35b38852903167cbf2da"
+    ]
+  ]
+}

@@ -15,11 +15,11 @@ function document(body: string, named = false) {
     "styles.xml": encode(`<office:document-styles ${ns}><office:styles>${named ? styles : ""}</office:styles></office:document-styles>`)
   });
 }
-async function convert(input: Uint8Array, route: "command" | "file") {
+async function convert(input: Uint8Array, route: "command" | "file", filter = "txt") {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
-    const args = ["--headless", "--convert-to", "txt", "/input.odt"];
+    const args = ["--headless", "--convert-to", filter, "/input.odt"];
     let diagnostic = "";
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
     const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
@@ -34,11 +34,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-bullet-list.odt", import.meta.url)));
     assert.deepEqual(await convert(input, "command"), ["    • Alpha item", "    • Beta item"]);
   });
-  for (const named of [false, true]) it(`exports nested and suppressed bullets without leaking labels (command, named=${named})`, async () => {
+  for (const filter of ["txt", "txt:Text (encoded):UTF8"]) for (const named of [false, true]) it(`exports nested and suppressed bullets without leaking labels (command, named=${named}, ${filter})`, async () => {
     const input = document('<text:p>Before</text:p><text:list text:style-name="L"><text:list-header><text:p>Header</text:p></text:list-header><text:list-item><text:p>Outer</text:p><text:p>Continued</text:p><text:list><text:list-item><text:p>Inner</text:p><text:list><text:list-item><text:p>Third</text:p><text:list><text:list-item><text:p>Fourth</text:p></text:list-item></text:list></text:list-item></text:list></text:list-item></text:list><text:p>Resumed</text:p></text:list-item><text:list-item><text:p/></text:list-item><text:list-item><text:p>Next</text:p></text:list-item></text:list><text:p>After</text:p>', named);
     // Actual @matbee/libreoffice-converter 2.7.2 WASM: authored ★ is normalized
     // by level, headers/continuations have no label, and indentation is 4 spaces/level.
-    assert.deepEqual(await convert(input, "command"), ["Before", "      Header", "    • Outer", "      Continued", "        ◦ Inner", "            ▪ Third", "                • Fourth", "      Resumed", "    • ", "    • Next", "After"]);
+    assert.deepEqual(await convert(input, "command", filter), ["Before", "      Header", "    • Outer", "      Continued", "        ◦ Inner", "            ▪ Third", "                • Fourth", "      Resumed", "    • ", "    • Next", "After"]);
   });
 }
 for (const mode of ["cancel", "output-limit", "input-limit"] as const) it(`preserves source and previous TXT on ${mode}`, async () => {

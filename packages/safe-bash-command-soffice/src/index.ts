@@ -5760,6 +5760,16 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
   const blocks: DocBlock[] = [];
   if (plainText) {
     const root = parseXml(xml);
+    const textNamespace = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    const styleNamespace = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    const listStyles = new Map<string, XmlElement>();
+    const definitions = entries.get("styles.xml");
+    for (const owner of [...(definitions ? [parseXml(new TextDecoder().decode(definitions))] : []), root]) {
+      for (const style of pptxElements(owner, "list-style")) {
+        const name = style.attributes.find(attribute => attribute.namespace === styleNamespace && attribute.localName === "name")?.value;
+        if (style.namespace === textNamespace && name) listStyles.set(name, style);
+      }
+    }
     const text = (element: XmlElement): string => {
       if ((element.localName === "ruby-text" || element.localName === "note-body") && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") return "";
       if (element.localName === "annotation" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:office:1.0") return "";
@@ -5774,11 +5784,29 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
       }
       return element.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
     };
-    const pending = [root];
+    const pending: Array<{element: XmlElement; depth: number; style: XmlElement | undefined; item: {labeled: boolean} | undefined}> = [{element: root, depth: 0, style: undefined, item: undefined}];
     while (pending.length) {
-      const element = pending.pop()!;
+      const current = pending.pop()!, {element} = current;
+      let {depth, style, item} = current;
+      if (element.namespace === textNamespace) {
+        if (element.localName === "list") {
+          depth++;
+          if (depth > 64) throw new Error("Unsupported ODT list nesting: more than 64 levels");
+          const name = element.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "style-name")?.value;
+          if (name !== undefined) style = listStyles.get(name);
+          item = undefined;
+        } else if (element.localName === "list-item" || element.localName === "list-header") {
+          item = {labeled: element.localName === "list-header"};
+        }
+      }
       if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0" && (element.localName === "p" || element.localName === "h")) {
-        const value = text(element);
+        let value = text(element);
+        if (item && depth && style?.children.some(level => level.namespace === textNamespace && level.localName === "list-level-style-bullet" &&
+            Number(level.attributes.find(attribute => attribute.namespace === textNamespace && attribute.localName === "level")?.value) === depth)) {
+          // Writer normalizes authored bullet glyphs and indents continuations.
+          value = "    ".repeat(depth) + (item.labeled ? " " : ["•", "◦", "▪"][(depth - 1) % 3]) + " " + value;
+          item.labeled = true;
+        }
         blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: value});
       } else if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:table:1.0" && element.localName === "table") {
         const active = new Map<number, {end: number; span: number}>();
@@ -5808,7 +5836,9 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
           return values;
         }).filter(row => row.length);
         if (rows.length) blocks.push({kind: "table", rows});
-      } else pending.push(...[...element.children].reverse());
+      } else for (let index = element.children.length - 1; index >= 0; index--) {
+        pending.push({element: element.children[index]!, depth, style, item});
+      }
     }
     return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];
   }

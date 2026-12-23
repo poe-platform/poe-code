@@ -1,4 +1,4 @@
-import {decodePngImage, encodePngImage} from "@poe-code/image-ast";
+import {decodeJpegImage, decodePngImage, encodePngImage} from "@poe-code/image-ast";
 import type {XmlElement} from "@poe-code/safe-fs/xml";
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {RetainedImage} from "./retained-blocks.js";
@@ -30,13 +30,14 @@ export async function docxImageColorReplacement(xml: OfficeXml, drawing: OfficeE
   return undefined;
 }
 
-export function replacePictureColors(bytes: Uint8Array, [from, to]: readonly [number, number]): void {
+export function replacePictureColors(bytes: Uint8Array, [from, to]: readonly [number, number], format: "png" | "jpeg" = "png"): void {
   const red = from >> 16 & 255, green = from >> 8 & 255, blue = from & 255;
-  // PNG import uses per-channel tolerance 1. Recorded exact matches have
-  // alpha 254, near matches retain 255, and original transparent holes survive.
+  // Native JPEG import uses tolerance 15 and keeps pixels opaque. PNG uses
+  // tolerance 1, with alpha 254 for exact matches and retained transparent holes.
+  const tolerance = format === "jpeg" ? 15 : 1;
   for (let pixel = 0; pixel < bytes.length; pixel += 4) {
-    if (Math.abs(bytes[pixel]! - red) > 1 || Math.abs(bytes[pixel + 1]! - green) > 1 || Math.abs(bytes[pixel + 2]! - blue) > 1) continue;
-    if (bytes[pixel] === red && bytes[pixel + 1] === green && bytes[pixel + 2] === blue)
+    if (Math.abs(bytes[pixel]! - red) > tolerance || Math.abs(bytes[pixel + 1]! - green) > tolerance || Math.abs(bytes[pixel + 2]! - blue) > tolerance) continue;
+    if (format === "png" && bytes[pixel] === red && bytes[pixel + 1] === green && bytes[pixel + 2] === blue)
       bytes[pixel + 3] = Math.min(bytes[pixel + 3]!, 254);
     bytes[pixel] = to >> 16 & 255; bytes[pixel + 1] = to >> 8 & 255; bytes[pixel + 2] = to & 255;
   }
@@ -45,7 +46,8 @@ export function replacePictureColors(bytes: Uint8Array, [from, to]: readonly [nu
 /** The synchronous parser carries pictures as encoded bytes. */
 export function docxColorReplacementImage(bytes: Uint8Array, blip: XmlElement | undefined): Uint8Array {
   const effect = blip?.children.find(child => child.localName === "clrChange");
-  if (!effect || bytes[0] !== 137) return bytes;
+  const jpeg = bytes[0] === 255 && bytes[1] === 216;
+  if (!effect || !jpeg && bytes[0] !== 137) return bytes;
   const endpoints: number[] = [];
   for (const name of ["clrFrom", "clrTo"]) {
     const rgb = effect.children.find(child => child.localName === name)?.children.find(child => child.localName === "srgbClr");
@@ -53,7 +55,7 @@ export function docxColorReplacementImage(bytes: Uint8Array, blip: XmlElement | 
     endpoints.push(color(rgb.attributes.find(attribute => attribute.localName === "val")?.value.trim()));
   }
   if (endpoints[0] === endpoints[1]) return bytes;
-  const decoded = decodePngImage(bytes);
-  replacePictureColors(decoded.data, [endpoints[0]!, endpoints[1]!]);
-  return encodePngImage({...decoded, channels: 4, hasAlpha: true});
+  const decoded = (jpeg ? decodeJpegImage : decodePngImage)(bytes);
+  replacePictureColors(decoded.data, [endpoints[0]!, endpoints[1]!], jpeg ? "jpeg" : "png");
+  return encodePngImage({...decoded, channels: 4, hasAlpha: !jpeg});
 }

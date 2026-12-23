@@ -2,7 +2,7 @@ import { transform } from "./rate-phase.js";
 import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
-import { numeric } from "./parameters.js";
+import { numeric, seconds } from "./parameters.js";
 
 export function spectrogram(
   pcm: PcmAudio,
@@ -15,11 +15,16 @@ export function spectrogram(
 ): { name: string; bytes: Uint8Array } {
   let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
   let density: number | undefined;
+  let start = 0;
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === "-r") raw = true;
     else if (option === "-l") light = true;
-    else if (option === "-o") {
+    else if (option === "-S") {
+      const position = seconds(args[++index], pcm.sampleRate) * pcm.sampleRate;
+      start = Math.round(position);
+      if (position < 0 || !Number.isSafeInteger(start)) throw new Error("Invalid spectrogram start");
+    } else if (option === "-o") {
       name = args[++index] ?? "";
       if (!name) throw new Error("Missing spectrogram filename");
     } else if (option === "-X") {
@@ -36,8 +41,9 @@ export function spectrogram(
   }
   if (!raw) throw new Error("spectrogram supports only raw mode (-r)");
   if (pcm.channels.length !== 1) throw new Error("spectrogram supports only mono audio");
-  const samples = pcm.channels[0]!;
-  if (!samples.length) throw new Error("spectrogram requires nonempty audio");
+  if (!pcm.channels[0]!.length) throw new Error("spectrogram requires nonempty audio");
+  // Analyze a view so the effect chain retains the complete audio allocation.
+  const samples = pcm.channels[0]!.subarray(start);
   if (!width) width = density === undefined ? 800 :
     Math.max(1, Math.min(200000, Math.round(density * samples.length / pcm.sampleRate)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
@@ -54,7 +60,7 @@ export function spectrogram(
   const paletteBytes = 255 * 3;
   const length = 69 + paletteBytes + deflateBytes;
   const scratchSamples = size * 3 + height;
-  check(samples.length + length + rasterBytes + scratchSamples, 1);
+  check(pcm.channels[0]!.length + length + rasterBytes + scratchSamples, 1);
   if (length > maxBytes) throw new Error("Output byte limit exceeded");
   charge(samples.length + 3 * length + rasterBytes + scratchSamples + paletteBytes * 8);
   signal?.throwIfAborted();

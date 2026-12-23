@@ -63,7 +63,7 @@ it.each(["success", "memory", "work", "cancel"])("releases audible transform and
     live += bytes;
     return () => { live -= bytes; };
   } });
-  const execute = () => spectrogram(pcm, ["-r", "-l", "-x", "100", "-y", "65"], () => {}, amount => {
+  const execute = () => spectrogram(pcm, ["-r", "-l", "-x", "100", "-y", "65", "-S", "0.1"], () => {}, amount => {
     work += amount;
     if (work > 100000) {
       if (mode === "work") throw reason;

@@ -1,0 +1,187 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct createConverter(wasmLoader, fonts)",
+  "archiveSha256": "95316c071429edb78f1c6e74d9c461cb91d25d09259bdb44ad4ae419aebcbf4f",
+  "notes": "Exact archived ODT inputs and Western/East Asian locales from WASM RTF rereads. The ja and ja-JP source pairs both contain ja/JP, not independent bare-language syntax. Inherited reference font loss and transient IDs for unsupported extended tags are excluded. Complex-script RTF export is separate.",
+  "cases": [
+    {
+      "name": "plain",
+      "sha256": "0e9ccceb6364fc4abb890e0f87f922c588ce42726c8eec7596a02639ab3e516d",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "combined",
+      "sha256": "0e1044cb1b67b6be768a1a254754fe4bd19c0082b4ff559bc7a934f3af0cce48",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-JP-direct",
+      "sha256": "ecdb9b4a7f35cdab37b35ef1a1198efd5272c7a3bee28adc75fe1967a56c1eba",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-JP-inherited",
+      "sha256": "2a0e4a4408acd97bb4beb53c1325254f0c38bcf1ff7b938551c06f2a8ffdffda",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-JP-nested",
+      "sha256": "cc8601afc690ee308fca31665e7b5fd653e764d2fcdecd13c10f5744647921ea",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "ja-JP"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-direct",
+      "sha256": "f89d776a6211d234e02fdece1f16daee7fc90b746478ad2f003afabaf8402780",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-inherited",
+      "sha256": "857b84e0c921bf9df3f84abd417691d89eb6d432711dfc87347b727c6a40919f",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "asian-ja-nested",
+      "sha256": "4c04263684028cc8d0f67bb1c742150f825fb799370c2d64ff87b1dbefa70977",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "en-US",
+            "ja-JP"
+          ],
+          [
+            "istanbul",
+            "en-US",
+            "zh-CN"
+          ],
+          [
+            " after.",
+            "en-US",
+            "ja-JP"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

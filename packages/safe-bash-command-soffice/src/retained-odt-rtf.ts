@@ -115,6 +115,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if (run.autoKerning !== undefined) await append(`\\kerning${Number(run.autoKerning)} `);
       const language = run.language && rtfLanguageId(run.language);
       if (language) await append(`\\lang${language} `);
+      const languageAsian = run.languageAsian && rtfLanguageId(run.languageAsian);
+      if (languageAsian) await append(`\\langfe${languageAsian} `);
     };
     const finishRuby = async () => {
       if (!ruby) return;

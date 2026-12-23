@@ -337,8 +337,10 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
             }
             if (norm === "dissolve") {
                 const [sStr, dStr] = (composeArgs || "100").split(/[xX,]/);
-                const sMod = Math.max(0, Math.min(1, (parseFloat(sStr || "100") || 0) / 100));
-                const dMod = dStr !== undefined ? Math.max(0, Math.min(1, (parseFloat(dStr) || 0) / 100)) : 1;
+                const strength = (parseFloat(sStr || "100") || 0) / 100;
+                const sMod = Math.max(0, Math.min(1, strength));
+                // Above 100%, a single strength fades the destination until 200%.
+                const dMod = Math.max(0, Math.min(1, dStr !== undefined ? (parseFloat(dStr) || 0) / 100 : 2 - strength));
                 const effSa = sa * sMod;
                 const effDa = da * dMod;
                 const outA = effSa + effDa * (1 - effSa);

@@ -1,0 +1,362 @@
+{
+  "native": "ImageMagick 7.1.2-35 Q16-HDRI",
+  "inputs": {
+    "/a8.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ae6331aff1a66e67f1a66e67fe6331affe6331aff1a66e67f1acc8000e6331affe6331aff",
+    "/b8.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a19cce554e59919d4e59919d419cce55419cce554e59919d4e5337f5519cce55419cce554",
+    "/a16.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520ae6663333199affff199a6666e6667fff199a6666e6667fffe6663333199affffe6663333199affff199a6666e6667fff199acccc80000000e6663333199affffe6663333199affff",
+    "/b16.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a1999cccce6655554e66599991999d554e66599991999d5541999cccce66555541999cccce6655554e66599991999d554e66533337fff55551999cccce66555541999cccce6655554",
+    "/opaqueleft.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0a141eff",
+    "/opaqueright.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a656f79ff",
+    "/halfleft.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0a141e80",
+    "/halfright.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a656f7940"
+  },
+  "cases": [
+    {
+      "name": "dissolve/8/zero",
+      "args": [
+        "-dissolve",
+        "0",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "19cce554e59919d4e59919d419cce55419cce554e59919d4e5337f5519cce55419cce554"
+    },
+    {
+      "name": "dissolve/8/quarter",
+      "args": [
+        "-dissolve",
+        "25",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "807f7f7fc79237d9c79237d9807f7f7f807f7f7fc79237d9e5337f55807f7f7f807f7f7f"
+    },
+    {
+      "name": "dissolve/8/full",
+      "args": [
+        "-dissolve",
+        "100",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "e6331aff777d89e9777d89e9e6331affe6331aff777d89e9e5337f55e6331affe6331aff"
+    },
+    {
+      "name": "dissolve/8/pair",
+      "args": [
+        "-dissolve",
+        "25x75",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "8f74706fbf903fabbf903fab8f74706f8f74706fbf903fabe5337f408f74706f8f74706f"
+    },
+    {
+      "name": "dissolve/8/overfull",
+      "args": [
+        "-dissolve",
+        "125",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "e6331aff687a97cf687a97cfe6331affe6331aff687a97cfe5337f40e6331affe6331aff"
+    },
+    {
+      "name": "dissolve/8/clear",
+      "args": [
+        "-dissolve",
+        "25",
+        "+dissolve",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "e6331aff777d89e9777d89e9e6331affe6331aff777d89e9e5337f55e6331affe6331aff"
+    },
+    {
+      "name": "dissolve/8/offset",
+      "args": [
+        "-dissolve",
+        "25",
+        "-gravity",
+        "center",
+        "-geometry",
+        "+1-1",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "19cce554e57c19dfe57c19df19cce55419cce554e57c19dfe5337f5519cce55419cce554"
+    },
+    {
+      "name": "dissolve/8/compose-control",
+      "args": [
+        "-compose",
+        "dissolve",
+        "-define",
+        "compose:args=25",
+        "/a8.pam",
+        "/b8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "807f7f7fc79237d9c79237d9807f7f7f807f7f7fc79237d9e5337f55807f7f7f807f7f7f"
+    },
+    {
+      "name": "dissolve/16/zero",
+      "args": [
+        "-dissolve",
+        "0",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "1999cccce6655554e66599991999d554e66599991999d5541999cccce66555541999cccce6655554e66599991999d554e66533337fff55551999cccce66555541999cccce6655554"
+    },
+    {
+      "name": "dissolve/16/quarter",
+      "args": [
+        "-dissolve",
+        "25",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "80007fff7fff7fffc86d921b3791daa9c86d921b3791daa980007fff7fff7fff80007fff7fff7fffc86d921b3791daa9e66533337fff555580007fff7fff7fff80007fff7fff7fff"
+    },
+    {
+      "name": "dissolve/16/full",
+      "args": [
+        "-dissolve",
+        "100",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "e6663333199affff76b17dac894eeaa976b17dac894eeaa9e6663333199affffe6663333199affff76b17dac894eeaa9e66533337fff5555e6663333199affffe6663333199affff"
+    },
+    {
+      "name": "dissolve/16/pair",
+      "args": [
+        "-dissolve",
+        "25x75",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "8ea17506715e6fffc04b90133fb3abffc04b90133fb3abff8ea17506715e6fff8ea17506715e6fffc04b90133fb3abffe66533337fff40008ea17506715e6fff8ea17506715e6fff"
+    },
+    {
+      "name": "dissolve/16/overfull",
+      "args": [
+        "-dissolve",
+        "125",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "e6663333199affff685e7a1797a1cfff685e7a1797a1cfffe6663333199affffe6663333199affff685e7a1797a1cfffe66533337fff4000e6663333199affffe6663333199affff"
+    },
+    {
+      "name": "dissolve/16/clear",
+      "args": [
+        "-dissolve",
+        "25",
+        "+dissolve",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "e6663333199affff76b17dac894eeaa976b17dac894eeaa9e6663333199affffe6663333199affff76b17dac894eeaa9e66533337fff5555e6663333199affffe6663333199affff"
+    },
+    {
+      "name": "dissolve/16/offset",
+      "args": [
+        "-dissolve",
+        "25",
+        "-gravity",
+        "center",
+        "-geometry",
+        "+1-1",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "1999cccce6655554e6657c571999dfffe6657c571999dfff1999cccce66555541999cccce6655554e6657c571999dfffe66533337fff55551999cccce66555541999cccce6655554"
+    },
+    {
+      "name": "dissolve/16/compose-control",
+      "args": [
+        "-compose",
+        "dissolve",
+        "-define",
+        "compose:args=25",
+        "/a16.pam",
+        "/b16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "80007fff7fff7fffc86d921b3791daa9c86d921b3791daa980007fff7fff7fff80007fff7fff7fffc86d921b3791daa9e66533337fff555580007fff7fff7fff80007fff7fff7fff"
+    },
+    {
+      "name": "dissolve/opaque/over",
+      "args": [
+        "-dissolve",
+        "125",
+        "/opaqueleft.pam",
+        "/opaqueright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "0a141eff"
+    },
+    {
+      "name": "dissolve/opaque/full",
+      "args": [
+        "-dissolve",
+        "100",
+        "/opaqueleft.pam",
+        "/opaqueright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "0a141eff"
+    },
+    {
+      "name": "dissolve/opaque/pair",
+      "args": [
+        "-dissolve",
+        "100x75",
+        "/opaqueleft.pam",
+        "/opaqueright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "0a141eff"
+    },
+    {
+      "name": "dissolve/half/over",
+      "args": [
+        "-dissolve",
+        "125",
+        "/halfleft.pam",
+        "/halfright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "18222c98"
+    },
+    {
+      "name": "dissolve/half/full",
+      "args": [
+        "-dissolve",
+        "100",
+        "/halfleft.pam",
+        "/halfright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "1c2630a0"
+    },
+    {
+      "name": "dissolve/half/pair",
+      "args": [
+        "-dissolve",
+        "100x75",
+        "/halfleft.pam",
+        "/halfright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "18222c98"
+    },
+    {
+      "name": "dissolve/compose-over",
+      "args": [
+        "-compose",
+        "dissolve",
+        "-define",
+        "compose:args=125",
+        "/halfleft.pam",
+        "/halfright.pam",
+        "-depth",
+        "8",
+        "RGBA:/out.raw"
+      ],
+      "hex": "18222c98"
+    }
+  ]
+}

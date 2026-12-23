@@ -1864,6 +1864,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (stories) await blocks.setSectionStories(pageSection, stories);
     }
     if (!presentation && (properties.breakBefore || properties.columnBreakBefore) && blocks.snapshot().count) await blocks.addPageBreak(true, properties.columnBreakBefore);
+    if (!presentation) blocks.pageNumberStart = properties.pageNumberStart;
     firstParagraph = lastParagraph = undefined;
     let first = element.open + 1;
     // Keep image-only paragraphs on their established block layout.

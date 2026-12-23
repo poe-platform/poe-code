@@ -4970,6 +4970,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
     const finalLayout = docxStoryLayout(width, height, stories, page, total, Number(await pageNumbers.get(BigInt(page))), size?.margins, sectionPage, pageNumberFormat, signal);
+    const foregroundImages: Parameters<typeof pdf.image>[] = [];
     // Decorations precede the retained body stream. Paint story anchors before
     // story text too: wrapNone pictures are background for either behindDoc value.
     for (const part of finalLayout.floatingImages) {
@@ -5185,11 +5186,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (retained.jpeg && retained.position === run.image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
               image = retained; storyImages.set(key, image);
             }
-            await pdf.image(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height}, run.crop);
+            const placement = {
+              x: finalLayout.left + run.x + (run.flipHorizontal ? run.width : 0), y: baseline + (run.flipVertical ? run.height : 0),
+              width: run.flipHorizontal ? -run.width : run.width, height: run.flipVertical ? -run.height : run.height
+            };
+            // Writer paints vertically reflected pictures over adjacent text.
+            // Queue only descriptors; source pixels remain in retained storage.
+            if (run.flipVertical) foregroundImages.push([image, placement, docxImagePdfCrop(run)]);
+            else await pdf.image(image, placement, docxImagePdfCrop(run));
           }
         }
         top -= line.height;
       }
+    }
+    for (const image of foregroundImages) {
+      signal.throwIfAborted();
+      await pdf.image(...image);
     }
     await yieldTurn(signal);
   });

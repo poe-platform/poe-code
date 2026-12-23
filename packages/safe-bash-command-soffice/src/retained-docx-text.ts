@@ -2339,13 +2339,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       const attributes: Record<string, string | undefined> = {};
                       for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
                         attributes[key] = await value(story, item, key);
-                      if (name === "xfrm" && paragraphPictures === "all" && !pdf && !pagePosition) {
+                      if (name === "xfrm" && (pdf || paragraphPictures === "all") && !pagePosition) {
                         if (++transforms > 1) throw new Error("Unsupported DOCX image reflection");
                         flipHorizontal = docxImageFlip(attributes.flipH);
                         flipVertical = docxImageFlip(attributes.flipV);
                         attributes.flipV = undefined;
-                        // Only the editable ODT route retains this effect. Keep all
-                        // other transforms and export routes under story validation.
+                        // PDF paints this reflection; ODT retains editable metadata.
+                        // Keep other effects and consumers under story validation.
                         attributes.flipH = undefined;
                       }
                       // Inline PDF and editable ODT stories preserve source cropping.

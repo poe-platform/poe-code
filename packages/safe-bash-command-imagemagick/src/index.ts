@@ -14721,7 +14721,8 @@ function parseMagickChromaticity(option: string, value: string | undefined): Ima
     const key = option.slice(1) as keyof NonNullable<ImageMetadata["chromaticity"]>;
     if (option.startsWith("+")) return { [key]: [0, 0] };
     if (value === undefined) throw new Error(`missing an argument for option '${option}'`);
-    const parts = value.replaceAll("x", ",").replaceAll("X", ",").split(",");
+    // Geometry punctuation and percent flags do not scale chromaticity coordinates.
+    const parts = value.replaceAll("(", "").replaceAll(")", "").replaceAll("%", "").replaceAll("x", ",").replaceAll("X", ",").split(",");
     const [x, y = x] = parts.map(Number);
     if (parts.length > 2 || parts.some(part => !part.trim()) || !Number.isFinite(x) || !Number.isFinite(y)) {
         throw new Error(`invalid argument for option '${option}': ${value}`);

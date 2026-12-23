@@ -1,3 +1,4 @@
+import { mpfImages } from "./jpeg-mpf.js";
 import { exiftoolRegistry } from "./registry.js";
 import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
 import { editScalar } from "./shifts.js";
@@ -81,7 +82,7 @@ function isAdobe(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 238 && p[0] === 65 && p[1] === 100 && p[2] === 111 && p[3] === 98 && p[4] === 101;
 }
-export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true, verboseFile?: string, unknown = false): { readonly tags: readonly MetadataTag[]; readonly verbose: string } {
+export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true, verboseFile?: string, unknown = false, extractEmbedded = false): { readonly tags: readonly MetadataTag[]; readonly verbose: string } {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
@@ -206,6 +207,17 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   }
   traceTags = false;
   readJpegApp(parts, resources, add);
+  if (extractEmbedded) for (const part of parts) {
+    const p = part.payload;
+    if (part.marker !== 226 || p[0] !== 77 || p[1] !== 80 || p[2] !== 70 || p[3] !== 0) continue;
+    for (const image of mpfImages(input, p.subarray(4), part.end - p.length + 4, resources)) {
+      // Do not follow nested indexes: the top-level MP index owns these images.
+      const embedded = inspectJpeg(input.subarray(image.start, image.end), resources, composite, undefined, unknown);
+      resources.admit("work", embedded.tags.length);
+      resources.admit("retained", embedded.tags.length * 512);
+      for (const tag of embedded.tags) tags.push({ ...tag, document: image.document, offset: image.start + tag.offset });
+    }
+  }
   resources.admit("retained", traceLength * 2);
   return { tags, verbose: lines.join("") };
 }

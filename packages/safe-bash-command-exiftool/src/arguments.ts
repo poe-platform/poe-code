@@ -42,6 +42,7 @@ export interface Invocation {
   scanForXMP?: boolean;
   verbose?: 0 | 1;
   unknown?: boolean;
+  extractEmbedded?: boolean;
   quiet: number;
   progress?: boolean;
   listFormats?: true | "writable";
@@ -58,7 +59,7 @@ export interface Invocation {
   escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
   readonly sources: MetadataSource[];
-  groupFamily: 1 | 4 | 8 | undefined;
+  groupFamily: 1 | 3 | 4 | 8 | undefined;
   argFormat: boolean; html: boolean; php: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
 }
 export function parseArguments(args: readonly string[], limits: ResourceLimits, echo: EchoMessage[] = []): Invocation {
@@ -136,6 +137,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (option === "-restore_original") { result.restoreOriginal = true; continue; }
     if (option === "-diff") { result.diff = value(); continue; }
+    if (option === "-ee" || option === "-extractembedded") { result.extractEmbedded = true; result.duplicates = true; continue; }
     if (option === "-u" || option === "-unknown") { result.unknown = true; continue; }
     if (option === "-progress") { result.progress = true; continue; }
     if (option === "-scanforxmp") { result.scanForXMP = true; continue; }
@@ -212,6 +214,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       continue;
     }
     if (arg === "-h" || option === "-htmlformat") { result.html = true; continue; }
+    if (arg === "-G3") { result.groupFamily = 3; continue; }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
     if (arg === "-G8") { result.groupFamily = 8; continue; }
     if (arg === "-X" || option === "-xmlformat") { result.xml = true; continue; }
@@ -337,6 +340,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");
+  if (result.groupFamily === 3 && (writing || result.csv || result.binary || result.xml || result.html || result.php || result.tab || result.tabular || result.argFormat || result.template !== undefined)) throw new Error("-G3 requires plain text or JSON extraction");
   if (result.groupFamily === 4 && (!result.json || writing)) throw new Error("Group-family qualification outside JSON not yet supported");
   if (result.groupFamily === 1 && (result.csv || result.binary || result.xml || result.tabular || result.template !== undefined || writing)) throw new Error("-G1 requires text extraction in this profile");
   if ([result.html, result.argFormat, result.json, result.php, result.csv, result.binary, result.xml, result.tab || result.tabular, result.template !== undefined].filter(Boolean).length > 1) throw new Error("Conflicting ExifTool output modes");

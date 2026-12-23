@@ -69,8 +69,11 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
     resources.admit("retained", matching.length * 128);
     const groups = new Map<string, MetadataTag[]>();
     for (const tag of matching) {
-      const group = groups.get(tag.name);
-      if (group) group.push(tag); else groups.set(tag.name, [tag]);
+      resources.admit("work", tag.name.length + 16);
+      resources.admit("retained", tag.name.length * 2 + 64);
+      const key = (tag.document ?? 1) + ":" + tag.name;
+      const group = groups.get(key);
+      if (group) group.push(tag); else groups.set(key, [tag]);
     }
     for (const instances of groups.values()) {
       if (duplicates || name.includes(":")) {
@@ -193,10 +196,10 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       ...(tag.listValues ? { listValues: tag.listValues.map(value => escapeValue(value, invocation.escape!, resources)) } : {}) };
   });
 }
-function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast?: 1 | 2, unknown = false): readonly MetadataTag[] {
+function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast?: 1 | 2, unknown = false, extractEmbedded = false): readonly MetadataTag[] {
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast === 2).tags;
-  if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite, undefined, unknown).tags;
+  if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite, undefined, unknown, extractEmbedded).tags;
   if (fast) throw new Error("Fast extraction is currently supported only for PNG and JPEG");
   if (extension === "JP2" || extension === "JPEG2000" || (bytes[4] === 106 && bytes[5] === 80 && bytes[6] === 32 && bytes[7] === 32)) return inspectJpeg2000(bytes, resources, composite);
   if (bytes[0] === 80 && (bytes[1] === 52 || bytes[1] === 53 || bytes[1] === 54)) return inspectNetpbm(bytes, resources, composite);
@@ -557,7 +560,7 @@ Limits:
               const other = await acquire(comparisonFile);
               const compared: (readonly MetadataTag[])[] = [];
               for (const [name, input] of [[file, bytes], [comparisonFile, other.bytes]] as const) {
-                let metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast, invocation.unknown);
+                let metadata = inspectMetadata(input, name, resources, invocation.composite, invocation.fast, invocation.unknown, invocation.extractEmbedded);
                 if (invocation.scanForXMP) metadata = scanXmp(input, metadata, resources);
                 resources.admit("work", metadata.length);
                 resources.admit("retained", metadata.length * 32 + 256);
@@ -687,10 +690,10 @@ Limits:
             }
             if (invocation.verbose) {
               if (!jpeg) throw new Error("Verbose output currently requires JPEG text extraction");
-              const inspected = inspectJpeg(bytes, resources, invocation.composite, file, invocation.unknown);
+              const inspected = inspectJpeg(bytes, resources, invocation.composite, file, invocation.unknown, invocation.extractEmbedded);
               tags = inspected.tags;
               await output(inspected.verbose);
-            } else tags = original?.type === "directory" ? [] : inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast, invocation.unknown);
+            } else tags = original?.type === "directory" ? [] : inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast, invocation.unknown, invocation.extractEmbedded);
             if (invocation.scanForXMP) tags = scanXmp(bytes, tags, resources);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             tags = [...systemTags(original?.type === "directory" ? path : file, bytes.length, tags, invocation, resources), ...tags];
@@ -703,7 +706,7 @@ Limits:
                 if (error instanceof FsError && error.code === "ENOENT") continue;
                 throw error;
               }
-              let metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast, invocation.unknown);
+              let metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast, invocation.unknown, invocation.extractEmbedded);
               if (invocation.scanForXMP) metadata = scanXmp(alternate.bytes, metadata, resources);
               const system = systemTags(alternateFile, alternate.bytes.length, metadata, invocation, resources);
               resources.admit("work", metadata.length + system.length);
@@ -826,7 +829,7 @@ Limits:
             }
             for (const [index, tag] of chosen.entries()) {
               resources.admit("work", tag.name.length * 4);
-              const name = invocation.groupFamily === 1 ? tag.group + ":" + tag.name : invocation.groupFamily === 4 ? (tag.instance === primaryInstances.get(tag.name) ? "" : "Copy" + (tag.instance + 1)) + ":" + tag.name : tag.name;
+              const name = invocation.groupFamily === 1 ? tag.group + ":" + tag.name : invocation.groupFamily === 3 ? (tag.document === undefined ? "Main" : "Doc" + tag.document) + ":" + tag.name : invocation.groupFamily === 4 ? (tag.instance === primaryInstances.get(tag.name) ? "" : "Copy" + (tag.instance + 1)) + ":" + tag.name : tag.name;
               const token = encodeJsonScalar(name, { ...scalarOptions, quoteScalars: true });
               if (tokens.has(token)) continue;
               tokens.add(token);
@@ -1120,7 +1123,7 @@ export function evalSyncExiftool(
       }
       if (invocation.fast && !png && !jpeg) return undefined;
       if (invocation.verbose && !jpeg) return undefined;
-      const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined, invocation.unknown) : undefined;
+      const inspected = jpeg ? inspectJpeg(bytes, resources, invocation.composite, invocation.verbose ? file : undefined, invocation.unknown, invocation.extractEmbedded) : undefined;
       if (invocation.verbose) emit(inspected!.verbose);
       let metadata = inspected ? inspected.tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       if (invocation.scanForXMP) metadata = scanXmp(bytes, metadata, resources);
@@ -1163,7 +1166,7 @@ export function evalSyncExiftool(
           }
         }
         for (const [index, tag] of chosen.entries()) {
-          const name = invocation.groupFamily === 1 ? tag.group + ":" + tag.name : invocation.groupFamily === 4 ? (tag.instance === primaryInstances.get(tag.name) ? "" : "Copy" + (tag.instance + 1)) + ":" + tag.name : tag.name;
+          const name = invocation.groupFamily === 1 ? tag.group + ":" + tag.name : invocation.groupFamily === 3 ? (tag.document === undefined ? "Main" : "Doc" + tag.document) + ":" + tag.name : invocation.groupFamily === 4 ? (tag.instance === primaryInstances.get(tag.name) ? "" : "Copy" + (tag.instance + 1)) + ":" + tag.name : tag.name;
           const token = encodeJsonScalar(name, { ...scalarOptions, quoteScalars: true });
           if (tokens.has(token)) continue;
           tokens.add(token);

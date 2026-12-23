@@ -28,7 +28,7 @@ function glob(pattern: string, value: string): boolean {
   return p === pattern.length;
 }
 
-export function matchesTag(selector: string, tag: Pick<MetadataTag, "name" | "group" | "fileGroup">, resources: Resources): boolean {
+export function matchesTag(selector: string, tag: Pick<MetadataTag, "name" | "group" | "fileGroup" | "document">, resources: Resources): boolean {
   if (!selector.includes(":") && !selector.includes("*") && !selector.includes("?") && selector.toLowerCase() !== "all") return selector.toLowerCase() === tag.name.toLowerCase();
   resources.admit("work", (selector.length + 1) * (tag.name.length + tag.group.length + 16));
   resources.admit("retained", (selector.length + tag.name.length + tag.group.length) * 4 + 128);
@@ -41,5 +41,5 @@ export function matchesTag(selector: string, tag: Pick<MetadataTag, "name" | "gr
   const family = group.startsWith("xmp-") ? "xmp"
     : ["ifd0", "ifd1", "exififd", "gps", "interopifd"].includes(group) ? "exif"
     : group === "system" ? "file" : group;
-  return parts[0] === "all" || glob(parts[0]!, group) || glob(parts[0]!, family);
+  return parts[0] === (tag.document === undefined ? "main" : "doc" + tag.document) || parts[0] === "all" || glob(parts[0]!, group) || glob(parts[0]!, family);
 }

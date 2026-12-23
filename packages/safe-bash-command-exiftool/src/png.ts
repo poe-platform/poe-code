@@ -22,6 +22,8 @@ export interface MetadataTag {
   readonly chunkType: string;
   readonly index: number;
   readonly group: string;
+  /** MP image number; absent for the main document. */
+  readonly document?: number;
   readonly instance: number;
   readonly offset: number;
   readonly value: string;

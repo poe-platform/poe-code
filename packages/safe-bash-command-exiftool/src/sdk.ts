@@ -50,6 +50,8 @@ export interface ExiftoolInvocationOptions {
   readonly verbose?: 0 | 1;
   /** Include unregistered JPEG EXIF ASCII tags (-u). */
   readonly unknown?: boolean;
+  /** Extract JPEG images referenced by the MP index (-ee). */
+  readonly extractEmbedded?: boolean;
   /** List admitted extensions (-listf), or only writable ones (-listwf), without opening operands. */
   readonly listFormats?: boolean | "writable";
   /** Report explicit virtual directories themselves; currently limited to FileName (-list_dir). */
@@ -99,7 +101,7 @@ export interface ExiftoolInvocationOptions {
   readonly numeric?: boolean;
   readonly tagIds?: "decimal" | "hex";
   readonly quoteScalars?: boolean;
-  readonly groupFamily?: 1 | 4 | 8;
+  readonly groupFamily?: 1 | 3 | 4 | 8;
   readonly template?: string;
   /** Literal print-template parameters as NAME=VALUE; NAME alone defaults to 1. */
   readonly userParams?: readonly string[];
@@ -119,7 +121,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["extractEmbedded", "restoreOriginal", "geotag", "geotime", "zip", "listDirectory", "userParams", "unknown", "struct", "plot", "scanForXMP", "tagExtensions", "excludedTagExtensions", "errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "listGroups", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -170,6 +172,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.struct) append("-struct");
   if (options.plot) append("-plot");
   if (options.scanForXMP) append("-scanForXMP");
+  if (options.extractEmbedded) append("-ee");
   if (options.unknown) append("-u");
   if (options.verbose !== undefined) {
     if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");
@@ -254,7 +257,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.numeric) append("-n");
   if (options.quoteScalars) { append("-api"); append("StructFormat=JSONQ"); }
   if (options.groupFamily !== undefined) {
-    if (options.groupFamily !== 4 && options.groupFamily !== 1 && options.groupFamily !== 8) throw new TypeError("Unsupported ExifTool group family");
+    if (options.groupFamily !== 4 && options.groupFamily !== 3 && options.groupFamily !== 1 && options.groupFamily !== 8) throw new TypeError("Unsupported ExifTool group family");
     append("-G", String(options.groupFamily));
   }
   if (options.restoreOriginal) append("-restore_original");

@@ -84,6 +84,8 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./png-chromaticity.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./djvu-jpeg.patch', import.meta.url))]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./composite-order.patch', import.meta.url))]);
 console.log('Building ImageMagick 7.1.2-38 Q16 HDRI');
 env.LIBS = '-llcms2 -lfreetype -lpng16 -ljpeg -lz';
 env.CXXFLAGS = '-O2 -fexceptions';

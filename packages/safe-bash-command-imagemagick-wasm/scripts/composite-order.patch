@@ -1,0 +1,14 @@
+--- a/MagickWand/composite.c
++++ b/MagickWand/composite.c
+@@ -1672,3 +1672,3 @@
+     /*
+-      Work on private copies (base, overlay, optional mask) and leave the
++      Work on private copies (overlay, base, optional mask) and leave the
+       parsed image list untouched, so the image stack cleanup owns and frees
+@@ -1679,4 +1679,4 @@
+     third_image=GetNextImageInList(second_image);
+-    images=CloneImage(first_image,0,0,MagickTrue,exception);
+-    composite_image=CloneImage(second_image,0,0,MagickTrue,exception);
++    images=CloneImage(second_image,0,0,MagickTrue,exception);
++    composite_image=CloneImage(first_image,0,0,MagickTrue,exception);
+     if (third_image != (Image *) NULL)

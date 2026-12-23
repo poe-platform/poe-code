@@ -1,0 +1,162 @@
+{
+  "inputs": {
+    "/base8.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a141e28ff492947807e346640b33f8500256751805a7270408f7d8f00c488aeff36b07a406bbb9900a0c6b8ffd5d1d780",
+    "/map8.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a000000ff550028ffaa0050ffff0078ff007f28ff557f50ffaa7f78ffff7fa0ff00fe50ff55fe78ffaafea0fffffec8ff",
+    "/map-half8.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0000008055002880aa005080ff007880007f2880557f5080aa7f7880ff7fa08000fe508055fe7880aafea080fffec880",
+    "/base16.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a14141e1e2828ffff49492929474780807e7e343466664040b3b33f3f8585000025256767515180805a5a7272707040408f8f7d7d8f8f0000c4c48888aeaeffff3636b0b07a7a40406b6bbbbb99990000a0a0c6c6b8b8ffffd5d5d1d1d7d78080",
+    "/map16.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a000000000000ffff555500002828ffffaaaa00005050ffffffff00007878ffff00007f7f2828ffff55557f7f5050ffffaaaa7f7f7878ffffffff7f7fa0a0ffff0000fefe5050ffff5555fefe7878ffffaaaafefea0a0fffffffffefec8c8ffff",
+    "/map-half16.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a00000000000080805555000028288080aaaa000050508080ffff00007878808000007f7f2828808055557f7f50508080aaaa7f7f78788080ffff7f7fa0a080800000fefe505080805555fefe78788080aaaafefea0a08080fffffefec8c88080"
+  },
+  "cases": [
+    {
+      "name": "displace/8/zero",
+      "args": [
+        "-displace",
+        "0x0",
+        "/map8.pam",
+        "/base8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "141e28ff492947807e34664000000000256751805a72704000000000c488aeff36b07a4000000000a0c6b8ffd5d1d780"
+    },
+    {
+      "name": "displace/8/xy",
+      "args": [
+        "-displace",
+        "1x1",
+        "/map8.pam",
+        "/base8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "141e28ff2f2438aa7e34662b00000000256651803f6c6056c488ae55c488aefe36b07a4036b07a15abc8bed5d5d1d780"
+    },
+    {
+      "name": "displace/8/negative",
+      "args": [
+        "-displace",
+        "-1x1",
+        "/map8.pam",
+        "/base8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "49294780542b4d6b642f57557e3466405a7170405a71702b5a7170168037680000000000a0c6b855a0c6b8aaa0c6b8ff"
+    },
+    {
+      "name": "displace/8/percent",
+      "args": [
+        "-displace",
+        "25%",
+        "/map8.pam",
+        "/base8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "141e28ff3d2740907e34663800000000256751804e6f6948c488ae20c488aeff36b07a4036b07a08a4c7baefd5d1d780"
+    },
+    {
+      "name": "displace/8/map-alpha",
+      "args": [
+        "-displace",
+        "1x1",
+        "/map-half8.pam",
+        "/base8.pam",
+        "-depth",
+        "8",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "141e28802f2438567e34661500000000256651413f6c602bc488ae2bc488ae7f36b07a2036b07a0babc8be6bd5d1d740"
+    },
+    {
+      "name": "displace/16/zero",
+      "args": [
+        "-displace",
+        "0x0",
+        "/map16.pam",
+        "/base16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "14141e1e2828ffff49492929474780807e7e343466664040000000000000000025256767515180805a5a7272707040400000000000000000c4c48888aeaeffff3636b0b07a7a40400000000000000000a0a0c6c6b8b8ffffd5d5d1d1d7d78080"
+    },
+    {
+      "name": "displace/16/xy",
+      "args": [
+        "-displace",
+        "1x1",
+        "/map16.pam",
+        "/base16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "14141e1e2828ffff2ebc23a637bfab007e7e343466662ad60000000000000000250366d450ff81003f9d6c5a608e5601c4a0885dae895529c4c48888aeaefefd3636b0b07a7a40403636b0b07a7a156bab4dc8fdbef6d580d5d5d1d1d7d78080"
+    },
+    {
+      "name": "displace/16/negative",
+      "args": [
+        "-displace",
+        "-1x1",
+        "/map16.pam",
+        "/base16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "494929294747808053ed2b5e4d806b1563e42eaf56d755aa7e7e34346666403f5a3871df701d40815a4a71c070182b165a807164700a15ab809736b8688e00430000000000000000a0a0c6c6b8b85556a0a0c6c6b8b8aaaba0a0c6c6b8b8fffe"
+    },
+    {
+      "name": "displace/16/percent",
+      "args": [
+        "-displace",
+        "25%",
+        "/map16.pam",
+        "/base16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "14141e1e2828ffff3d7f26b7406290707e7e343466663838000000000000000025186730513280b04e7a6fc769664863c4958850ae7e2009c4c48888aeaeff9e3636b0b07a7a40403636b0b07a7a0808a42fc783bacdf00fd5d5d1d1d7d78080"
+    },
+    {
+      "name": "displace/16/map-alpha",
+      "args": [
+        "-displace",
+        "1x1",
+        "/map-half16.pam",
+        "/base16.pam",
+        "-depth",
+        "16",
+        "-endian",
+        "MSB",
+        "RGBA:/out.raw"
+      ],
+      "hex": "14141e1e282880802ebc23a637bf55d67e7e3434666615800000000000000000250366d450ff40c13f9d6c5a608e2b2cc4a0885dae892abfc4c48888aeae7ffe3636b0b07a7a20403636b0b07a7a0ac0ab4dc8fdbef66b2bd5d5d1d1d7d74081"
+    }
+  ]
+}

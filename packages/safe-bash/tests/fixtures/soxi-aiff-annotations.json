@@ -1,0 +1,32 @@
+[
+  {
+    "file": "plain1.wav",
+    "hex": "524946466400000057415645666d74201000000001000100401f0000803e000002001000646174614000000030f818fc0000e803d00730f818fc0000e803d00730f818fc0000e803d00730f818fc0000e803d00730f818fc0000e803d00730f818fc0000e803d00730f818fc",
+    "annotations": "",
+    "report": "\nInput File     : 'plain1.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 108\nBit Rate       : 216k\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "file": "plain1.aiff",
+    "hex": "464f524d0000006e41494646434f4d4d000000120001000000200010400bfa0000000000000053534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+    "annotations": "",
+    "report": "\nInput File     : 'plain1.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 118\nBit Rate       : 236k\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "file": "annotation.aiff",
+    "hex": "464f524d0000007c41494646434f4d4d000000120001000000200010400bfa00000000000000414e4e4f0000000568656c6c6f0053534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+    "annotations": "hello\n",
+    "report": "\nInput File     : 'annotation.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 132\nBit Rate       : 264k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'hello'\n\n"
+  },
+  {
+    "file": "annotation-repeat.aiff",
+    "hex": "464f524d0000008a41494646434f4d4d000000120001000000200010400bfa00000000000000414e4e4f00000005666972737400414e4e4f000000067365636f6e6453534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+    "annotations": "first\nsecond\n",
+    "report": "\nInput File     : 'annotation-repeat.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 146\nBit Rate       : 292k\nSample Encoding: 16-bit Signed Integer PCM\nComments       : \nfirst\nsecond\n\n"
+  },
+  {
+    "file": "mixed.aiff",
+    "hex": "464f524d000000ae41494646434f4d4d000000120001000000200010400bfa000000000000004e414d4500000005416c706861004155544800000005416c69636500414e4e4f0000000568656c6c6f00434f4d540000000e000100000000000000046e6f746553534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+    "annotations": "hello\nnote\n",
+    "report": "\nInput File     : 'mixed.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 182\nBit Rate       : 364k\nSample Encoding: 16-bit Signed Integer PCM\nComments       : \nhello\nnote\n\n"
+  }
+]

@@ -1,3 +1,4 @@
+import {rtfOdtComments} from "./rtf-odt-comments.js";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {docxPageDimension} from "./docx-page-size.js";
@@ -10,7 +11,7 @@ import {formatCounter} from "./retained-docx-numbering.js";
 
 /** Retain authored fonts, double, word-only and wavy underline, double strike, highlight, paragraph properties, table widths and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
-export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks: readonly DocBlock[], stories?: DocxStories): Promise<Uint8Array> {
+export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks: readonly DocBlock[], stories?: DocxStories, source?: Uint8Array): Promise<Uint8Array> {
   const {pageSize, defaultTabStop} = blocks[0] ?? {};
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
   // Paragraph metadata travels through HTML Divs. These are not authored
@@ -530,6 +531,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     const layout = sized || margined || header || footer ? `<office:automatic-styles>${[...storyStyles].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("")}<style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width ?? 612}pt" fo:page-height="${height ?? 792}pt" ${margin}/>${headerLayout}${footerLayout}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"${header || footer ? `>${header ? `<style:header>${header}</style:header>` : ""}${footer ? `<style:footer>${footer}</style:footer>` : ""}</style:master-page>` : "/>"}</office:master-styles>` : "";
     parts.set("styles.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${tag(styles, styles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + layout)}`));
   }
+  if (source) await rtfOdtComments(parts, source, signal);
   signal.throwIfAborted();
   return createStoredZipArchive(Object.fromEntries(parts));
 }

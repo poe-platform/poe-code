@@ -1,0 +1,124 @@
+[
+  {
+    "name": "docx-none",
+    "inputSHA256": "2e8d90a7d18c92246eac36285a5600c9d29757f9d6378c36f480f44f718f4499",
+    "outputSHA256": "451a86edf38c1bb981ebbf69e823ed76583b395eaaaad06c4f35d76a473b6819",
+    "comments": [],
+    "anchors": [],
+    "paragraphs": [
+      "Before MARKER after.",
+      "Second body paragraph."
+    ]
+  },
+  {
+    "name": "docx-single",
+    "inputSHA256": "eb1a32565adc3cac6a507a80b475329fe67e994c5cc486d8a0fa4922ff1321ec",
+    "outputSHA256": "b2e7c57f76a822c94adf11797bc7b48a992f045f1c62d94068604b7a75b64768",
+    "comments": [
+      {
+        "author": "Review Author",
+        "date": "2026-01-01T00:00:00",
+        "paragraphs": [
+          "COMMENT MARKER"
+        ]
+      }
+    ],
+    "anchors": [
+      {
+        "kind": "annotation",
+        "id": 0,
+        "paragraph": 0,
+        "offset": 7
+      },
+      {
+        "kind": "annotation-end",
+        "id": 0,
+        "paragraph": 0,
+        "offset": 13
+      }
+    ],
+    "paragraphs": [
+      "Before MARKER after.",
+      "Second body paragraph."
+    ]
+  },
+  {
+    "name": "docx-pair",
+    "inputSHA256": "fa258ef174739047ec2389af3b31aabc40d0e9d4484402de9d2ae0930fa1ad46",
+    "outputSHA256": "2ad0f637e1664d4c5e486e11cdba699d65f2692eeb99d7f96bf6467153f65afe",
+    "comments": [
+      {
+        "author": "Zoë ?ukasz",
+        "date": "2026-01-01T00:00:00",
+        "paragraphs": [
+          "Révision α",
+          "Second line"
+        ]
+      },
+      {
+        "author": "Reviewer ?",
+        "date": "2026-01-01T00:00:00",
+        "paragraphs": [
+          "Comment β",
+          "Second line"
+        ]
+      }
+    ],
+    "anchors": [
+      {
+        "kind": "annotation",
+        "id": 0,
+        "paragraph": 0,
+        "offset": 7
+      },
+      {
+        "kind": "annotation-end",
+        "id": 0,
+        "paragraph": 0,
+        "offset": 13
+      },
+      {
+        "kind": "annotation",
+        "id": 1,
+        "paragraph": 1,
+        "offset": 0
+      },
+      {
+        "kind": "annotation-end",
+        "id": 1,
+        "paragraph": 1,
+        "offset": 22
+      }
+    ],
+    "paragraphs": [
+      "Before MARKER after.",
+      "Second body paragraph."
+    ]
+  },
+  {
+    "name": "odt-single",
+    "inputSHA256": "a5b10765d0984fe30f1e69b5bb5286a2219ffbf620cdc7a4b9b867af361ac4b3",
+    "outputSHA256": "27efa60140eac462e8c52a5b69c9f9466fe3e41613b49421a2d391fa4c54f7f9",
+    "comments": [
+      {
+        "author": "Review Author",
+        "date": "2026-01-01T00:00:00",
+        "paragraphs": [
+          "COMMENT MARKER"
+        ]
+      }
+    ],
+    "anchors": [
+      {
+        "kind": "annotation",
+        "id": 0,
+        "paragraph": 0,
+        "offset": 7
+      }
+    ],
+    "paragraphs": [
+      "Before after.",
+      "Second body paragraph."
+    ]
+  }
+]

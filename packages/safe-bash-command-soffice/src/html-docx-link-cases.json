@@ -1,0 +1,107 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before Target After.</p></body></html>",
+    "inputSHA256": "fd9a27676e194ab93e13b56038194fd150f294d60dd8af2ef1df743f65214507",
+    "text": [
+      "Before Target After."
+    ],
+    "links": []
+  },
+  {
+    "name": "link",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <a href=\"https://example.org/report\">Target</a> After.</p></body></html>",
+    "inputSHA256": "dd7567d23fc639a44987adfb061b99e8707e493c6f2977442c5d9cee25446441",
+    "text": [
+      "Before Target After."
+    ],
+    "links": [
+      {
+        "uri": "https://example.org/report",
+        "text": "Target"
+      }
+    ]
+  },
+  {
+    "name": "bold-label",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <a href=\"https://example.org/report\">Tar<b>get</b></a> After.</p></body></html>",
+    "inputSHA256": "a1412d24ec08dbd0f707c3c15abfc901b709c9b0be945cce8a150459c6c46e7e",
+    "text": [
+      "Before Target After."
+    ],
+    "links": [
+      {
+        "uri": "https://example.org/report",
+        "text": "Target"
+      }
+    ]
+  },
+  {
+    "name": "two-links",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <a href=\"https://example.org/report\">First</a> / <a href=\"https://example.org/appendix?edition=2&amp;lang=en#details\">Second</a> After.</p></body></html>",
+    "inputSHA256": "233397450e966a39eaa8a213004c86f21c187ecdb7b23786354a3ce3f271136a",
+    "text": [
+      "Before First / Second After."
+    ],
+    "links": [
+      {
+        "uri": "https://example.org/report",
+        "text": "First"
+      },
+      {
+        "uri": "https://example.org/appendix?edition=2&lang=en#details",
+        "text": "Second"
+      }
+    ]
+  },
+  {
+    "name": "adjacent-links",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <a href=\"https://example.org/report\">First</a><a href=\"https://example.org/appendix?edition=2&amp;lang=en#details\">Second</a> After.</p></body></html>",
+    "inputSHA256": "d5b0b3ff62ec8bedb8f36a5d38f94ad936fae766a59ae03f0c8c960468c0a216",
+    "text": [
+      "Before FirstSecond After."
+    ],
+    "links": [
+      {
+        "uri": "https://example.org/report",
+        "text": "First"
+      },
+      {
+        "uri": "https://example.org/appendix?edition=2&lang=en#details",
+        "text": "Second"
+      }
+    ]
+  },
+  {
+    "name": "cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><table><tr><td>Before <a href=\"https://example.org/report\">Target</a> After.</td></tr></table></body></html>",
+    "inputSHA256": "e52bf94546b124dfcb9b02029e9bc769da480fe9c7070abec5444fcdc1c8bed6",
+    "text": [
+      "Before Target After."
+    ],
+    "links": [
+      {
+        "uri": "https://example.org/report",
+        "text": "Target"
+      }
+    ]
+  },
+  {
+    "name": "no-href",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <a>Target</a> After.</p></body></html>",
+    "inputSHA256": "49c99cfb353dabebef44ae92006861db631ae7f416e0460b01fae71431a6eeea",
+    "text": [
+      "Before Target After."
+    ],
+    "links": []
+  },
+  {
+    "name": "plain-cell",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><table><tr><td>Before Target After.</td></tr></table></body></html>",
+    "inputSHA256": "08e9778ea7d3930d199a6e6dd1ecf476782c76af1617b4e9c0b1097d70693f80",
+    "text": [
+      "Before Target After."
+    ],
+    "links": []
+  }
+]

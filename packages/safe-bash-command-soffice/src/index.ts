@@ -6600,11 +6600,20 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   let relationships = "", linkCount = 0, imageCount = 0;
   const media: Record<string, Uint8Array> = {};
   const styledRuns = (text: string, styles: DocBlock["styles"]): string | undefined => {
-    if (rtf || !styles?.some(style => (typeof style.highlight === "string" || style.fontFamily !== undefined || style.color !== undefined || style.size !== undefined || style.bold || style.italic || style.underline === 1 || style.underline === 0 || typeof style.strike === "boolean") && style.end > style.start)) return undefined;
+    if (rtf || !styles?.some(style => (style.uri || typeof style.highlight === "string" || style.fontFamily !== undefined || style.color !== undefined || style.size !== undefined || style.bold || style.italic || style.underline === 1 || style.underline === 0 || typeof style.strike === "boolean") && style.end > style.start)) return undefined;
     let runs = "", offset = 0;
+    let uri: string | undefined;
     for (const style of styles) {
-      if ((typeof style.highlight !== "string" && style.fontFamily === undefined && style.color === undefined && style.size === undefined && !style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
+      if ((!style.uri && typeof style.highlight !== "string" && style.fontFamily === undefined && style.color === undefined && style.size === undefined && !style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
+      const target = style.uri && !style.uri.startsWith("#") ? style.uri : undefined;
+      if (uri && (uri !== target || style.start > offset)) {runs += "</w:hyperlink>"; uri = undefined;}
       if (style.start > offset) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset, style.start))}</w:t></w:r>`;
+      if (target && !uri) {
+        uri = target;
+        const id = `link${++linkCount}`;
+        relationships += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${esc(uri).replaceAll('"', "&quot;")}"/>`;
+        runs += `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}">`;
+      }
       const font = editableFontFamily(style.fontFamily);
       // HTML keeps 80% script height; DOCX stores size and displacement in whole half-points.
       const escapement = style.htmlEscapement;
@@ -6613,6 +6622,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       runs += `<w:r><w:rPr>${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>` : ""}${style.color !== undefined ? `<w:color w:val="${style.color}"/>` : ""}${position !== undefined ? `<w:position w:val="${position}"/>` : ""}${size !== undefined ? `<w:sz w:val="${size}"/>` : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}${typeof style.highlight === "string" ? `<w:shd w:val="clear" w:fill="${style.highlight}"/>` : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
       offset = style.end;
     }
+    if (uri) runs += "</w:hyperlink>";
     if (offset < text.length) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset))}</w:t></w:r>`;
     return runs;
   };

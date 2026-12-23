@@ -134,6 +134,7 @@ export class RetainedRtfText {
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runNoLigatures = false, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runSmallCaps: boolean | undefined;
     let runOutline: boolean | undefined;
+    let runImprint: boolean | undefined;
     let runFontPosition = 0, runFontSize = 0;
     let runCaps: boolean | undefined;
     let runShadow: boolean | undefined;
@@ -153,7 +154,7 @@ export class RetainedRtfText {
       }
       const row = BigInt(this.runCount++ * 15);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
-      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runOutline === undefined ? 0n : runOutline ? 4096n : 2048n) | (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (runNoLigatures ? 8n : 0n) | (BigInt(runScript) << 4n) | (runSmallCaps === undefined ? 0n : runSmallCaps ? 1024n : 512n) | (runCaps === undefined ? 0n : runCaps ? 192n : 64n) | (runShadow === true ? 1048576n : runShadow === false ? 2097152n : 0n));
+      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runOutline === undefined ? 0n : runOutline ? 4096n : 2048n) | (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (runNoLigatures ? 8n : 0n) | (BigInt(runScript) << 4n) | (runImprint === true ? 16384n : runImprint === false ? 32768n : 0n) | (runSmallCaps === undefined ? 0n : runSmallCaps ? 1024n : 512n) | (runCaps === undefined ? 0n : runCaps ? 192n : 64n) | (runShadow === true ? 1048576n : runShadow === false ? 2097152n : 0n));
       await runs.set(row + 4n, BigInt(runFont));
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
@@ -450,7 +451,7 @@ export class RetainedRtfText {
           const fontPosition = docx ? Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n) : 0;
           const fontSize = docx ? Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n) : 0;
           const sourceFontFamily = docx ? fontSize ? new TextDecoder().decode(await storage.read(fontPosition, fontSize)) : "Times New Roman" : undefined;
-          const style = {...metrics, ...(step.caps === undefined ? {} : {caps: step.caps}), ...(step.outline === undefined ? {} : {outline: step.outline}), ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: pdf && step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, ...(step.shadow === undefined ? {} : {shadow: step.shadow}), ...(step.smallCaps === undefined ? {} : {smallCaps: step.smallCaps}), bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, ...(step.caps === undefined ? {} : {caps: step.caps}), ...(step.outline === undefined ? {} : {outline: step.outline}), ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: pdf && step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, ...(step.shadow === undefined ? {} : {shadow: step.shadow}), ...(step.smallCaps === undefined ? {} : {smallCaps: step.smallCaps}), bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, ...(step.imprint === undefined ? {} : {imprint: step.imprint}), ...(step.imprint === false ? {emboss: false} : {}), fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else if (pdf && step.dropdown) {
             const dropdown = Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n), row = BigInt(dropdown * 5);
@@ -569,8 +570,8 @@ export class RetainedRtfText {
             const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runShadow !== step.shadow || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runShadow = step.shadow; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runShadow !== step.shadow || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runShadow = step.shadow; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             if (pdf && dropdown) {
               const row = BigInt(dropdown * 5);
@@ -819,6 +820,8 @@ export class RetainedRtfText {
         baselineRise: Math.floor(rise / 2) / 20 * (rise % 2 ? -1 : 1),
         highlight: (await this.runs.get(at + 12n)) ? (Number(await this.runs.get(at + 12n)) - 1).toString(16).padStart(6, "0") : false,
         strike: await this.runs.get(at + 7n) === 2n ? "double" as const : !!(await this.runs.get(at + 7n)),
+        imprint: flags & 16384n ? true : flags & 32768n ? false : undefined,
+        emboss: flags & 32768n ? false : undefined,
         underline: Number(await this.runs.get(at + 8n)),
         color: color === 0x1000000 ? undefined : color.toString(16).padStart(6, "0"),
         spaceExpansion: Number(await this.runs.get(at + 3n)) & 4 ? Number(await this.runs.get(at + 2n)) / 120 : 0,

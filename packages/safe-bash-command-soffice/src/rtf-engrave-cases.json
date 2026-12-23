@@ -1,0 +1,637 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8.8.0.0)",
+  "cases": [
+    {
+      "name": "plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before Sample words after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before Sample words after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before Sample words after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.616,
+        42.288,
+        47.604,
+        56.928,
+        62.928,
+        66.252,
+        71.568,
+        74.568,
+        83.232,
+        89.232,
+        93.228,
+        99.228,
+        103.896,
+        106.896,
+        112.212,
+        116.208,
+        119.532,
+        124.848,
+        128.844,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "engrave",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\impr Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "imprint": null
+        },
+        {
+          "text": "Sample words",
+          "imprint": true
+        },
+        {
+          "text": " after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        42.322,
+        47.638,
+        56.962,
+        62.962,
+        66.286,
+        71.602,
+        74.602,
+        83.266,
+        89.266,
+        93.262,
+        99.262,
+        104,
+        107,
+        112.316,
+        116.312,
+        119.636,
+        124.952,
+        128.948,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "engrave-nested-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\impr Sample {\\impr0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample {\\impr0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample {\\impr0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample {\\impr0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "imprint": null
+        },
+        {
+          "text": "Sample ",
+          "imprint": true
+        },
+        {
+          "text": "KeepPlain",
+          "imprint": false
+        },
+        {
+          "text": " words",
+          "imprint": true
+        },
+        {
+          "text": " after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        42.322,
+        47.638,
+        56.962,
+        62.962,
+        66.286,
+        71.602,
+        74.65,
+        83.314,
+        88.63,
+        93.946,
+        99.946,
+        106.618,
+        109.942,
+        115.258,
+        118.582,
+        124.65,
+        127.65,
+        136.314,
+        142.314,
+        146.31,
+        152.31,
+        157,
+        160,
+        165.316,
+        169.312,
+        172.636,
+        177.952,
+        181.948,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "engrave-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\impr Sample {\\plain\\f0\\fs22\\kerning1 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\impr Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "imprint": null
+        },
+        {
+          "text": "Sample ",
+          "imprint": true
+        },
+        {
+          "text": "KeepPlain",
+          "imprint": null
+        },
+        {
+          "text": " words",
+          "imprint": true
+        },
+        {
+          "text": " after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        42.322,
+        47.638,
+        56.962,
+        62.962,
+        66.286,
+        71.602,
+        74.65,
+        83.314,
+        88.63,
+        93.946,
+        99.946,
+        106.618,
+        109.942,
+        115.258,
+        118.582,
+        124.65,
+        127.65,
+        136.314,
+        142.314,
+        146.31,
+        152.31,
+        157,
+        160,
+        165.316,
+        169.312,
+        172.636,
+        177.952,
+        181.948,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "explicit-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\outl0\\shad0\\embo0\\impr0 Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before ",
+          "imprint": null
+        },
+        {
+          "text": "Sample words",
+          "imprint": false
+        },
+        {
+          "text": " after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.65,
+        42.322,
+        47.638,
+        56.962,
+        62.962,
+        66.286,
+        71.602,
+        74.602,
+        83.266,
+        89.266,
+        93.262,
+        99.262,
+        104,
+        107,
+        112.316,
+        116.312,
+        119.636,
+        124.952,
+        128.948,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "emboss",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\embo Sample words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before Sample words after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.616,
+        42.288,
+        47.604,
+        56.928,
+        62.928,
+        66.252,
+        71.568,
+        74.568,
+        83.232,
+        89.232,
+        93.228,
+        99.228,
+        103.896,
+        106.896,
+        112.212,
+        116.208,
+        119.532,
+        124.848,
+        128.844,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "emboss-nested-off",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\embo Sample {\\embo0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample {\\embo0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample {\\embo0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample {\\embo0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before Sample KeepPlain words after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.616,
+        42.288,
+        47.604,
+        56.928,
+        62.928,
+        66.252,
+        71.568,
+        74.568,
+        83.232,
+        88.548,
+        93.864,
+        99.864,
+        106.536,
+        109.86,
+        115.176,
+        118.5,
+        124.5,
+        127.5,
+        136.164,
+        142.164,
+        146.16,
+        152.16,
+        156.828,
+        159.828,
+        165.144,
+        169.14,
+        172.464,
+        177.78,
+        181.776,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    },
+    {
+      "name": "emboss-plain",
+      "sources": {
+        "docx": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\embo Sample {\\plain\\f0\\fs22\\kerning1 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+        "odt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "pdf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+        "txt": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\embo Sample {\\plain\\f0\\fs24\\kerning0 KeepPlain} words} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}"
+      },
+      "paragraphs": [
+        "Before Sample KeepPlain words after.",
+        "Second reset."
+      ],
+      "runs": [
+        {
+          "text": "Before Sample KeepPlain words after.",
+          "imprint": null
+        },
+        {
+          "text": "Second reset.",
+          "imprint": null
+        }
+      ],
+      "pdfX": [
+        0,
+        7.992,
+        13.308,
+        17.304,
+        23.304,
+        27.3,
+        32.616,
+        35.616,
+        42.288,
+        47.604,
+        56.928,
+        62.928,
+        66.252,
+        71.568,
+        74.568,
+        83.232,
+        88.548,
+        93.864,
+        99.864,
+        106.536,
+        109.86,
+        115.176,
+        118.5,
+        124.5,
+        127.5,
+        136.164,
+        142.164,
+        146.16,
+        152.16,
+        156.828,
+        159.828,
+        165.144,
+        169.14,
+        172.464,
+        177.78,
+        181.776,
+        0,
+        6.672,
+        11.988,
+        17.304,
+        23.304,
+        29.304,
+        35.304,
+        38.304,
+        42.3,
+        47.616,
+        52.284,
+        57.6,
+        60.924
+      ],
+      "pdfY": [
+        0,
+        -13.8
+      ]
+    }
+  ]
+}

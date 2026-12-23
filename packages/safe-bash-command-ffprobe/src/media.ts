@@ -656,6 +656,12 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       : stream.nb_frames ?? (stream.disposition?.attached_pic ? "1" : "0");
     const { nb_read_frames, nb_read_packets, codecData, ...fields } = stream;
     const metadata: Record<string, unknown> = { ...fields };
+    if (probe.format?.format_name === "ass") {
+      // Cue timing and observed packets do not declare standalone ASS statistics.
+      delete metadata.duration_ts;
+      delete metadata.duration;
+      delete metadata.nb_frames;
+    }
     if (probe.format?.format_name === "wav" && stream.codec_type === "audio" && stream.codec_name?.startsWith("pcm_"))
       metadata.initial_padding ??= 0;
     // WAV has no public stream IDs; the parser's track ID is internal.
@@ -755,12 +761,12 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const format: Record<string, unknown> = { ...probe.format };
   if (opts.explicitFormat === "gif") format.probe_score = 0;
   if (opts.printFilename !== undefined) format.filename = new StringValidation(opts.printFormat).replace(opts.printFilename);
-  if (format.format_name === "webvtt") {
-    // Cue timestamps do not declare container timing or an overall bit rate.
+  if (format.format_name === "webvtt" || format.format_name === "ass") {
+    // Cue timestamps do not declare container timing.
     delete format.start_time;
     delete format.duration;
-    delete format.bit_rate;
   }
+  if (format.format_name === "webvtt") delete format.bit_rate;
   if (inlineInput) delete format.size;
   if (stdinAudio) {
     delete format.duration;

@@ -1,0 +1,385 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, direct WASM conversion. All three w:lang channels. Each without-script control removes only fo:script.",
+  "cases": [
+    {
+      "name": "western-script",
+      "sourceSha256": "889450482b601236a30621df37b4f8c789cc30fcb68b489220425280944fd516",
+      "docxSha256": "a8ca053ba186d1aadb554f6a6829badcd7a0a1602c6182b421f207f39ee756f0",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-Latn-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-script-without-script",
+      "sourceSha256": "bfb257b7594c8cf4a8867fc717fd8e4fbe0ff64492654512a8ef4a41b443d118",
+      "docxSha256": "dd994c5824e841b3c48f303491d2fdf376c837e25200f7e19dbc609a7bd64c6f",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-script-reversed",
+      "sourceSha256": "bd045f49059f9fa9321af2039a5b8db3ddcc8dd56f405c0ec17eb81e8c65c493",
+      "docxSha256": "a8ca053ba186d1aadb554f6a6829badcd7a0a1602c6182b421f207f39ee756f0",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-Latn-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-script-reversed-without-script",
+      "sourceSha256": "b5655fc3bd002d8afcfacb820f19375b15532fb7f6ab16a9169917f359566b63",
+      "docxSha256": "dd994c5824e841b3c48f303491d2fdf376c837e25200f7e19dbc609a7bd64c6f",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-serbian-inherited",
+      "sourceSha256": "db3f2d283b62653f19d571ee5e9fcd5efbf8133b7cfe87b74963735be42e7f81",
+      "docxSha256": "e749599e92f812111b07a3283745f33110bdb542153801fdc045355f25411001",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-Latn-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-serbian-inherited-without-script",
+      "sourceSha256": "ca126efa1491f76795788991450239ff6ee375a12f23cc654610191e9cae36d7",
+      "docxSha256": "3b70c6d50de89f26a50dd6fd1d49152ce9abf71cf56faa68f7be31541150080a",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-serbian-nested",
+      "sourceSha256": "d261ba72d4ebdd74fc32caf76afbbfdef2920a6d61c89bc92deae35901a3d656",
+      "docxSha256": "45c7d07f709e3a195198f69f71d4ba36f7439b73557ea6f297dd6f16bbe8168e",
+      "paragraphs": [
+        [
+          [
+            "Before idi ",
+            "sr-Latn-RS",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            "istanbul",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ],
+          [
+            " after.",
+            "sr-Latn-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-serbian-nested-without-script",
+      "sourceSha256": "b395c977f3d64adadb5017a9a541ab5776e585c245fa19a8c9696e13e698af92",
+      "docxSha256": "21bf74d8b2bfd2312a947931a343edad3373c0e431efd71de2d3cc26c73d5f4f",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-script-alternate",
+      "sourceSha256": "4ac6055e8c772c81c60455d8e47c808f00872948832df8a858bf0aafca224f36",
+      "docxSha256": "f50a6501666c40b85e792d247d5f7668364ca7eb48e69f016de797b3616052a6",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-script-alternate-without-script",
+      "sourceSha256": "bfb257b7594c8cf4a8867fc717fd8e4fbe0ff64492654512a8ef4a41b443d118",
+      "docxSha256": "dd994c5824e841b3c48f303491d2fdf376c837e25200f7e19dbc609a7bd64c6f",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-alternate-reversed",
+      "sourceSha256": "8f59b7334530582d09c2a7cb3e4b8326d95e186a92a75db4249207e7c032f8aa",
+      "docxSha256": "f50a6501666c40b85e792d247d5f7668364ca7eb48e69f016de797b3616052a6",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-alternate-reversed-without-script",
+      "sourceSha256": "b5655fc3bd002d8afcfacb820f19375b15532fb7f6ab16a9169917f359566b63",
+      "docxSha256": "dd994c5824e841b3c48f303491d2fdf376c837e25200f7e19dbc609a7bd64c6f",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-inherited-script",
+      "sourceSha256": "3c35efea07ea3846d9e18957622d85d3a57f61fc7a9d9b30b544850aeed51df2",
+      "docxSha256": "d377ef9138790d0ebff359c3e902ab9c373d0dc3404bcc636ee6b6e8ed247a5e",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-inherited-script-without-script",
+      "sourceSha256": "50630a0e77203e72efaae8780c0d2a4320215cf136a30d25cde195e48a784448",
+      "docxSha256": "b5b0208821f440596f3dbb6401b9e7810d3b7b93b22035f48879415043eaf40f",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-nested-script-reset",
+      "sourceSha256": "c69d4db01e0214be2192005922280d2d53f5d201a01570e05d0bef48a6a203f4",
+      "docxSha256": "e03de5cb9e9bab4b521c809ae194ba75d815afdb9a666eab75377ce7edf36eb3",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-nested-script-reset-without-script",
+      "sourceSha256": "a9128f81f227a2c43935958cb73a1bfb7c13f1d11897c52057d69753b8c6367b",
+      "docxSha256": "2cb29658ad633d2b7651640606e257da8e98a667405a9a46fd2684ec86aa2ea9",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-RS",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

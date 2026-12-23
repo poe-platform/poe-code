@@ -85,11 +85,25 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       ] as const) {
         const rfcLanguage = rfcAttribute && await value(owner, properties, rfcAttribute);
         const tag = rfcLanguage && rfcLanguage !== "none" ? rfcLanguage : undefined;
-        const languageValue = tag ?? await value(owner, properties, languageAttribute);
+        let languageValue = tag ?? await value(owner, properties, languageAttribute);
         if (languageProperty === "westernLanguage" && languageValue !== undefined) result.turkishCase = languageValue.split("-", 1)[0]!.toLowerCase() === "tr";
         // A full tag occupies the existing language span; it must not acquire
         // the authored or inherited pair's country suffix.
         const country = tag ? "none" : await value(owner, properties, countryAttribute) ?? (languageValue ? "none" : undefined);
+        if (!tag && languageProperty === "westernLanguage" && languageValue && languageValue !== "none") {
+          const script = await value(owner, properties, "script");
+          if (script && script !== "none") {
+            try {
+              const locale = new Intl.Locale(languageValue + (country && country !== "none" ? `-${country}` : ""));
+              const scripted = new Intl.Locale(locale, {script});
+              // Keep nondefault scripts in the existing bounded language span.
+              // Default-script aliases use Word's ordinary language/country form.
+              if (scripted.script !== locale.maximize().script) languageValue += `-${scripted.script}`;
+            } catch (error) {
+              if (!(error instanceof RangeError)) throw error;
+            }
+          }
+        }
         for (const [property, text] of [[languageProperty, languageValue], [countryProperty, country]] as const) if (text) {
           const bytes = new TextEncoder().encode(text);
           result[property] = {position: await storage.append(bytes), size: bytes.length};

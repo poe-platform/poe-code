@@ -7,6 +7,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import recorded from "./odt-docx-western-language-cases.json" with {type: "json"};
 import rfcRecorded from "./odt-docx-western-rfc-cases.json" with {type: "json"};
+import scriptRecorded from "./odt-docx-western-script-cases.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -70,6 +71,16 @@ for (const entry of rfcRecorded.cases) it(`preserves recorded Western RFC langua
     }
   }
 });
+for (const entry of scriptRecorded.cases) it(`preserves recorded Western script: ${entry.name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-western-script/${entry.name}.odt`, import.meta.url)));
+  const output = await convert(input);
+  inspect(output, entry.paragraphs.map(paragraph => paragraph.map(([text, western]) => [text!, western!])));
+  const root = parseXml(decode(readZipArchiveEntries(output).get("word/document.xml")));
+  for (const language of [...elements(root)].filter(node => node.localName === "lang")) {
+    assert.equal(attr(language, "eastAsia"), "zh-CN");
+    assert.equal(attr(language, "bidi"), "hi-IN");
+  }
+});
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {
   return createStoredZipArchive({
@@ -85,10 +96,11 @@ it("restores nested language and country overrides, defaults, and empty spans", 
   inspect(await convert(input), [[["A", "en-US"]], [["B", "fr-FR"], ["C", "de-DE"], ["D", "de-AT"], ["E", "de-DE"], ["FG", "fr-FR"]], [["H", "en-US"]]]);
 });
 for (const failure of ["output limit", "cancellation"] as const) it(`keeps language conversion atomic on ${failure}`, async () => {
-  await convert(document('<text:p text:style-name="P">Before idi istanbul after.</text:p>', style("P", "paragraph", 'style:rfc-language-tag="tr-TR-u-nu-latn"')), failure);
+  await convert(document('<text:p text:style-name="P">Before idi istanbul after.</text:p>', style("P", "paragraph", 'fo:language="sr" fo:script="Latn" fo:country="RS"')), failure);
 });
 for (const [attributes, locale] of [
   ['fo:language="fr" fo:country="FR"', "fr-FR"],
+  ['fo:language="sr" fo:script="Latn" fo:country="RS"', "sr-Latn-RS"],
   ['style:rfc-language-tag="sl-rozaj-biske"', "sl-rozaj-biske"]
 ] as const) it(`keeps ${locale} across paged UTF-8 text and preserves other run properties`, async () => {
   const text = "é".repeat(8200) + "&amp;&lt;中Z";
@@ -110,4 +122,13 @@ it("inherits full Western tags through defaults and restores nested pair-only re
     style("German", "text", 'fo:language="de" fo:country="DE"') + style("Tag", "text", 'style:rfc-language-tag="de-DE-1901"') + style("None", "text", 'style:rfc-language-tag="none"') + style("Empty", "text", 'style:rfc-language-tag=""'),
     '<style:default-style style:family="paragraph"><style:text-properties style:rfc-language-tag="sl-rozaj-biske" fo:language="en" fo:country="US"/></style:default-style>');
   inspect(await convert(input), [[["A", "sl-rozaj-biske"], ["B", "de-DE"], ["C", "de-DE-1901"], ["D", "de-DE"], ["EFGH", "sl-rozaj-biske"]]]);
+});
+it("inherits Western scripts from defaults and restores nested pair and full-tag overrides", async () => {
+  const input = document('<text:p>A<text:span text:style-name="Pair">B<text:span text:style-name="Tag">C</text:span>D</text:span>E<text:span text:style-name="Latin"/>F</text:p>',
+    style("Pair", "text", 'fo:language="sr" fo:country="RS"') + style("Tag", "text", 'fo:language="sr" fo:script="Latn" fo:country="RS" style:rfc-language-tag="sl-rozaj-biske"') + style("Latin", "text", 'fo:language="az" fo:script="Latn" fo:country="AZ"'),
+    '<style:default-style style:family="paragraph"><style:text-properties fo:language="az" fo:script="Cyrl" fo:country="AZ"/></style:default-style>');
+  inspect(await convert(input), [[["A", "az-Cyrl-AZ"], ["B", "sr-RS"], ["C", "sl-rozaj-biske"], ["D", "sr-RS"], ["EF", "az-Cyrl-AZ"]]]);
+});
+for (const script of ["none", "", "invalid", "Latn-extra", "1atn", "x".repeat(65)]) it(`ignores an invalid or absent Western script: ${script}`, async () => {
+  inspect(await convert(document('<text:p text:style-name="P">A</text:p>', style("P", "paragraph", `fo:language="sr" fo:country="RS" fo:script="${script}"`))), [[["A", "sr-RS"]]]);
 });

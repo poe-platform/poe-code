@@ -383,7 +383,14 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if (["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"].includes(brand)) yield result("ISO Media, MP4 video", "video/mp4");
     }
     if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) yield result("TIFF image data", "image/tiff");
-    if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) yield result("PC bitmap image data", "image/bmp");
+    if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) {
+      let description = "PC bitmap image data";
+      // BITMAPINFOHEADER fields are fixed offsets; never follow the raster offset.
+      if (view.getUint32(14, true) === 40 && bytes.length >= 38) {
+        description = `PC bitmap, Windows 3.x format, ${view.getInt32(18, true)} x ${view.getInt32(22, true)} x ${view.getUint16(28, true)}, image size ${view.getUint32(34, true)}, cbSize ${view.getUint32(2, true)}, bits offset ${view.getUint32(10, true)}`;
+      }
+      yield result(description, "image/bmp");
+    }
     if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) {
       const count = view.getUint16(4, true);
       let description = `MS Windows icon resource - ${count} icon${count > 1 ? "s" : ""}`;

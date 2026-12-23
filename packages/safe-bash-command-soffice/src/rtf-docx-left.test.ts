@@ -40,7 +40,8 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
-for (const route of ["sync", "file"] as const) for (const sample of cases)
+// Native list metadata and paragraph overrides are covered together in rtf-list-indent.test.ts.
+for (const route of ["sync", "file"] as const) for (const sample of cases.filter(sample => !sample.name.startsWith("list-") || sample.name === "list-plain"))
 it(`preserves recorded DOCX left indent and pard reset: ${sample.name} (${route})`, async () => {
   const source = sample.rtf ? sample : paragraphs.find(input => input.name === sample.name)!;
   const input = encode(source.rtf!), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
@@ -62,7 +63,7 @@ for (const route of ["sync", "file"] as const) for (const [name, body, expected]
   ["plain keeps LI, pard resets", String.raw`\li720 A\plain B\par C\par\pard D`, [720, 720, 0]],
   ["group restoration", String.raw`\li720 A{\li360 B\par}C\par\pard D`, [360, 720, 0]],
   ["last paragraph control", String.raw`\li720 A\li360 B\li721\par\pard C`, [721, 0]],
-  ["Unicode and blank paragraphs", String.raw`\li720\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [720, 0]],
+  ["Unicode and blank paragraphs", String.raw`\li720\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [720, 720, 720, 0]],
   ["independent FI and RI", String.raw`\li720\fi-360\ri540 A\par\li360\fi180\ri720 B\par\li0 C\par\pard D`, [720, 360, 0, 0]]
 ] as const)
 it(`preserves left-indent ${name} (${route})`, async () => {

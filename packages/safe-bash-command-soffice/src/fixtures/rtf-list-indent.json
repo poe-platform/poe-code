@@ -1,0 +1,146 @@
+[
+  {
+    "target": "docx",
+    "variant": "near",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "f768100ca9730b17ff3c9ee0995ca798e378d28012330598c35032c5788e974f",
+    "left": 720,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "docx",
+    "variant": "far",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "a670db695e495deaada933edf2f2ade3ac55630bcd9cca4f1eba4a26fbe65d02",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "docx",
+    "variant": "wide-hang",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-720\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "60d318d65a18935977b5ab6416cc6c4383ec39bb394248e3f0d94eb6c1d7a859",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "docx",
+    "variant": "no-hang",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi0\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "53bdde8a6626a03409d2666906f67990236630f3551f2b88229a6bf816c34fba",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "docx",
+    "variant": "direct-both",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\li2160\\fi-720\\tx2160 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\li2160\\fi-720\\tx2160 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "b426fc67b488473530bb7fe6de26ede77c85dfbc6f9277092f5ed17c1303af00",
+    "left": 1440,
+    "paragraphLeft": 2160,
+    "paragraphFirst": -720
+  },
+  {
+    "target": "docx",
+    "variant": "direct-left",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\li2160 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\li2160 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "81b1cdc529d5b78103011e7bc4eb750f6d7b1fe5cc0374902208eef1adeb05f7",
+    "left": 1440,
+    "paragraphLeft": 2160,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "docx",
+    "variant": "direct-hang",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-720 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\fi-720 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "454f92997c8a063be9fc25dbee5c839e3a7787f4f31e46701ee03acff84df887",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": -720
+  },
+  {
+    "target": "docx",
+    "variant": "direct-reset",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\li0\\fi0 First item.\\par\\pard\\plain\\f0\\fs22\\kerning1\\ls1\\ilvl0\\li0\\fi0 Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "0d43b14460a5241264d782a808c27c438c09372e29898718cbc1a2ce9f29544c",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "odt",
+    "variant": "near",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li720\\jclisttab\\tx720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "c17bbd2b3c3a2d90aed4cbc652146e79bb1c44d99ad1fdd57bc2400fda2bf5d3",
+    "left": 720,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "odt",
+    "variant": "far",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "2174c983afda2f359093d144dfa903ab0c0a5479e13d3b13b693b1d384266ac5",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "odt",
+    "variant": "wide-hang",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-720\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "a67d3224a705d0881fc1fb5c5a1c9429d40c4c30c5d0df4d3bbfbd0d44ecbe27",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "odt",
+    "variant": "no-hang",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi0\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "3523a5a1065c0ee48f197eca4e08ff053dbee23d045de173b7bded9a7198bfee",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "odt",
+    "variant": "direct-both",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\li2160\\fi-720\\tx2160 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\li2160\\fi-720\\tx2160 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "990fcbbf15dc7e512ff8405bd73f909d2dec7dcc036937d127c0133c0821166b",
+    "left": 1440,
+    "paragraphLeft": 2160,
+    "paragraphFirst": -720
+  },
+  {
+    "target": "odt",
+    "variant": "direct-left",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\li2160 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\li2160 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "1d69a5ebaeb559f00b878bac2da4f1b27a232a1294d31d4ca15b0cc454193d46",
+    "left": 1440,
+    "paragraphLeft": 2160,
+    "paragraphFirst": 0
+  },
+  {
+    "target": "odt",
+    "variant": "direct-hang",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-720 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\fi-720 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "c65e1a284a4a38e136e0cc2e083d69364fa37fd28124393037c862c2505bde07",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": -720
+  },
+  {
+    "target": "odt",
+    "variant": "direct-reset",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\f0\\fi-360\\li1440\\jclisttab\\tx1440}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\li0\\fi0 First item.\\par\\pard\\plain\\f0\\fs24\\kerning0\\ls1\\ilvl0\\li0\\fi0 Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "ccedd94c2d137cf1db403e015e1eba2f0afaec7f568a3e123ef95f46f190b9cd",
+    "left": 1440,
+    "paragraphLeft": 0,
+    "paragraphFirst": 0
+  }
+]

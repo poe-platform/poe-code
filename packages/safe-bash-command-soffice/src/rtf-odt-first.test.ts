@@ -75,7 +75,8 @@ function firstIndent(actual: ReturnType<typeof inspect>, expected: readonly numb
 
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
-for (const route of ["async", "file"] as const) for (const sample of cases)
+// Native list metadata and paragraph overrides are covered together in rtf-list-indent.test.ts.
+for (const route of ["async", "file"] as const) for (const sample of cases.filter(sample => !sample.name.startsWith("list-") || sample.name === "list-plain"))
 it(`preserves recorded ODT first-line indent and pard reset: ${sample.name} (${route})`, async () => {
   const input = encode(inputs.find(c => c.name === sample.name)!.rtf), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
   assert.equal(hash(input), inputs.find(c => c.name === sample.name)!.inputSHA256);
@@ -104,7 +105,16 @@ it(`preserves existing ODT normalization, alignment and fonts with first-line in
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);
   // This exact joined PNG paragraph is fully checked in rtf-odt-png.test.ts; retain the original canonicalizer for every other record.
   if (sample.name === "picture") assert.equal(createHash("sha256").update(input).digest("hex"), "cc8a86a9a1f9d565c79ea3679f6dd1b4abdbb17bde6f508bc2c145d9d5add25e");
-  else unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
+  else if (sample.name === "whitespace") {
+    // Expanded-space markers and split spans now have their own reference tests.
+    // Keep this indent control about text, alignment and unchanged package defaults.
+    const recorded = controls.controls.find(c => c.name === "whitespace")!;
+    assert.deepEqual(actual.paragraphs.map(p => p.text.replaceAll("\u2006", "")), recorded.paragraphs.map(runs => runs.map(run => run[0]).join("")));
+    assert.deepEqual(actual.paragraphs.map(p => p.alignment), prior.alignments);
+    for (const [name, digest] of Object.entries(controls.baselineParts))
+      assert.equal(hash(actual.parts.get(name)!), name === "styles.xml" ? controls.rtfDefaultTabStylesSHA256 : digest, name);
+  }
+  else unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

@@ -66,10 +66,11 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       return sign + groupInteger(whole, grouping);
     }
     const number = Number(value);
-    if (format === "%f" || format === "%e" || format === "%E") format = "%.6" + format.slice(-1);
-    const scientific = format.endsWith("e") || format.endsWith("E");
+    if (format === "%f" || format === "%e" || format === "%E" || format === "%g") format = "%.6" + format.slice(-1);
+    const general = format.endsWith("g");
+    const scientific = format.endsWith("e") || format.endsWith("E") || general;
     const precisionText = format.slice(2, -1);
-    const precision = Number(precisionText);
+    let precision = Number(precisionText);
     let validPrecision = precisionText.length > 0;
     for (const character of precisionText) {
       budget?.step();
@@ -77,16 +78,18 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
     }
     if (!format.startsWith("%.") || (!format.endsWith("f") && !scientific) || !validPrecision ||
         !Number.isSafeInteger(precision))
-      throw new CsvkitBlocked("portable locale supports %.Nf, %.Ne and %.NE decimal formatting; bind locale for other formats");
+      throw new CsvkitBlocked("portable locale supports %.Nf, %.Ne, %.NE and %.Ng decimal formatting; bind locale for other formats");
+    // Round general formats with N significant digits (zero precision means one).
+    if (general) precision = Math.max(1, precision) - 1;
     if (!Number.isFinite(number)) return Number.isNaN(number) ? "nan" : number < 0 ? "-inf" : "inf";
     let decimalExponent = number === 0 ? 0 : Math.floor(Math.log10(Math.abs(number)));
     const integerDigits = scientific ? 1 : Math.max(1, decimalExponent + 1);
     const sign = number < 0 || Object.is(number, -0) ? "-" : "";
-    const characters = sign.length + integerDigits + (precision ? precision + 1 : 0) +
+    const characters = general ? sign.length + precision + 7 + (grouping ? Math.floor(precision / 3) : 0) : sign.length + integerDigits + (precision ? precision + 1 : 0) +
       (scientific ? 2 + Math.max(2, String(Math.abs(decimalExponent)).length) : grouping ? Math.floor((integerDigits - 1) / 3) : 0);
     // csvstat strips terminal zeroes, including exponent zeroes. Bound only
     // the unavoidable output here; Runtime checks the exact emitted byte count.
-    const minimumOutput = scientific ? characters - Math.max(2, String(Math.abs(decimalExponent)).length) :
+    const minimumOutput = general ? sign.length : scientific ? characters - Math.max(2, String(Math.abs(decimalExponent)).length) :
       sign.length + (precision ? integerDigits : 0);
     if (minimumOutput > (budget?.limits.maxOutputBytes ?? Infinity)) throw new CsvkitOutputBudgetError();
     // Admit expansion before constructing powers, BigInts or padded output.
@@ -131,7 +134,19 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
     let digits = scaled.toString().padStart(precision + 1, "0");
     if (scientific) {
       if (digits.length > precision + 1) { digits = digits.slice(0, -1); decimalExponent++; }
-      return sign + digits[0] + (precision ? "." + digits.slice(1) : "") +
+      if (general) {
+        let end = digits.length;
+        while (end > 1 && digits[end - 1] === "0") end--;
+        digits = digits.slice(0, end);
+        // Select notation after rounding, since a carry can change the exponent.
+        if (decimalExponent >= -4 && decimalExponent <= precision) {
+          const point = decimalExponent + 1;
+          if (point <= 0) return sign + "0." + "0".repeat(-point) + digits;
+          const whole = groupInteger(digits.slice(0, point).padEnd(point, "0"), grouping);
+          return sign + whole + (digits.length > point ? "." + digits.slice(point) : "");
+        }
+      }
+      return sign + digits[0] + (digits.length > 1 ? "." + digits.slice(1) : "") +
         (format.endsWith("E") ? "E" : "e") + (decimalExponent < 0 ? "-" : "+") + String(Math.abs(decimalExponent)).padStart(2, "0");
     }
     const fixed = precision ? groupInteger(digits.slice(0, -precision), grouping) + "." + digits.slice(-precision) : groupInteger(digits, grouping);

@@ -1048,7 +1048,7 @@ function parseProbeArguments(args: readonly string[]) {
     showPackets = false, showFrames = false, showChapters = false, showPrograms = false,
     countFrames = false, countPackets = false, showData = false, unit = false, sexagesimal = false, prefix = false, byteBinaryPrefix = false;
   let showProgramVersion = false, showLibraryVersions = false, showPixelFormats = false, showStreamGroups = false;
-  let showSections = false;
+  let showSections = false, hideBanner = false;
   let findStreamInfo = true, ignoreLoop = true;
   let advancedEditList = true, ignoreEditList = false;
   let printFilename: string | undefined;
@@ -1156,7 +1156,7 @@ function parseProbeArguments(args: readonly string[]) {
       else if (["0", "false", "no", "off"].includes(enabled)) exportPathMetadata = false;
       else throw new Error("-export_path_metadata requires 0, 1, true, false, yes, no, on or off");
     }
-    else if (booleanArg === "-hide_banner") continue;
+    else if (booleanArg === "-hide_banner") hideBanner = enabled;
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") printFormat = value();
     else if (arg === "-o") {
       const target = value();
@@ -1308,7 +1308,7 @@ You need to disable such option with '-no${option}'`);
   if (bitexact && (showProgramVersion || showLibraryVersions))
     throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
   const missingInput = !inputTarget && !listSinks && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats");
-  return { missingInput, maxAlloc, advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  return { hideBanner, missingInput, maxAlloc, advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     listSinks, selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
@@ -1595,11 +1595,12 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
       }(limits);
       budget.checkCpu();
-      const checkOutput = (total: number) => { budget.checkCpu(); budget.checkOutputBytes(total); };
+      let bannerBytes = 0;
+      const checkOutput = (total: number) => { budget.checkCpu(); budget.checkOutputBytes(bannerBytes + total); };
       const readInput = createInputReader(context, budget);
       const argsObj = getCommandArguments(context);
       const args = argsObj.args;
-      let log = { level: 32, showLevel: false };
+      let log = { level: 32, showLevel: false, explicit: false };
 
       if (args.length === 0) {
         await writeBytes(
@@ -1669,6 +1670,13 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
 
         parsed = parseProbeArguments(args);
+        if (log.explicit && log.level >= 32 && !parsed.hideBanner) {
+          const bytes = encodeUtf8(`${log.showLevel ? "[info] " : ""}ffprobe version ${programVersion.version} ${programVersion.copyright}\n`);
+          checkOutput(bytes.byteLength);
+          bannerBytes = bytes.byteLength;
+          await writeBytes(context.stderr, bytes, context.signal);
+          context.signal.throwIfAborted();
+        }
         maxAlloc = parsed.maxAlloc;
         if (parsed.missingInput) throw new Error("must specify an input file");
         if (parsed.listSinks) {
@@ -1962,7 +1970,7 @@ export function evalSyncFfprobe(
   if (args.length === 0 || args.includes("-read_intervals")) return undefined;
   const { astPlugins, registry } = getDefaultMediaRegistry();
   try {
-    parseProbeLogOptions(args);
+    const log = parseProbeLogOptions(args);
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
       if (
@@ -1994,6 +2002,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
+    if (log.explicit && log.level >= 32 && !parsed.hideBanner) return undefined;
     if (parsed.missingInput) return undefined;
     if (parsed.listSinks) return "";
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop || parsed.loop || parsed.maxAlloc !== undefined) return undefined;

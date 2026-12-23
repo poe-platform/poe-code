@@ -4,9 +4,10 @@ const levels = new Map([
 ]);
 
 export function parseProbeLogOptions(args: readonly string[]) {
-  let level = 32, showLevel = false;
+  let level = 32, showLevel = false, explicit = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "-v" && args[i] !== "-loglevel") continue;
+    explicit = true;
     const original = args[++i];
     if (original === undefined) throw new Error(`Missing value for ${args[i - 1]}`);
     let value = original, firstFlag = true;
@@ -31,5 +32,5 @@ export function parseProbeLogOptions(args: readonly string[]) {
       throw new Error(`Invalid log level "${original}"`);
     level = next;
   }
-  return { level, showLevel };
+  return { level, showLevel, explicit };
 }

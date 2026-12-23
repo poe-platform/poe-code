@@ -56,7 +56,7 @@ it.each(["fatal", "48", "repeat+level+error"])("accepts %s for the automatic aud
   let stdout = "", stderr = "";
   try {
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(["-v", level, "-show_entries", "format=format_name", "-of", "json", "/input.wav"]),
+      command: "ffprobe", ...createCommandArguments(["-hide_banner", "-v", level, "-show_entries", "format=format_name", "-of", "json", "/input.wav"]),
       cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

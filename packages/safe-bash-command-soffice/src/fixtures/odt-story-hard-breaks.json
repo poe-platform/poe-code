@@ -735,7 +735,8 @@
               "text": "HDR marker",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "center"
             }
           ]
         },
@@ -746,11 +747,13 @@
               "text": "FTR marker",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "center"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "06820c4672535fe7a25393683fe55be7249b138e9e71be03c219dfcfde434be3"
     },
     {
       "name": "align-left",
@@ -765,7 +768,8 @@
               "text": "HDR marker",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         },
@@ -776,11 +780,13 @@
               "text": "FTR marker",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "c549818f4c8128e900fb1844ca0e6165c1edb2dc6d26675e025b6501f375a0aa"
     },
     {
       "name": "align-right",
@@ -795,7 +801,8 @@
               "text": "HDR marker",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "right"
             }
           ]
         },
@@ -806,11 +813,13 @@
               "text": "FTR marker",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "right"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "be36436d837a9cf156d428ad35447f764775d2f6df5b60e62e9403a93fe37454"
     },
     {
       "name": "blank-paragraph",
@@ -825,19 +834,22 @@
               "text": "HDR One",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "HDR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         },
@@ -848,23 +860,27 @@
               "text": "FTR One",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "FTR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "c95ea86a5869376e1b98bf8ed26b91440d2c859744dc7b9b36cb0ed927796a17"
     },
     {
       "name": "double-linebreak",
@@ -879,7 +895,8 @@
               "text": "HDR One\n\nHDR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         },
@@ -890,11 +907,13 @@
               "text": "FTR One\n\nFTR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "1988bd3b39149a4f35d4d0c0896bde6650e25bb56e2ee730931320f5c1c806e5"
     },
     {
       "name": "linebreak",
@@ -909,7 +928,8 @@
               "text": "HDR One\nHDR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         },
@@ -920,11 +940,13 @@
               "text": "FTR One\nFTR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "c0daa7c29ab0e0b44d1cd5d7e52cc8fa7ca51a38f40464b2301c1854bbd5fa42"
     },
     {
       "name": "mixed",
@@ -939,13 +961,15 @@
               "text": "HDR One\nHDR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "HDR Three",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         },
@@ -956,17 +980,20 @@
               "text": "FTR One\nFTR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "FTR Three",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "dfb7f48933cd3c900368d60ba5e389b7b1cc82f0cdf1d273175e52d0d36d6522"
     },
     {
       "name": "paragraphs",
@@ -981,13 +1008,15 @@
               "text": "HDR One",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "HDR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         },
@@ -998,17 +1027,20 @@
               "text": "FTR One",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             },
             {
               "text": "FTR Two",
               "family": "Arial",
               "size": 11.0,
-              "color": "auto"
+              "color": "auto",
+              "alignment": "left"
             }
           ]
         }
-      ]
+      ],
+      "alignmentReferenceSha256": "6fbd44c76523bf1b6be12993dae59041641262cd65fc33c1cd08567144f19bad"
     }
   ]
 }

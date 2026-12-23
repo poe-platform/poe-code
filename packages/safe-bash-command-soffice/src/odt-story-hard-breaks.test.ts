@@ -53,24 +53,37 @@ for (const sample of recorded.cases) it(`retains recorded WASM story hard breaks
       const body = parseXml(new TextDecoder().decode(parts.get("word/document.xml")));
       assert.deepEqual([...elements(body)].filter(n => n.localName === "p").map(p => [...elements(p)].filter(n => n.localName === "t").map(n => n.text).join("")), ["Body marker", "Next paragraph"]);
     } else {
-      const stories = new Map<string, string[]>();
-      let depth = 0, storyDepth = 0, paragraph = "", paragraphs: string[] | undefined;
+      // Alignment and break structure were independently recorded from WASM
+      // RTF-to-DOCX rereads, including every nonempty repeated story part.
+      const stories = new Map<string, {text: string; alignment: string}[]>();
+      let depth = 0, storyDepth = 0, paragraph = "", alignment = "left";
+      let paragraphs: {text: string; alignment: string}[] | undefined;
+      const alignments: string[] = [];
       for await (const token of tokenizeRtf(toByteSource(output), {signal: new AbortController().signal})) {
-        if (token.kind === "open") depth++;
+        if (token.kind === "open") {depth++; alignments.push(alignment);}
+        if (token.kind === "control") {
+          if (token.name === "pard" || token.name === "ql") alignment = "left";
+          if (token.name === "qc") alignment = "center";
+          if (token.name === "qr") alignment = "right";
+        }
         if (token.kind === "control" && (token.name === "header" || token.name === "footer")) {
           paragraphs = []; stories.set(token.name, paragraphs); storyDepth = depth;
         } else if (paragraphs) {
           if (token.kind === "byte") paragraph += String.fromCharCode(token.byte);
           if (token.kind === "control" && token.name === "line") paragraph += "\n";
-          if (token.kind === "control" && token.name === "par") {paragraphs.push(paragraph); paragraph = "";}
+          if (token.kind === "control" && token.name === "par") {paragraphs.push({text: paragraph, alignment}); paragraph = "";}
         }
         if (token.kind === "close") {
           if (depth === storyDepth) {assert.equal(paragraph, ""); paragraphs = undefined; storyDepth = 0;}
+          alignment = alignments.pop()!;
           depth--;
         }
       }
       assert.equal(depth, 0);
-      assert.deepEqual([...stories], sample.stories.map(story => [story.kind, story.paragraphs.map(p => p.text)]));
+      assert.deepEqual([...stories], sample.stories.map(story => [story.kind, story.paragraphs.map(p => {
+        assert.ok("alignment" in p, "recorded RTF paragraph alignment");
+        return {text: p.text, alignment: p.alignment};
+      })]));
     }
   } finally {await fs.destroy();}
 });

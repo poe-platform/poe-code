@@ -639,7 +639,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     defaultAsianSize = Number(((await inherit(defaultStyle, BigInt(defaultAsianSize * 2) << 5n, true)).active >> 5n) & 2047n) / 2;
     const body = await word(document, document.root, "document");
     const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");
-    const editableNote = pdf && !implicitPdfDefaults && (await word(document, document.root, "footnotes") || await word(document, document.root, "endnotes"));
+    const note = pdf && (await word(document, document.root, "footnotes") || await word(document, document.root, "endnotes"));
     let count = 0;
     let explicitParagraphStyle = false;
     for await (const {node, depth} of document.nodes()) {
@@ -747,7 +747,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (tableOutline) paragraphFont = tableOutline === 2n ? paragraphFont | (1n << 62n) : paragraphFont & ~(1n << 62n);
         if (tableEmboss) paragraphFont = tableEmboss === 2n ? paragraphFont | (1n << 63n) : paragraphFont & ~(1n << 63n);
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? paragraphFont : (paragraphFont & ~(2047n << 5n)) | (markSize << 5n));
-      } else if (editableNote && await word(document, node, "hyperlink")) {
+      } else if (note && await word(document, node, "hyperlink")) {
         // Writer's Internet Link defaults belong below character styles and
         // direct run properties, so authored color and underline resets win.
         active = (active & ~(33554431n << 17n)) | (0x81n << 17n);

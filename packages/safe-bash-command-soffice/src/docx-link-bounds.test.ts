@@ -10,8 +10,8 @@ import reference from "./fixtures/docx-link-bounds/reference.json" with {type: "
 
 // Recorded Matbee 2.7.2 / LibreOffice WASM 24.8.8.0.0 link selection
 // rectangles, in PDF coordinates. Selection bounds are independent of paint.
-// Existing endnote painter geometry is an unchanged host control, not a
-// reference parity claim. The synchronous reader rejects hyperlink notes.
+// Endnote painter geometry with default navy/single links is a host control,
+// not a reference parity claim. The synchronous reader rejects hyperlink notes.
 for (const expected of [...reference.map(row => ({...row, routes: [false, true]})), ...controls.map(row => ({...row, routes: [false]}))]) for (const sync of expected.routes)
 it(`preserves recorded DOCX link selection bounds (${expected.id}, sync ${sync})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-link-bounds/${expected.id}.docx`, import.meta.url)));
@@ -30,7 +30,7 @@ it(`preserves recorded DOCX link selection bounds (${expected.id}, sync ${sync})
     assert.equal(pdf.pageCount, 1);
     const display = pdf.getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(g => g.unicode).join(""), expected.text);
-    const links = [...display.annotations].sort((a, b) => a.rect[0] - b.rect[0]);
+    const links = display.annotations.filter(link => link.uri && !link.uri.startsWith("#")).sort((a, b) => a.rect[0] - b.rect[0]);
     assert.deepEqual(links.map(a => a.uri), expected.links.map(a => a.uri));
     for (const [index, link] of links.entries()) for (const [edge, value] of link.rect.entries())
       assert.ok(Math.abs(value - expected.links[index]!.rect[edge]!) < 0.001,

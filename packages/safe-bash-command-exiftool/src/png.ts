@@ -434,8 +434,9 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
     const prior = assignment.operation === "set" ? [] : operations.get(name) ?? [];
     prior.push(assignment); operations.set(name, prior);
   }
-  const replacements = new Map<string, (string | Uint8Array)[]>();
+  const replacements = new Map<string, string | Uint8Array>();
   const removed = new Set<Chunk>();
+  const edits = new Map<Chunk, string | undefined>();
   for (const [name, ops] of operations) {
     if (name === "Orientation") {
       const existing = chunks.filter(chunk => chunk.type === "eXIf");
@@ -449,81 +450,80 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
       new Map([[0x0112, { value: value ?? "" }]]), resources, false);
       resources.admit("retained", data.length + 12);
       resources.admit("work", data.length);
-      replacements.set(name, [pngChunk("eXIf", data, resources.limits.maxOutputBytes, resources.checkBudget)]);
+      replacements.set(name, pngChunk("eXIf", data, resources.limits.maxOutputBytes, resources.checkBudget));
       for (const chunk of existing) removed.add(chunk);
       continue;
     }
     const existing = chunks.filter(chunk => chunk.tag?.name === name && exiftoolRegistry.writeChunks[name]?.includes(chunk.type));
     resources.admit("retained", (existing.length + 1) * 16);
-    const values: (string | Uint8Array)[] = [];
-    let changed = false;
     for (const chunk of existing.length ? existing : [undefined]) {
       let value = chunk?.tag?.value;
       for (const op of ops) value = editScalar(value, { ...op, name });
-      if (!ops.some(op => op.operation === "set") && value === chunk?.tag?.value) {
-        if (chunk) values.push(chunk.bytes);
-        continue;
-      }
-      changed = true;
-      if (value !== undefined) values.push(value);
-    }
-    if (changed) {
-      for (const chunk of existing) removed.add(chunk);
-      replacements.set(name, values);
+      if (!ops.some(op => op.operation === "set") && value === chunk?.tag?.value) continue;
+      // Replace or delete each existing occurrence at its original position.
+      if (chunk) edits.set(chunk, value);
+      else if (value !== undefined) replacements.set(name, value);
     }
   }
+
   const output: Uint8Array[] = [signature];
   let outputSize = 8;
   resources.admit("output", 8);
   const append = (bytes: Uint8Array): void => { resources.admit("output", bytes.length); outputSize += bytes.length; output.push(bytes); };
+  const appendTag = (name: string, value: string | Uint8Array): void => {
+    if (typeof value !== "string") { append(value); return; }
+    if (name === "ModifyDate") {
+      const data = encodePngTime(value, resources);
+      resources.admit("work", 128);
+      resources.admit("retained", 19);
+      resources.admit("output", 19);
+      outputSize += 19;
+      output.push(pngChunk("tIME", data, 19, resources.checkBudget));
+      return;
+    }
+    // Default native UTF-8 policy uses iTXt for every non-ASCII value,
+    // including characters that could also be represented in Latin-1.
+    resources.admit("work", value.length * 2);
+    let valueBytes = 0;
+    let international = false;
+    for (let index = 0; index < value.length; index++) {
+      if (index % 4096 === 0) resources.checkBudget?.();
+      const code = value.charCodeAt(index);
+      international ||= code > 127;
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const next = value.charCodeAt(++index);
+        if (!(next >= 0xdc00 && next <= 0xdfff)) throw new Error("Unpaired surrogate in PNG text write");
+        valueBytes += 4;
+      } else {
+        if (code >= 0xdc00 && code <= 0xdfff) throw new Error("Unpaired surrogate in PNG text write");
+        valueBytes += code < 128 ? 1 : code < 2048 ? 2 : 3;
+      }
+    }
+    const prefix = name + (international ? "\0\0\0\0\0" : "\0");
+    const dataSize = prefix.length + valueBytes;
+    const size = dataSize + 12;
+    resources.admit("work", dataSize * 12);
+    resources.admit("retained", prefix.length * 2 + valueBytes + dataSize + size);
+    resources.admit("output", size);
+    const data = new Uint8Array(dataSize);
+    for (let index = 0; index < prefix.length; index++) data[index] = prefix.charCodeAt(index);
+    data.set(new TextEncoder().encode(value), prefix.length);
+    outputSize += size;
+    output.push(pngChunk(international ? "iTXt" : "tEXt", data, size, resources.checkBudget));
+  };
   let inserted = false;
   for (const chunk of chunks) {
     resources.checkBudget?.();
     if (all && metadataChunks.includes(chunk.type)) continue;
     if (removed.has(chunk)) continue;
+    if (edits.has(chunk)) {
+      const value = edits.get(chunk);
+      if (value !== undefined) appendTag(chunk.tag!.name, value);
+      continue;
+    }
     if (chunk.type === "IDAT" && !inserted) {
       inserted = true;
-      for (const [name, values] of replacements) for (const value of values) {
-        if (typeof value !== "string") { append(value); continue; }
-        if (name === "ModifyDate") {
-          const data = encodePngTime(value, resources);
-          resources.admit("work", 128);
-          resources.admit("retained", 19);
-          resources.admit("output", 19);
-          outputSize += 19;
-          output.push(pngChunk("tIME", data, 19, resources.checkBudget));
-          continue;
-        }
-        // Default native UTF-8 policy uses iTXt for every non-ASCII value,
-        // including characters that could also be represented in Latin-1.
-        resources.admit("work", value.length * 2);
-        let valueBytes = 0;
-        let international = false;
-        for (let index = 0; index < value.length; index++) {
-          if (index % 4096 === 0) resources.checkBudget?.();
-          const code = value.charCodeAt(index);
-          international ||= code > 127;
-          if (code >= 0xd800 && code <= 0xdbff) {
-            const next = value.charCodeAt(++index);
-            if (!(next >= 0xdc00 && next <= 0xdfff)) throw new Error("Unpaired surrogate in PNG text write");
-            valueBytes += 4;
-          } else {
-            if (code >= 0xdc00 && code <= 0xdfff) throw new Error("Unpaired surrogate in PNG text write");
-            valueBytes += code < 128 ? 1 : code < 2048 ? 2 : 3;
-          }
-        }
-        const prefix = name + (international ? "\0\0\0\0\0" : "\0");
-        const dataSize = prefix.length + valueBytes;
-        const size = dataSize + 12;
-        resources.admit("work", dataSize * 12);
-        resources.admit("retained", prefix.length * 2 + valueBytes + dataSize + size);
-        resources.admit("output", size);
-        const data = new Uint8Array(dataSize);
-        for (let index = 0; index < prefix.length; index++) data[index] = prefix.charCodeAt(index);
-        data.set(new TextEncoder().encode(value), prefix.length);
-        outputSize += size;
-        output.push(pngChunk(international ? "iTXt" : "tEXt", data, size, resources.checkBudget));
-      }
+      for (const [name, value] of replacements) appendTag(name, value);
     }
     append(chunk.bytes);
   }

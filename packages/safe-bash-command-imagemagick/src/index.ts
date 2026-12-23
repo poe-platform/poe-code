@@ -18793,6 +18793,13 @@ function* runConvertCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     return combineConvertOutput(result, analysis);
 }
 function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal, analysis = createConvertAnalysis()): Generator<void, ImageMagickCliResult, void> {
+    if (!analysis.legacy && !analysis.composite && argv.length === 1 && ["-exit", "+exit"].includes(argv[0]!)) {
+        return {
+            exitCode: 1,
+            stdout: `Version: ${MAGICK_VERSION}\n${magickHelp}`,
+            stderr: `magick: invalid argument for option '${argv[0]}'\n`
+        };
+    }
     if (argv.length === 1 && argv[0] === "-usage") {
         return {
             exitCode: 0,
@@ -19485,7 +19492,7 @@ async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput,
     }
 }
 async function tryConvertFilesResult(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, analysis: ReturnType<typeof createConvertAnalysis>): Promise<ImageMagickCliResult | undefined> {
-    if (argv.length === 0 || argv.length === 1 && ["-usage", "-help", "--help", "-h"].includes(argv[0]!) || argv.length <= 2 && argv[0] === "-list") {
+    if (argv.length === 0 || argv.length === 1 && (["-usage", "-help", "--help", "-h"].includes(argv[0]!) || !analysis.legacy && !analysis.composite && ["-exit", "+exit"].includes(argv[0]!)) || argv.length <= 2 && argv[0] === "-list") {
         return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite, analysis.legacy), signal);
     }
     const outSpec = argv.at(-1) ?? "";

@@ -10,6 +10,7 @@ use std::{
 };
 
 pub mod cli;
+mod diagnostics;
 mod framed;
 mod image_density;
 #[cfg(test)]
@@ -320,6 +321,7 @@ fn resolved_sublanguages<'a>(options: &Options<'a>) -> Result<Vec<Model<'a>>, St
 }
 
 pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recognition, String> {
+    let diagnostics = diagnostics::Diagnostics::new(options.limits.max_output_bytes)?;
     let sublanguages = resolved_sublanguages(options)?;
     let options = &Options {
         sublanguages: &sublanguages,
@@ -378,7 +380,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
             } else {
                 retained
             };
-            if total > options.limits.max_output_bytes {
+            if total.saturating_add(diagnostics.text()?.len()) > options.limits.max_output_bytes {
                 return Err("OCR output byte limit exceeded".into());
             }
             remaining_time(options, started)?;
@@ -420,6 +422,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
             let separator = if page == 0 { "" } else { "\u{c}" };
             let total = [
                 result.text.len(),
+                diagnostics.text()?.len(),
                 result.tsv.len(),
                 result.hocr.len(),
                 separator.len(),
@@ -455,13 +458,19 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
                 page = page.checked_add(1).ok_or("OCR page count exceeded")?;
                 continue;
             }
+            result.diagnostics.push_str(diagnostics.text()?);
             result.artifacts = match options.psm {
                 0 => vec![renderers::Artifact {
                     extension: "osd",
                     data: result.text.as_bytes().to_vec(),
                 }],
                 2 => Vec::new(),
-                _ => renderers.finish(result.text.len() + result.tsv.len() + result.hocr.len())?,
+                _ => renderers.finish(
+                    result.text.len()
+                        + result.tsv.len()
+                        + result.hocr.len()
+                        + result.diagnostics.len(),
+                )?,
             };
             remaining_time(options, started)?;
             return Ok(result);

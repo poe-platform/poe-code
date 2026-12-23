@@ -89,6 +89,7 @@ fn artifacts_and_legacy_result_fields_share_one_output_budget() {
     let total = result.text.len()
         + result.tsv.len()
         + result.hocr.len()
+        + result.diagnostics.len()
         + result
             .artifacts
             .iter()

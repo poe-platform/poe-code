@@ -68,6 +68,7 @@ fn hocr_document_envelope_counts_toward_output_limit() {
     let bytes = result.text.len()
         + result.tsv.len()
         + result.hocr.len()
+        + result.diagnostics.len()
         + result
             .artifacts
             .iter()

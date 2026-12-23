@@ -100,6 +100,7 @@ fn alto_metadata_counts_toward_the_output_budget() {
     let bytes = result.text.len()
         + result.tsv.len()
         + result.hocr.len()
+        + result.diagnostics.len()
         + result
             .artifacts
             .iter()

@@ -166,6 +166,7 @@ fn recovered_words_obey_the_combined_output_budget() {
     let size = result.text.len()
         + result.tsv.len()
         + result.hocr.len()
+        + result.diagnostics.len()
         + result.artifacts.iter().map(|a| a.data.len()).sum::<usize>();
     for (max_output_bytes, succeeds) in [(size, true), (size - 1, false)] {
         let result = recognize(

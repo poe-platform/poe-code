@@ -56,6 +56,47 @@ fn explicit_dpi_overrides_image_metadata() {
 }
 
 #[test]
+fn diagnostics_count_toward_the_output_budget_and_reset_after_failure() {
+    let image = include_bytes!("fixtures/english.png");
+    let result = recognize(image, &Options::default()).unwrap();
+    assert_eq!(result.diagnostics, "Estimating resolution as 720\n");
+    let total = result.text.len()
+        + result.tsv.len()
+        + result.hocr.len()
+        + result.diagnostics.len()
+        + result
+            .artifacts
+            .iter()
+            .map(|item| item.data.len())
+            .sum::<usize>();
+    let mut options = Options::default();
+    options.limits.max_output_bytes = total;
+    assert!(recognize(image, &options).is_ok());
+    options.limits.max_output_bytes -= 1;
+    assert!(
+        recognize(image, &options)
+            .unwrap_err()
+            .contains("output byte limit")
+    );
+    options.limits.max_output_bytes = 1;
+    assert!(
+        recognize(image, &options)
+            .unwrap_err()
+            .contains("output byte limit")
+    );
+    let result = recognize(
+        image,
+        &Options {
+            dpi: Some(300),
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(result.diagnostics, "");
+    assert_eq!(result.text, "HELLO WORLD 12345\n");
+}
+
+#[test]
 fn image_lists_reset_resolution_for_each_page() {
     let result = recognize_images(
         &[&png(Some(150)), &png(None), &png(Some(200))],
@@ -71,6 +112,7 @@ fn image_lists_reset_resolution_for_each_page() {
         assert!(page.contains(&format!("scan_res {dpi} {dpi}")), "{page}");
     }
     assert_eq!(pages.len(), 3);
+    assert_eq!(result.diagnostics, "Estimating resolution as 720\n");
 }
 
 #[test]

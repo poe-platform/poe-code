@@ -15,7 +15,7 @@ test('input names are escaped by hOCR without changing TXT or TSV', async () => 
   for (const extension of ['txt', 'tsv']) {
     assert.deepEqual(named.artifacts.find(item => item.extension === extension), unnamed.artifacts.find(item => item.extension === extension));
   }
-  const bytes = Buffer.byteLength(named.text) + Buffer.byteLength(named.tsv) + Buffer.byteLength(named.hocr) + named.artifacts.reduce((sum, item) => sum + item.data.length, 0);
+  const bytes = Buffer.byteLength(named.text) + Buffer.byteLength(named.tsv) + Buffer.byteLength(named.hocr) + Buffer.byteLength(named.diagnostics) + named.artifacts.reduce((sum, item) => sum + item.data.length, 0);
   await recognize(image, { config, inputName: './scán & <copy> "one" \'two\'.png', limits: { maxOutputBytes: bytes } });
   await assert.rejects(recognize(image, { config, inputName: './scán & <copy> "one" \'two\'.png', limits: { maxOutputBytes: bytes - 1 } }), /output byte limit exceeded/);
 });

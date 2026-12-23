@@ -29,7 +29,8 @@ pub struct Artifact {
     pub data: Vec<u8>,
 }
 
-pub(crate) struct Renderers {
+pub(crate) struct Renderers<'a> {
+    input_name: &'a str,
     enabled: [bool; 11],
     artifacts: Vec<Artifact>,
     remaining: usize,
@@ -38,8 +39,8 @@ pub(crate) struct Renderers {
     processed: Vec<(u32, u32, Vec<u8>)>,
 }
 
-impl Renderers {
-    pub(crate) fn new(options: &Options<'_>) -> Result<Self, String> {
+impl<'a> Renderers<'a> {
+    pub(crate) fn new(options: &Options<'a>) -> Result<Self, String> {
         crate::recognition_config(options.config)?;
         let mut enabled = [false; 11];
         let mut text_only = false;
@@ -75,6 +76,7 @@ impl Renderers {
             })
             .collect();
         Ok(Self {
+            input_name: options.input_name.unwrap_or_default(),
             enabled,
             artifacts,
             remaining: options.limits.max_output_bytes,
@@ -129,9 +131,15 @@ impl Renderers {
                         ),
                         crate::version(),
                     ),
-                    2 => {
-                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v3#\"><Description><MeasurementUnit>pixel</MeasurementUnit><sourceImageInformation><fileName></fileName></sourceImageInformation></Description><Layout>\n".into()
-                    }
+                    2 => format!(
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v3#\"><Description><MeasurementUnit>pixel</MeasurementUnit><sourceImageInformation><fileName>{}</fileName></sourceImageInformation></Description><Layout>\n",
+                        self.input_name
+                            .replace('&', "&amp;")
+                            .replace('<', "&lt;")
+                            .replace('>', "&gt;")
+                            .replace('"', "&quot;")
+                            .replace('\'', "&apos;")
+                    ),
                     4 => {
                         "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n".into()
                     }

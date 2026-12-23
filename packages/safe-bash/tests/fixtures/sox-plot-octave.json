@@ -1,0 +1,77 @@
+{
+  "source": "SoX 14.4.2 recorded output",
+  "cases": [
+    {
+      "effect": [
+        "lowpass",
+        "1000"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([9.763107293781748e-02 1.952621458756350e-01 9.763107293781748e-02],[1 -9.428090415820635e-01 3.333333333333333e-01],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: lowpass gain=0 frequency=1000 Q=0.707107 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    },
+    {
+      "effect": [
+        "highpass",
+        "1000"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([5.690355937288492e-01 -1.138071187457698e+00 5.690355937288492e-01],[1 -9.428090415820635e-01 3.333333333333333e-01],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: highpass gain=0 frequency=1000 Q=0.707107 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    },
+    {
+      "effect": [
+        "bandpass",
+        "1000",
+        "1q"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([2.612038749637414e-01 0.000000000000000e+00 -2.612038749637414e-01],[1 -1.044815499854966e+00 4.775922500725172e-01],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: bandpass gain=0 frequency=1000 Q=1 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    },
+    {
+      "effect": [
+        "equalizer",
+        "1000",
+        "1q",
+        "3"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([1.094584168004719e+00 -1.089971042094441e+00 4.468676623191741e-01],[1 -1.089971042094441e+00 5.414518303238937e-01],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: equalizer gain=3 frequency=1000 Q=1 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    },
+    {
+      "effect": [
+        "bass",
+        "3"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([1.013201454202139e+00 -1.859391110736192e+00 8.530250686476258e-01],[1 -1.860389266197812e+00 8.652283673881448e-01],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: bass gain=3 frequency=100 slope=0.5 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    },
+    {
+      "effect": [
+        "treble",
+        "3"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([1.106618183371792e+00 8.348684757773187e-01 1.559481819354731e-01],[1 8.973239616009329e-01 2.001108794836509e-01],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: treble gain=3 frequency=3000 slope=0.5 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    },
+    {
+      "effect": [
+        "biquad",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0"
+      ],
+      "stdout": "% GNU Octave file (may also work with MATLAB(R) )\nFs=8000;minF=10;maxF=Fs/2;\nsweepF=logspace(log10(minF),log10(maxF),200);\n[h,w]=freqz([1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00],[1 0.000000000000000e+00 0.000000000000000e+00],sweepF,Fs);\nsemilogx(w,20*log10(h))\ntitle('SoX effect: biquad gain=0 frequency=0 band-width(Hz)=0 (rate=8000)')\nxlabel('Frequency (Hz)')\nylabel('Amplitude Response (dB)')\naxis([minF maxF -35 25])\ngrid on\ndisp('Hit return to continue')\npause\n",
+      "exitCode": 2,
+      "stderr": ""
+    }
+  ],
+  "input": "524946463200000057415645666d74201000000001000100401f0000803e000002001000646174610e00000012375c81a6cbf0153a5f84a9cef3"
+}

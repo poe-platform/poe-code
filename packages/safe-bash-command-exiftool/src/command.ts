@@ -418,6 +418,14 @@ Limits:
           });
           return { path, original, bytes };
         };
+        const errorFiles: string[] = [];
+        const errorPath = invocation.errorFile ? virtualPath(context.cwd, invocation.errorFile.file, resources) : undefined;
+        if (errorPath !== undefined) {
+          for (const file of invocation.files) if (file !== "-" && virtualPath(context.cwd, file, resources) === errorPath) {
+            await output("Error: Error list would overwrite an input file - " + invocation.errorFile!.file + "\n", true);
+            return await finish(1);
+          }
+        }
         const imports = new Map<string, ReturnType<typeof importRecords>>();
         const importing = invocation.sources.some(source => source.format !== "copy");
         const writing = invalidNumeric || invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
@@ -613,6 +621,10 @@ Limits:
             context.signal.throwIfAborted();
             if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
             errors++;
+            if (errorPath !== undefined) {
+              resources.admit("retained", 32);
+              errorFiles.push(file);
+            }
             const message = error instanceof FsError && error.code === "ENOENT" ? "File not found" : error instanceof Error ? error.message : String(error);
             await output("Error: " + message + " - " + file + "\n", true);
             continue;
@@ -801,7 +813,7 @@ Limits:
         }
         if (!invocation.quiet && textRead && invocation.files.length > 1) await output(String(textRead).padStart(5) + " image files read\n");
         if (!invocation.quiet && invocation.tagOut && errors && read) await output(String(read).padStart(5) + " image files read\n");
-        if (!invocation.quiet && errors && (invocation.tagOut !== undefined || invocation.textOut !== undefined || invocation.long && !invocation.json && invocation.files.length > 1)) await output(String(errors).padStart(5) + " files could not be read\n");
+        if (!invocation.quiet && errors && (invocation.tagOut !== undefined || invocation.textOut !== undefined || (invocation.long || invocation.errorFile && textRead > 0) && !invocation.json && invocation.files.length > 1)) await output(String(errors).padStart(5) + " files could not be read\n");
         if (invocation.textOut !== undefined) {
           resources.admit("work", publication.reports.size);
           for (const kind of publication.reports.values()) { if (kind === "created") reports++; else appended++; }
@@ -814,6 +826,7 @@ Limits:
         if (!invocation.quiet && (updated || unchanged || writing && errors)) await output(String(updated).padStart(5) + " image files updated\n", binaryOutput || importing);
         if (!invocation.quiet && unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n", binaryOutput || importing);
         if (!invocation.quiet && writing && errors) await output(String(errors).padStart(5) + " files weren't updated due to errors\n", binaryOutput || importing);
+        if (errorPath !== undefined && errorFiles.length) await publication.errorFile(errorPath, errorFiles, invocation.errorFile!.overwrite, resources);
         return await finish(errors ? 1 : 0);
       } catch (error) { failed = true; failure = error; throw error; }
       finally { await cleanup(); const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
@@ -850,6 +863,7 @@ export function evalSyncExiftool(
     if (invocation.tagOut !== undefined) return undefined;
     // Alternate acquisition needs the bounded VFS path and its diagnostics.
     if (invocation.alternateFiles.length) return undefined;
+    if (invocation.errorFile !== undefined) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.
     if (invocation.echo.length || invocation.diff !== undefined) return undefined;
     const copySource = invocation.sources[0];

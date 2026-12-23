@@ -8,6 +8,8 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** Append failed operand names (-efile); overwrite replaces the previous list. */
+  readonly errorFile?: { readonly file: string; readonly overwrite?: boolean };
   /** Read this VFS source instead of each operand; accepts filename formats such as %f.jpg (-srcfile). */
   readonly sourceFile?: string;
   /** Write one plain text report per input, refusing existing files (-w / -textOut). */
@@ -92,7 +94,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
+  const supported = ["errorFile", "appendTextOut", "overwriteTextOut", "progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "textOut", "tagOut", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -125,6 +127,10 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };
+  if (options.errorFile !== undefined) {
+    append(options.errorFile.overwrite ? "-efile!" : "-efile");
+    append(options.errorFile.file);
+  }
   if (options.diff !== undefined) { append("-diff"); append(options.diff); }
   if (options.verbose !== undefined) {
     if (options.verbose !== 0 && options.verbose !== 1) throw new TypeError("Unsupported ExifTool verbose level");

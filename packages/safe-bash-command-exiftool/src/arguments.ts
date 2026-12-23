@@ -15,6 +15,7 @@ export interface Invocation {
   readonly echo: EchoMessage[];
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  errorFile?: { file: string; overwrite: boolean };
   separator?: string;
   sourceFile?: string;
   textOut?: string;
@@ -101,6 +102,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (["-v0", "-verbose0", "-v", "-v1", "-verbose", "-verbose1"].includes(option)) {
       result.verbose = option.endsWith("0") ? 0 : 1;
+      continue;
+    }
+    if (["-efile", "-efile1", "-efile!", "-efile1!"].includes(option)) {
+      result.errorFile = { file: value(), overwrite: option.endsWith("!") };
       continue;
     }
     if (option === "-diff") { result.diff = value(); continue; }

@@ -107,6 +107,8 @@ Writes publish conditionally per file, not as a transaction across an entire inv
 
 Use `-W "%f-%t.%s"` (or `-tagOut`) to save each selected tag in its own plain text file: `%f` is the input stem, `%t` is the tag name, and `%s` is `txt`. Existing files produce an error while remaining tags continue. `-W!` overwrites reports and `-W+` appends, with separate created/appended counts; input files stay unchanged. The SDK exposes `tagOut: { format: "%f-%t.%s", mode: "create" }`, with `"overwrite"` and `"append"` modes. This profile supports plain text extraction from explicit files; binary and structured tag output are not supported.
 
+Use `-efile errors.txt` (or `-efile1`) to append failed operand names, one per line. `-efile! errors.txt` replaces the previous list when errors occur. Valid inputs are still read and left intact. The SDK accepts `errorFile: { file: "errors.txt", overwrite: true }`; omit `overwrite` to append.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
 
 Use `-progress` (SDK: `progress: true`) to number text file headings, for example `======== image.jpg [1/2]`. Explicit operands retain their order and repeated filenames count separately.

@@ -1,3 +1,4 @@
+import { shellValueByteLength } from "safe-bash-contracts/value";
 import type { CommandContext } from "safe-bash-contracts/command";
 import {resolveFuseParent, statFusePath, readFuseFileStream, mkdirFusePath, toByteSource, type FuseStat} from "@poe-code/safe-fs/core";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -93,6 +94,39 @@ export class Publication {
       bytes.set(report, position);
       await this.publish(path, bytes, original, false);
       if (!this.reports.has(path)) this.reports.set(path, keep ? "appended" : "created");
+    });
+  }
+  async errorFile(path: string, files: readonly string[], overwrite: boolean, resources: Resources): Promise<void> {
+    await this.track(async () => {
+      const { fs, signal } = this.#context;
+      let original: FuseStat | null = null;
+      try { original = await statFusePath(fs, path, { signal, followFinal: false }); }
+      catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+      if (original && original.type !== "file") throw new Error("Only regular VFS error list files are admitted");
+      const previousSize = original && !overwrite ? Number(original.size) : 0;
+      if (!Number.isSafeInteger(previousSize)) throw new RangeError("ExifTool error list size exceeds supported address space");
+      resources.admit("work", files.reduce((sum, file) => sum + file.length + 1, 0));
+      const size = files.reduce((sum, file) => sum + shellValueByteLength(file) + 1, previousSize);
+      resources.admit("input", previousSize);
+      resources.admit("output", size);
+      resources.admit("work", size);
+      resources.admit("retained", size + previousSize + 128);
+      const bytes = new Uint8Array(size);
+      let position = 0;
+      if (previousSize) for await (const chunk of readFuseFileStream(fs, path, { signal })) {
+        resources.admit("work", chunk.length + 64);
+        if (chunk.length > previousSize - position) throw new Error("ExifTool error list grew beyond admitted size");
+        bytes.set(chunk, position);
+        position += chunk.length;
+      }
+      if (position !== previousSize) throw new Error("ExifTool error list changed during append");
+      const encoder = new TextEncoder();
+      for (const file of files) {
+        resources.admit("work", file.length + 1);
+        position += encoder.encodeInto(file, bytes.subarray(position)).written;
+        bytes[position++] = 10;
+      }
+      await this.publish(path, bytes, original, false);
     });
   }
   async publish(path: string, bytes: Uint8Array, expected: FuseStat | null, inPlace: boolean, mtimeNs?: bigint): Promise<void> {

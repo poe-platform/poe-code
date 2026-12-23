@@ -382,7 +382,41 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if (brand === "M4V ") yield result("ISO Media, MP4 video", "video/x-m4v");
       if (["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"].includes(brand)) yield result("ISO Media, MP4 video", "video/mp4");
     }
-    if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) yield result("TIFF image data", "image/tiff");
+    if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) {
+      const little = bytes[0] === 73;
+      let description = `TIFF image data, ${little ? "little" : "big"}-endian`;
+      const directory = view.getUint32(4, little);
+      if (directory >= 8 && directory <= bytes.length - 2) {
+        const count = view.getUint16(directory, little);
+        description += `, direntries=${count}`;
+        const values = new Map<number, number>();
+        // Only complete entries in the supplied sample; never follow pixel data or another IFD.
+        for (let i = 0, offset = directory + 2; i < count && offset <= bytes.length - 12; i++, offset += 12) {
+          const tag = view.getUint16(offset, little), type = view.getUint16(offset + 2, little);
+          if (![256, 257, 258, 259, 262].includes(tag) || values.has(tag) || type !== 3 && type !== 4) continue;
+          const size = view.getUint32(offset + 4, little);
+          if (size === 0 || tag !== 258 && size !== 1) continue;
+          // FILE5_45 reports the raw BitsPerSample slot, even when it is an array offset.
+          values.set(tag, type === 4 && tag !== 258 ? view.getUint32(offset + 8, little) : view.getUint16(offset + 8, little));
+        }
+        if (values.has(257)) description += `, height=${values.get(257)}`;
+        if (values.has(258)) description += `, bps=${values.get(258)}`;
+        const compression = values.get(259);
+        if (compression !== undefined) {
+          const names: Record<number, string> = { 1: "none", 2: "huffman", 3: "bi-level group 3", 4: "bi-level group 4",
+            5: "LZW", 6: "JPEG (old)", 7: "JPEG", 8: "deflate", 32773: "PackBits (Macintosh RLE)" };
+          description += `, compression=${names[compression] ?? `(unknown 0x${compression.toString(16)})`}`;
+        }
+        const photometric = values.get(262);
+        if (photometric !== undefined) {
+          const names: Record<number, string> = { 0: "WhiteIsZero", 1: "BlackIsZero", 2: "RGB", 3: "RGB Palette",
+            4: "Transparency Mask", 5: "CMYK", 6: "YCbCr", 8: "CIELab" };
+          description += `, PhotometricInterpretation=${names[photometric] ?? `(unknown=0x${photometric.toString(16)})`}`;
+        }
+        if (values.has(256)) description += `, width=${values.get(256)}`;
+      }
+      yield result(description, "image/tiff");
+    }
     if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) {
       let description = "PC bitmap image data";
       // BITMAPINFOHEADER fields are fixed offsets; never follow the raster offset.

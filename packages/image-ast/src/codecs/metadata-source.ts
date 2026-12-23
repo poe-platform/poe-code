@@ -1,3 +1,4 @@
+import { isJbigBytes, readJbigHeader } from "./jbig-input.js";
 import { readPixMetadata } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata } from "./sf3-input.js";
 import { readSctHeader } from "./sct-input.js";
@@ -75,6 +76,10 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!Number.isSafeInteger(source.size)||source.size<0)throw new RangeError("Invalid image source size");
  if(options?.text || options?.create)return readImageMetadata(undefined,options);
  if(options?.raw)return {...readImageMetadata(new Uint8Array(),options),size:source.size};
+ if(options?.format === "jbig") {
+  const header=await source.read(0,Math.min(20,source.size),{signal});signal.throwIfAborted();
+  return readJbigHeader(header,source.size,options).metadata;
+ }
  if(options?.format === "pix") {
   const header=await source.read(0,Math.min(10,source.size),{signal});signal.throwIfAborted();
   const metadata=readPixMetadata(header,source.size,options);
@@ -140,6 +145,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isXpmBytes(prefix))metadata=await readXpmFromSource(source,undefined,signal,options);
  else if(isTxtBytes(prefix))metadata=await readTxtFromSource(source,undefined,signal,options);
  else if(isTgaBytes(prefix))metadata={...readTgaMetadata(prefix),size:source.size};
+ else if(isJbigBytes(prefix))metadata=readJbigHeader(prefix,source.size,options).metadata;
  else if(isIcoBytes(prefix))metadata=(await readIcoEntryFromSource(source,signal,options)).metadata;
  else if(isPalmBytes(prefix))metadata=readPalmHeader(prefix,source.size).metadata;
  else if(isOtbBytes(prefix))metadata=readOtbHeader(prefix,source.size).metadata;

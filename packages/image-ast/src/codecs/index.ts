@@ -1,3 +1,4 @@
+import { isJbigBytes, readJbigHeader, decodeJbigImage } from "./jbig-input.js";
 import { readPixMetadata, decodePixImage } from "./pix-input.js";
 import { isSf3Bytes, readSf3Metadata, decodeSf3Image } from "./sf3-input.js";
 import { readSctHeader, decodeSctImage } from "./sct-input.js";
@@ -140,6 +141,7 @@ export function detectImageFormat(bytes: Uint8Array): ImageFormat {
   if (isXpmBytes(bytes)) return "xpm";
   if (isTxtBytes(bytes)) return "txt";
   if (isTgaBytes(bytes)) return "tga";
+  if (isJbigBytes(bytes)) return "jbig";
   if (isIcoBytes(bytes)) return bytes[2] === 1 ? "ico" : "cur";
   if (isPalmBytes(bytes)) return "palm";
   if (isOtbBytes(bytes)) return "otb";
@@ -233,6 +235,7 @@ export function readImageMetadata(
   const fmt = options?.format ?? detectImageFormat(bytes);
   let meta: ImageMetadata;
   switch (fmt) {
+    case "jbig": meta = readJbigHeader(bytes, bytes.length, options).metadata; break;
     case "pix": meta = readPixMetadata(bytes, bytes.length, options); break;
     case "sf3": meta = readSf3Metadata(bytes); break;
     case "sgi": meta = readSgiHeader(bytes).metadata; break;
@@ -514,6 +517,7 @@ export function decodeImage(
   const meta = readImageMetadata(bytes, options);
   let decoded: RgbaImage;
   switch (meta.containerFormat ?? meta.format) {
+    case "jbig": decoded = decodeJbigImage(bytes, options); break;
     case "pix": decoded = decodePixImage(bytes, options); break;
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;

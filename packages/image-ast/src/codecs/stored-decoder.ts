@@ -1,3 +1,4 @@
+import { isJbigBytes, decodeJbigToStorage } from "./jbig-input.js";
 import { decodePixToStorage } from "./pix-input.js";
 import { isSf3Bytes, decodeSf3ToStorage } from "./sf3-input.js";
 import { decodeSctToStorage } from "./sct-input.js";
@@ -67,6 +68,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 /** Shared format admission for primary files and secondary resources. */
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
+ if(options?.format === "jbig")return decodeJbigToStorage;
  if(options?.format === "sf3")return decodeSf3ToStorage;
  if(options?.format === "pix")return decodePixToStorage;
  if(options?.format === "rgf")return decodeRgfToStorage;
@@ -107,6 +109,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(isXpmBytes(prefix))return readXpmFromSource;
  if(isTxtBytes(prefix))return readTxtFromSource;
  if(isTgaBytes(prefix))return decodeTgaToStorage;
+ if(isJbigBytes(prefix))return decodeJbigToStorage;
  if(isIcoBytes(prefix))return decodeIcoToStorage;
  if(isPalmBytes(prefix))return decodePalmToStorage;
  if(isOtbBytes(prefix))return decodeOtbToStorage;

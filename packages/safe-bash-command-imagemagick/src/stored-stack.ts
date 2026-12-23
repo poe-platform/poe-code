@@ -10,6 +10,7 @@ import type { MagickResizeKernel } from "./resize-kernel.js";
 export const magickInput = Symbol("magickInput");
 export interface MagickFormatContext {
     ping?: boolean;
+    tainted?: boolean;
     identifyDepths?: readonly number[];
     blackPointCompensation?: boolean | undefined;
     exifTextProperties?: Record<string, string>;

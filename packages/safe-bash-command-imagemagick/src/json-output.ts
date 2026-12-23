@@ -101,6 +101,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             dispose: ["Undefined", "None", "Background", "Previous"][disposal ?? 0] ?? "Undefined",
             ...(delay ? { delay: `${delay}x${ticksPerSecond}` } : {}),
             iterations: animation.iterations,
+            tainted: source?.tainted ?? false,
             ...(image.properties ? { properties: image.properties } : {})
         }
     };

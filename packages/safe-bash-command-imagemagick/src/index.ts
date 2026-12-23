@@ -15749,6 +15749,9 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (maskAlpha !== "unmasked" && (maskAlpha !== "transparent" || original.hasAlpha) && original.writeMask && (!result.writeMask || result.writeMask === original.writeMask) && (result.data !== original.data || result.space !== original.space) && result.width === original.width && result.height === original.height) {
                 result = yield* applyMagickRasterSteps(result, writeMaskPixelSteps(result, original.writeMask, !!(result.data16 || original.data16), maskAlpha === "opaque" || maskAlpha === "transparent", state.channels, original.hasAlpha && original.alphaBlend !== false), undefined, result, [result, original, original.writeMask]);
             }
+            if (result.data !== original.data || result.data16 !== original.data16 || result.hueSamples !== original.hueSamples || result.evaluateSamples !== original.evaluateSamples || result.space !== original.space) {
+                result = { ...result, [magickInput]: { ...result[magickInput], tainted: true } };
+            }
             return maskAlpha === "extract" ? { ...result, alphaBlend: false } : result;
         });
     }
@@ -23240,6 +23243,9 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                         result = await transformStoredMagickRaster(result, backend, result.space !== original.space && (result.space === "cmyk" || original.space === "cmyk")
                             ? writeMaskPixelSteps(result, original.region, !!(result.storedData16 || original.storedData16), step.maskAlpha === "opaque" || step.maskAlpha === "transparent", maskChannels, original.hasAlpha && original.alphaBlend !== false)
                             : regionPixelSteps(result, original.region, !!(result.storedData16 || original.storedData16), maskChannels, step.maskAlpha === "opaque" || step.maskAlpha === "transparent"), signal, result, [result, original]);
+                    }
+                    if (result && (result.position !== original.position || result.storedData16?.position !== original.storedData16?.position || result.storedHueSamples !== original.storedHueSamples || result.storedEvaluateSamples !== original.storedEvaluateSamples || result.space !== original.space)) {
+                        result = { ...result, [magickInput]: { ...result[magickInput], tainted: true } };
                     }
                     if (result) await stack.set(n, step.maskAlpha === "extract" ? { ...result, alphaBlend: false } : result);
                 }

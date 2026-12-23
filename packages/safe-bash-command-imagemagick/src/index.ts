@@ -9107,6 +9107,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "dds";
     case "h":
       return "h";
+    case "strimg":
+      return "strimg";
     case "vicar":
       return "vicar";
     case "fits":

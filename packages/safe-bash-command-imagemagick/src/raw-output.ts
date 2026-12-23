@@ -28,7 +28,7 @@ export type RawImage = RgbaImage & { [magickInput]?: MagickFormatContext; rawFra
 export type StoredRawImage = StoredRgbaImage & { [magickInput]?: MagickFormatContext; rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "sf3" | "bayer" | "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "strimg" | "sf3" | "bayer" | "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; sgiRle?: boolean; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 export function pngSourceOptions(image: Pick<RgbaImage, "properties">, options: OutputEncodeOptions): OutputEncodeOptions {
@@ -156,6 +156,8 @@ export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions)
 }
 
 export function encodeImage(image: RawImage, options: OutputEncodeOptions): ReturnType<typeof encodeRaster> {
+    // STRIMG always writes headerless, row-major 8-bit grayscale samples.
+    if (options.format === "strimg") options = { format: "gray", netpbmDepth: 8 };
     if (options.format === "pnm" && image.netpbmPages?.length) {
         const frames = image.netpbmPages.map(page => encodeImage({ ...page, netpbmPages: undefined }, options));
         const data = new Uint8Array(frames.reduce((size, frame) => size + frame.data.length, 0));
@@ -448,6 +450,8 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
+    // STRIMG always writes headerless, row-major 8-bit grayscale samples.
+    if (options.format === "strimg") options = { format: "gray", netpbmDepth: 8 };
     if (options.format === "pnm" && image.storedNetpbmPages?.length) {
         let info: OutputInfo | undefined, size = 0;
         for (let index = 0; index < image.storedNetpbmPages.length; index++) {

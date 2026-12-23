@@ -164,6 +164,9 @@ CIP output (`image.cip` or `cip:image`) writes Cisco IP Phone XML with packed
 Use `magick chart.png sample.vicar` or `magick chart.png vicar:output` to write
 a VICAR image with an 8-bit grayscale plane; alpha is discarded.
 
+Use `magick grayscale.pgm STRIMG:output.raw` to write one 8-bit grayscale byte
+per pixel in row order, without a header, including from 16-bit grayscale sources.
+
 FITS primary images support integer and floating samples, `BSCALE`/`BZERO`, and
 multiple grayscale planes. Use `magick cube.fits[1] plane.png` to select a plane;
 `identify cube.fits` lists every plane.

@@ -50,13 +50,17 @@ for (const sync of [false, true]) {
         const audio = output.tracks.find(track => track.type === "audio")!;
         const sourceAudio = parseMp4(input).tracks.find(track => track.type === "audio")!;
         assert.equal(audio.timescale, sourceAudio.timescale);
+        // AAC stream copy uses complete 1024-sample packets, including the
+        // final packet whose input container duration is clipped to 68 samples.
         assert.deepEqual(audio.samples.map(s => [s.pts, s.dts, s.duration, s.data]),
-          sourceAudio.samples.map(s => [s.pts, s.dts, s.duration, s.data]));
+          sourceAudio.samples.map(s => [s.pts, s.dts, 1024, s.data]));
         const timescale = videoTimescale ?? source.timescale;
         assert.equal(track.timescale, timescale);
-        assert.equal(track.duration, timescale);
-        assert.deepEqual(track.editList?.map(edit => [edit.segmentDuration, edit.mediaTime]), [[output.timescale, 0]]);
-        assert.deepEqual(track.samples.map(s => [s.pts, s.dts, s.duration]), [[0, 0, timescale / 2], [timescale / 2, timescale / 2, timescale / 2]]);
+        // The quarter-second empty edit reduces the final demuxed video
+        // packet to a quarter second; changing timescales preserves that span.
+        assert.equal(track.duration, timescale * 3 / 4);
+        assert.deepEqual(track.editList?.map(edit => [edit.segmentDuration, edit.mediaTime]), [[output.timescale * 3 / 4, 0]]);
+        assert.deepEqual(track.samples.map(s => [s.pts, s.dts, s.duration]), [[0, 0, timescale / 2], [timescale / 2, timescale / 2, timescale / 4]]);
         assert.deepEqual(track.samples.map(s => s.data), source.samples.map(s => s.data));
         assert.deepEqual([track.width, track.height], [64, 48]);
         assert.deepEqual([track.codecDescriptions[0]!.sarWidth, track.codecDescriptions[0]!.sarHeight], [4, 3]);

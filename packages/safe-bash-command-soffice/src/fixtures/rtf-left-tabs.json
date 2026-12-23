@@ -1,0 +1,668 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "records": [
+    {
+      "target": "docx",
+      "variant": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "d41c2c569c2e0e85ecccbc4f13a58c7ce082e6ca2566684006ea57f434b8ec1c",
+      "paragraphs": [
+        "BEFORE SAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [],
+        []
+      ],
+      "nativeTabs": 0
+    },
+    {
+      "target": "docx",
+      "variant": "default",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "06e7f490a27ca50d84edf8c1943c9748d3f342e2d2ee14f2291c392e98420d87",
+      "paragraphs": [
+        "BEFORE\tSAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [],
+        []
+      ],
+      "nativeTabs": 1
+    },
+    {
+      "target": "docx",
+      "variant": "left-near",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\tx1440 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "60ad7f1c2c2dcda4d273ba7dfd2d5de3b8e17aa17ac33fc72ab3cfffbb715f6e",
+      "paragraphs": [
+        "BEFORE\tSAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [
+          {
+            "val": "left",
+            "pos": "1440",
+            "leader": "none"
+          }
+        ],
+        []
+      ],
+      "nativeTabs": 1
+    },
+    {
+      "target": "docx",
+      "variant": "left-far",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\tx2880 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "12545deab0cdd3fd080604c1a4b3c309947d1aff181c4d01c4f7b022e071b7a4",
+      "paragraphs": [
+        "BEFORE\tSAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [
+          {
+            "val": "left",
+            "pos": "2880",
+            "leader": "none"
+          }
+        ],
+        []
+      ],
+      "nativeTabs": 1
+    },
+    {
+      "target": "docx",
+      "variant": "left-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\tx1440\\tx2880 A\\tab B\\tab C\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "9617eee612d298fb26b9afb82cc9dec1ad08237d27744ae90ff724e3d2182226",
+      "paragraphs": [
+        "A\tB\tC",
+        "SECOND."
+      ],
+      "stops": [
+        [
+          {
+            "val": "left",
+            "pos": "1440",
+            "leader": "none"
+          },
+          {
+            "val": "left",
+            "pos": "2880",
+            "leader": "none"
+          }
+        ],
+        []
+      ],
+      "nativeTabs": 2
+    },
+    {
+      "target": "odt",
+      "variant": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "847f276d050775a7eedbf58dc65305a2242a09e63874f165e8f853c228005ff1",
+      "paragraphs": [
+        "BEFORE SAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [],
+        []
+      ],
+      "nativeTabs": 0
+    },
+    {
+      "target": "odt",
+      "variant": "default",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "e04f29dd140b12636b991eb30b0e54f7f3f8552c080a518be65d9c5d3dd96d98",
+      "paragraphs": [
+        "BEFORE\tSAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [],
+        []
+      ],
+      "nativeTabs": 1
+    },
+    {
+      "target": "odt",
+      "variant": "left-near",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\tx1440 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "332d8d24f434d35b1b4b9b3b3b636b789abfa1bbd07409d21de62e4ab5baf2bc",
+      "paragraphs": [
+        "BEFORE\tSAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [
+          {
+            "position": "1in"
+          }
+        ],
+        []
+      ],
+      "nativeTabs": 1
+    },
+    {
+      "target": "odt",
+      "variant": "left-far",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\tx2880 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "fcdc321cd6645ad2d32a95a9a873d9e98a93f6a85f797a678f16f586f033b161",
+      "paragraphs": [
+        "BEFORE\tSAMPLE",
+        "SECOND."
+      ],
+      "stops": [
+        [
+          {
+            "position": "2in"
+          }
+        ],
+        []
+      ],
+      "nativeTabs": 1
+    },
+    {
+      "target": "odt",
+      "variant": "left-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\tx1440\\tx2880 A\\tab B\\tab C\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "0769c86626b812b219311a418da183ee6a31a3a9e07f711c417fe0a48533db3d",
+      "paragraphs": [
+        "A\tB\tC",
+        "SECOND."
+      ],
+      "stops": [
+        [
+          {
+            "position": "1in"
+          },
+          {
+            "position": "2in"
+          }
+        ],
+        []
+      ],
+      "nativeTabs": 2
+    },
+    {
+      "target": "pdf",
+      "variant": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "38491b27a202cdf9648c98805158740e0ef7964a0bb8ccee725376d3d06dc325",
+      "glyphs": [
+        {
+          "c": "B",
+          "x": 72.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 80.09199523925781,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "F",
+          "x": 87.41199493408203,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "R",
+          "x": 102.74800109863281,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 110.73999786376953,
+          "y": 83.20001220703125
+        },
+        {
+          "c": " ",
+          "x": 118.05999755859375,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 121.05999755859375,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "A",
+          "x": 127.73199462890625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "M",
+          "x": 136.39599609375,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "P",
+          "x": 147.06399536132812,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "L",
+          "x": 153.73599243164062,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 161.05599975585938,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 72.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "E",
+          "x": 78.77200317382812,
+          "y": 97.0
+        },
+        {
+          "c": "C",
+          "x": 86.09200286865234,
+          "y": 97.0
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 97.0
+        },
+        {
+          "c": "N",
+          "x": 102.74800109863281,
+          "y": 97.0
+        },
+        {
+          "c": "D",
+          "x": 111.41200256347656,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 120.07600402832031,
+          "y": 97.0
+        }
+      ]
+    },
+    {
+      "target": "pdf",
+      "variant": "default",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "c4ad2538703f93df608e99067e3bfdc72a38c0fc52f8eaa2b9f3e32a0b2db204",
+      "glyphs": [
+        {
+          "c": "B",
+          "x": 72.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 80.09199523925781,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "F",
+          "x": 87.41199493408203,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "R",
+          "x": 102.74800109863281,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 110.73999786376953,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 144.10000610351562,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "A",
+          "x": 150.77200317382812,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "M",
+          "x": 159.43600463867188,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "P",
+          "x": 170.10400390625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "L",
+          "x": 176.7760009765625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 184.09600830078125,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 72.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "E",
+          "x": 78.77200317382812,
+          "y": 97.0
+        },
+        {
+          "c": "C",
+          "x": 86.09200286865234,
+          "y": 97.0
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 97.0
+        },
+        {
+          "c": "N",
+          "x": 102.74800109863281,
+          "y": 97.0
+        },
+        {
+          "c": "D",
+          "x": 111.41200256347656,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 120.07600402832031,
+          "y": 97.0
+        }
+      ]
+    },
+    {
+      "target": "pdf",
+      "variant": "left-near",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\tx1440 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "c9199730678f82b483de9ebc9a26cd3442e188633bfb9b490484be99cf62064a",
+      "glyphs": [
+        {
+          "c": "B",
+          "x": 72.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 80.09199523925781,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "F",
+          "x": 87.41199493408203,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "R",
+          "x": 102.74800109863281,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 110.73999786376953,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 144.10000610351562,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "A",
+          "x": 150.77200317382812,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "M",
+          "x": 159.43600463867188,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "P",
+          "x": 170.10400390625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "L",
+          "x": 176.7760009765625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 184.09600830078125,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 72.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "E",
+          "x": 78.77200317382812,
+          "y": 97.0
+        },
+        {
+          "c": "C",
+          "x": 86.09200286865234,
+          "y": 97.0
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 97.0
+        },
+        {
+          "c": "N",
+          "x": 102.74800109863281,
+          "y": 97.0
+        },
+        {
+          "c": "D",
+          "x": 111.41200256347656,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 120.07600402832031,
+          "y": 97.0
+        }
+      ]
+    },
+    {
+      "target": "pdf",
+      "variant": "left-far",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\tx2880 BEFORE\\tab SAMPLE\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "472163b32923ae5b870461075b35c87587cdea390a8e00fb5b32e1db77ae3598",
+      "glyphs": [
+        {
+          "c": "B",
+          "x": 72.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 80.09199523925781,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "F",
+          "x": 87.41199493408203,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "R",
+          "x": 102.74800109863281,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 110.73999786376953,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 216.10000610351562,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "A",
+          "x": 222.77200317382812,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "M",
+          "x": 231.43600463867188,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "P",
+          "x": 242.10400390625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "L",
+          "x": 248.7760009765625,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "E",
+          "x": 256.09600830078125,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 72.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "E",
+          "x": 78.77200317382812,
+          "y": 97.0
+        },
+        {
+          "c": "C",
+          "x": 86.09200286865234,
+          "y": 97.0
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 97.0
+        },
+        {
+          "c": "N",
+          "x": 102.74800109863281,
+          "y": 97.0
+        },
+        {
+          "c": "D",
+          "x": 111.41200256347656,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 120.07600402832031,
+          "y": 97.0
+        }
+      ]
+    },
+    {
+      "target": "pdf",
+      "variant": "left-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0\\tx1440\\tx2880 A\\tab B\\tab C\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "117efddb899c12463358ec829d612029257ec87b6bca46ae07d49832fb869b9d",
+      "glyphs": [
+        {
+          "c": "A",
+          "x": 72.0999984741211,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "B",
+          "x": 144.10000610351562,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "C",
+          "x": 216.10000610351562,
+          "y": 83.20001220703125
+        },
+        {
+          "c": "S",
+          "x": 72.0999984741211,
+          "y": 97.0
+        },
+        {
+          "c": "E",
+          "x": 78.77200317382812,
+          "y": 97.0
+        },
+        {
+          "c": "C",
+          "x": 86.09200286865234,
+          "y": 97.0
+        },
+        {
+          "c": "O",
+          "x": 94.08399963378906,
+          "y": 97.0
+        },
+        {
+          "c": "N",
+          "x": 102.74800109863281,
+          "y": 97.0
+        },
+        {
+          "c": "D",
+          "x": 111.41200256347656,
+          "y": 97.0
+        },
+        {
+          "c": ".",
+          "x": 120.07600402832031,
+          "y": 97.0
+        }
+      ]
+    }
+  ]
+}

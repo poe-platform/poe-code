@@ -5668,7 +5668,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       const dropdown = dropdownFields.get(step.dropdown);
       if (dropdown) step = {...step, value: dropdown.choices[dropdown.selection]!};
     }
-    if (pdf || editable === "odt") {
+    if (pdf || editable === "odt" || editable === "docx") {
       if (step.kind === "tab-control" && !story && (step.control === "pard" || step.control === "intbl")) tabs.bodyParagraph = step.control === "pard";
       if (step.kind === "tab-group") {
         if (step.active) {
@@ -5685,7 +5685,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
           if (tabs.shared) { tabs.stops = tabs.stops.slice(); tabs.shared = false; }
           const position = step.value! / 20, stop = {position, alignment: tabs.alignment, leader: tabs.leader};
           const at = tabs.stops.findIndex(value => value.position >= position);
-          if (pdf && tabs.stops[at]?.position !== position && tabs.stops.length >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
+          if ((pdf || editable === "docx") && tabs.stops[at]?.position !== position && tabs.stops.length >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
           if (at < 0) tabs.stops.push(stop);
           else tabs.stops.splice(at, tabs.stops[at]!.position === position ? 1 : 0, stop);
           tabs.alignment = "left"; tabs.leader = undefined;
@@ -6001,8 +6001,9 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const before = rtf ? b.spaceBefore : undefined, after = rtf ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;
       const widowControl = rtf && b.widowControl;
+      const tabs = rtf ? (b.tabStops ?? []).filter(stop => stop.alignment === "left").map(stop => `<w:tab w:val="left" w:pos="${Math.round(stop.position * 20)}"/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark(b.styles[0]!) : "";
-      bodyParts.push(`<w:p>${mark || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
+      bodyParts.push(`<w:p>${tabs || mark || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${tabs ? `<w:tabs>${tabs}</w:tabs>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};

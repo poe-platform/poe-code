@@ -330,7 +330,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "tab-group") {
-        if (pdf) {
+        if (pdf || docx) {
           if (step.active) {
             await tabGroups.set(BigInt(tabDepth * 2), BigInt(tabHead));
             await tabGroups.set(BigInt(tabDepth++ * 2 + 1), BigInt(tabAlignment * 2 + (tabLeader ? 1 : 0)));
@@ -343,7 +343,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "tab-control") {
-        if (pdf && !story && !inRow) {
+        if ((pdf || docx) && !story && !inRow) {
           if (step.control === "pard") {tabHead = 0; tabAlignment = 0; tabLeader = false;}
           else if (step.control === "tldot") tabLeader = true;
           else if (step.control === "tx") {
@@ -357,7 +357,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "tab-content") {
-        if (pdf && !story && !inRow) paragraphTabHead ??= tabHead;
+        if ((pdf || docx) && !story && !inRow) paragraphTabHead ??= tabHead;
         next = steps.next();
       }
       else if (step.kind === "paragraph-style" || step.kind === "paragraph-style-select") next = steps.next();
@@ -499,7 +499,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        if (pdf && !inRow) paragraphTabHead ??= tabHead;
+        if ((pdf || docx) && !inRow) paragraphTabHead ??= tabHead;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;

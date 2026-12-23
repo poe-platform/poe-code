@@ -79,6 +79,7 @@ it(`preserves recorded editable RTF tabs: ${sample.name} (${route})`, async () =
       characters.push({...characters.at(-1)!, text: " "});
     }
     assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.filter(c => c.text !== "\t")), before.paragraphs.flatMap(p => p.characters.filter(c => c.text !== "\t")), "all non-tab characters and properties remain exact");
+    if (sample.name === "docx-tab-authored-stop-control") before.paragraphs[0]!.properties.push(parseXml('<w:root xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:pPr><w:tabs><w:tab w:val="left" w:pos="1440"/></w:tabs></w:pPr></w:root>').children[0]!);
     assert.deepEqual(actual.paragraphs.filter(p => p.characters.some(c => c.text !== "\t")).map(p => p.properties), before.paragraphs.filter(p => p.characters.some(c => c.text !== "\t")).map(p => p.properties));
     assert.deepEqual(actual.other, before.other, "sections and other body structures remain exact");
     if (!tabs.length) {
@@ -101,7 +102,7 @@ it(`preserves recorded editable RTF tabs: ${sample.name} (${route})`, async () =
     else assert.equal(sample.referenceDefaultTabStopTwips, "720");
     if (sample.name === "docx-tab-authored-stop-control") {
       assert.ok(JSON.stringify(sample.reference.paragraphs).includes("1440"), "retain the raw authored reference stop");
-      assert.ok(!actual.paragraphs.some(p => JSON.stringify(p.properties).includes("w:tabs")), "authored paragraph stops remain an explicit import residual");
+      assert.ok(actual.paragraphs.some(p => JSON.stringify(p.properties).includes("1440")), "authored left paragraph stops remain editable");
     }
   } finally {await fs.destroy();}
 });

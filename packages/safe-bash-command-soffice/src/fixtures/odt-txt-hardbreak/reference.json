@@ -1,0 +1,27 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "filterOptions": "UTF8",
+  "cases": [
+    {
+      "name": "one-hardbreak",
+      "sha256": "0129f89d8715b92d3fa593991b2da45ce100ff4258e7a8b46fa1cb884ccd2fdd",
+      "expected": "﻿Alpha\nBeta\n"
+    },
+    {
+      "name": "hardbreak",
+      "sha256": "5ab91e820d6b97578b8b60a91d73e4e85dac0fce99075565686899fc45f5cfd2",
+      "expected": "﻿Alpha\nBeta\nGamma\n"
+    },
+    {
+      "name": "paragraphs",
+      "sha256": "73d8661b1a6abe7a41dd58fd151cfe61446056dd69f7c728a95d06a833c4ac5e",
+      "expected": "﻿Alpha\nBeta\n"
+    },
+    {
+      "name": "table-hardbreak",
+      "sha256": "bcf1ffa83a6a8b2583e4560f6383941cd36533d0924128fa3132df74afa3b399",
+      "expected": "﻿Before\nFirst\nSecond\tB1\nA2\tB2\nAfter\n"
+    }
+  ]
+}

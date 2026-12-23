@@ -1,3 +1,4 @@
+import {docxPageNumberFormats} from "./docx-page-size.js";
 import {rtfDocxStyle, rtfDocxStylesPrefix, type RtfStyle} from "./rtf-styles.js";
 import {RetainedRtfReferences} from "./retained-rtf-references.js";
 import {noRunBorder, unpackRunBorder} from "./docx-run-border.js";
@@ -177,10 +178,11 @@ export class RetainedRtfText {
     const bookmarkNames = new RetainedSpans(storage, signal), bookmarkPoints = new RetainedSpans(storage, signal);
     let firstBookmarkName = 0, firstBookmarkPoint = 0;
     const firstPage = this.page, firstBlock = this.count;
+    let sectionNumberFormat = "decimal";
     let sectionBlock = firstBlock, pageOrientation = 0n, sectionParity = 0n, sectionColumns = 1, sectionGap = 36;
     let sectionGaps: readonly number[] = [], sectionWidths: readonly number[] = [], sectionSeparator = false;
     const saveSection = async () => {
-      const at = BigInt(sectionBlock * 10);
+      const at = BigInt(sectionBlock * 11);
       await this.pageSizes.set(at, BigInt(Math.round(pageWidth * 20)));
       await this.pageSizes.set(at + 1n, BigInt(Math.round(pageHeight * 20)));
       await this.pageSizes.set(at + 2n, pageOrientation);
@@ -191,6 +193,7 @@ export class RetainedRtfText {
       await this.pageSizes.set(at + 7n, BigInt(sectionGaps.length));
       await this.pageSizes.set(at + 8n, BigInt(sectionWidths.length));
       await this.pageSizes.set(at + 9n, sectionSeparator ? 1n : 0n);
+      await this.pageSizes.set(at + 10n, BigInt(docxPageNumberFormats.indexOf(sectionNumberFormat)));
       for (const [index, width] of sectionWidths.entries()) {
         signal.throwIfAborted();
         await this.columnWidths.set((BigInt(sectionBlock) << 32n) + BigInt(index), BigInt(Math.round(width * 20)));
@@ -658,6 +661,7 @@ export class RetainedRtfText {
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else if (step.kind === "page-size") {
         pageWidth = step.value.width; pageHeight = step.value.height;
+        sectionNumberFormat = step.value.pageNumberFormat;
         pageOrientation = step.value.orientation === "landscape" ? 1n : 0n;
         sectionColumns = step.value.columnCount;
         sectionSeparator = step.value.columnSeparator;
@@ -703,7 +707,11 @@ export class RetainedRtfText {
           const fontSize = docx ? Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n) : 0;
           const sourceFontFamily = docx ? fontSize ? new TextDecoder().decode(await storage.read(fontPosition, fontSize)) : "Times New Roman" : undefined;
           const style = {...metrics, hidden: step.hidden, ...(step.caps === undefined ? {} : {caps: step.caps}), ...(step.outline === undefined ? {} : {outline: step.outline}), ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: pdf && step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, ...(step.shadow === undefined ? {} : {shadow: step.shadow}), ...(step.smallCaps === undefined ? {} : {smallCaps: step.smallCaps}), bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, ...(step.imprint === undefined ? {} : {imprint: step.imprint}), ...(step.imprint === false ? {emboss: false} : {}), fontFamily, color: step.color.toString(16).padStart(6, "0")};
-          if (step.pageField) story.simple(step.pageField, style);
+          if (step.pageField) {
+            story.simple(step.pageField, style);
+            const part = story.parts.at(-1)!;
+            if (pdf && "field" in part && part.field === "NUMPAGES") part.numberFormat = "section";
+          }
           else if (pdf && step.dropdown) {
             const dropdown = Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n), row = BigInt(dropdown * 5);
             const position = Number(await this.dropdowns.get(row + 3n)), size = Number(await this.dropdowns.get(row + 4n));
@@ -917,7 +925,7 @@ export class RetainedRtfText {
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
     const page = await this.sectionPageSize(index);
-    index = Number(await this.pageSizes.get(BigInt(index * 10 + 4)) ?? BigInt(index));
+    index = Number(await this.pageSizes.get(BigInt(index * 11 + 4)) ?? BigInt(index));
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
     const position = Number(await this.storySections.get(BigInt(index * 2)));
     const stories = size ? JSON.parse(new TextDecoder().decode(await this.storage.read(position, size))) : this.stories;
@@ -973,7 +981,7 @@ export class RetainedRtfText {
   }
   private async sectionPageSize(section: number, endnote = false) {
     const at = BigInt(section * 7);
-    const size = BigInt(section * 10);
+    const size = BigInt(section * 11);
     const parity = await this.pageSizes.get(size + 3n);
     const columnGaps: number[] = [], columnWidths: number[] = [], count = Number(await this.pageSizes.get(size + 7n) ?? 0n);
     for (let index = 0; index < count; index++) {
@@ -990,6 +998,7 @@ export class RetainedRtfText {
       sectionIndex: section, columnCount: Number(await this.pageSizes.get(size + 5n) ?? 1n), ...(parity ? {sectionType: parity === 1n ? "oddPage" as const : "evenPage" as const} : {}),
       columnGap: Number(await this.pageSizes.get(size + 6n) ?? 720n) / 20, columnGaps, columnWidths,
       columnSeparator: await this.pageSizes.get(size + 9n) === 1n,
+      pageNumberFormat: docxPageNumberFormats[Number(await this.pageSizes.get(size + 10n) ?? 0n)]!,
       orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: endnote ? {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0} : {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,

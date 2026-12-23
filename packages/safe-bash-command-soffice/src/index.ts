@@ -1846,7 +1846,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let pageNumberOffset = (blocks[0]?.pageNumberStart ?? 1) - 1;
   const pageNumbers: number[] = [];
   const pageNumberFormats: string[] = [];
-  let pageNumberFormat = blocks[0]?.pageNumberFormat ?? "decimal";
+  let pageNumberFormat = blocks[0]?.pageNumberFormat ?? blocks[0]?.pageSize?.pageNumberFormat ?? "decimal";
   const pageSections: number[] = [], sectionPages: number[] = [];
   let sectionIndex = 0, sectionStart = 1, stories = storySections?.[0];
   const pageMargins: (DocxStories["margins"] | undefined)[] = [];
@@ -2251,10 +2251,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       balanceHeight = step.value; balanceUsed = 0;
     } else if (!stories?.balanceColumns) { balanceHeight = undefined; balanceCursor = 0; }
-    if (!measuring && (block.pageNumberStart !== undefined || block.pageNumberFormat !== undefined)) {
+    const numberFormat = block.pageNumberFormat ?? block.pageSize?.pageNumberFormat;
+    if (!measuring && (block.pageNumberStart !== undefined || numberFormat !== undefined && numberFormat !== pageNumberFormat)) {
       const atTop = y === layout.top;
       if (block.pageNumberStart !== undefined) pageNumberOffset = block.pageNumberStart - doc.pageCount;
-      pageNumberFormat = block.pageNumberFormat ?? pageNumberFormat;
+      pageNumberFormat = numberFormat ?? pageNumberFormat;
       pageNumbers[doc.pageCount - 1] = doc.pageCount + pageNumberOffset;
       pageNumberFormats[doc.pageCount - 1] = pageNumberFormat;
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, doc.pageCount + 1 - sectionStart, pageNumberFormat);
@@ -2447,7 +2448,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const runSize = active?.math ? docxMathSize : active?.size ?? size;
-          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
+          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, rtf ? pageNumberFormat : "decimal") : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
@@ -2590,7 +2591,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const softHyphen = bodyPaint && char === "\u00ad";
           const zeroWidthBreak = (bodyPaint || endnotePaint) && char === "\u200b";
           const invisible = softHyphen || zeroWidthBreak || (bodyPaint || endnotePaint) && (char === "\u2060" || char === "\ufeff");
-          let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
+          let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, rtf ? pageNumberFormat : "decimal") : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
@@ -4018,7 +4019,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (link?.uri !== active?.uri) finishLink();
               // Selection retains the logical cursor independently of the glyph device offset.
               if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset), right: x};
-              let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
+              let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, rtf ? pageNumberFormat : "decimal") : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (bodyPaint) part = part.replaceAll("\u2011", "-");
               if (active?.checkbox !== undefined) {
                 x += paintCheckbox(x, active.checkbox, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
@@ -4849,7 +4850,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
               splitHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
-            const source = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
+            const source = active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, rtf ? pageNumberFormat : "decimal") : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
             for (const {text, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
             // Adapt only the PDF paint text, before selecting its current-face font.
             const value = bodyTextOriginOffset ? text.replaceAll("\u2011", "-") : text;
@@ -6057,7 +6058,11 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
           const style = {...metrics, hidden: step.hidden, ...(step.caps === undefined ? {} : {caps: step.caps}), ...(step.outline === undefined ? {} : {outline: step.outline}), ...(editable ? {sourceFontFamily: fontNames.get(step.font) ?? "Times New Roman"} : {}), spaceExpansion: pdf && step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, ...(step.shadow === undefined ? {} : {shadow: step.shadow}), ...(step.smallCaps === undefined ? {} : {smallCaps: step.smallCaps}), bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, ...(step.imprint === undefined ? {} : {imprint: step.imprint}), ...(step.imprint === false ? {emboss: false} : {}), fontFamily, color: step.color.toString(16).padStart(6, "0")};
-          if (step.pageField) story.simple(step.pageField, style);
+          if (step.pageField) {
+            story.simple(step.pageField, style);
+            const part = story.parts.at(-1)!;
+            if (pdf && "field" in part && part.field === "NUMPAGES") part.numberFormat = "section";
+          }
           else story.add(!pdf && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : step.value, style);
         }
       }

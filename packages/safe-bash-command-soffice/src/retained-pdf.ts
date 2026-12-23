@@ -147,7 +147,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const bodyPageEnds = text.resolveFooterSequences ? new IntegerTable(storage) : undefined;
   const initialPageNumber = (snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) : text.pageNumberStart) ?? 1;
   const pageNumbers = new IntegerTable(storage), sectionPages = new IntegerTable(storage), pageNumberFormats = new IntegerTable(storage);
-  const initialPageNumberFormat = (snapshot.count ? await text.pageNumberFormatAt?.(snapshot, 0) : text.pageNumberFormat) ?? "decimal";
+  const initialPageNumberFormat = (snapshot.count ? await text.pageNumberFormatAt?.(snapshot, 0) : text.pageNumberFormat) ?? initialSize.pageNumberFormat ?? "decimal";
   let pageNumberFormat = initialPageNumberFormat;
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
@@ -534,8 +534,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     } else if (!stories?.balanceColumns) { balanceHeight = undefined; balanceCursor = 0; }
     if (!measuring) pageBlock = block;
     const numberStart = await text.pageNumberStartAt?.(snapshot, block);
-    const numberFormat = await text.pageNumberFormatAt?.(snapshot, block);
-    if (!measuring && (numberStart !== undefined || numberFormat !== undefined)) {
+    const numberFormat = await text.pageNumberFormatAt?.(snapshot, block) ?? dimensions?.pageNumberFormat;
+    if (!measuring && (numberStart !== undefined || numberFormat !== undefined && numberFormat !== pageNumberFormat)) {
       const atTop = y === layout.top;
       pageNumber = numberStart ?? pageNumber;
       pageNumberFormat = numberFormat ?? pageNumberFormat;
@@ -1450,9 +1450,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 textPaint = nextPaint;
               }
               hasPageFields ||= !!active?.pageField;
-              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
+              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, text instanceof RetainedRtfText ? active.pageFieldFormat ?? pageNumberFormat : "decimal") : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image, active?.strikeWords);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, text instanceof RetainedRtfText ? active.pageFieldFormat ?? pageNumberFormat : "decimal") : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image, active?.strikeWords);
               offset += length; position += length;
             }
           }
@@ -1899,7 +1899,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = (discretionaryHyphens || endnotePaint) && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || (discretionaryHyphens || endnotePaint) && (character === "\u2060" || character === "\ufeff");
-        let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+        let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, text instanceof RetainedRtfText ? active.pageFieldFormat ?? pageNumberFormat : "decimal") : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const measureScript = !frame && active?.verticalAlign ? docxFitWidth : measureFit;
@@ -4354,8 +4354,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
-              if (active?.pageField) await draw((active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)));
+              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, text instanceof RetainedRtfText ? active.pageFieldFormat ?? pageNumberFormat : "decimal") : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
+              if (active?.pageField) await draw((active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, text instanceof RetainedRtfText ? active.pageFieldFormat ?? pageNumberFormat : "decimal") : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)));
               else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
                 drawEnd += bytes.length;

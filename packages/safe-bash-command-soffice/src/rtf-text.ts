@@ -60,7 +60,7 @@ export type RtfTextStep =
   | { readonly kind: "page-break" | "column-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "default-tab-stop"; readonly value: number }
-  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape"; columnCount: number; columnSeparator: boolean; columnGap: number; columnGaps: readonly number[]; columnWidths: readonly number[] } }
+  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape"; pageNumberFormat: string; columnCount: number; columnSeparator: boolean; columnGap: number; columnGaps: readonly number[]; columnWidths: readonly number[] } }
   | { readonly kind: "row-start" | "cell-end" | "row-end" }
   | { readonly kind: "cell-edge"; readonly value: number }
   | { readonly kind: "header" | "footer"; readonly active: boolean }
@@ -263,6 +263,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let legacyAfter: string | undefined;
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", listText = "";
+  let pageNumberFormat = "decimal";
   let pendingSection = false;
   let sectionType: "nextPage" | "oddPage" | "evenPage" | "continuous" = "nextPage";
   function* startSection(): Generator<RtfTextStep, void, number | undefined> {
@@ -1091,6 +1092,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             if (!hasParameter || !Number.isSafeInteger(parameter)) throw new Error("Invalid RTF cell boundary");
             yield {kind: "cell-edge", value: parameter};
           }
+          else if (word === "pgnucrm") pageNumberFormat = "upperRoman";
+          else if (word === "pgnlcrm") pageNumberFormat = "lowerRoman";
+          else if (word === "pgnucltr") pageNumberFormat = "upperLetter";
+          else if (word === "pgnlcltr") pageNumberFormat = "lowerLetter";
+          else if (word === "pgndec") pageNumberFormat = "decimal";
           else if ((word === "pgnstart" || word === "pgnstarts") && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
             yield {kind: "page-number-start", value: parameter};
           }
@@ -1241,11 +1247,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth) {
             // A section closes its body paragraph, but an existing PAR already did so.
             if (!paragraphStart) yield* text("\n", undefined, true);
-            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount, columnSeparator, columnGap, columnGaps: columnGaps.slice(), columnWidths: columnWidths.slice()}};
+            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", pageNumberFormat, columnCount, columnSeparator, columnGap, columnGaps: columnGaps.slice(), columnWidths: columnWidths.slice()}};
             yield {kind: "section-end"};
             pendingSection = true;
           }
           else if (word === "sectd") {
+            pageNumberFormat = "decimal";
             width = defaultWidth; height = defaultHeight; landscape = defaultLandscape; columnCount = 1; columnSeparator = false; columnGap = 36; selectedColumn = 0; columnGaps = []; columnWidths = []; sectionType = "nextPage";
             for (const side of ["left", "right", "top", "bottom"] as const)
               yield {kind: "margin", side, value: defaultMargins[side]};
@@ -1302,7 +1309,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   if (pending) yield pending;
   if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};
   // The final section keeps its authored axes, including in landscape.
-  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount, columnSeparator, columnGap, columnGaps, columnWidths}};
+  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", pageNumberFormat, columnCount, columnSeparator, columnGap, columnGaps, columnWidths}};
 }
 
 /** Bookmark-text REF only; page, number and other switches remain opaque. */

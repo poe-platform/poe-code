@@ -40,7 +40,8 @@ function inspect(output: Uint8Array, format: string, start?: number, fieldFormat
     assert.equal(attr(field, "num-format"), fieldFormat);
     assert.equal(attr(field, "page-adjust"), undefined);
   }
-  assert.equal(nodes.filter(node => node.localName === "p").length, 2);
+  // The standalone page-break paragraph is preserved before the second page.
+  assert.equal(nodes.filter(node => node.localName === "p").length, 3);
   assert.ok(decode(entries.get("content.xml")).includes("Page<text:s/>"), decode(entries.get("content.xml")));
   assert.ok(decode(entries.get("content.xml")).includes("<text:s/>end"));
 }

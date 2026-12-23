@@ -1,0 +1,201 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-decimal",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "f5a7e38bc2c561b4712e4e49d2811bb3cdad9eab74afdcd970fb716e547a46be",
+      "pdfSHA256": "c256abd104081c2ee4b0d084cc09a59de7d2a9348dd3e605bedafcc52016d044",
+      "editableSHA256": "5380588cb94c0e16cb1aa1668eb4ec850f09d90e9f5dc77c0c71b70e3e3d10df",
+      "numberFormat": "decimal",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "docx-upper-roman",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pgnucrm\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "798aee2c1ecfd293c2f486a23fa11b2b5f595ceb86671d77c32ce9591e316084",
+      "pdfSHA256": "04780055c64d188ad59fda19b087c40e29ab00b73883d6af9323c0253c9b0cec",
+      "editableSHA256": "5370c069e194664987bbdddd73c2fa49e684d9323706e9afb0aeae78dd049e35",
+      "numberFormat": "upperRoman",
+      "pages": [
+        "First page I of III",
+        "Second page II of III",
+        "Third page III of III"
+      ]
+    },
+    {
+      "name": "docx-lower-roman",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pgnlcrm\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "588f1ad0e411d2b827e27d4b53598a15c77e1bad94551e57364e862bad10f21c",
+      "pdfSHA256": "4cf884d377e5e26c63438303492704093e272d27afb6ec1b655001dc5c060dc2",
+      "editableSHA256": "f4fd1e126b14f49a008d21aa2b2f86684e0d3a648a82e32697978145782d4c1e",
+      "numberFormat": "lowerRoman",
+      "pages": [
+        "First page i of iii",
+        "Second page ii of iii",
+        "Third page iii of iii"
+      ]
+    },
+    {
+      "name": "docx-upper-letter",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pgnucltr\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "4faa9d711e2b734fb040d47ba7dca7c5216895f479d44196c5c2a8dc3476e24f",
+      "pdfSHA256": "658ea1f48d6550dce1533ad4cc0e98d92303df52a187b4330751f141a9636065",
+      "editableSHA256": "4b2dee593a2ffa2b500078c739b261e1ccb03e9e25ca933eaa57c140670d3f56",
+      "numberFormat": "upperLetter",
+      "pages": [
+        "First page A of C",
+        "Second page B of C",
+        "Third page C of C"
+      ]
+    },
+    {
+      "name": "docx-lower-letter",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pgnlcltr\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "98a59fd9934ac6389156e1ed3c7826ce7a14d3b4419dc63700a1273aa4e9803e",
+      "pdfSHA256": "5321cb59ffe3787ffb8ce93ff0946c55f6899915ee02fb035edb84cc57acfb96",
+      "editableSHA256": "17170b421e0ccff0137e0a9d1b171904c4bdd790e2e2272e0eb9f393b3a39dce",
+      "numberFormat": "lowerLetter",
+      "pages": [
+        "First page a of c",
+        "Second page b of c",
+        "Third page c of c"
+      ]
+    },
+    {
+      "name": "docx-decimal-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pgnucrm\\pgndec\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "f26323aab8fe2693e20d1848322b22be5b04ae70c92e84b53151c198bfe0bb59",
+      "pdfSHA256": "871755fdfddd7d21d6accacaf5ad95140c413ee6223f1cc50bc81e4c6f997df2",
+      "editableSHA256": "5380588cb94c0e16cb1aa1668eb4ec850f09d90e9f5dc77c0c71b70e3e3d10df",
+      "numberFormat": "decimal",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "docx-section-reset",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pgnucrm\\sectd\\pard\\plain\\f0\\fs22\\kerning1 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "96bf85087cbb13c4cfe3366bce816216c59951c845cb18b458bb108f5ac49c1a",
+      "pdfSHA256": "572c244b8cc25f82dd955fdb6063eafd23eb899b5dc5da57bdc2229c32754c2a",
+      "editableSHA256": "5380588cb94c0e16cb1aa1668eb4ec850f09d90e9f5dc77c0c71b70e3e3d10df",
+      "numberFormat": "decimal",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "odt-decimal",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "96fa98b9ad848b7e8254973d0feb19ca2ed4a10a33c9b0959dcf5ef5774d6f34",
+      "pdfSHA256": "4a8dcb0744e096f7c7e776d25c3b9941268be57e6b128fac3a91ae54b191f5a2",
+      "editableSHA256": "9f484b127a6a32b427597e22f3adcf5f4858e0eee7839d0980f3199ec28807f6",
+      "numberFormat": "1",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "odt-upper-roman",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pgnucrm\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "6e2d6e01805be696b0c9599f58c7cac8b58a31fea2f46f32f1021c23f94b9165",
+      "pdfSHA256": "3a1066fa06d5d02e9d21c9b23da1ff50350a685c7ee3b01199b0fbf2653cc5b3",
+      "editableSHA256": "857015c8e26d294d2feaa634fd568eb0259d9832b9db29ea32a0c48b8317e22d",
+      "numberFormat": "I",
+      "pages": [
+        "First page I of III",
+        "Second page II of III",
+        "Third page III of III"
+      ]
+    },
+    {
+      "name": "odt-lower-roman",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pgnlcrm\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "d149566184d7c3843b8a3f4f0eeaede8dbacf11c105b7feb6e9f4c527d976fa1",
+      "pdfSHA256": "7204cd469edcd050bc7e506fed1888132cbc8e9ce30211f7541510028cb07b9c",
+      "editableSHA256": "09aecc3e9fa3aa41f9719c625b0bf480a9473a5f26dace02c41d9f2a6e49bf09",
+      "numberFormat": "i",
+      "pages": [
+        "First page i of iii",
+        "Second page ii of iii",
+        "Third page iii of iii"
+      ]
+    },
+    {
+      "name": "odt-upper-letter",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pgnucltr\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "d9546861eca28cd780d094a3c8a8ac886b0daf504c0c9734acc38dbdc5b3c66d",
+      "pdfSHA256": "ef57e3c4e3123bc8a2562b04232cb8c8ab3f0b938ada1abc621c65a10d1fde7c",
+      "editableSHA256": "3fe84a2514b0205e03a9258b91479a404d670edad2bbb5df7e4a47c4f80afbde",
+      "numberFormat": "A",
+      "pages": [
+        "First page A of C",
+        "Second page B of C",
+        "Third page C of C"
+      ]
+    },
+    {
+      "name": "odt-lower-letter",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pgnlcltr\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "aaf42aba7068dfd8a5cf667b46396a2c4ef9e9de43246dcf2e21549ee4a67e5d",
+      "pdfSHA256": "c750b1e4f7d6e5f447845aa8af3da43fa250fbd18a76037c2a96014f53ef4991",
+      "editableSHA256": "4300a6b3ba4fd976194dafb0ee4725d04927c540623cd935ce7d9dd00c15d387",
+      "numberFormat": "a",
+      "pages": [
+        "First page a of c",
+        "Second page b of c",
+        "Third page c of c"
+      ]
+    },
+    {
+      "name": "odt-decimal-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pgnucrm\\pgndec\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "6fd2c58364151d3b86c19572893c6056c0bdce02bec834c1e023f396a5b2d91c",
+      "pdfSHA256": "9d0477902aa593eca1c36e7abf47262bf54f9842c5a24a3f9719c0a42a7cc0b2",
+      "editableSHA256": "70b593c41ca98fb083108adedd6df31de9908fb2c4ace3bc378f24d003d02037",
+      "numberFormat": "1",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    },
+    {
+      "name": "odt-section-reset",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pgnucrm\\sectd\\pard\\plain\\f0\\fs24\\kerning0 First page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Second page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Third page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}\\par}",
+      "inputSHA256": "676da1fd5a049c0abb31710e60c06e946bfe37f934aa8eb6b445b749b45cdeeb",
+      "pdfSHA256": "b3fb9cedddc72ac577320445e45ff5662a2d410c01b60c48a003d1efa26c56fa",
+      "editableSHA256": "451b74e83e1d0f730619e7ffb94e08748e0ed3d1964cc3da7f32c9fcff2c08b6",
+      "numberFormat": "1",
+      "pages": [
+        "First page 1 of 3",
+        "Second page 2 of 3",
+        "Third page 3 of 3"
+      ]
+    }
+  ]
+}

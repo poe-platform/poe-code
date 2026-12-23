@@ -2727,7 +2727,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
             // Ordinary hyphens offer a break only after the complete group.
-            if (!bidi && (zeroWidthBreak || endnotePaint && char === "-" && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || bodyPaint && ((char === "-" || char === "\u2010") && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || docxTypographicSpaces.has(char) && char !== "\u202f")) && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
+            if (!bidi && (zeroWidthBreak || endnotePaint && char === "-" && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || bodyPaint && ((char === "-" || char === "\u2010") && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || docxTypographicSpaces.has(char) && char !== "\u202f" && char !== "\u2007")) && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
               yield* finishWord();
               gap = ""; space = 0; gapPaintAdjustment = 0;
             }

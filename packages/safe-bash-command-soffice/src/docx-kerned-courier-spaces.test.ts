@@ -100,7 +100,7 @@ it("keeps shaped blank working bounds and cancellation", () => {
 });
 
 it("rejects unqualified blanks without replacing the existing synchronous PDF", () => {
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:kern w:val="2"/></w:rPr><w:t>A\u2002B\u2007C</w:t></w:r></w:p></w:body></w:document>')});
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:kern w:val="2"/></w:rPr><w:t>A\u2002B\u2000C</w:t></w:r></w:p></w:body></w:document>')});
   const previous = Uint8Array.of(1, 2, 3), original = input.slice();
   const files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);

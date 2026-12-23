@@ -1,0 +1,350 @@
+[
+  {
+    "name": "Courier-New-12.odt",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 54.1,
+        "y": 728,
+        "width": 7.200000000000003
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 61.300000000000004,
+        "y": 728,
+        "width": 7.199999999999996
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 68.5,
+        "y": 728,
+        "width": 7.200000000000003
+      }
+    ]
+  },
+  {
+    "name": "Courier-New-24.odt",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 54.1,
+        "y": 718,
+        "width": 14.399999999999999
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 68.5,
+        "y": 718,
+        "width": 14.400000000000006
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 82.9,
+        "y": 718,
+        "width": 14.400000000000006
+      }
+    ]
+  },
+  {
+    "name": "Arial-12.odt",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.75,
+        "width": 7.991999999999997
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 62.092,
+        "y": 726.75,
+        "width": 6.671999999999997
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 68.764,
+        "y": 726.75,
+        "width": 7.992000000000004
+      }
+    ]
+  },
+  {
+    "name": "Arial-24.odt",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.45,
+        "width": 15.984000000000002
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 70.084,
+        "y": 715.45,
+        "width": 13.343999999999994
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 83.428,
+        "y": 715.45,
+        "width": 15.983999999999995
+      }
+    ]
+  },
+  {
+    "name": "Times-New-Roman-12.odt",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.8,
+        "width": 8.664000000000001
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 62.764,
+        "y": 726.8,
+        "width": 6.000000000000007
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 68.76400000000001,
+        "y": 726.8,
+        "width": 7.992000000000004
+      }
+    ]
+  },
+  {
+    "name": "Times-New-Roman-24.odt",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.6,
+        "width": 17.327999999999996
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 71.428,
+        "y": 715.6,
+        "width": 12
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 83.428,
+        "y": 715.6,
+        "width": 15.983999999999995
+      }
+    ]
+  },
+  {
+    "name": "Courier-New-12.docx",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 54.1,
+        "y": 728,
+        "width": 7.200000000000003
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 61.300000000000004,
+        "y": 728,
+        "width": 7.199999999999996
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 68.5,
+        "y": 728,
+        "width": 7.200000000000003
+      }
+    ]
+  },
+  {
+    "name": "Courier-New-24.docx",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 54.1,
+        "y": 718,
+        "width": 14.399999999999999
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 68.5,
+        "y": 718,
+        "width": 14.400000000000006
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 82.9,
+        "y": 718,
+        "width": 14.400000000000006
+      }
+    ]
+  },
+  {
+    "name": "Arial-12.docx",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.75,
+        "width": 7.991999999999997
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 62.092,
+        "y": 726.75,
+        "width": 6.671999999999997
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 68.764,
+        "y": 726.75,
+        "width": 7.992000000000004
+      }
+    ]
+  },
+  {
+    "name": "Arial-24.docx",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.45,
+        "width": 15.984000000000002
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 70.084,
+        "y": 715.45,
+        "width": 13.343999999999994
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 83.428,
+        "y": 715.45,
+        "width": 15.983999999999995
+      }
+    ]
+  },
+  {
+    "name": "Times-New-Roman-12.docx",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.8,
+        "width": 8.664000000000001
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 62.764,
+        "y": 726.8,
+        "width": 6.000000000000007
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 68.76400000000001,
+        "y": 726.8,
+        "width": 7.992000000000004
+      }
+    ]
+  },
+  {
+    "name": "Times-New-Roman-24.docx",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.6,
+        "width": 17.327999999999996
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 71.428,
+        "y": 715.6,
+        "width": 12
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 83.428,
+        "y": 715.6,
+        "width": 15.983999999999995
+      }
+    ]
+  }
+]

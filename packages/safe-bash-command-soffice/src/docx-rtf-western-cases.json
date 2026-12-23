@@ -1,0 +1,254 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; direct createConverter(wasmLoader, fonts)",
+  "reference": "DOCX -> RTF -> DOCX effective Western language; bare fr canonicalizes to fr-FR. Transient IDs for unsupported extended tags are excluded. Named-style font loss in the reference is not a fidelity target.",
+  "cases": [
+    {
+      "name": "western-fr-FR-direct",
+      "sha256": "4778c65583fa0046d9f416eb9ce064172c89c7d892291c30db6502052dcd4e13",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-fr-FR-inherited",
+      "sha256": "3d5ed7c6e20e2a9f819db341c6998379941657ee07802c0ccc7f4571f4159984",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-fr-FR-nested",
+      "sha256": "e5f7e08588c065164ff60bad82689893bd7e87cc8be51f6b1a63121e09f96deb",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "fr-FR"
+          ],
+          [
+            "istanbul",
+            "en-US"
+          ],
+          [
+            " after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-fr-direct",
+      "sha256": "ef71187966afc4c7c0d62c991f1fe1206613f9ea2e311251666a93372df40a35",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-fr-inherited",
+      "sha256": "b436a092eb345773a8bba4d508c1bcc5cc0772ac26be73745b12da7c41babba8",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-fr-nested",
+      "sha256": "592b3c93bd6d81a1135af94756e7290773fe202d28fa151f0b56190887a6c1a9",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "fr-FR"
+          ],
+          [
+            "istanbul",
+            "en-US"
+          ],
+          [
+            " after.",
+            "fr-FR"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-sr-Latn-RS-direct",
+      "sha256": "ba0acdf49f56c778c892f48152e985b18fdb9e3a66bb337c1d303c9d1eb864aa",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-Latn-RS"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-sr-Latn-RS-inherited",
+      "sha256": "086794752b196e0ba92d6032f304dc6135cc9cb13f76ad44d5deb09ee4b0a690",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "sr-Latn-RS"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-sr-Latn-RS-nested",
+      "sha256": "9395e24e2ce8126101b48614b0921706f334d52ec1d9e7706bb0a688de516561",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "sr-Latn-RS"
+          ],
+          [
+            "istanbul",
+            "en-US"
+          ],
+          [
+            " after.",
+            "sr-Latn-RS"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-ca-ES-valencia-direct",
+      "sha256": "fcad733d22393aca16bc491be7e30c97181c9fff5e076d88e7d7d01de3711b07",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-ca-ES-valencia-inherited",
+      "sha256": "5ef101b780e6b84bc714c2efaa40b3ce6b1dc8b9206f0c47e08ab715e8f915bf",
+      "runs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "western-ca-ES-valencia-nested",
+      "sha256": "4c1d08b1db93d3044cebc7ff9b5e3a0c6654e8382d216ae407d45631c6763730",
+      "runs": [
+        [
+          [
+            "Before idi ",
+            "ca-ES-valencia"
+          ],
+          [
+            "istanbul",
+            "en-US"
+          ],
+          [
+            " after.",
+            "ca-ES-valencia"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US"
+          ]
+        ]
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import {writeRtfComment} from "./retained-rtf-comments.js";
 import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
+import {rtfLanguageId} from "./rtf-languages.js";
 import type {RetainedCommentMark} from "./retained-docx-comments.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -329,6 +330,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
+          const language = run.language && rtfLanguageId(run.language);
+          if (language) properties += `\\loch\\lang${language}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.shadow ? "\\shad" : ""}${run.imprint ? "\\impr" : ""}${run.emboss ? "\\embo" : ""}${run.outline ? "\\outl" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}\\fs${(run.size ?? defaultSize) * 2}`;
           // Fixed offsets use signed half points without automatic script scaling.
           if (run.position) properties += `{\\*\\updnprop10000}\\${run.position > 0 ? "up" : "dn"}${Math.abs(run.position)}`;

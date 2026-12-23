@@ -114,6 +114,7 @@ export const rtfLanguages: Readonly<Record<number, string>> = {
   1160: "wo-SN",
   1164: "prs-AF",
   2049: "ar-IQ",
+  2051: "ca-ES-valencia",
   2052: "zh-CN",
   2055: "de-CH",
   2057: "en-GB",
@@ -181,6 +182,7 @@ export const rtfLanguages: Readonly<Record<number, string>> = {
   9217: "ar-YE",
   9225: "en-029",
   9226: "es-CO",
+  9242: "sr-Latn-RS",
   9275: "smn-FI",
   10241: "ar-SY",
   10249: "en-BZ",
@@ -210,3 +212,12 @@ export const rtfLanguages: Readonly<Record<number, string>> = {
   21514: "es-US",
   31748: "zh-Hant",
 };
+
+const rtfLanguageIds = new Map(Object.entries(rtfLanguages).map(([id, tag]) => [new Intl.Locale(tag).maximize().toString(), id]));
+
+export function rtfLanguageId(tag: string): string | undefined {
+  try {
+    // Resolve bare and equivalent tags without dropping meaningful variants or extensions.
+    return rtfLanguageIds.get(new Intl.Locale(tag).maximize().toString());
+  } catch {return undefined;}
+}

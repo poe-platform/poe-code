@@ -1,0 +1,36 @@
+{
+  "oracle": "Matbee LibreOffice WASM 2.7.2",
+  "archiveSHA256": "ff0144fc7d3fd60029138526aabcb08006da72b01f11e1f96733a022c90ee5fe",
+  "conversions": [
+    {
+      "kind": "footnote",
+      "format": "pdf",
+      "ok": true
+    },
+    {
+      "kind": "endnote",
+      "format": "pdf",
+      "ok": true
+    },
+    {
+      "kind": "footnote",
+      "format": "odt",
+      "ok": true
+    },
+    {
+      "kind": "footnote",
+      "format": "rtf",
+      "ok": true
+    },
+    {
+      "kind": "endnote",
+      "format": "odt",
+      "ok": true
+    },
+    {
+      "kind": "endnote",
+      "format": "rtf",
+      "ok": true
+    }
+  ]
+}

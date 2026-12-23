@@ -19,7 +19,7 @@ function parseSami(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocumen
     if (raw) {
       const data = bytes.subarray(packetStart, boundary);
       if (start !== undefined) samples.push({ pts: start, dts: start, cts: 0,
-        duration: end === undefined ? 0xffffffff : Math.max(0, end - start),
+        duration: end === undefined ? -1 : Math.max(0, end - start),
         data, size: data.length, offset: packetStart, isKeyframe: true, sampleDescriptionIndex: 1 });
       packetStart = boundary;
       return;

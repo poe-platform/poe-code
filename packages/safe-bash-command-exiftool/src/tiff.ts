@@ -107,6 +107,7 @@ for (const [tag, change] of changes) {
       }
       encoded = { type: 3, count: values.length, bytes: data };
     } else if ([0x011a, 0x011b, 0x829a, 0x829d, 0x920a, 0xa432].includes(tag)) {
+      if (tag === 0x920a && !change.numeric && value.endsWith("mm")) value = value.slice(0, -2).trimEnd();
       const lens = tag === 0xa432;
       const values = lens ? lensInfoValues(value, change.numeric === true) : [value];
       if (lens && values.length !== 4) throw new Error("LensInfo must contain four unsigned rationals");

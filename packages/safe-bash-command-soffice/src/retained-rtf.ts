@@ -437,7 +437,7 @@ export class RetainedRtfText {
         await storage.write(position, bytes);
         const key = {position, size: bytes.length}, previous = await sequenceCounters.get(key);
         const bytesRead = previous ? await storage.read(previous.position, 8) : undefined;
-        const value = step.restart ?? (bytesRead ? new DataView(bytesRead.buffer, bytesRead.byteOffset, 8).getFloat64(0) + 1 : 1);
+        const value = step.restart ?? (bytesRead ? new DataView(bytesRead.buffer, bytesRead.byteOffset, 8).getFloat64(0) : 0) + (step.repeat ? 0 : 1);
         const counter = new Uint8Array(8), at = previous?.position ?? storage.allocate(8);
         new DataView(counter.buffer).setFloat64(0, value);
         await storage.write(at, counter);

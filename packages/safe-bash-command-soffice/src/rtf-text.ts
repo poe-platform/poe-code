@@ -17,7 +17,7 @@ export interface RtfNoteStyle {
 export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
 
 export type RtfTextStep =
-  | {readonly kind: "sequence"; readonly name: string; readonly restart?: number}
+  | {readonly kind: "sequence"; readonly name: string; readonly restart?: number; readonly repeat?: boolean}
   | {readonly kind: "page-reference"; readonly target: string}
   | {readonly kind: "reference-scan"; readonly step: RtfTextStep}
   | {readonly kind: "reference-source"; readonly value: string}
@@ -194,13 +194,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       const words = docxFieldWords(citationInstruction), next = words.indexOf("\\n", 2);
       if (next >= 0) words.splice(next, 1);
       const normalized = words.join(" ");
-      const reset = next < 0 && words.includes("\\r") ? docxSequenceFormulaInstruction(normalized) : undefined;
-      const formula = reset?.numberFormat === undefined ? reset?.formula : undefined;
-      const name = formula === undefined ? docxSequenceInstruction(normalized) : reset!.sequence;
+      const counter = next < 0 && (words.includes("\\r") || words.includes("\\c")) ? docxSequenceFormulaInstruction(normalized) : undefined;
+      const formula = counter?.numberFormat === undefined ? counter?.formula : undefined;
+      const name = formula === undefined ? docxSequenceInstruction(normalized) : counter!.sequence;
       if (name) {
         sequenceField = {name: "sequence", id: field, fixed: false, sequence: name, ...(formula === undefined ? {} : {formula})};
         if (pdf) {
-          const value = (yield {kind: "sequence", name, ...(formula === undefined ? {} : {restart: Number(formula)})}) ?? 1;
+          const value = (yield {kind: "sequence", name, ...(formula === name ? {repeat: true} : formula === undefined ? {} : {restart: Number(formula)})}) ?? 1;
           if (!Number.isSafeInteger(value)) throw new Error("Unsupported RTF sequence value");
           sequenceValue = String(value);
         }

@@ -28,7 +28,10 @@ for (const mode of ["buffered", "retained"] as const) {
         const output = mode === "buffered" ? files.get(path)! : await readFuseFile(fs, path);
         if (animated) expect(readImageMetadata(output).pages).toBe(2);
         for (const page of animated ? [0, 1] : [0]) {
-          const { data } = decodeImage(output, { page });
+          const image = decodeImage(output, { page }), data = new Uint8Array(input.length);
+          // Later WebP frames retain their cropped rectangle and canvas offset.
+          for (let y = 0; y < image.height; y++) data.set(image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4),
+            ((y + (image.virtualCanvas?.y ?? 0)) * 64 + (image.virtualCanvas?.x ?? 0)) * 4);
           let hiddenChanges = 0;
           for (let i = 0; i < input.length; i += 4) {
             expect(data[i + 3]).toBe(input[i + 3]);

@@ -7,7 +7,8 @@ import { runMagickCli, runMagickCliSync } from "./index.js";
 // Two lossless WebP frames: red at 70 ms, blue at 130 ms.
 const input = Buffer.from("UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAQAAAAAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAEAAAAAAEYAAAJWUDhMDwAAAC8BAAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAEAAAAAAIIAAAJWUDhMDwAAAC8BAAAABxDR//4HIqL/AQA=", "base64");
 
-// ImageMagick 7.1.2-35 compares integer ticks before replacing the rate.
+// ImageMagick compares integer ticks before replacing the rate.
+// Since 7.1.2-37, WebP input retains millisecond ticks (70 and 130 here).
 // Its '<' assignment uses sigma when the old count is below rho.
 const cases = [
   { first: "1001x30000", next: "1001x1000>", delays: [1001, 1001] },
@@ -18,8 +19,8 @@ const cases = [
   { first: "7x60", next: "8x25<", delays: [1000, 1000] },
   { first: "0x30000", next: "1x25>", delays: [0, 0] },
   { first: "%[fx:1001+1000*t]x30000", next: "3000x1000>", delays: [1001, 2001] },
-  { first: undefined, next: "10>", delays: [70, 100] },
-  { first: undefined, next: "10x25<", delays: [1000, 520] },
+  { first: undefined, next: "10>", delays: [10, 10] },
+  { first: undefined, next: "10x25<", delays: [2800, 5200] },
 ];
 
 for (const retained of [false, true]) {

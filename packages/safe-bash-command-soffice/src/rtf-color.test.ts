@@ -37,6 +37,13 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255)), g.fontName]),
       runs.flatMap(([text, color, font]) => [...text].map(char => [char, color, font])));
   });
+  it(`preserves mixed RTF color channels (${mode})`, async () => {
+    const result = await convert(encode(String.raw`{\rtf1{\colortbl;\red12\green34\blue56;}\cf1 Mixed}`));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
+      [..."Mixed"].map(char => [char, [12, 34, 56]]));
+  });
   for (const control of ["cf", "cf-1", "cf2", "cf999999999999999999999999", "red256", "green-1"]) {
     it(`rejects malformed RTF color ${control} atomically (${mode})`, async () => {
       const source = control.startsWith("cf") ? `{\\rtf1{\\colortbl;\\red255;}Before\\${control} Bad}`

@@ -49,8 +49,8 @@ it.each([
 it.each([
   { args: ["--help-format"], error: "Missing --help-format name" },
   { args: ["--help-format="], error: "Missing --help-format name" },
-  { args: ["--help-format", "unknown"], error: "Format help is available only for wav" },
-  { args: ["--help-format=UNKNOWN"], error: "Format help is available only for wav" }
+  { args: ["--help-format", "unknown"], error: "Format help is unavailable for unknown" },
+  { args: ["--help-format=UNKNOWN"], error: "Format help is unavailable for UNKNOWN" }
 ])("diagnoses unsupported or missing format names ($args)", async ({ args, error }) => {
   const { stdout, stderr, accessInput, context } = await fixture(args);
   expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 1 });

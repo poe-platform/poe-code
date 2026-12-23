@@ -7,9 +7,9 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:kern w:val="0"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = (alignment?: string, target = run("Target paragraph") + "<w:r><w:br/></w:r>" + run("Continuation line"), before = false, width = 12240) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:pf="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Anchor before")}</w:p><w:p><pf:pPr>${alignment === undefined ? "" : `<w:jc w:val="${alignment}"/>`}${before ? "<w:pageBreakBefore/>" : ""}</pf:pPr>${target}</w:p><w:p>${run("Anchor after")}</w:p><w:sectPr><w:pgSz w:w="${width}"/></w:sectPr></w:body></w:document>`)
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:pf="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Anchor before")}</w:p><w:p><pf:pPr>${alignment === undefined ? "" : `<w:jc w:val="${alignment}"/>`}${before ? "<w:pageBreakBefore/>" : ""}</pf:pPr>${target}</w:p><w:p>${run("Anchor after")}</w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`)
 });
 const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
 async function convert(input: Uint8Array, route: typeof routes[number]) {
@@ -78,6 +78,8 @@ for (const route of ["sync", "file"] as const) for (const alignment of [undefine
     const glyphs = Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs).flat();
     const texts = ["Anchor before", "Target paragraph", "Continuation line", "Anchor after"];
     assert.equal(glyphs.map(g => g.unicode).join(""), texts.join(""));
+    const control = PdfDocument.load(await convert(document("left", undefined, before), route));
+    const controlGlyphs = Array.from({length: control.pageCount}, (_, page) => control.getPage(page).evaluateDisplayList().glyphs).flat();
     let offset = 0;
     for (const [index, text] of texts.entries()) {
       const line = glyphs.slice(offset, offset + text.length); offset += text.length;
@@ -85,8 +87,7 @@ for (const route of ["sync", "file"] as const) for (const alignment of [undefine
       const width = [...text].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
       const shift = index === 1 || index === 2 ? alignment === "center" ? Math.floor((10081 - Math.round(width * 20)) / 2) / 20 : alignment === "right" ? (10081 - Math.round(width * 20)) / 20 : 0 : 0;
       assert.ok(Math.abs(line[0]!.matrix[4] - 54.1 - shift) < 0.002, `${text}: x=${line[0]!.matrix[4]}, expected ${54.1 + shift}`);
-      const baseline = [720, before ? 720 : 702.35, before ? 707.35 : 689.7, before ? 689.7 : 672.05][index];
-      assert.ok(line.every(g => Math.abs(g.baselineY - baseline!) < 0.002), "alignment preserves vertical positions");
+      assert.deepEqual(line.map(g => g.baselineY), controlGlyphs.slice(offset - text.length, offset).map(g => g.baselineY), "alignment preserves vertical positions");
     }
     if (before) assert.equal(pdf.getPage(0).extractText(), "Anchor before");
   });
@@ -97,7 +98,7 @@ for (const route of ["sync", "soffice"] as const) for (const alignment of ["cent
     const target = run("wide ", "<w:b/>") + run("WW WW WW", '<w:sz w:val="48"/><w:i/>') + run(" end");
     const output = await convert(document(alignment, target, false, 4160), route), pdf = PdfDocument.load(output);
     const independent = await PDFDocument.load(output);
-    const fonts = new Map(await Promise.all([StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique].map(async name => [name as string, await independent.embedFont(name)] as const)));
+    const fonts = new Map(await Promise.all([["LiberationSans", StandardFonts.Helvetica], ["LiberationSans-Bold", StandardFonts.HelveticaBold], ["LiberationSans-Italic", StandardFonts.HelveticaOblique]].map(async ([name, font]) => [name!, await independent.embedFont(font!)] as const)));
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, lines = new Map<number, (typeof glyphs)[number][]>();
     for (const glyph of glyphs) {
       if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
@@ -164,20 +165,25 @@ for (const route of ["sync", "soffice"] as const) for (const mode of ["wrapped",
       const glyphs = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
       const grouped = new Map<number, (typeof glyphs)[number][]>();
       for (const glyph of glyphs) { const line = grouped.get(glyph.baselineY) ?? []; line.push(glyph); grouped.set(glyph.baselineY, line); }
-      return [...grouped.values()];
+      return [...grouped.values()].map(line => {
+        // Justification omits the trailing wrap separator from the painted line.
+        while (line.at(-1)?.unicode === " ") line.pop();
+        return line;
+      });
     };
     const actual = lines(output), original = lines(control);
     assert.equal(actual.length, original.length);
     const independent = await PDFDocument.load(output);
-    const fonts = new Map(await Promise.all([StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique].map(async name => [name as string, await independent.embedFont(name)] as const)));
+    const fonts = new Map(await Promise.all([["LiberationSans", StandardFonts.Helvetica], ["LiberationSans-Bold", StandardFonts.HelveticaBold], ["LiberationSans-Italic", StandardFonts.HelveticaOblique]].map(async ([name, font]) => [name!, await independent.embedFont(font!)] as const)));
     for (const [index, line] of actual.entries()) {
       const before = original[index]!;
       assert.equal(line.map(g => g.unicode).join(""), before.map(g => g.unicode).join(""));
       assert.equal(line[0]!.matrix[4], mode === "indented" ? index === 0 ? 70.1 : 60.1 : 50.1);
       assert.deepEqual(line.map(g => [g.fontName, g.fontSize, g.color]), before.map(g => [g.fontName, g.fontSize, g.color]));
       assert.ok(line.every((glyph, i) => Math.abs(glyph.advanceWidth - before[i]!.advanceWidth) < 0.000001));
-      const expansions = line.flatMap((glyph, i) => i && line[i - 1]!.unicode === " " ? [glyph.matrix[4] - line[i - 1]!.matrix[4] - (before[i]!.matrix[4] - before[i - 1]!.matrix[4])] : []);
-      assert.ok(expansions.every(gap => Math.abs(gap - expansions[0]!) < (mode === "styled" ? 0.1 : 0.003)), "additional spacing preserves run boundaries");
+      const expansions = line.flatMap((glyph, i) => i && line[i - 1]!.unicode === " " && line[i - 1]!.fontName === glyph.fontName ? [glyph.matrix[4] - line[i - 1]!.matrix[4] - (before[i]!.matrix[4] - before[i - 1]!.matrix[4])] : []);
+      // Embedded font advances round to thousandths of an em; each font run has its own origin.
+      assert.ok(expansions.every(gap => Math.abs(gap - expansions[0]!) <= line[0]!.fontSize / 1000 + 0.001), "additional spacing is uniform within font runs");
       const expanded = index < actual.length - 1 && !["override", "manual-suppressed"].includes(mode);
       const last = line.at(-1)!;
       const right = last.matrix[4] + fonts.get(last.fontName)!.widthOfTextAtSize(last.unicode, last.fontSize);

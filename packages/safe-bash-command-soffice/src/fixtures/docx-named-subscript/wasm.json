@@ -1,0 +1,33 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 WASM; edit only Effect text-position to super 58%",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "52da07fad69b76ab8f5777370560eeab0fd9a666d1495bc3fa402402f845da3a",
+      "commonPosition": "sub 58%",
+      "originalPosition": "sub 58%",
+      "editedPosition": "super 58%"
+    },
+    {
+      "name": "child",
+      "sha256": "cc2dbc2d504c5b1c6994f0a486e2231eebcc7fec8be47295b1e4bb817776a169",
+      "commonPosition": "sub 58%",
+      "originalPosition": "sub 58%",
+      "editedPosition": "super 58%"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "e0ca4c058b4e0ac4bbbeb363bc219934d70b8f2301054320f653adc04d58bded",
+      "commonPosition": "sub 58%",
+      "originalPosition": "sub 58%",
+      "editedPosition": "sub 58%"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "237965e5506533893c6d008d3e38efab509dc8cc83c84d78dcdc636953fad503",
+      "commonPosition": "sub 58%",
+      "originalPosition": "0% 100%",
+      "editedPosition": "0% 100%"
+    }
+  ]
+}

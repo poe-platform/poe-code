@@ -36,6 +36,8 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
+  // RTF defaults to doNotUseHTMLParagraphAutoSpacing; HTMAUTSP clears it.
+  addParaTableSpacing = true;
   referencePages: SpanMap | undefined;
   hasPageReferences = false;
   pageReferencesChanged = false;
@@ -147,6 +149,7 @@ export class RetainedRtfText {
   }
   async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false, referencePages?: SpanMap): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
+    this.addParaTableSpacing = true;
     let trackRevisions = false;
     this.referencePages = referencePages; this.hasPageReferences = false; this.pageReferencesChanged = false;
     if (pdf || docx) this.defaultTabStop = 36;
@@ -583,6 +586,7 @@ export class RetainedRtfText {
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "page-number-start") { pageNumberStart = step.value; next = steps.next(); }
+      else if (step.kind === "html-auto-spacing") { this.addParaTableSpacing = false; next = steps.next(); }
       else if (step.kind === "default-tab-stop") {
         if (pdf) this.defaultTabStop = step.value > 0 ? step.value : 709 / 20;
         next = steps.next();

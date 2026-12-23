@@ -33,7 +33,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     ["consecutive and reset", String.raw`\sa360 Alpha\par Beta\par\pard Gamma\par Delta`, [0, 31.8, 63.6, 77.4]],
     ["explicit zero", String.raw`\sa360 Alpha\sa0\par\sb0 Beta`, [0, 13.8]],
     ["group scope", String.raw`{\sa360 Alpha\par}Beta\par Gamma`, [0, 31.8, 45.6]],
-    ["overlapping gaps", String.raw`\sa360 Alpha\par\pard\sb240 Beta`, [0, 31.8]],
+    ["overlapping gaps", String.raw`\sa360 Alpha\par\pard\sb240 Beta`, [0, 43.8]],
     ["line within paragraph", String.raw`\sa360 Alpha\line Beta\par\pard Gamma`, [0, 13.8, 45.6]],
     ["plain keeps paragraph style", String.raw`\sa360 Alpha\plain\par Beta`, [0, 31.8]],
     ["hidden controls", String.raw`Alpha{\*\unknown\sa720}\par Beta`, [0, 13.8]]

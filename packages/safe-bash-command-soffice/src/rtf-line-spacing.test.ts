@@ -66,9 +66,9 @@ for (const route of routes) {
   if (route === "sync" || route === "command") it(`scopes RTF paragraph gaps independently of line spacing and pard (${route})`, async () => {
     const pages = await convert(String.raw`\pard\sb120\sa200\sl480\slmult1 A\line B\par C\line D\par\pard E\line F\par`, route);
     assert.deepEqual(pages[0]!.map(line => line.text), ["A", "B", "C", "D", "E", "F"]);
-    // 6pt before A; max(10pt after, 6pt before) between paragraphs; pard clears all four controls.
-    [714 - 11.25, 714 - 11.25 - 27.6, 714 - 11.25 - 55.2 - 10,
-      714 - 11.25 - 82.8 - 10, 714 - 11.25 - 110.4 - 20, 714 - 11.25 - 124.2 - 20]
+    // 6pt before A; 10pt after plus 6pt before C; pard clears all four controls.
+    [714 - 11.25, 714 - 11.25 - 27.6, 714 - 11.25 - 55.2 - 16,
+      714 - 11.25 - 82.8 - 16, 714 - 11.25 - 110.4 - 26, 714 - 11.25 - 124.2 - 26]
       .forEach((y, index) => near(pages[0]![index]!.y, y));
   });
 

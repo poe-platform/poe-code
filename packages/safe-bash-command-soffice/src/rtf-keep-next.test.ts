@@ -67,7 +67,7 @@ for (const route of ["sync", "file"] as const) {
   for (const [name, control, kept] of [["explicit on", String.raw`\keepn1`, true], ["zero enables flag", String.raw`\keepn0`, true], ["zero retains flag", String.raw`\keepn\keepn0`, true], ["plain retains paragraph flag", String.raw`\keepn0\plain\f0\fs24`, true], ["hidden flag", String.raw`{\*\unknown\keepn0}`, false]] as const) {
     it(`resolves ${name} before PDF pagination (${route})`, async () => {
       const plain = fixtures.find(fixture => fixture.name === "plain")!;
-      assert.deepEqual(await convert(plain.input.replace("Target short paragraph", `${control} Target short paragraph`), route), fixtures.find(fixture => fixture.name === (kept ? "on" : "plain"))!.pages);
+      assert.deepEqual(await convert(plain.input.replace("Target short paragraph", `${control}{}Target short paragraph`), route), fixtures.find(fixture => fixture.name === (kept ? "on" : "plain"))!.pages);
     });
   }
 }

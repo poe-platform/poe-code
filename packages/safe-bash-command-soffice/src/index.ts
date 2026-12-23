@@ -5785,7 +5785,8 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {namedStyles: RtfStyle[]; trackRevisions: boolean; pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {addParaTableSpacing: boolean; namedStyles: RtfStyle[]; trackRevisions: boolean; pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
+  let addParaTableSpacing = true;
   let pageReferences = false;
   const comments = new RtfDocxComments();
   const notesXml = {footnote: "", endnote: ""};
@@ -6023,6 +6024,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "list-write") listState.set(step.index, step.value);
       else if (step.kind === "group-write") groups[step.index] = step.value;
       else if (step.kind === "page-number-start") pageNumberStart = step.value;
+      else if (step.kind === "html-auto-spacing") addParaTableSpacing = false;
       else if (step.kind === "default-tab-stop" && (pdf || editable === "odt")) {
         // Writer keeps its 1.25cm document default (709 twips) when RTF settings are not applied.
         defaultTabStop = step.value > 0 ? step.value : 709 / 20;
@@ -6164,7 +6166,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const storySections = Array.from({length: pageSize.sectionIndex + 1}, () => stories);
   for (const block of blocks) if ((block.pageSize?.columnCount ?? 1) > 1 && storySections[block.pageSize!.sectionIndex ?? 0] === stories)
     storySections[block.pageSize!.sectionIndex ?? 0] = {...stories, ...rtfColumns(block.pageSize!)};
-  return {namedStyles: [...paragraphStyles.values(), ...characterStyles.values()], trackRevisions, pageReferences, blocks, stories: storySections, notesXml, footnotesHtml, comments};
+  return {addParaTableSpacing, namedStyles: [...paragraphStyles.values(), ...characterStyles.values()], trackRevisions, pageReferences, blocks, stories: storySections, notesXml, footnotesHtml, comments};
 }
 
 function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>, comments?: RtfDocxComments, trackRevisions = false, namedStyles?: readonly RtfStyle[]): Uint8Array {

@@ -19,6 +19,7 @@ export interface RtfNoteStyle {
 export type RtfCommentDestination = "annotation" | "atnauthor" | "atnid" | "atndate" | "atnref" | "atrfstart" | "atrfend";
 
 export type RtfTextStep =
+  | {readonly kind: "html-auto-spacing"}
   | {readonly kind: "track-revisions"}
   | {readonly kind: "revision-author"; readonly index: number; readonly value: string; readonly end: boolean}
   | {readonly kind: "sequence"; readonly name: string; readonly restart?: number; readonly repeat?: boolean}
@@ -1071,6 +1072,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           }
           else if (word === "deftab" && !storyDepth && defaultTabStop !== undefined)
             defaultTabStop = !hasParameter ? 36 : Number.isSafeInteger(parameter) ? parameter / 20 : 0;
+          else if (word === "htmautsp") yield {kind: "html-auto-spacing"};
           else if (word === "landscape") defaultLandscape = landscape = true;
           else if (word === "lndscpsxn") landscape = true;
           else if (word === "header" || word === "footer") {

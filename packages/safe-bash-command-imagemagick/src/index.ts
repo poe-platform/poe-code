@@ -1,3 +1,4 @@
+import { inlinePngInput } from "./inline-input.js";
 import { ashlarLayout, ashlarOutput } from "./ashlar.js";
 import { magickHelp } from "./help.js";
 import { fourierPixelSteps } from "./fourier.js";
@@ -9785,10 +9786,25 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     }
     const partitions = rgb && state.rawInterlace === "partition" && cleanToken !== "-" ? rawPartitionPaths(cleanToken).map(path => files.get(path)) : undefined;
     if (partitions?.some(bytes => !bytes)) return undefined;
-    let rawBytes = partitions ? partitions[0] : cleanToken === "-" ? stdinBytes : files.get(cleanToken) ?? files.get(token);
+    const inline = lower.startsWith("inline:");
+    if (inline) cleanToken = baseToken.slice(7);
+    let rawBytes = inline && cleanToken.startsWith("data:") ? new TextEncoder().encode(cleanToken) : partitions ? partitions[0] : cleanToken === "-" ? stdinBytes : files.get(cleanToken) ?? files.get(token);
     if (!rawBytes && cleanToken.startsWith("./")) rawBytes = files.get(cleanToken.slice(2));
     if (!rawBytes)
         return undefined;
+    if (inline) {
+        const steps = inlinePngInput(rawBytes.length);
+        let next = steps.next();
+        while (!next.done) { yield; next = steps.next(rawBytes.subarray(next.value.offset, next.value.offset + next.value.length)); }
+        const layout = next.value, decoded = new Uint8Array(layout.size);
+        for (let offset = 0; offset < decoded.length; offset += 8192) {
+            const reads = layout.read(offset, Math.min(8192, decoded.length - offset));
+            let part = reads.next();
+            while (!part.done) { yield; part = reads.next(rawBytes.subarray(part.value.offset, part.value.offset + part.value.length)); }
+            decoded.set(part.value, offset);
+        }
+        rawBytes = decoded;
+    }
     if (prefixMatch && unavailableInputFormats.has(prefixMatch[1]!.toLowerCase()))
         throw new Error(`no decode delegate for this image format '${prefixMatch[1]!.toUpperCase()}'`);
     if (ftxt) {
@@ -24324,7 +24340,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
   const properties = { ...image!.properties, [kind]: text };
   image = Object.assign(image!, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } });
  }else{
-  const generated=await drainSteps(parseInputOperandSteps(baseToken,new Map(),state),signal);
+  const generated=lower.startsWith("inline:")?undefined:await drainSteps(parseInputOperandSteps(baseToken,new Map(),state),signal);
   if(generated)image=await backend.retain(generated);
   else{
    if (lower.startsWith("apng:")) {

@@ -1,3 +1,4 @@
+import { inlinePngInput } from "./inline-input.js";
 import { isMpc, mpcCachePath, mpcInput } from "./mpc-input.js";
 import { withImageSource, type ImageByteSource } from "@poe-code/image-ast/portable";
 import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
@@ -119,6 +120,36 @@ export async function withImageInputs<T>(input: ImageFileInput, stdinBytes: Uint
         return result;
     }, { close });
     const read: ImageInputReader = Object.assign(async <Result>(path: string, consume: (source: ImageByteSource) => Promise<Result>) => {
+        if (retired) throw new FsError("ECANCELED");
+        if (path.slice(0, 7).toLowerCase() === "inline:") {
+            const target = path.slice(7);
+            const inspect = async (source: ImageByteSource): Promise<Result> => {
+                const steps = inlinePngInput(source.size);
+                let next = steps.next();
+                while (!next.done) {
+                    signal.throwIfAborted();
+                    next = steps.next(await source.read(next.value.offset, next.value.length, io));
+                }
+                const layout = next.value;
+                charge(layout.size);
+                return consume({ size: layout.size, async read(position, length) {
+                    const reads = layout.read(position, length);
+                    let next = reads.next();
+                    while (!next.done) {
+                        signal.throwIfAborted();
+                        next = reads.next(await source.read(next.value.offset, next.value.length, io));
+                    }
+                    return next.value;
+                } });
+            };
+            if (target.startsWith("data:")) {
+                charge(target.length);
+                return inspect({ size: target.length, async read(position, length) {
+                    return new TextEncoder().encode(target.slice(position, position + length));
+                } });
+            }
+            return readFile(target, inspect);
+        }
         const inspect = async (source: ImageByteSource): Promise<Result> => {
             if (!isMpc(await source.read(0, Math.min(19, source.size), io))) return consume(source);
             const cachePath = mpcCachePath(path);

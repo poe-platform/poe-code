@@ -9896,6 +9896,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
             if (listType === "linecap") {
                 return { exitCode: 0, stdout: "Butt\nRound\nSquare\n", stderr: "" };
             }
+            if (listType === "layers") {
+                return { exitCode: 0, stdout: "Coalesce\nCompareAny\nCompareClear\nCompareOverlay\nDispose\nOptimize\nOptimizeFrame\nOptimizePlus\nOptimizeTransparency\nRemoveDups\nRemoveZero\nComposite\nMerge\nFlatten\nMosaic\nTrimBounds\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

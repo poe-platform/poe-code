@@ -886,14 +886,15 @@ export class DocxStoryLines<Image = never> {
       const width = this.twipAlignment ? this.runs.reduce((width, run) => {
         if (!("text" in run) || run.rotation) return width;
         const size = run.layoutSize ?? run.size ?? 11;
-        return width + (docxFitWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily)
+        return width + (docxCursorWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily)
           - this.measure(run.text, size, !!run.bold, !!run.italic, run.fontFamily)) * (run.horizontalScale ?? 100) / 100;
       }, this.width) : this.width;
       // ODT footers keep their standard-font layout widths; physical glyph
       // advances and decoration widths are independent of paragraph alignment.
       // Writer's line interval includes its right endpoint. Right alignment
       // consumes all integer glue; center alignment consumes integer half.
-      const glue = Math.max(0, Math.round((this.maximum - this.right) * 20) + 1 - Math.round(width * 20));
+      // Removing accumulated paint widths can leave an exact half-twip just below its boundary.
+      const glue = Math.max(0, Math.round((this.maximum - this.right) * 20) + 1 - Math.round(width * 20 + 1e-9));
       offset = (this.alignment === "center" ? Math.trunc(glue / 2) : glue) / 20;
     }
     for (const run of this.runs) run.x += offset;

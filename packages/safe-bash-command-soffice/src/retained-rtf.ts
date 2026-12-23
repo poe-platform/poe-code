@@ -121,8 +121,8 @@ export class RetainedRtfText {
     let runFormField = 0;
     let runRuby: DocxRuby | undefined;
     let runField: "PAGE" | "NUMPAGES" | undefined;
-    const finishRun = async (emptyField = false) => {
-      if (runStart === length && !emptyField) return;
+    const finishRun = async (empty = false) => {
+      if (runStart === length && !empty) return;
       if (runDropdown) await this.dropdownRuns.set(BigInt(this.runCount), BigInt(runDropdown));
       if (runCitation) await this.citationRuns.set(BigInt(this.runCount), BigInt(runCitation));
       if (runRuby) {
@@ -445,9 +445,8 @@ export class RetainedRtfText {
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
-        if (step.value === "\n" && !inRow && (!(pdf || html || docx) || step.paragraphEnd)) {
-          // DOCX retains the empty next-page paragraph in \page\par.
-          if (docx && start === undefined && this.count > firstBlock && await blocks.get(BigInt((this.count - 1) * 6 + 4)) === 1n) start = end = length;
+        const emptyParagraph = docx && !inRow && start === undefined && step.paragraphEnd;
+        if (step.value === "\n" && !inRow && !emptyParagraph && (!(pdf || html || docx) || step.paragraphEnd)) {
           await paragraph();
         }
         else {
@@ -477,12 +476,13 @@ export class RetainedRtfText {
                 for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
               }
             } else {
-              const bytes = encoder.encode(step.value);
+              const bytes = encoder.encode(emptyParagraph ? "" : step.value);
               for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
             }
-            // A zero-length run anchors an empty editable result.
-            if (step.formField && !step.value) await finishRun(true);
+            // A zero-length run retains the paragraph mark or empty editable result.
+            if (emptyParagraph || step.formField && !step.value) await finishRun(true);
             if (step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;
+            if (emptyParagraph) await paragraph();
           }
         }
         next = steps.next();
@@ -662,7 +662,7 @@ export class RetainedRtfText {
       }
       const noteReference = Number(await this.noteReferences.get(BigInt(run)) ?? 0n);
       const noteId = Math.floor(noteReference / 2), noteKind = noteReference % 2 ? "endnote" as const : "footnote" as const;
-      if (to > from || field > 2) yield {...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from || field > 2 || start === end) yield {...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

@@ -102,7 +102,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
-import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
 import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
@@ -5605,7 +5605,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
-      styles: styles.filter(style => style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
+      styles: styles.filter(style => empty && editable === "docx" || style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
       ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
@@ -5623,6 +5623,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       next = {done: false, value: endnoteText[endnoteCursor++]!};
     }
     let step = next.value;
+    const emptyParagraph = editable === "docx" && !story && !inRow && !text && step.kind === "text" && step.paragraphEnd;
     if (pdf && step.kind === "text" && step.dropdown) {
       const dropdown = dropdownFields.get(step.dropdown);
       if (dropdown) step = {...step, value: dropdown.choices[dropdown.selection]!};
@@ -5781,7 +5782,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += "\ufffc";
         if (!inline) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
+      else if (step.kind === "text" && !emptyParagraph && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
         table = undefined;
         if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
           blocks.push({kind: "paragraph", text, pageSize, lineSpacing, keepLines, keepNext, widowControl,
@@ -5796,7 +5797,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "text" && (step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
-        text += step.value;
+        text += emptyParagraph ? "" : step.value;
         const sourceFontFamily = fontNames.get(step.font);
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
         const verticalAlign = editable !== undefined && !inRow ? step.script === 1 ? "superscript" : step.script === 2 ? "subscript" : undefined : undefined;
@@ -5808,6 +5809,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const legacyDropdown = !pdf && step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
         if (!previous?.noteId && previous?.ruby?.id === step.ruby?.id && previous?.ruby?.annotation === step.ruby?.annotation && !legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
         else styles.push({...pdf && documentField?.name === "form-checkbox" ? {checkbox: documentField.checked} : {}, ...(step.ruby ? {ruby: step.ruby} : {}), legacyDropdown, highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        if (emptyParagraph) paragraph(true);
       }
       if (editable === "odt" && !story && inRow && step.kind === "text" && step.paragraphEnd) cellParagraphStart = text.length;
       next = steps.next();
@@ -5950,7 +5952,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const before = rtf ? b.spaceBefore : undefined, after = rtf ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;
       const widowControl = rtf && b.widowControl;
-      bodyParts.push(`<w:p>${b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
+      const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark(b.styles[0]!) : "";
+      bodyParts.push(`<w:p>${mark || b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${mark}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};

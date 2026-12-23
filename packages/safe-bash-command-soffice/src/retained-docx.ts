@@ -4,7 +4,7 @@ import type { DocxDocumentField } from "./docx-body-fields.js";
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
-import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
@@ -100,12 +100,14 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const spacing = await text.paragraphSpacing?.(snapshot, block);
       const before = spacing?.before, after = spacing?.after;
       const line = await text.lineSpacing?.(snapshot, block);
-      yield encoder.encode(`<w:p>${heading || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
+
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-      let hasStyle = false;
+      let hasStyle = false, mark = "";
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
+        if (run.length === 0 && !run.documentField && !run.pageField) mark = docxParagraphMark(run);
         if (run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
+      yield encoder.encode(`<w:p>${mark || heading || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}${mark}</w:pPr>` : ""}`);
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
       let documentField: DocxDocumentField | undefined;

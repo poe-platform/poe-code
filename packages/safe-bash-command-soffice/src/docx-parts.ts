@@ -13,6 +13,12 @@ export const docxTabMetadata = {
 export const docxDocumentPrefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
 export const docxDocumentSuffix = "</w:body></w:document>";
 
+/** Empty RTF paragraphs need mark metrics even when they contain no text run. */
+export function docxParagraphMark(style: {sourceFontFamily?: string | undefined; size?: number | undefined; bold?: boolean | undefined; italic?: boolean | undefined}): string {
+  const font = (style.sourceFontFamily ?? "Times New Roman").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  return `<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}<w:sz w:val="${(style.size ?? 12) * 2}"/></w:rPr>`;
+}
+
 /** A body picture occupies a character position inside its existing run. */
 export function docxInlinePicture(id: number, width: number, height: number): string {
   const cx = Math.round(width * 12700), cy = Math.round(height * 12700);

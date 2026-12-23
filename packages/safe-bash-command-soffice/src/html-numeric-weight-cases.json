@@ -1,0 +1,212 @@
+[
+  {
+    "name": "100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:100\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "bd469ee082cbbebc51e7adb8282df6a41f7950cb266e647ea9ff7847f3ce518e",
+    "referencePdfSHA256": "9384ba722951a2578f529ef2437d8644ec51f19b646821f7f5d02c61cb3ce022",
+    "referenceOdtRereadPdfSHA256": "8dec74c1201e53b7dc9dc88293e42a938196fea404375ee76a74291c7e72b00c",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "200",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:200\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "cfb815d0e752b79a993673e24b1bbefabd3ed4947690b92ae6aa99cb029ade7d",
+    "referencePdfSHA256": "03e444177de1e6d986551bc2f32fb314575b0f62aa464229a00896a1aaeb1e57",
+    "referenceOdtRereadPdfSHA256": "205b2913b9528c11db9950cc1c85e0863468063a0e4f34afae0448c717d0896c",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "300",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:300\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "297a53ef10534bff501b6da32e4f571563ec619f53cacc0b1aaf20bd75513505",
+    "referencePdfSHA256": "1e9008517c0c17f67e238f5c136e5d88edc5ceda21c0e21be64686102333767f",
+    "referenceOdtRereadPdfSHA256": "281e268aa94d41924efa6bd9400c52664cda9c3391f90165ca27ed957125cc56",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "400",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:400\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "56a5debc34f7314fe28213f3332b4691d0934ceeca9bc0e8182e789c02384a01",
+    "referencePdfSHA256": "9d9e7fe026f44e3e5924dbc6513afc8a7ecdfa8c8b03e533e63e907962d622bc",
+    "referenceOdtRereadPdfSHA256": "1ac268d06fb9999a38483af2967b5fd59e829f3df1d84c28ffb39f0711f2a21d",
+    "runs": [
+      {
+        "text": "Before Target After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "500",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:500\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "cde8c88ff992390068eaff63b366a35c37cb1a7073cca0a1b3158b021a4132a4",
+    "referencePdfSHA256": "2eed0169f5b55afb4e05669d6718e29c0a8c7caacf9ba32a352f7e70b4f966b8",
+    "referenceOdtRereadPdfSHA256": "ab8c83655253337c4d7eaf01dbfeaf7c4decc8dfdc42bc957995a5646d6a5ec2",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "600",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:600\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "77285afe4ca1fb89a4c83c97c0094e925ba1e76c07544e35769e3e62f731e798",
+    "referencePdfSHA256": "d3076f94441b6ff1cf9774e80ecf92dec7c5a57d18d249b564d4aef1cb4c45f6",
+    "referenceOdtRereadPdfSHA256": "94b358347c8c581e2dfaaf9e381c2153c64bdce18761bcac50665251a7151510",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "700",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:700\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "2335731f2e957ec5dd3488ff9f0b894313efe83f579d702b8cae64403ee2a21f",
+    "referencePdfSHA256": "f61846b6136a44bfb6519aad437fa6f92276ba9c0e6e8920e148c203598a17b1",
+    "referenceOdtRereadPdfSHA256": "231b7952f65d41cd665e19c803f5fd9075025a2dff3100fced2e5dcaf4a0d05a",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "800",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:800\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "726f1bd3077364d4bae31d65b4a3358b12dd07bf77d6d5187bdddcfcfd128c52",
+    "referencePdfSHA256": "de4d7f0a67561efa9feda75c114febf66b2490704cbb44a3d81fdc17afde2f7c",
+    "referenceOdtRereadPdfSHA256": "21964f1ecade80296d6d02ec9459f4ba4176463044983df9c911d779665199af",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "900",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:900\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "07023f565a0bc81454c400ecdc770e236b0b4aea4837a600329e4d8c721fcefb",
+    "referencePdfSHA256": "504678fb9bdc2a64715a124396ada00cbb23298b570fe5bca1ddaa6a601c3bfb",
+    "referenceOdtRereadPdfSHA256": "2ecc21c2532a9f71cf7b22dd996d6c8d52810ba6b17b08ca291099d8da933ebe",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "700-reset-400",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:700\">Before <span style=\"font-weight:400\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:bold\">Before <span style=\"font-weight:normal\">Target</span> After.</p></body></html>",
+    "inputSHA256": "d900f082882c39173309c2f7ce3a116361fe761e3be58cfca260ba33fd9cecc1",
+    "referencePdfSHA256": "095f4e0a1434524e1f048716aa2d1c9bd7828a432fa2cf8b9e8daea4d67f0823",
+    "referenceOdtRereadPdfSHA256": "9e755cbf2d670662a22c1f322be29379f12f099656c4e4b2c34c8e388723f76e",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": true
+      },
+      {
+        "text": "Target",
+        "bold": false
+      },
+      {
+        "text": " After.",
+        "bold": true
+      }
+    ]
+  },
+  {
+    "name": "400-inner-700",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:400\">Before <span style=\"font-weight:700\">Target</span> After.</p></body></html>",
+    "keywordHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-weight:normal\">Before <span style=\"font-weight:bold\">Target</span> After.</p></body></html>",
+    "inputSHA256": "ea2e6861d078b5f23d1e4d40c85a7e395ab18c0c5da718de5463d9c941c14ca4",
+    "referencePdfSHA256": "d13b88c017eb202ddd3445ae120248e08bad5e8931b53c17c6defdaf35aafce6",
+    "referenceOdtRereadPdfSHA256": "75e9c79c3d6ea539404eaf3e3c857527e15dda64af804b5ae45016dad0b352e4",
+    "runs": [
+      {
+        "text": "Before ",
+        "bold": false
+      },
+      {
+        "text": "Target",
+        "bold": true
+      },
+      {
+        "text": " After.",
+        "bold": false
+      }
+    ]
+  }
+]

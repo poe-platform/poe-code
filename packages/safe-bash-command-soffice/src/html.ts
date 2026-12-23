@@ -224,6 +224,11 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       const color = cssColor(value);
       if (color === undefined) return;
       result[field] = color;
+    } else if (property === "font-weight" && value?.type === "Number") {
+      const weight = Number(value.value);
+      // Writer converts numeric weights to an unsigned 16-bit integer first.
+      if (!Number.isFinite(weight) || weight < 0 || weight > 65535) return;
+      result.bold = Math.trunc(weight) > 400;
     } else if (property === "font-weight" || property === "font-style") {
       if (value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();

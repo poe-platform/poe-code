@@ -5627,6 +5627,12 @@ async function applyVideoFilterChain(
       const angleExpression = named.angle ?? named.a ?? (rotatePositional[0] || "0");
       if (current.length === 0) parseFilterExpression(angleExpression, "rotate", { PI: Math.PI, n: 0, t: 0 });
       current = await mapWork(current, async (f, n) => {
+        // Native rotate negotiates symmetric chroma even when timeline-disabled.
+        if (f.native?.format === 4 && f.native.rgba === f.data && f.native.width === f.width && f.native.height === f.height) {
+          budget.allocateMemory(f.width * f.height * 7);
+          f = await formatYuv(f, "yuv444p", signal);
+          budget.checkCpu();
+        }
         if (named.enable !== undefined && Math.abs(parseFilterExpression(named.enable, "rotate enable", {
           n, t: f.ptsSeconds, w: f.width, h: f.height
         })) < 0.5) return f;

@@ -2706,6 +2706,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             selected[kind] = lines.parts;
             if (pdf) {
+              const references = (parts: typeof lines.parts): boolean => parts.some(part => "row" in part
+                ? part.row.some(cell => references(cell.parts)) : "text" in part && !!part.styleReference);
+              documentBlocks.hasStoryStyleReferences ||= references(lines.parts);
               const retainedPath = await literal(path!);
               paths[`${kind}:${variant}`] = retainedPath;
               const assigned = kind === "footer" ? await footerOrder?.anchors.get(retainedPath) : undefined;

@@ -273,7 +273,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         paragraphSpacing[0] = docxHeadingBeforeSpacing(name, parent, hasImportedDefaults);
       }
       const parent = await lookup(styles, style, "basedOn");
-      if (!pdf && !await styleDefinitions.get(BigInt(style.first + 1))) {
+      if (!await styleDefinitions.get(BigInt(style.first + 1))) {
         let label: SofficeSnapshot | undefined;
         for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
           label = await key(styles, name, "val"); break;

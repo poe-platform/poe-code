@@ -79,9 +79,13 @@ function miffHeader(image: Pick<RgbaImage, typeof profileKeys[number] | "orienta
     if (renderingIntent) properties += `rendering-intent=${renderingIntent}\n`;
     let chromaticity = "";
     const defaults = { "red-primary": [0.64, 0.33], "green-primary": [0.3, 0.6], "blue-primary": [0.15, 0.06], "white-point": [0.3127, 0.329] };
-    for (const key of ["red-primary", "green-primary", "blue-primary", "white-point"] as const) {
-        const pair = image.chromaticity?.[key] ?? defaults[key];
-        chromaticity += `${key}=${pair[0]},${pair[1]}\n`;
+    const whitePointX = image.chromaticity?.["white-point"]?.[0] ?? (miffChannels(image) <= 2 ? 0 : defaults["white-point"][0]);
+    // MIFF emits the entire block only when the white point's x coordinate is set.
+    if (whitePointX !== 0) {
+        for (const key of ["red-primary", "green-primary", "blue-primary", "white-point"] as const) {
+            const pair = image.chromaticity?.[key] ?? defaults[key];
+            chromaticity += `${key}=${pair[0]},${pair[1]}\n`;
+        }
     }
     const resolution = image.resolution;
     const scale = resolution?.unit === "meter" ? 100 : 1;

@@ -6,6 +6,7 @@ import { encodeStoredImage } from "../image-encode.js";
 import type { RgbaImage } from "../ast.js";
 
 // MIFF bytes independently decoded by ImageMagick 7.1.2-35 Q16-HDRI.
+// These recorded images carry the sRGB white point, including Gray frames.
 // Recorded here so unit tests need no native executable.
 const nativeMiffHashes: Record<string, string> = {
     "8/1": "8116d8597a916c0e6e6eca4ac72eb67dcaec07821acb5b0e7793d0083031d7dd",
@@ -24,7 +25,7 @@ for (const depth of [8, 16] as const) {
         const data = Uint8Array.from({ length: width * 4 }, (_, index) => [18, 52, 86, 128][index % 4]!);
         const data16 = Uint16Array.from(data, value => value * 257 + 1);
         const frame: RgbaImage = { width, height: 1, format: "png", depth: depth === 16 ? "ushort" : "uchar", density: 72,
-            space: channels <= 2 ? "b-w" : "srgb", channels, hasAlpha: channels === 2 || channels === 4, data, data16 };
+            chromaticity: { "white-point": [0.3127, 0.329] }, space: channels <= 2 ? "b-w" : "srgb", channels, hasAlpha: channels === 2 || channels === 4, data, data16 };
         const encoded = encodeImage(frame, { format: "miff", miffDepth: depth, miffCompression: "rle" }).data;
         const source = depth === 16 ? new Uint8Array(data16.buffer) : data;
         const storage = { allocate: vi.fn(), write: vi.fn(), read: vi.fn(async (position: number, length: number) => source.subarray(position, position + length)) };

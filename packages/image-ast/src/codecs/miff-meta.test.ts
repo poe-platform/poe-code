@@ -5,6 +5,7 @@ import type { RgbaImage } from "../ast.js";
 import { encodeMiffFromStorage, encodeMiffImage } from "./miff.js";
 
 // MIFF bytes independently decoded by ImageMagick 7.1.2-35 Q16-HDRI.
+// These recorded images carry the sRGB white point, including Gray frames.
 // Recorded here so unit tests need no native executable.
 const nativeMiffHashes: Record<string, readonly string[]> = {
     "8/1/none": ["a0a45732501006ca954a851226d54c49ab081f4c9d37927e906828f82b2fe05b","a0a45732501006ca954a851226d54c49ab081f4c9d37927e906828f82b2fe05b"],
@@ -47,7 +48,7 @@ for (const depth of [8, 16] as const) for (const channels of [1, 2, 3, 4] as con
             const width = 1031, height = 2, size = width * height * 4;
             const data16 = Uint16Array.from({ length: size }, (_, index) => [0x1234, 0x5678, 0x9abc, 0x8001][index % 4]!);
             const image: RgbaImage = { width, height, data: Uint8Array.from(data16, value => Math.round(value / 257)), data16,
-                format: "miff", space: channels <= 2 ? "b-w" : "srgb", hasAlpha: channels === 2 || channels === 4, channels, depth: "ushort", density: 72 };
+                format: "miff", chromaticity: { "white-point": [0.3127, 0.329] }, space: channels <= 2 ? "b-w" : "srgb", hasAlpha: channels === 2 || channels === 4, channels, depth: "ushort", density: 72 };
             const meta = [0, 1].map(channel => {
                 // Identical color pixels with changing meta samples must not collapse into one RLE run.
                 const samples = Uint16Array.from({ length: size }, (_, index) => (Math.floor(index / 4) * 1237 + channel * 97) % 65536);

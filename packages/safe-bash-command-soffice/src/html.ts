@@ -374,9 +374,9 @@ function htmlStyles(document: Node) {
           if (property === "color" && !id && !body) {
             const color = cssColor(value);
             if (color !== undefined) styles.set(key, {...style, color});
-          } else if (property === "font-weight" && !id && !body && value.type === "Identifier") {
-            const weight = ident.decode(value.name).toLowerCase();
-            if (weight === "bold" || weight === "normal") styles.set(key, {...style, bold: weight === "bold"});
+          } else if ((property === "font-weight" || property === "font-style") && !id && !body && value.type === "Identifier") {
+            const name = ident.decode(value.name).toLowerCase(), enabled = property === "font-weight" ? "bold" : "italic";
+            if (name === enabled || name === "normal") styles.set(key, {...style, [enabled]: name === enabled});
           } else if (property === "so-language") {
             const locale = cssLocale(value);
             if (locale) styles.set(key, {...style, ...(body || tag === "p"

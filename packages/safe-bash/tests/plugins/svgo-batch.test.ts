@@ -26,6 +26,10 @@ test("published svgo supports multiple files and recursive excluded folder outpu
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/output/${path}`)), expected);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/a.svg")), source);
   await assert.rejects(statFusePath(fs, "/output/sub/skip.svg"), { code: "ENOENT" });
+  const report = await shell.exec("svgo -f assets -r --exclude '^skip' -o output > progress.txt");
+  assert.deepEqual([report.exitCode, report.stdout, report.stderr], [0, "", ""]);
+  const progress = new TextDecoder().decode(await readFuseFile(fs, "/progress.txt"));
+  assert.ok(progress.startsWith("Processing directory 'assets':\n\n\nkeep.svg:\n"), progress);
   const missing = await shell.exec("svgo missing.svg");
   assert.equal(missing.exitCode, 1);
   assert.equal(missing.stdout, "");

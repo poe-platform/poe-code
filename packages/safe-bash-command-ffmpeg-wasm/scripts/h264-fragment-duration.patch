@@ -10,7 +10,7 @@
                                     AVPacket *pkt)
  {
 @@ -1044,7 +1044,7 @@
- 
+
      duration = av_mul_q((AVRational) {pkt->duration, 1}, st->time_base);
      if (pkt->duration <= 0) {
 -        compute_frame_duration(s, &num, &den, st, pc, pkt);
@@ -31,28 +31,41 @@
 +++ b/libavformat/demux.h
 @@ -27,6 +27,10 @@
  #include "avformat.h"
- 
+
  struct AVDeviceInfoList;
 +
 +void ff_compute_frame_duration(AVFormatContext *s, int *pnum, int *pden,
 +                               AVStream *st, struct AVCodecParserContext *pc,
 +                               AVPacket *pkt);
- 
+
  /**
   * For an FFInputFormat with this flag set read_close() needs to be called
 --- a/fftools/ffprobe.c
 +++ b/fftools/ffprobe.c
 @@ -30,6 +30,8 @@
  #include <math.h>
- 
+
  #include "libavformat/avformat.h"
 +#include "libavformat/demux.h"
 +#include "libavformat/isom.h"
  #include "libavformat/version.h"
  #include "libavcodec/avcodec.h"
  #include "libavcodec/version.h"
-@@ -1204,6 +1206,27 @@
-     AVStream *st = ifile->streams[pkt->stream_index].st;
+@@ -79,6 +81,7 @@
+     AVStream *st;
+
+     AVCodecContext *dec_ctx;
++    AVCodecParserContext *duration_parser;
+ } InputStream;
+
+ typedef struct InputFile {
+@@ -1201,9 +1204,46 @@
+
+ static void show_packet(AVTextFormatContext *tfc, InputFile *ifile, AVPacket *pkt, int packet_idx)
+ {
+-    AVStream *st = ifile->streams[pkt->stream_index].st;
++    InputStream *ist = &ifile->streams[pkt->stream_index];
++    AVStream *st = ist->st;
      AVBPrint pbuf;
      const char *s;
 +    int64_t duration = pkt->duration;
@@ -60,7 +73,7 @@
 +    /* FFmpeg 7 inferred H.264 fragment packet durations through the parser.
 +     * Project that value here only: stored spans, decoder input and stream
 +     * copy must retain FFmpeg 8's complete media timeline. */
-+    if (st->codecpar->codec_id == AV_CODEC_ID_H264 &&
++    if (ist->dec_ctx && st->codecpar->codec_id == AV_CODEC_ID_H264 &&
 +        !strcmp(ifile->fmt_ctx->iformat->name, "mov,mp4,m4a,3gp,3g2,mj2") &&
 +        ((MOVContext *)ifile->fmt_ctx->priv_data)->frag_index.nb_items) {
 +        int num, den;
@@ -69,17 +82,32 @@
 +        if (st->time_base.num * 1000LL > st->time_base.den) {
 +            num = st->time_base.num;
 +            den = st->time_base.den;
-+        } else
++        } else {
++            uint8_t *parsed;
++            int parsed_size;
++            /* Discovery can discard the demux parser. Reparse bounded packet
++             * headers, never decoded pictures or the input timeline. */
++            if (!ist->duration_parser) {
++                ist->duration_parser = av_parser_init(AV_CODEC_ID_H264);
++                if (!ist->duration_parser)
++                    exit(1);
++                ist->duration_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
++            }
++            if (av_parser_parse2(ist->duration_parser, ist->dec_ctx,
++                                 &parsed, &parsed_size, pkt->data, pkt->size,
++                                 pkt->pts, pkt->dts, pkt->pos) < 0)
++                exit(1);
 +            ff_compute_frame_duration(ifile->fmt_ctx, &num, &den, st,
-+                                      av_stream_get_parser(st), pkt);
++                                      ist->duration_parser, pkt);
++        }
 +        if (num && den)
 +            duration = av_rescale_rnd(1, num * (int64_t)st->time_base.den,
 +                                     den * (int64_t)st->time_base.num, AV_ROUND_DOWN);
 +    }
- 
+
      av_bprint_init(&pbuf, 1, AV_BPRINT_SIZE_UNLIMITED);
- 
-@@ -1217,8 +1240,8 @@
+
+@@ -1217,8 +1257,8 @@
      print_time("pts_time",        pkt->pts, &st->time_base);
      print_ts  ("dts",             pkt->dts);
      print_time("dts_time",        pkt->dts, &st->time_base);
@@ -90,3 +118,15 @@
      print_val("size",             pkt->size, unit_byte_str);
      if (pkt->pos != -1) print_fmt    ("pos", "%"PRId64, pkt->pos);
      else                print_str_opt("pos", "N/A");
+@@ -2411,8 +2451,10 @@
+     int i;
+
+     /* close decoder for each stream */
+-    for (i = 0; i < ifile->nb_streams; i++)
++    for (i = 0; i < ifile->nb_streams; i++) {
++        av_parser_close(ifile->streams[i].duration_parser);
+         avcodec_free_context(&ifile->streams[i].dec_ctx);
++    }
+
+     av_freep(&ifile->streams);
+     ifile->nb_streams = 0;

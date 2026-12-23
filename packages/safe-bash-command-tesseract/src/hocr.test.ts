@@ -20,7 +20,7 @@ test('hOCR writes a complete CLI document to stdout or the virtual output file',
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
       assert.equal(result.exitCode, 0, stderr);
-      assert.equal(stderr, '');
+      assert.equal(stderr, 'Estimating resolution as 720\n');
       const document = outputBase === 'stdout' ? stdout : new TextDecoder().decode(await readFuseFile(fs, '/result.hocr'));
       assert.ok(document.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html PUBLIC '));
       assert.ok(document.includes("<meta name='ocr-system' content='tesseract 5.5.2' />"));

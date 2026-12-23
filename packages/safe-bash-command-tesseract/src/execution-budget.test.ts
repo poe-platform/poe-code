@@ -63,8 +63,12 @@ test('owner refusal before publication preserves files and suppresses streams', 
       ...allowed.context,
       checkBudget() { checks++; },
       stdout: { async write(bytes) {
-        publicationCheck = checks;
+        publicationCheck ||= checks;
         await allowed.context.stdout.write(bytes);
+      } },
+      stderr: { async write(bytes) {
+        publicationCheck ||= checks;
+        await allowed.context.stderr.write(bytes);
       } },
     });
     assert.equal(result.exitCode, 0, allowed.writes.stderr);

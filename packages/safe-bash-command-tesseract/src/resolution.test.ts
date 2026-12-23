@@ -24,7 +24,7 @@ test('absent DPI reaches native estimation and explicit DPI overrides it without
         assert.ok(stderr.includes('DPI must be positive'), stderr);
         await assert.rejects(statFusePath(fs, '/result.hocr'));
       } else {
-        assert.equal(stderr, '');
+        assert.equal(stderr, dpi === undefined ? 'Estimating resolution as 720\n' : '');
         const hocr = new TextDecoder().decode(await readFuseFile(fs, '/result.hocr'));
         const resolution = dpi ?? '70';
         assert.ok(hocr.includes(`scan_res ${resolution} ${resolution}`), hocr);

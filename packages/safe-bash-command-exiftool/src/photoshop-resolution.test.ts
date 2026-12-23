@@ -73,3 +73,13 @@ for (const limits of [{ maxWork: 100 }, { maxRetainedBytes: 1023 }, { maxDecoded
       () => assert.fail("no tags before admission")), ResourceLimitError);
   });
 }
+
+test("Photoshop resolution uses unsigned 16.16 values and rounds only displayed precision", () => {
+  const input = Buffer.from(fixture.files["input.jpg"], "hex");
+  const offset = input.indexOf(Buffer.from("3842494d03ed", "hex")) + 14;
+  input.writeUInt32BE(0xffff8000, offset);
+  input.writeUInt32BE(72 * 65536 + 8193, offset + 8);
+  // ExifTool 13.59 Photoshop::Resolution uses int32u / 65536, then rounds PrintConv to two decimals.
+  assert.equal(evalSyncExiftool(undefined, ["-s3", "-XResolution", "-YResolution", "input.jpg"], () => input), "65535.5\n72.13\n");
+  assert.equal(evalSyncExiftool(undefined, ["-s3", "-n", "-XResolution", "-YResolution", "input.jpg"], () => input), "65535.5\n72.12501525878906\n");
+});

@@ -36,7 +36,18 @@ function inspect(output: Uint8Array) {
   }
   return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
+    const own = style.children.find(node => node.localName === "text-properties")!;
+    const attributes = new Map<string, XmlElement["attributes"][number]>();
+    const spans = [span];
+    for (let parent = content.find(node => node.localName === "span" && node.children.includes(span)); parent;
+      parent = content.find(node => node.localName === "span" && node.children.includes(parent!))) spans.unshift(parent);
+    for (const bound of spans) {
+      const chain: XmlElement[] = [];
+      for (let selected = [...content, ...styles].find(node => node.localName === "style" && attr(node, "name") === attr(bound, "style-name")); selected;
+        selected = styles.find(node => node.localName === "style" && attr(node, "name") === attr(selected!, "parent-style-name"))) chain.unshift(selected);
+      for (const selected of chain) for (const property of selected.children.find(node => node.localName === "text-properties")?.attributes ?? []) attributes.set(property.name, property);
+    }
+    const properties = {...own, attributes: [...attributes.values()]};
     return {text: text(span), strike: attr(properties, "text-line-through-style") === "solid" ? attr(properties, "text-line-through-type") ?? "single" : "none", properties};
   });
 }

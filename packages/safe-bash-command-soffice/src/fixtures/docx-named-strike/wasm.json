@@ -1,0 +1,30 @@
+{
+  "reference": {
+    "package": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "engine": "LibreOfficeDev 24.8.8.0.0 Emscripten"
+  },
+  "edit": "Set only common Effect text-line-through-style/type to none/none. Inherited and Child clear; direct-same remains solid/single; direct-off remains none/none. Original and repaired edited pages match recorded 144 dpi reference pixels.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "d0645ef4f0980f019a63f281b3bedb0bb52fe7f17d1f0b212a12f9241f6fe111",
+      "commonStyle": "solid"
+    },
+    {
+      "name": "child",
+      "sha256": "cbd2b76c17a875e6b7a0588ead8100ad2865ef440d298fe7690615ab438c3790",
+      "commonStyle": "solid"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "b2306aa4f0d8a5c355238adea87c075a1782c7a388a2474c27bd2779ae1378be",
+      "commonStyle": "solid"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "4aa70c9bd9944682dffdf49db261e956051801125d1d7b244d6297cc85510bd1",
+      "commonStyle": "solid"
+    }
+  ]
+}

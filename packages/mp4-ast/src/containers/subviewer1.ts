@@ -3,8 +3,10 @@ import { buildProbeResultFromDoc } from "../mp4.js";
 import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
 
 function readTimestamp(line: string): number | undefined {
-  if (line.length !== 10 || line[0] !== "[" || line[9] !== "]" || line[3] !== ":" || line[6] !== ":") return undefined;
-  const parts = [line.slice(1, 3), line.slice(4, 6), line.slice(7, 9)];
+  const hourEnd = line.length - 7;
+  if ((line.length !== 9 && line.length !== 10) || line[0] !== "[" || line.at(-1) !== "]"
+    || line[hourEnd] !== ":" || line[hourEnd + 3] !== ":") return undefined;
+  const parts = [line.slice(1, hourEnd), line.slice(hourEnd + 1, hourEnd + 3), line.slice(hourEnd + 4, -1)];
   if (!parts.every(part => [...part].every(char => char >= "0" && char <= "9"))) return undefined;
   return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
 }

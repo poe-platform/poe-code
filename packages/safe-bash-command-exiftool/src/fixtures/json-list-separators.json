@@ -1,0 +1,78 @@
+[
+  {
+    "name": "two strings",
+    "docx": "UEsDBBQAAAAIAAAAIVj6DEP05gAAACwCAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbKWSsU7EMAyGX6XKilqfGBhQ2wVY4QZeIErcNqJJLDt3HG+Pc0AHhE46MSb+/X+/nfSvH4TSnOKaZDBLKXQPIG7BaKXLhEkrU+Zoix55BrLuzc4It7vdHbicCqbSluphxv4RJ3tYS/N00msJOQ2GcRXTPHwJK2swlmgNzhatwzH5X5T2m9Bp51kjSyC5UYGBsX85InPw2Owtl2cb1Q7eM3vw2R2iIroqvIqXpyk43PqrG3F2KBLSHNduq0Qb0qUcKtxzJtG1MF6f42fu2t1qAkIuAS9OvhHV+t+DY300j/4PNpw/yfgJUEsDBBQAAAAIAAAAIVgORfWAuwAAABUCAAALAAAAX3JlbHMvLnJlbHOtkrsOwjAMRX+lyk7NQ2JALRMLG0L8gJW4D0Eecowof0+EQBRUKgZG2zcnx1GKPZ1QWu9i04aYdfbkYqkakbACiLohizH3gVyaVJ4tSiq5hoD6iDXBfDpdAvcZal30mdnWlIq3ZqaywzXQL2xfVa2mjddnS04GrvhIJDJyTVKqi2cD5tHOE1bBsM38d5vvm4IlQYOCoD3TJHA6zdJSfAkll11qx3tiTGjxz+ehTsgZMuNKGMLTCN5+wfoGUEsDBBQAAAAIAAAAIVg5qW7iYAAAAHcAAAARAAAAd29yZC9kb2N1bWVudC54bWxFjTEOgCAMAL9ifIA1Dg4E+QsCooltCcWgv1cH43S53HC6Ks/uwEClOXEnUXVq11KSAhC3BrTScQr0tIUz2vJojlA5+5TZBZGNIu4w9P0IaDdqja5qZn+9TGA0fAr/ytxQSwMEFAAAAAgAAAAhWBtow03CAAAAQAEAABEAAABkb2NQcm9wcy9jb3JlLnhtbG2QwWrDMAyGX2XkOhLZbjeKyfIEKwS6Q6/C0drQ2DGWSvr49UxJ2dhR+j99SGpdtG5O1Kc5UpKR+OXmp8DWxY/qLBItALszeeQmEyGH33PyKLlMJ4joLngiMEq9gyfBAQXhR1jH1Vg9lINblfGapiIYHNBEnoIw6EbDkxVKnv8dKMlK3nhcqWVZmmVTuLyRhuP+81CWr8fAgsFR1bX54glZ+jQGoaEzymxrZWqz+9I7a5RVb69K241q4Q9ZGr+f1d0BUEsDBBQAAAAIAAAAIVhZEn01rAAAAD4BAAAQAAAAZG9jUHJvcHMvYXBwLnhtbJ2QvQ6CQBCEX4Vcr0csLAhQGBNLKYj9eezJJfeX24WgT++BCRhLu5nM5JvNlk30ASJpwGyyxmExUsV6olBwjrIHK3CfGi6FykcrKNn44F4pLeHs5WDBET/k+ZF3Xs40vLXPAMg+vH9hMBG4DrpdWA9kddlqMoBX1YhIWJcjFSNI8jFD/YKKHVh2FwjzfsVMQIpsKS2yPpkBSr7aLbhEAPed8BWc9M8m3z5WvwFQSwECFAMUAAAACAAAACFY+gxD9OYAAAAsAgAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUAxQAAAAIAAAAIVgORfWAuwAAABUCAAALAAAAAAAAAAAAAACAARcBAABfcmVscy8ucmVsc1BLAQIUAxQAAAAIAAAAIVg5qW7iYAAAAHcAAAARAAAAAAAAAAAAAACAAfsBAAB3b3JkL2RvY3VtZW50LnhtbFBLAQIUAxQAAAAIAAAAIVgbaMNNwgAAAEABAAARAAAAAAAAAAAAAACAAYoCAABkb2NQcm9wcy9jb3JlLnhtbFBLAQIUAxQAAAAIAAAAIVhZEn01rAAAAD4BAAAQAAAAAAAAAAAAAACAAXsDAABkb2NQcm9wcy9hcHAueG1sUEsFBgAAAAAFAAUANgEAAFUEAAAAAA==",
+    "results": [
+      {
+        "args": [
+          "-j",
+          "-TitlesOfParts",
+          "chart.docx"
+        ],
+        "stdout": "[{\n  \"SourceFile\": \"chart.docx\",\n  \"TitlesOfParts\": [\"Blue\",\"Green\"]\n}]\n",
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-s3",
+          "-TitlesOfParts",
+          "chart.docx"
+        ],
+        "stdout": "Blue, Green\n",
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-j",
+          "-sep",
+          "/",
+          "-TitlesOfParts",
+          "chart.docx"
+        ],
+        "stdout": "[{\n  \"SourceFile\": \"chart.docx\",\n  \"TitlesOfParts\": \"Blue/Green\"\n}]\n",
+        "stderr": "",
+        "exitCode": 0
+      }
+    ]
+  },
+  {
+    "name": "three strings",
+    "docx": "UEsDBBQAAAAIAAAAIVj6DEP05gAAACwCAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbKWSsU7EMAyGX6XKilqfGBhQ2wVY4QZeIErcNqJJLDt3HG+Pc0AHhE46MSb+/X+/nfSvH4TSnOKaZDBLKXQPIG7BaKXLhEkrU+Zoix55BrLuzc4It7vdHbicCqbSluphxv4RJ3tYS/N00msJOQ2GcRXTPHwJK2swlmgNzhatwzH5X5T2m9Bp51kjSyC5UYGBsX85InPw2Owtl2cb1Q7eM3vw2R2iIroqvIqXpyk43PqrG3F2KBLSHNduq0Qb0qUcKtxzJtG1MF6f42fu2t1qAkIuAS9OvhHV+t+DY300j/4PNpw/yfgJUEsDBBQAAAAIAAAAIVgORfWAuwAAABUCAAALAAAAX3JlbHMvLnJlbHOtkrsOwjAMRX+lyk7NQ2JALRMLG0L8gJW4D0Eecowof0+EQBRUKgZG2zcnx1GKPZ1QWu9i04aYdfbkYqkakbACiLohizH3gVyaVJ4tSiq5hoD6iDXBfDpdAvcZal30mdnWlIq3ZqaywzXQL2xfVa2mjddnS04GrvhIJDJyTVKqi2cD5tHOE1bBsM38d5vvm4IlQYOCoD3TJHA6zdJSfAkll11qx3tiTGjxz+ehTsgZMuNKGMLTCN5+wfoGUEsDBBQAAAAIAAAAIVg5qW7iYAAAAHcAAAARAAAAd29yZC9kb2N1bWVudC54bWxFjTEOgCAMAL9ifIA1Dg4E+QsCooltCcWgv1cH43S53HC6Ks/uwEClOXEnUXVq11KSAhC3BrTScQr0tIUz2vJojlA5+5TZBZGNIu4w9P0IaDdqja5qZn+9TGA0fAr/ytxQSwMEFAAAAAgAAAAhWBtow03CAAAAQAEAABEAAABkb2NQcm9wcy9jb3JlLnhtbG2QwWrDMAyGX2XkOhLZbjeKyfIEKwS6Q6/C0drQ2DGWSvr49UxJ2dhR+j99SGpdtG5O1Kc5UpKR+OXmp8DWxY/qLBItALszeeQmEyGH33PyKLlMJ4joLngiMEq9gyfBAQXhR1jH1Vg9lINblfGapiIYHNBEnoIw6EbDkxVKnv8dKMlK3nhcqWVZmmVTuLyRhuP+81CWr8fAgsFR1bX54glZ+jQGoaEzymxrZWqz+9I7a5RVb69K241q4Q9ZGr+f1d0BUEsDBBQAAAAIAAAAIVjdE/SsswAAAFsBAAAQAAAAZG9jUHJvcHMvYXBwLnhtbJ2QQQuCQBCF/4rsvVYKOsjqKbomJN1tHXNBd5eZUaxf32qgEZ26zcz3eO8xKkfnAdkARWPXWkoGTkXD7BMpSTfQlbQNChtg7bArOax4l66ujYaj030HluUujg+ycnpyo2vx8EDi7fevGYwMtoJq45eCIlOF4RboXOclMmVq4GQAzQ4jMk9IxV5Et5Jgyk9F64lRzKJ5zC6gna2UXA4rKhqDv8nJ9cjNJ5JLapi/Csn1ndkLUEsBAhQDFAAAAAgAAAAhWPoMQ/TmAAAALAIAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAMUAAAACAAAACFYDkX1gLsAAAAVAgAACwAAAAAAAAAAAAAAgAEXAQAAX3JlbHMvLnJlbHNQSwECFAMUAAAACAAAACFYOalu4mAAAAB3AAAAEQAAAAAAAAAAAAAAgAH7AQAAd29yZC9kb2N1bWVudC54bWxQSwECFAMUAAAACAAAACFYG2jDTcIAAABAAQAAEQAAAAAAAAAAAAAAgAGKAgAAZG9jUHJvcHMvY29yZS54bWxQSwECFAMUAAAACAAAACFY3RP0rLMAAABbAQAAEAAAAAAAAAAAAAAAgAF7AwAAZG9jUHJvcHMvYXBwLnhtbFBLBQYAAAAABQAFADYBAABcBAAAAAA=",
+    "results": [
+      {
+        "args": [
+          "-j",
+          "-TitlesOfParts",
+          "chart.docx"
+        ],
+        "stdout": "[{\n  \"SourceFile\": \"chart.docx\",\n  \"TitlesOfParts\": [\"Second\",\"Third\",\"Fourth\"]\n}]\n",
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-s3",
+          "-TitlesOfParts",
+          "chart.docx"
+        ],
+        "stdout": "Second, Third, Fourth\n",
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-j",
+          "-sep",
+          "/",
+          "-TitlesOfParts",
+          "chart.docx"
+        ],
+        "stdout": "[{\n  \"SourceFile\": \"chart.docx\",\n  \"TitlesOfParts\": \"Second/Third/Fourth\"\n}]\n",
+        "stderr": "",
+        "exitCode": 0
+      }
+    ]
+  }
+]

@@ -280,7 +280,7 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
   }
   const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) || stringMetadataTags.has(tag.name.split("-")[0]!) };
   const value = structured ?? (tag.listValues
-    ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
+    ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(",") + "]"
     : encodeJsonScalar(tag.value, options));
   if (invocation.tagIds === undefined && !invocation.long) return value;
   const fields: string[] = [];

@@ -862,9 +862,9 @@ export function processAudio(
       } else throw new Error(`Unsupported effect ${effect}`);
       check();
       memory.retain([...keep, ...rendered.flatMap(audio => audio.channels), ...parts.flatMap(audio => audio.channels), ...pcm.channels, ...profiles.map(profile => profile.bytes)]);
-      // Guarding supplies headroom to DSP effects; an explicit gain still clips,
+      // Guarding supplies headroom to DSP effects; explicit gain and vol still clip,
       // as in SoX. Floating-point intermediates retain that headroom until output.
-      if (!(options.guard || options.norm !== undefined) || effect === "gain" || effect === "norm")
+      if (!(options.guard || options.norm !== undefined) || effect === "gain" || effect === "norm" || effect === "vol")
         clip(pcm, effect);
     }
     const finalRate = output.rate ?? defaultRate;
@@ -1009,10 +1009,12 @@ export function processAudio(
       for (const channel of pcm.channels)
         for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
       const ceiling = floating ? 1 - 2 ** -31 : 1 - 2 ** (1 - bits);
+      // SoX ostart reserves half an output step only when narrowing PCM32.
+      const guardCeiling = floating ? ceiling : bits === 32 ? 1 : 1 - 2 ** (31 - bits) / (2 ** 31 - 1);
       const gain =
         options.norm !== undefined
           ? (options.norm === 0 ? ceiling : 10 ** (options.norm / 20)) / (peak || 1)
-          : Math.min(1, ceiling / (peak || 1));
+          : Math.min(1, guardCeiling / (peak || 1));
       pcm = {
         ...pcm,
         channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {

@@ -7,6 +7,7 @@ import { inspectJpeg } from "./jpeg.js";
 import { Resources, type ResourceLimits } from "./resources.js";
 import { createExiftoolArguments } from "./sdk.js";
 import recording from "./fixtures/jpeg-spiff.json" with { type: "json" };
+import colorRecording from "./fixtures/jpeg-spiff-color.json" with { type: "json" };
 
 const signal = new AbortController().signal;
 async function run(args: readonly string[], files = recording.files, limits: Partial<ResourceLimits> = {}) {
@@ -32,8 +33,8 @@ async function run(args: readonly string[], files = recording.files, limits: Par
   }
 }
 
-for (const row of recording.cases) test("SPIFF matches recorded " + row.name, async () => {
-  assert.deepEqual((await run(row.args)).result, { exitCode: row.exitCode, stdout: row.stdout, stderr: row.stderr });
+for (const fixture of [recording, colorRecording]) for (const row of fixture.cases) test("SPIFF matches recorded " + row.name, async () => {
+  assert.deepEqual((await run(row.args, fixture.files)).result, { exitCode: row.exitCode, stdout: row.stdout, stderr: row.stderr });
 });
 
 function jpeg(): Uint8Array {
@@ -74,6 +75,19 @@ test("SPIFF checks segment bounds and does not decode other APP8 layouts", () =>
   assert.throws(() => inspectJpeg(truncated, { signal }), /Truncated SPIFF/);
 });
 
+test("SPIFF color space and compression keep their own labels and numeric SDK values", () => {
+  const input = jpeg();
+  for (const numeric of [false, true]) {
+    const { args } = createExiftoolArguments({ files: ["-"], tags: ["SPIFF:ColorSpace", "SPIFF:Compression"], format: "json", groupFamily: 1, numeric }, { signal });
+    assert.deepEqual(JSON.parse(evalSyncExiftool(input, args)!), [{ SourceFile: "-",
+      "SPIFF:ColorSpace": numeric ? 12 : "CMYK", "SPIFF:Compression": numeric ? 5 : "JPEG",
+    }]);
+  }
+  input[26] = 255; input[28] = 254;
+  assert.equal(evalSyncExiftool(input, ["-s3", "-SPIFF:ColorSpace", "-SPIFF:Compression", "-"]), "Unknown (255)\nUnknown (254)\n");
+  assert.equal(evalSyncExiftool(input, ["-s3", "-n", "-SPIFF:ColorSpace", "-SPIFF:Compression", "-"]), "255\n254\n");
+});
+
 test("SPIFF shares metadata and output budgets and cancellation", async () => {
   const input = jpeg(), resources = new Resources({ signal });
   inspectJpeg(input, resources);
@@ -82,10 +96,10 @@ test("SPIFF shares metadata and output budgets and cancellation", async () => {
   }
   const reason = new Error("cancel SPIFF");
   assert.throws(() => inspectJpeg(input, { signal: AbortSignal.abort(reason) }), error => error === reason);
-  const row = recording.cases[0]!;
-  assert.deepEqual((await run(row.args, recording.files, { maxOutputBytes: Buffer.byteLength(row.stdout) })).result,
+  const row = colorRecording.cases[0]!;
+  assert.deepEqual((await run(row.args, colorRecording.files, { maxOutputBytes: Buffer.byteLength(row.stdout) })).result,
     { exitCode: 0, stdout: row.stdout, stderr: "" });
-  await assert.rejects(run(row.args, recording.files, { maxOutputBytes: Buffer.byteLength(row.stdout) - 1 }), /output budget/);
+  await assert.rejects(run(row.args, colorRecording.files, { maxOutputBytes: Buffer.byteLength(row.stdout) - 1 }), /output budget/);
 });
 
 test("SPIFF metadata acquisition skips the JPEG pixel stream", async () => {
@@ -93,8 +107,8 @@ test("SPIFF metadata acquisition skips the JPEG pixel stream", async () => {
   input.set(header);
   input.set([255, 218, 0, 2], header.length);
   input.set([255, 217], input.length - 2);
-  const { result, acquired } = await run(["-s3", "-SPIFF:ColorComponents", "input.jpg"],
+  const { result, acquired } = await run(["-s3", "-SPIFF:ColorComponents", "-SPIFF:ColorSpace", "-SPIFF:Compression", "input.jpg"],
     { "input.jpg": Buffer.from(input).toString("hex") }, { maxRetainedBytes: 100_000, maxWork: 100_000 });
-  assert.deepEqual(result, { exitCode: 0, stdout: "4\n", stderr: "" });
+  assert.deepEqual(result, { exitCode: 0, stdout: "4\nCMYK\nJPEG\n", stderr: "" });
   assert.ok(acquired < 1024, "metadata acquisition must skip image pixels");
 });

@@ -27,6 +27,15 @@ const samplingLabels: Readonly<Record<string, string>> = {
   "1 1": "YCbCr4:4:4", "2 1": "YCbCr4:2:2", "2 2": "YCbCr4:2:0", "4 1": "YCbCr4:1:1",
   "4 2": "YCbCr4:1:0", "1 2": "YCbCr4:4:0", "1 4": "YCbCr4:4:1", "2 4": "YCbCr4:2:1",
 };
+const spiffColorSpaces: Readonly<Record<number, string>> = {
+  0: "Bi-level", 1: "YCbCr, ITU-R BT 709, video", 2: "No color space specified",
+  3: "YCbCr, ITU-R BT 601-1, RGB", 4: "YCbCr, ITU-R BT 601-1, video",
+  8: "Gray-scale", 9: "PhotoYCC", 10: "RGB", 11: "CMY", 12: "CMYK", 13: "YCCK", 14: "CIELab",
+};
+const spiffCompressions: Readonly<Record<number, string>> = {
+  0: "Uncompressed, interleaved, 8 bits per sample", 1: "Modified Huffman",
+  2: "Modified READ", 3: "Modified Modified READ", 4: "JBIG", 5: "JPEG",
+};
 interface Segment { marker: number; start: number; end: number; payload: Uint8Array }
 function hasValidEoiAfterSos(bytes: Uint8Array, sosEnd: number): boolean {
   let trimmedLen = bytes.length;
@@ -151,14 +160,21 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       // ExifTool's SPIFF 1.2 sample has two extra bytes before the dimensions.
       if (p.length < 32) throw new Error("Truncated SPIFF header");
       resources.admit("work", 32);
-      resources.admit("decoded", 52);
-      resources.admit("retained", 52);
+      // Admit numeric strings and unknown byte labels before constructing them.
+      resources.admit("decoded", 116);
+      resources.admit("retained", 116);
       const view = new DataView(p.buffer, p.byteOffset, p.length);
       const offset = part.end - p.length;
       add("ColorComponents", String(p[9]), "SPIFF", offset + 9);
       add("ImageHeight", String(view.getUint32(12)), "SPIFF", offset + 12);
       add("ImageWidth", String(view.getUint32(16)), "SPIFF", offset + 16);
+      add("ColorSpace", String(p[20]), "SPIFF", offset + 20, {
+        printValue: spiffColorSpaces[p[20]!] ?? `Unknown (${p[20]})`,
+      });
       add("BitsPerSample", String(p[21]), "SPIFF", offset + 21);
+      add("Compression", String(p[22]), "SPIFF", offset + 22, {
+        printValue: spiffCompressions[p[22]!] ?? `Unknown (${p[22]})`,
+      });
     }
     if (encodingProcess !== undefined) {
       if (part.payload.length < 6) throw new Error("Truncated JPEG frame");

@@ -234,6 +234,19 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     tags.push(makeTag("FileType", fileType, "File", idx++));
     tags.push(makeTag("MIMEType", mimeType, "File", idx++));
 
+    // The ordinary projection reports the first local member, regardless of
+    // central-directory order. Its name does not require inflating its body.
+    if (bytes.byteLength >= 30) {
+      const nameLength = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(26, true);
+      if (30 + nameLength <= bytes.byteLength) {
+        resources.admit("work", nameLength * 2 + 1);
+        resources.admit("decoded", nameLength * 2);
+        resources.admit("retained", nameLength * 5 + 160);
+        const name = new TextDecoder().decode(bytes.subarray(30, 30 + nameLength));
+        tags.push(makeTag("ZipFileName", name, "ZIP", idx++));
+      }
+    }
+
     const metadataNames = fileType === "EPUB" ? [epubRootfile(entries, resources)]
       : ["docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "meta.xml"];
     for (const name of metadataNames) {

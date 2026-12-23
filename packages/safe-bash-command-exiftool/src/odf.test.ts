@@ -14,10 +14,10 @@ for (const [fileType, subtype] of [["ODS", "spreadsheet"], ["ODP", "presentation
     const bytes = Buffer.from(fixtures[fileType], "hex");
     const mimeType = `application/vnd.oasis.opendocument.${subtype}`;
     for (const extension of ["ODS", "ODP", "ODT", "ZIP", "BIN", "DOCX", "PPTX", "XLSX", "EPUB", ""]) {
-      const resources = new Resources({ signal: new AbortController().signal, maxDecodedBytes: mimeType.length * 3 });
+      const resources = new Resources({ signal: new AbortController().signal, maxDecodedBytes: mimeType.length * 3 + "mimetype".length * 2 });
       const result = inspectContainerOrWebp(bytes, extension, resources);
-      assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["FileType", fileType], ["MIMEType", mimeType]], extension);
-      assert.equal(resources.usage.decoded, mimeType.length * 3, "decode the MIME member once and skip content.xml");
+      assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["FileType", fileType], ["MIMEType", mimeType], ["ZipFileName", "mimetype"]], extension);
+      assert.equal(resources.usage.decoded, mimeType.length * 3 + "mimetype".length * 2, "decode the MIME member and its name once and skip content.xml");
     }
   });
 }

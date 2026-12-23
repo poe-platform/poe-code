@@ -66,10 +66,10 @@ test(`completed ${name} advances: ${count} ${literal ? "literal" : "live"} (${ro
 });
 
 for (const route of ["command", "sync"] as const)
-for (const [format, value, advance] of [["decimal", "2", 5.55], ["upperRoman", "II", 5.55], ["lowerRoman", "ii", 4.45], ["upperLetter", "B", 6.65]] as const)
+for (const [format, value, total, advance] of [["decimal", "2", "3", 5.55], ["upperRoman", "II", "III", 5.55], ["lowerRoman", "ii", "iii", 4.45], ["upperLetter", "B", "C", 6.65]] as const)
 test(`rounds the completed ${format} PAGE value once (${route})`, async () => {
   const glyphs = await convert(fixture(field("PAGE", true) + run("Z") + field("NUMPAGES") + run("Z"), format), route);
-  assert.equal(glyphs.map(g => g.unicode).join(""), value + "Z3Z");
+  assert.equal(glyphs.map(g => g.unicode).join(""), value + "Z" + total + "Z");
   assert.ok(Math.abs(glyphs[value.length]!.matrix[4] - glyphs[0]!.matrix[4] - advance) < 0.00002, `advance ${glyphs[value.length]!.matrix[4] - glyphs[0]!.matrix[4]}, expected ${advance}`);
   // Painting a multi-character field keeps the same internal glyph origins and
   // widths as literal text; only its completed layout advance changes.

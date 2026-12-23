@@ -1,0 +1,53 @@
+{
+  "reference": "LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "input": "body-empty-rprdefault-kern1.docx",
+      "sha256": "7e1135ed6f8fc87da500e0c939fbebd12ce8ae5a327941feb431984b0fd17a38"
+    },
+    {
+      "input": "body-empty-rprdefault-kernNone.docx",
+      "sha256": "aa3ad9d19ccb78afa919e93c6e6a36cbc9be0a640709d0d2d47dc9ceb250ed57"
+    },
+    {
+      "input": "body-empty-styles-kern0.docx",
+      "sha256": "90c9469e40a819564b74e2a1124a124c1f6abb19f1eb8871bec0971be5af49d7"
+    },
+    {
+      "input": "body-empty-styles-kernNone.docx",
+      "sha256": "5edecc2b8d747d76e571b78a04bc98c5c6f7e65b7d10fd3911afe0a6224ac732"
+    },
+    {
+      "input": "footer-empty-rprdefault-kern1.docx",
+      "sha256": "54a977140ea1ac1ae12377bf782a33c6f1e841bf9dccae17de66b765e238f018"
+    },
+    {
+      "input": "footer-empty-rprdefault-kernNone.docx",
+      "sha256": "cb6ebf6acc94c4feb03d1205ca46fa3e6a4429dadee31d4cd76b4347d692506c"
+    },
+    {
+      "input": "footer-empty-styles-kern0.docx",
+      "sha256": "fb51943d774a80f7644b150280428411a4e2dab02a4e7a57056471889ae4fdb6"
+    },
+    {
+      "input": "footer-empty-styles-kernNone.docx",
+      "sha256": "a87d4db5c7a369879d1a04cdebecf2af9b3c89632658499888ced451b2c4a8c0"
+    },
+    {
+      "input": "header-empty-rprdefault-kern1.docx",
+      "sha256": "b16fc086ad1912fc91577971df3ac47da28a825f6603e64f4087389503a61217"
+    },
+    {
+      "input": "header-empty-rprdefault-kernNone.docx",
+      "sha256": "ad7386a5cf7026af545ab87c9508f756964e480db422a04b0e1bb97d84f18ad4"
+    },
+    {
+      "input": "header-empty-styles-kern0.docx",
+      "sha256": "b5cc11ba678dce6b0f29bf87813c78d7b2d782deec89ccf470179fd4326004d4"
+    },
+    {
+      "input": "header-empty-styles-kernNone.docx",
+      "sha256": "ca435c7af853f850b3814d4d39f70277e72834f0fe99872ffbcd6d3921e0736f"
+    }
+  ]
+}

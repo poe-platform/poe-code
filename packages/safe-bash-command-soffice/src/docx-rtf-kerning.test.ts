@@ -46,15 +46,17 @@ it(`retains the supplied kerning controls (command)`, async () => {
 });
 
 for (const [label, definitions, paragraph, properties, surrounding, target] of [
-  ["omitted", "", "", "", 0, 0],
+  ["omitted", "", "", "", 1, 1],
+  ["empty run defaults", '<w:docDefaults><w:rPrDefault/></w:docDefaults>', "", "", 0, 0],
   ["document defaults", defaults, "", "", 1, 1],
   ["default paragraph", style("Normal", 96, "", "paragraph", true), "", "", 1, 1],
   ["paragraph basedOn", style("Base", 96) + style("Child", undefined, "Base"), "Child", "", 1, 1],
   ["nearest paragraph off", style("Base", 96) + style("Child", 0, "Base"), "Child", "", 0, 0],
-  ["character basedOn", style("Base", 96, "", "character") + style("Child", undefined, "Base", "character"), "", '<w:rStyle w:val="Child"/>', 0, 1],
+  ["character basedOn", style("Base", 0, "", "character") + style("Child", undefined, "Base", "character"), "", '<w:rStyle w:val="Child"/>', 1, 0],
   ["character off", defaults + style("Base", 96, "", "character") + style("Child", 0, "Base", "character"), "", '<w:rStyle w:val="Child"/>', 1, 0],
   ["direct off", defaults + style("Character", 96, "", "character"), "", '<w:rStyle w:val="Character"/><w:kern w:val="0"/>', 1, 0],
-  ["direct on", "", "", '<w:kern w:val="24"/>', 0, 1],
+  ["direct off with implicit default", "", "", '<w:kern w:val="0"/>', 1, 0],
+  ["direct on", '<w:docDefaults><w:rPrDefault/></w:docDefaults>', "", '<w:kern w:val="24"/>', 0, 1],
   ["unrelated character style", defaults + style("Character", undefined, "", "character"), "", '<w:rStyle w:val="Character"/>', 1, 1]
 ] as const) it(`retains ${label} without leaking between RTF runs or table cells`, async () => {
   const paragraphXml = `<w:p><w:pPr>${paragraph ? `<w:pStyle w:val="${paragraph}"/>` : ""}</w:pPr>${run("Before")}${run("Target", properties)}${run("After")}</w:p>`;
@@ -73,7 +75,13 @@ for (const [label, definitions, paragraph, properties, surrounding, target] of [
 it("retains kerning when it is the only authored run property", async () => {
   const rtf = await convert(document('<w:p><w:r><w:rPr><w:kern w:val="96"/></w:rPr><w:t>Enabled</w:t></w:r><w:r><w:t>Reset</w:t></w:r></w:p>'));
   assert.match(rtf, /\\kerning1[^{}]* Enabled}/);
-  assert.ok(rtf.includes("\\plain\\kerning0"));
+  assert.match(rtf, /\\kerning1[^{}]* Reset}/);
+});
+
+it("initializes RTF kerning without authored run properties or a styles part", async () => {
+  const input = createStoredZipArchive({"word/document.xml": encode(docxDocumentPrefix + '<w:p><w:r><w:t>Implicit</w:t></w:r></w:p>' + docxDocumentSuffix)});
+  const rtf = await convert(input);
+  assert.match(rtf, /\\kerning1[^{}]* Implicit}/);
 });
 
 for (const failure of ["output limit", "cancellation"] as const) it(`keeps source and existing output on kerning conversion ${failure}`, async () => {

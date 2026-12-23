@@ -60,7 +60,7 @@ for (const threshold of [undefined, 0, 1, 56])
 it(`retains automatic kerning for ${font}, w:kern=${threshold ?? "absent"}`, async () => {
   const value = "AVATAR To Wa AV.";
   const input = document(`<w:p>${run(value, threshold === undefined ? "" : `<w:kern w:val="${threshold}"/>`, font)}</w:p>`);
-  assert.deepEqual(await convert(input), [{text: value, kerning: threshold ? "true" : "false", font, size: "20pt"}]);
+  assert.deepEqual(await convert(input), [{text: value, kerning: threshold === 0 ? "false" : "true", font, size: "20pt"}]);
 });
 
 it("preserves inherited kerning and explicit resets without coalescing different states", async () => {
@@ -71,13 +71,13 @@ it("preserves inherited kerning and explicit resets without coalescing different
     '<w:style w:type="paragraph" w:styleId="ParagraphChild"><w:basedOn w:val="Paragraph"/></w:style>' +
     '<w:style w:type="paragraph" w:styleId="ParagraphReset"><w:basedOn w:val="Paragraph"/><w:rPr><w:kern w:val="0"/></w:rPr></w:style>';
   const cases = [
-    ["Before", "", "false"],
+    ["Before", "", "true"],
     [" café 🙂 AV ".repeat(2000), '<w:rStyle w:val="Child"/>', "true"],
     ["Direct reset", '<w:rStyle w:val="Child"/><w:kern w:val="0"/>', "false"],
     ["Enabled", '<w:kern w:val="1"/>', "true"],
     ["Style reset", '<w:rStyle w:val="Reset"/>', "false"],
     ["Override", '<w:rStyle w:val="Reset"/><w:kern w:val="56"/>', "true"],
-    ["After", "", "false"]
+    ["After", "", "true"]
   ] as const;
   const body = `<w:p>${cases.map(([value, properties]) => run(value, properties)).join("")}</w:p>` +
     `<w:tbl><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="ParagraphChild"/></w:pPr>${run("Inherited paragraph")}${run("Cell reset", '<w:kern w:val="0"/>')}</w:p></w:tc></w:tr></w:tbl>` +
@@ -94,6 +94,13 @@ it("preserves document-default kerning and a direct false override", async () =>
   const actual = await convert(document(`<w:p>${run("Inherited")}${run("Reset", '<w:kern w:val="0"/>')}${run("Inherited again")}</w:p>`, styles));
   assert.deepEqual(actual.map(({text, kerning}) => ({text, kerning})), [
     {text: "Inherited", kerning: "true"}, {text: "Reset", kerning: "false"}, {text: "Inherited again", kerning: "true"}
+  ]);
+});
+
+it("disables implicit ODT kerning when empty run defaults are present", async () => {
+  const actual = await convert(document(`<w:p>${run("Default")}${run("Enabled", '<w:kern w:val="1"/>')}${run("Reset")}</w:p>`, '<w:docDefaults><w:rPrDefault/></w:docDefaults>'));
+  assert.deepEqual(actual.map(({text, kerning}) => ({text, kerning})), [
+    {text: "Default", kerning: "false"}, {text: "Enabled", kerning: "true"}, {text: "Reset", kerning: "false"}
   ]);
 });
 

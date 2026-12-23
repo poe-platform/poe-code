@@ -67,15 +67,16 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean, number][
   }
 }
 for (const [label, definitions, paragraph, properties, surrounding, target] of [
-  ["mixed direct", "", "", '<w:kern w:val="96"/>', false, true],
+  ["mixed direct", "", "", '<w:kern w:val="0"/>', true, false],
+  ["empty run defaults", '<w:docDefaults><w:rPrDefault/></w:docDefaults>', "", '<w:kern w:val="96"/>', false, true],
   ["document defaults", defaults, "", "", true, true],
   ["default paragraph", style("Normal", 96, "", "paragraph", true), "", "", true, true],
   ["paragraph basedOn", style("Base", 96) + style("Child", undefined, "Base"), "Child", "", true, true],
   ["nearest paragraph off", style("Base", 96) + style("Child", 0, "Base"), "Child", "", false, false],
-  ["character basedOn", style("Base", 96, "", "character") + style("Child", undefined, "Base", "character"), "", '<w:rStyle w:val="Child"/>', false, true],
+  ["character basedOn", style("Base", 0, "", "character") + style("Child", undefined, "Base", "character"), "", '<w:rStyle w:val="Child"/>', true, false],
   ["character off", defaults + style("Base", 96, "", "character") + style("Child", 0, "Base", "character"), "", '<w:rStyle w:val="Child"/>', true, false],
   ["direct reset", defaults + style("Character", 96, "", "character"), "", '<w:rStyle w:val="Character"/><w:kern w:val="0"/>', true, false],
-  ["revision history", "", "", '<w:kern w:val="96"/><w:rPrChange><w:rPr><w:kern w:val="0"/></w:rPr></w:rPrChange>', false, true]
+  ["revision history", "", "", '<w:kern w:val="0"/><w:rPrChange><w:rPr><w:kern w:val="96"/></w:rPr></w:rPrChange>', true, false]
 ] as const) it(`preserves ${label} kerning and adjacent runs in both stories`, async () => {
   const story = `<w:p><w:pPr>${paragraph ? `<w:pStyle w:val="${paragraph}"/>` : ""}</w:pPr>${run("Before")}${run("Target", properties)}${run("After")}</w:p>`;
   const expected: [string, string, boolean, number][] = ["header", "footer"].flatMap(kind => [[kind, "Before", surrounding, 24], [kind, "Target", target, 24], [kind, "After", surrounding, 24]] as [string, string, boolean, number][]);

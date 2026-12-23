@@ -48,8 +48,8 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 
 /** Index run flags, half-point size and color by source text position, using bounded backing storage. */
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, implicitPdfDefaults = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{noteLabelFonts: {footnote: {active: bigint; inheritedUnderline: bigint | undefined}; endnote: {active: bigint; inheritedUnderline: bigint | undefined}}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleFonts: IntegerTable; characterStyleAsianFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleItalics: IntegerTable; characterStyleKernings: IntegerTable; characterStyleSpacings: IntegerTable; characterStyleScales: IntegerTable; characterStyleHidden: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
-  // PDF defaults apply even when no run property is authored; other exports retain omission.
-  let found = implicitPdfDefaults;
+  // Formatted exports need implicit kerning even when no run property is authored.
+  let found = pdf;
   for (const source of [xml, styles]) {
     if (found) break;
     if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", "color", "shd", "u", ...(pdf ? ["rPrDefault", "position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "kern", "highlight", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
@@ -266,7 +266,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let defaultSpacing: number | undefined;
     let defaultDoubleStrike = false, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultBorder = 0n;
     let defaultShading: bigint | undefined;
-    let defaults = implicitPdfDefaults ? 65536n : 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
+    let defaults = pdf ? 65536n : 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     const anchorStyles: {footnote?: RetainedXmlNode; endnote?: RetainedXmlNode} = {};
     let footnoteStyle: RetainedXmlNode | undefined, endnoteStyle: RetainedXmlNode | undefined;
     if (definitions) {
@@ -302,7 +302,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       defaults |= (await verticalAlign(definitions, properties) ?? 0n) << 48n;
       defaultUnderline = inheritRetainedDocxUnderline(await underline(definitions, properties), 0n);
       // Writer resets automatic kerning only when document run defaults are present.
-      if (await kerning(definitions, properties) ?? (implicitPdfDefaults && !runDefaults)) defaults |= 65536n;
+      if (await kerning(definitions, properties) ?? (pdf && !runDefaults)) defaults |= 65536n;
       const color = await child(definitions, properties, "color");
       if (color) defaults = await paint(definitions, color, defaults);
       for await (const style of definitions.children(definitions.root)) {

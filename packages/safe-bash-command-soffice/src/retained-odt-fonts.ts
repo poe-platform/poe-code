@@ -81,7 +81,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       for (const [languageAttribute, countryAttribute, languageProperty, countryProperty, rfcAttribute] of [
         ["language", "country", "westernLanguage", "westernCountry", "rfc-language-tag"],
         ["language-asian", "country-asian", "asianLanguage", "asianCountry", "rfc-language-tag-asian"],
-        ["language-complex", "country-complex", "complexLanguage", "complexCountry", undefined]
+        ["language-complex", "country-complex", "complexLanguage", "complexCountry", "rfc-language-tag-complex"]
       ] as const) {
         const rfcLanguage = rfcAttribute && await value(owner, properties, rfcAttribute);
         const tag = rfcLanguage && rfcLanguage !== "none" ? rfcLanguage : undefined;

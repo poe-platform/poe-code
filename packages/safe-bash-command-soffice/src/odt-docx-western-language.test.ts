@@ -66,7 +66,7 @@ for (const entry of rfcRecorded.cases) it(`preserves recorded Western RFC langua
     const text = [...elements(paragraph)].filter(node => node.localName === "t").map(node => node.text).join("");
     for (const language of [...elements(paragraph)].filter(node => node.localName === "lang")) {
       assert.equal(attr(language, "eastAsia"), entry.name === "combined" && text.startsWith("Before") ? "zh-Latn-pinyin" : "zh-CN");
-      assert.equal(attr(language, "bidi"), "hi-IN");
+      assert.equal(attr(language, "bidi"), entry.name === "combined" && text.startsWith("Before") ? "ar-SA-u-nu-latn" : "hi-IN");
     }
   }
 });

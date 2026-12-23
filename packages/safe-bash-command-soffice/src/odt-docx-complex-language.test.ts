@@ -6,6 +6,7 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import recorded from "./odt-docx-complex-language-cases.json" with {type: "json"};
+import rfcRecorded from "./odt-docx-complex-rfc-cases.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -58,6 +59,10 @@ for (const entry of recorded.cases) it(`preserves recorded complex-script langua
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-complex-language/${entry.name}.odt`, import.meta.url)));
   inspect(await convert(input), entry.paragraphs, entry.regionless);
 });
+for (const entry of rfcRecorded.cases) it(`preserves recorded complex-script RFC language: ${entry.name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-complex-rfc/${entry.name}.odt`, import.meta.url)));
+  inspect(await convert(input), entry.paragraphs);
+});
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {
   return createStoredZipArchive({
@@ -73,14 +78,17 @@ it("restores nested language and country overrides, defaults, and empty spans", 
   inspect(await convert(input), [[["A", "en-US", "zh-CN", "hi-IN"]], [["B", "en-US", "zh-CN", "he-IL"], ["C", "en-US", "zh-CN", "ar-SA"], ["D", "en-US", "zh-CN", "ar-EG"], ["E", "en-US", "zh-CN", "ar-SA"], ["FG", "en-US", "zh-CN", "he-IL"]], [["H", "en-US", "zh-CN", "hi-IN"]]]);
 });
 for (const failure of ["output limit", "cancellation"] as const) it(`keeps language conversion atomic on ${failure}`, async () => {
-  await convert(document('<text:p text:style-name="P">Before idi istanbul after.</text:p>', style("P", "paragraph", 'style:language-complex="fa" style:country-complex="IR"')), failure);
+  await convert(document('<text:p text:style-name="P">Before idi istanbul after.</text:p>', style("P", "paragraph", 'style:rfc-language-tag-complex="ar-SA-u-nu-latn"')), failure);
 });
-it("keeps language scopes across paged UTF-8 text and preserves other run properties", async () => {
+for (const [attributes, locale] of [
+  ['style:language-complex="he" style:country-complex="IL"', "he-IL"],
+  ['style:rfc-language-tag-complex="fa-IR-u-nu-arabext"', "fa-IR-u-nu-arabext"]
+] as const) it(`keeps ${locale} across paged UTF-8 text and preserves other run properties`, async () => {
   const text = "é".repeat(8200) + "&amp;&lt;中Z";
   const properties = 'fo:font-weight="bold" fo:font-style="italic" fo:font-size="14pt" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single"';
   const plain = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", "paragraph", properties)));
-  const localized = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", "paragraph", properties + ' style:language-complex="he" style:country-complex="IL"')));
-  inspect(localized, [[["é".repeat(8200) + "&<中Z", "en-US", "zh-CN", "he-IL"]]]);
+  const localized = await convert(document(`<text:p text:style-name="P">${text}</text:p>`, style("P", "paragraph", properties + " " + attributes)));
+  inspect(localized, [[["é".repeat(8200) + "&<中Z", "en-US", "zh-CN", locale]]]);
   const before = readZipArchiveEntries(plain), after = readZipArchiveEntries(localized);
   assert.deepEqual([...after.keys()], [...before.keys()]);
   for (const [name, bytes] of before) {
@@ -89,4 +97,10 @@ it("keeps language scopes across paged UTF-8 text and preserves other run proper
   const original = parseXml(decode(before.get("word/document.xml"))), updated = parseXml(decode(after.get("word/document.xml")));
   const withoutLanguage = (node: XmlElement): unknown => ({name: node.name, attributes: node.attributes, text: node.text, children: node.children.filter(child => child.localName !== "lang").map(withoutLanguage)});
   assert.deepEqual(withoutLanguage(updated), withoutLanguage(original));
+});
+it("inherits full complex-script tags through defaults and restores nested pair-only resets", async () => {
+  const input = document('<text:p>A<text:span text:style-name="Hebrew">B<text:span text:style-name="Tag">C</text:span>D</text:span>E<text:span text:style-name="None">F</text:span><text:span text:style-name="Empty">G</text:span><text:span text:style-name="Tag"/>H</text:p>',
+    style("Hebrew", "text", 'style:language-complex="he" style:country-complex="IL"') + style("Tag", "text", 'style:rfc-language-tag-complex="ar-SA-u-nu-arab"') + style("None", "text", 'style:rfc-language-tag-complex="none"') + style("Empty", "text", 'style:rfc-language-tag-complex=""'),
+    '<style:default-style style:family="paragraph"><style:text-properties style:rfc-language-tag-complex="ar-SA-u-nu-latn" style:language-complex="hi" style:country-complex="IN"/></style:default-style>');
+  inspect(await convert(input), [[["A", "en-US", "zh-CN", "ar-SA-u-nu-latn"], ["B", "en-US", "zh-CN", "he-IL"], ["C", "en-US", "zh-CN", "ar-SA-u-nu-arab"], ["D", "en-US", "zh-CN", "he-IL"], ["EFGH", "en-US", "zh-CN", "ar-SA-u-nu-latn"]]]);
 });

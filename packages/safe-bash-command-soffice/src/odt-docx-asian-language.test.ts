@@ -63,7 +63,12 @@ for (const entry of rfcRecorded.cases) it(`preserves recorded East Asian RFC lan
   const output = await convert(input);
   inspect(output, entry.paragraphs);
   const root = parseXml(decode(readZipArchiveEntries(output).get("word/document.xml")));
-  for (const language of [...elements(root)].filter(node => node.localName === "lang")) assert.equal(attr(language, "bidi"), "hi-IN");
+  for (const paragraph of [...elements(root)].filter(node => node.localName === "p")) {
+    const text = [...elements(paragraph)].filter(node => node.localName === "t").map(node => node.text).join("");
+    for (const language of [...elements(paragraph)].filter(node => node.localName === "lang")) {
+      assert.equal(attr(language, "bidi"), entry.name === "combined" && text.startsWith("Before") ? "ar-SA-u-nu-latn" : "hi-IN");
+    }
+  }
 });
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {

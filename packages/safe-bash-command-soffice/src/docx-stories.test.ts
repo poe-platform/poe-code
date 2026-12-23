@@ -321,7 +321,14 @@ for (const mode of ["sync", "retained"] as const) for (const complex of [false, 
     assert.equal(pdf.pageCount, 12);
     for (let index = 0; index < 12; index++) assert.ok(pdf.getPage(index).extractText().includes(`Page ${index + 1} of 12 end`));
   });
-  for (const instruction of ["TIME", "PAGE \\* ALPHABETIC", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
+  it(`renders live alphabetic PAGE fields (${mode}, complex=${complex})`, async () => {
+    const {result, diagnostic, output} = await convert(mode, pageFields("footer", complex, 3, " PAGE \\* ALPHABETIC "));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 3);
+    for (const [index, value] of ["A", "B", "C"].entries()) assert.ok(pdf.getPage(index).extractText().includes(`Page ${value} of 3 end`));
+  });
+  for (const instruction of ["TIME", "PAGE \\* unsupported", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
     const previous = Uint8Array.of(1, 2, 3);
     const {result, output} = await convert(mode, pageFields("header", complex, 3, instruction), previous);
     assert.equal(result.exitCode, 1);

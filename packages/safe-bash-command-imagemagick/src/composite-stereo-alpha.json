@@ -1,0 +1,40 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16-HDRI",
+  "inputs": {
+    "/a8.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ae6331aff1a66e67f1a66e67fe6331affe6331aff1a66e67f1acc8000e6331affe6331aff",
+    "/b8.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a19cce554e59919d4e59919d419cce55419cce554e59919d4e5337f5519cce55419cce554",
+    "/small8.pam": "50370a574944544820320a48454947485420320a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ae6331aff1a66e67f1a66e67fe6331aff",
+    "/a16.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520ae6663333199affff199a6666e6667fff199a6666e6667fffe6663333199affffe6663333199affff199a6666e6667fff199acccc80000000e6663333199affffe6663333199affff",
+    "/b16.pam": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a1999cccce6655554e66599991999d554e66599991999d5541999cccce66555541999cccce6655554e66599991999d554e66533337fff55551999cccce66555541999cccce6655554",
+    "/opaqueleft.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0a141eff",
+    "/opaqueright.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a656f79ff",
+    "/halfleft.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0a141e80",
+    "/halfright.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a656f7940",
+    "/zeroleft.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0a141e00",
+    "/zeroright.pam": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a656f7900"
+  },
+  "cases": [
+    {"name": "stereo/8/zero", "args": ["-stereo", "+0+0", "/a8.pam", "/b8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19331a00e566e600e566e60019331a0019331a00e566e600e5cc800019331a0019331a00"},
+    {"name": "stereo/8/xpos", "args": ["-stereo", "+1+0", "/a8.pam", "/b8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19331a001966e600e566e60019331a0019331a001966e600e5cc8000e5331a0019331a00"},
+    {"name": "stereo/8/xneg", "args": ["-stereo", "-1+0", "/a8.pam", "/b8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "e5331a00e566e600e566e60019331a00e5331a00e566e60019cc800019331a0019331a00"},
+    {"name": "stereo/8/ypos", "args": ["-stereo", "+0+1", "/a8.pam", "/b8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19331a00e566e600e566e60019331a00e5331a00e566e60019cc800019331a00e5331a00"},
+    {"name": "stereo/8/outside", "args": ["-stereo", "+5+0", "/a8.pam", "/b8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19331a001966e6001966e60019331a0019331a001966e600e5cc8000e5331a00e5331a00"},
+    {"name": "stereo/8/reversed", "args": ["-stereo", "+0+0", "/b8.pam", "/a8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "e6cce5001a9919001a991900e6cce500e6cce5001a9919001a337f00e6cce500e6cce500"},
+    {"name": "stereo/16/zero", "args": ["-stereo", "+0+0", "/a16.pam", "/b16.pam", "-depth", "16", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19993333199a0000e6656666e6660000e6656666e666000019993333199a000019993333199a0000e6656666e6660000e665cccc8000000019993333199a000019993333199a0000"},
+    {"name": "stereo/16/xpos", "args": ["-stereo", "+1+0", "/a16.pam", "/b16.pam", "-depth", "16", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19993333199a000019996666e6660000e6656666e666000019993333199a000019993333199a000019996666e6660000e665cccc80000000e6653333199a000019993333199a0000"},
+    {"name": "stereo/16/xneg", "args": ["-stereo", "-1+0", "/a16.pam", "/b16.pam", "-depth", "16", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "e6653333199a0000e6656666e6660000e6656666e666000019993333199a0000e6653333199a0000e6656666e66600001999cccc8000000019993333199a000019993333199a0000"},
+    {"name": "stereo/16/ypos", "args": ["-stereo", "+0+1", "/a16.pam", "/b16.pam", "-depth", "16", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19993333199a0000e6656666e6660000e6656666e666000019993333199a0000e6653333199a0000e6656666e66600001999cccc8000000019993333199a0000e6653333199a0000"},
+    {"name": "stereo/16/outside", "args": ["-stereo", "+5+0", "/a16.pam", "/b16.pam", "-depth", "16", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "19993333199a000019996666e666000019996666e666000019993333199a000019993333199a000019996666e6660000e665cccc80000000e6653333199a0000e6653333199a0000"},
+    {"name": "stereo/16/reversed", "args": ["-stereo", "+0+0", "/b16.pam", "/a16.pam", "-depth", "16", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 0, "hex": "e666cccce6650000199a999919990000199a999919990000e666cccce6650000e666cccce6650000199a999919990000199a33337fff0000e666cccce6650000e666cccce6650000"},
+    {"name": "stereo/8/unequal", "args": ["-stereo", "+0+0", "/small8.pam", "/b8.pam", "-depth", "8", "-endian", "MSB", "RGBA:/out.raw"], "exitCode": 1, "hex": "19cce554e59919d4e59919d419cce55419cce554e59919d4e5337f5519cce55419cce554"},
+    {"name": "opaque/stereo", "args": ["-stereo", "+0+0", "/opaqueleft.pam", "/opaqueright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "65141e00"},
+    {"name": "opaque/over", "args": ["/opaqueleft.pam", "/opaqueright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "0a141eff"},
+    {"name": "opaque/off", "args": ["-alpha", "off", "-stereo", "+0+0", "/opaqueleft.pam", "/opaqueright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "65141eff"},
+    {"name": "half/stereo", "args": ["-stereo", "+0+0", "/halfleft.pam", "/halfright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "65141e00"},
+    {"name": "half/over", "args": ["/halfleft.pam", "/halfright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "1c2630a0"},
+    {"name": "half/off", "args": ["-alpha", "off", "-stereo", "+0+0", "/halfleft.pam", "/halfright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "65141eff"},
+    {"name": "zero/stereo", "args": ["-stereo", "+0+0", "/zeroleft.pam", "/zeroright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "65141e00"},
+    {"name": "zero/over", "args": ["/zeroleft.pam", "/zeroright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "00000000"},
+    {"name": "zero/off", "args": ["-alpha", "off", "-stereo", "+0+0", "/zeroleft.pam", "/zeroright.pam", "-depth", "8", "RGBA:/out.raw"], "exitCode": 0, "hex": "65141eff"}
+  ]
+}

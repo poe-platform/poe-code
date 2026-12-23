@@ -2,7 +2,7 @@ import type { RgbaImage } from "@poe-code/image-ast/portable";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 
 // Anaglyph stereo shifts the left image's red, keeping right green/blue in place.
-export function* stereoPixelSteps(left: Pick<RgbaImage, "width" | "height" | "hasAlpha">, right: Pick<RgbaImage, "width" | "height" | "hasAlpha">, offsetX: number, offsetY: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* stereoPixelSteps(left: Pick<RgbaImage, "width" | "height" | "hasAlpha">, offsetX: number, offsetY: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     for (let y = 0; y < left.height; y++) for (let x = 0; x < left.width;) {
         yield;
         const sourceX = Math.max(0, Math.min(left.width - 1, x - offsetX));
@@ -27,8 +27,8 @@ export function* stereoPixelSteps(left: Pick<RgbaImage, "width" | "height" | "ha
         for (let i = 0; i < samples.length; i += 4) {
             const source = outsideX ? 0 : i;
             samples[i] = inputs[0]![source]!;
-            samples[i + 3] = left.hasAlpha
-                ? (inputs[0]![source + 3]! + (right.hasAlpha ? samples[i + 3]! : 255)) / 2 : 255;
+            // Unlike -compose Stereo, -stereo clears an active alpha channel.
+            samples[i + 3] = left.hasAlpha ? 0 : 255;
         }
         const encoded = Uint16Array.from(samples, value => Math.round(Math.max(0, Math.min(65535, value * 257))));
         yield { kind: "write", highDepth: true, position, data: new Uint8Array(encoded.buffer) };

@@ -18465,7 +18465,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 analysis.errors += "magick: left and right image sizes differ\n";
                 stack = [left, ...stack.slice(2)];
             } else {
-                const result = yield* applyMagickRasterSteps(left, stereoPixelSteps(left, right, geometry.x, geometry.y), signal, left, [left, right]);
+                const result = yield* applyMagickRasterSteps(left, stereoPixelSteps(left, geometry.x, geometry.y), signal, left, [left, right]);
                 detachRgbaBuffer(left.data); detachRgbaBuffer(right.data);
                 stack = [result, ...stack.slice(2)];
             }
@@ -20782,7 +20782,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     await stack.remove([1]);
                     return stack;
                 }
-                const result = await transformStoredMagickRaster(left, backend, stereoPixelSteps(left, right, geometry.x, geometry.y), signal, left, [left, right]);
+                const result = await transformStoredMagickRaster(left, backend, stereoPixelSteps(left, geometry.x, geometry.y), signal, left, [left, right]);
                 await stack.remove([1]); await stack.set(0, result); return stack;
             });
             continue;

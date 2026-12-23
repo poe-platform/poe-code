@@ -14,8 +14,8 @@ import pdfReference from "./fixtures/odt-line-grid/reference.json" with {type: "
 const encode = (text: string) => new TextEncoder().encode(text);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
-function nodes(bytes: Uint8Array) {
-  return [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("word/document.xml"))))];
+function nodes(bytes: Uint8Array, part = "word/document.xml") {
+  return [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get(part))))];
 }
 async function convert(input: Uint8Array, from = "odt", to = "docx") {
   const fs = createMemoryFuseFileSystem(), original = input.slice();
@@ -48,9 +48,12 @@ for (const sample of reference.cases) it(`preserves the recorded WASM active pag
   assert.deepEqual([attr(size, "w"), attr(size, "h")], ["12240", "15840"]);
   const margins = sections[0]!.children.find(node => node.localName === "pgMar")!;
   for (const side of ["top", "bottom", "left", "right"]) assert.equal(attr(margins, side), "1440");
-  // Paragraph snapping has its own export scope. Qualify vertical geometry
-  // only for cases whose reference paragraphs use the default enabled grid.
-  if (["off", "mixed", "style-off", "override-off", "exact-off", "paginate-off", "paginate-mixed"].includes(sample.name)) return;
+  const paragraphs = document.filter(node => node.localName === "p");
+  assert.deepEqual(paragraphs.map(paragraph => {
+    const snap = paragraph.children.find(node => node.localName === "pPr")?.children.find(node => node.localName === "snapToGrid");
+    return !snap || !["false", "0", "off"].includes(attr(snap, "val") ?? "true");
+  }), sample.snapToGrid);
+  // Horizontal kerning has separate coverage; compare text, fonts and vertical flow.
   const expected = pdfReference.cases.find(entry => entry.name === sample.name)!;
   const pdf = await PdfDocument.load(await convert(docx, "docx", "pdf"));
   assert.equal(pdf.pageCount, expected.pages.length);
@@ -66,6 +69,47 @@ for (const sample of reference.cases) it(`preserves the recorded WASM active pag
       assert.equal(glyph.fontSize, span.size);
       assert.ok(Math.abs(actual.height - glyph.baselineY - span.origin[1]!) < 0.06, `baseline: ${actual.height - glyph.baselineY} != ${span.origin[1]}`);
     }
+  }
+});
+
+it("exports default, named and automatic paragraph snapping with explicit resets", async () => {
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+  for (const defaultSnap of [undefined, "false", "true"]) {
+    const input = createStoredZipArchive({
+      "styles.xml": encode(`<office:document-styles ${ns}><office:styles>
+        <style:default-style style:family="paragraph"><style:paragraph-properties ${defaultSnap ? `style:snap-to-layout-grid="${defaultSnap}"` : ""}/></style:default-style>
+        <style:style style:name="Parent" style:family="paragraph"/>
+        <style:style style:name="On" style:family="paragraph" style:parent-style-name="Parent"><style:paragraph-properties style:snap-to-layout-grid="true"/></style:style>
+        <style:style style:name="Off" style:family="paragraph" style:parent-style-name="On"><style:paragraph-properties style:snap-to-layout-grid="false"/></style:style>
+        </office:styles></office:document-styles>`),
+      "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles>
+        <style:style style:name="ResetOn" style:family="paragraph" style:parent-style-name="Off"><style:paragraph-properties style:snap-to-layout-grid="1"/></style:style>
+        <style:style style:name="ResetOff" style:family="paragraph" style:parent-style-name="On"><style:paragraph-properties style:snap-to-layout-grid="0"/></style:style>
+        <style:style style:name="Inherited" style:family="paragraph" style:parent-style-name="Off"/>
+        <style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-size="14pt"/></style:style>
+        </office:automatic-styles><office:body><office:text>${["", "Parent", "On", "Off", "ResetOn", "ResetOff", "Inherited", "ResetOn", "Parent"].map(style => `<text:p ${style ? `text:style-name="${style}"` : ""}><text:span text:style-name="Bold">Text</text:span></text:p>`).join("")}</office:text></office:body></office:document-content>`)
+    });
+    const docx = await convert(input), document = nodes(docx), expected = [defaultSnap !== "false", defaultSnap !== "false", true, false, true, false, false, true, defaultSnap !== "false"];
+    const paragraphs = document.filter(node => node.localName === "p");
+    assert.deepEqual(paragraphs.map(paragraph => {
+      const properties = paragraph.children.find(node => node.localName === "pPr")!;
+      const snap = properties.children.find(node => node.localName === "snapToGrid")!;
+      assert.ok(snap);
+      assert.ok(properties.children.indexOf(snap) < properties.children.findIndex(node => node.localName === "jc"));
+      return attr(snap, "val") !== "false";
+    }), expected);
+    assert.equal(document.filter(node => node.localName === "t").map(node => node.text).join(""), "Text".repeat(expected.length));
+    assert.equal(document.some(node => node.localName === "docGrid"), false);
+    for (const run of document.filter(node => node.localName === "r")) {
+      const properties = run.children.find(node => node.localName === "rPr")!;
+      assert.ok(properties.children.some(node => node.localName === "b"));
+      assert.equal(attr(properties.children.find(node => node.localName === "sz")!, "val"), "28");
+    }
+    const reread = nodes(await convert(docx, "docx", "odt"), "content.xml");
+    assert.deepEqual(reread.filter(node => node.localName === "p").map(paragraph => {
+      const style = reread.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"))!;
+      return attr(style.children.find(node => node.localName === "paragraph-properties")!, "snap-to-layout-grid") !== "false";
+    }), expected);
   }
 });
 
@@ -97,14 +141,14 @@ it("exports inherited active-master grid defaults and overrides after columns in
 });
 
 for (const failure of ["cancellation", "storage", "output limit"] as const)
-  it(`cleans up grid serialization and preserves existing DOCX on ${failure}`, async t => {
-    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-line-grid/lines24.odt", import.meta.url)));
+  it(`cleans up paragraph snapping and preserves existing DOCX on ${failure}`, async t => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-line-grid/off.odt", import.meta.url)));
     const previous = encode("existing DOCX"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
     const scratch = new Set<unknown>(), write = PagedStorage.prototype.write;
     let gridWritten = false;
     t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
       assert.ok(bytes.length <= 16384);
-      if (new TextDecoder().decode(bytes).includes('<w:docGrid w:type="lines"')) {
+      if (new TextDecoder().decode(bytes).includes('<w:snapToGrid w:val="false"')) {
         gridWritten = true;
         if (failure === "cancellation") controller.abort();
         if (failure === "storage") throw new Error("grid storage failed");

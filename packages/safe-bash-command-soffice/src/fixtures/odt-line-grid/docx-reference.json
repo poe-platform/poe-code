@@ -1,6 +1,6 @@
 {
   "oracle": "LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
-  "scope": "Recorded DOCX exports of the corrected reference ODT fixtures. Only active line grids are serialized; inactive grids remain omitted. Character-grid spacing and paragraph snapping are outside this regression.",
+  "scope": "Recorded DOCX exports of the corrected reference ODT fixtures, including resolved paragraph snapping. Only active line grids are serialized; inactive grids remain omitted. Character-grid spacing is outside this regression.",
   "cases": [
     {
       "name": "plain",
@@ -9,7 +9,8 @@
       "grid": {
         "type": "default",
         "linePitch": "100"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "lines18",
@@ -18,7 +19,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "360"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "lines24",
@@ -27,7 +29,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "lines36",
@@ -36,7 +39,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "720"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "disabled",
@@ -45,7 +49,8 @@
       "grid": {
         "type": "default",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "off",
@@ -54,7 +59,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "on",
@@ -63,7 +69,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "mixed",
@@ -72,7 +79,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, false, true]
     },
     {
       "name": "style-off",
@@ -81,7 +89,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "style-on",
@@ -90,7 +99,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "override-on",
@@ -99,7 +109,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "override-off",
@@ -108,7 +119,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "exact",
@@ -117,7 +129,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true]
     },
     {
       "name": "exact-off",
@@ -126,7 +139,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [false, false, false]
     },
     {
       "name": "paginate-plain",
@@ -135,7 +149,8 @@
       "grid": {
         "type": "default",
         "linePitch": "100"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-lines18",
@@ -144,7 +159,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "360"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-lines24",
@@ -153,7 +169,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-lines36",
@@ -162,7 +179,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "720"
-      }
+      },
+      "snapToGrid": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
     },
     {
       "name": "paginate-off",
@@ -171,7 +189,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
     },
     {
       "name": "paginate-mixed",
@@ -180,7 +199,8 @@
       "grid": {
         "type": "lines",
         "linePitch": "480"
-      }
+      },
+      "snapToGrid": [true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true]
     }
   ]
 }

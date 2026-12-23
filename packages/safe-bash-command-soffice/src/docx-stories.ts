@@ -1001,7 +1001,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (columns?.some(column => !Number.isFinite(column.left) || !Number.isFinite(column.width) || column.width <= 0))
     throw new Error("Invalid DOCX columns: no usable column width");
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
-  const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
+  const footerSpacing = stories.footerDescent === undefined;
   const footerMetrics = stories.footerDescent !== undefined
     || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
   const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated, stories.footerMinHeight !== undefined);

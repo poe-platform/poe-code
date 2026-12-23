@@ -1,0 +1,78 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2; LibreOffice WASM 24.8.8.0.0",
+  "storyBaselineGap": 12.65,
+  "cases": [
+    {
+      "file": "story-plain.odt",
+      "kind": "story",
+      "sha256": "2d77568bed9b2d85643de06902a47f27b58b4350a41b5c9d0341988ec0bad629",
+      "before": 0
+    },
+    {
+      "file": "story-zero.odt",
+      "kind": "story",
+      "sha256": "5739f2aa2a7ed89c34bccba17c8345e968e0926b01576e0bb6834e42febcc383",
+      "before": 0
+    },
+    {
+      "file": "story-before-12.odt",
+      "kind": "story",
+      "sha256": "742d717f46e13fb016bf5e3169bbe8c7e4fa5eccd0d3e47659adb9a7f7bf1a66",
+      "before": 12
+    },
+    {
+      "file": "story-before-24.odt",
+      "kind": "story",
+      "sha256": "11e9bb261b65ccd68dc42ed87deb2e45fca17cbcb5355a04318ffc20b8a96af7",
+      "before": 24
+    },
+    {
+      "file": "story-before-inherited.odt",
+      "kind": "story",
+      "sha256": "ff13fdc99ea9adc66a901851e2a5f664b2bb1a3cd00cc721344cd33fe24303ff",
+      "before": 24
+    },
+    {
+      "file": "story-before-reset.odt",
+      "kind": "story",
+      "sha256": "433380da0b989cd19ae75ff720a44ae63cbc50f38833746f72443d0828e4024b",
+      "before": 0
+    },
+    {
+      "file": "body-body-spacing-before-12.odt",
+      "kind": "body",
+      "sha256": "f7f0609d0862d5c6b595b86730228e6b60101adfc663c0dcd60051508ee7e4c0",
+      "before": 12
+    },
+    {
+      "file": "body-body-spacing-before-24.odt",
+      "kind": "body",
+      "sha256": "d635883c16adede6e9f2e7a8bd5ae9450c4a04c6c2d7b417a6ea199d2d97610a",
+      "before": 24
+    },
+    {
+      "file": "body-body-spacing-before-inherited.odt",
+      "kind": "body",
+      "sha256": "e5824cfcfe9a58f48bf50737108dc8b4a0962a9e7cf13bfeeb472cc8f05b79e6",
+      "before": 24
+    },
+    {
+      "file": "body-body-spacing-before-reset.odt",
+      "kind": "body",
+      "sha256": "4e26fe7449933106ccae2a1dc90b6677bff0af436fc4c59ac7fcae0b774a0716",
+      "before": 0
+    },
+    {
+      "file": "body-body-spacing-plain.odt",
+      "kind": "body",
+      "sha256": "3940b9931c5531042f14627ef7dcde6aa4f99af75f7f9d25baa7d2d60f819379",
+      "before": 0
+    },
+    {
+      "file": "body-body-spacing-zero.odt",
+      "kind": "body",
+      "sha256": "4479a4a735e8c5d38708d8acfdf97374795595f78507cde4af003b0c8f68cf63",
+      "before": 0
+    }
+  ]
+}

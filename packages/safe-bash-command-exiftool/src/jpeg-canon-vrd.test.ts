@@ -59,7 +59,10 @@ test("CanonVRD validates header, footer and length, and leaves DR4 separate", as
   for (const offset of [start, original.length - 64, original.length - 44]) {
     const input = original.slice();
     input[offset] = 255;
-    assert.deepEqual((await run(input)).result, { exitCode: 0, stdout: "", stderr: "" });
+    const { result } = await run(input);
+    assert.equal(result.stdout, "");
+    if (offset === original.length - 64) assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+    else { assert.equal(result.exitCode, 1); assert.match(result.stderr, /Invalid CanonVRD/); }
   }
   const dr4 = original.slice();
   new DataView(dr4.buffer).setUint32(start + 28, 0xffff00f7);

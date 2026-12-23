@@ -1,6 +1,7 @@
 import { openFuseFile, type FuseFileSystem, type ResolvedFusePath } from "@poe-code/safe-fs/core";
 import type { Resources } from "./resources.js";
-import { canonVrdSize, fotoStationSize } from "./jpeg-app.js";
+import { canonVrdSize } from "./canon-vrd.js";
+import { fotoStationSize } from "./jpeg-app.js";
 
 /** Read JPEG headers, terminal EOI and supported trailers without image pixels. */
 export async function readJpegMetadata(fs: FuseFileSystem, path: string, resolved: ResolvedFusePath, resources: Resources, canonVrd = false): Promise<Uint8Array> {

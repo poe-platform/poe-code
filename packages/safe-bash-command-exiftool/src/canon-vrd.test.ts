@@ -80,7 +80,7 @@ test("Canon VRD validates trailer and block bounds", () => {
 test("Canon VRD skips proprietary blocks and unrelated trailers", () => {
   const proprietary = Buffer.from(trailer);
   proprietary.writeUInt32BE(0xffff00f4, 28);
-  readCanonVrd(proprietary, 0, new Resources({ signal }), () => assert.fail("edit instructions stay opaque"));
+  readCanonVrd(proprietary, 0, new Resources({ signal }), (name) => assert.equal(name, "CanonVRD", "edit instructions stay opaque"));
   const unrelated = Buffer.from(trailer);
   unrelated[unrelated.length - 64] = 0;
   readCanonVrd(unrelated, 0, new Resources({ signal }), () => assert.fail("not a Canon VRD trailer"));

@@ -1121,6 +1121,15 @@ impl ZeroRegex {
         Self::from_branches([branches], false, false, false)
     }
 
+    pub(super) fn csvgrep(pattern: &str, budget: &ExecutionBudget) -> Result<Self, String> {
+        let branches =
+            parse_rx_branches(pattern, false, RxDialect::Csvgrep).map_err(|err| err.message)?;
+        let mut rx = Self::from_branches([branches], false, false, false);
+        rx.search = RxSearch::First;
+        rx.budget = Some(budget.clone());
+        Ok(rx)
+    }
+
     pub(super) fn yq(pattern: &str) -> Result<Self, String> {
         parse_rx_branches(pattern, false, RxDialect::Yq)
             .map(Self::from_re2_branches)
@@ -2221,6 +2230,7 @@ enum RxDialect<'a> {
     Csplit,
     SedExtended { ignore_case: bool },
     Awk,
+    Csvgrep,
     Mdq,
     Office { vertical_space: bool },
     Rg { flags: RxFlags, dot_nul: bool },
@@ -2487,6 +2497,7 @@ fn parse_rx_branches(
     dialect: RxDialect<'_>,
 ) -> Result<ParsedRegex, RxParseError> {
     let jq = matches!(dialect, RxDialect::Jq(_));
+    let csvgrep = matches!(dialect, RxDialect::Csvgrep);
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
     let re2 = matches!(dialect, RxDialect::Re2);
     let yq = matches!(dialect, RxDialect::Yq) || re2;
@@ -2519,7 +2530,7 @@ fn parse_rx_branches(
         },
         _ => RxFlags::default(),
     };
-    let assertions = jq || mdq || mode.pcre;
+    let assertions = jq || mdq || mode.pcre || csvgrep;
     let allow_newline = !rg || mode.multiline;
     if !allow_newline && pat.contains('\n') {
         return Err(if fixed {
@@ -2640,7 +2651,7 @@ fn parse_rx_branches(
                     parsed.close_group(vec![vec![last]], RxGroup::Plain)
                 }
             }
-            '^' if (mdq || rg || jq || yq) && mode.multiline => {
+            '^' if (mdq || rg || jq || yq || csvgrep) && mode.multiline => {
                 idx += 1;
                 RxAtom::LineBegin
             }
@@ -2652,7 +2663,7 @@ fn parse_rx_branches(
                 idx += 1;
                 RxAtom::End
             }
-            '$' if mdq || rg || jq || yq => {
+            '$' if mdq || rg || jq || yq || csvgrep => {
                 idx += 1;
                 RxAtom::NewlineEnd {
                     multiline: mode.multiline,
@@ -3237,8 +3248,8 @@ fn parse_rx_branches(
                         .into());
                     }
                     ['?', flag, ..]
-                        if (rg || jq || yq) && "ims-".contains(*flag)
-                            || jq && *flag == 'x'
+                        if (rg || jq || yq || csvgrep) && "ims-".contains(*flag)
+                            || (jq || csvgrep) && *flag == 'x'
                             || yq && *flag == 'U'
                             || mdq
                                 && (flag.is_ascii_alphabetic() || *flag == '-')
@@ -3263,7 +3274,7 @@ fn parse_rx_branches(
                                 'i' => mode.icase = enabled,
                                 'm' => mode.multiline = enabled,
                                 's' => mode.dotall = enabled,
-                                'x' if mdq || jq => mode.extended = enabled,
+                                'x' if mdq || jq || csvgrep => mode.extended = enabled,
                                 'U' if mdq || yq => mode.ungreedy = enabled,
                                 'u' if mdq && enabled => {}
                                 'u' if mdq => {
@@ -3395,11 +3406,16 @@ fn parse_rx_branches(
                     ['?', ..] if rg => return Err("unsupported ERE group syntax".into()),
                     ['?', ..] if jq => return Err("unsupported jq regular expression group".into()),
                     ['?', ..] if yq => return Err("unsupported yq regular expression group".into()),
+                    ['?', ..] if csvgrep => {
+                        return Err("unsupported csvgrep regular expression group".into());
+                    }
                     ['?', ..] if mdq => return Err(RxParseError::at(idx, "Unknown group flag")),
                     _ => RxGroup::Capture(None),
                 };
                 parsed.requires_vm |= matches!(kind, RxGroup::Assertion { .. });
-                let slot = if (mdq || strict_ere || grep) && matches!(kind, RxGroup::Capture(_)) {
+                let slot = if (mdq || strict_ere || grep || csvgrep)
+                    && matches!(kind, RxGroup::Capture(_))
+                {
                     group_count += 1;
                     Some(group_count - 1)
                 } else {
@@ -3444,11 +3460,16 @@ fn parse_rx_branches(
                 parsed.requires_vm |= out.is_empty();
                 alts.push(std::mem::replace(&mut out, outer));
                 let mut branches = std::mem::replace(&mut alts, outer_alts);
-                if mode.pcre
+                if (mode.pcre || csvgrep)
                     && matches!(kind, RxGroup::Assertion { behind: true, .. })
                     && rx_fixed_width(&branches).is_none()
                 {
-                    return Err("PCRE lookbehind requires a fixed-width pattern".into());
+                    return Err(if csvgrep {
+                        "look-behind requires fixed-width pattern"
+                    } else {
+                        "PCRE lookbehind requires a fixed-width pattern"
+                    }
+                    .into());
                 }
                 if matches!(kind, RxGroup::ConditionTest) {
                     let atom = parsed.close_group(branches, RxGroup::Plain);
@@ -3801,7 +3822,7 @@ fn parse_rx_branches(
     if rg && !groups.is_empty() {
         return Err("invalid ERE: unclosed '('".into());
     }
-    if strict_ere && !groups.is_empty() {
+    if (strict_ere || csvgrep) && !groups.is_empty() {
         return Err("unmatched '(' in regular expression".into());
     }
     while let Some((outer, outer_alts, kind, _, _)) = groups.pop() {

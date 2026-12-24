@@ -11957,13 +11957,10 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         data_headers.clone()
     };
 
-    let rx = regex_str.map(|mut pattern| {
-        let ignore_case = pattern.starts_with("(?i)");
-        if ignore_case {
-            pattern.drain(..4);
-        }
-        ZeroRegex::new(vec![pattern], ignore_case, false, false, false)
-    });
+    let rx = match regex_str.map(|p| ZeroRegex::csvgrep(&p, budget)).transpose() {
+        Ok(rx) => rx,
+        Err(error) => return err_out(&format!("csvgrep: {error}\n"), 1),
+    };
     let mut out = String::new();
     if add_bom {
         out.push('\u{feff}');
@@ -11972,6 +11969,9 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
     let data_start = if no_header_row { 0 } else { 1 };
     for (data_idx, row) in rows[data_start..].iter().enumerate() {
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("csvgrep: {error}\n"), 1);
+        }
         let cell_matches = |cell: &str| -> bool {
             if let Some(ref mset) = match_set {
                 mset.iter().any(|p| p == cell)
@@ -11993,6 +11993,9 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     .iter()
                     .all(|&c_idx| cell_matches(row.get(c_idx).map(|s| s.as_str()).unwrap_or("")))
         };
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("csvgrep: {error}\n"), 1);
+        }
         if matched ^ invert {
             if line_numbers {
                 let mut out_row = vec![(data_idx + 1).to_string()];

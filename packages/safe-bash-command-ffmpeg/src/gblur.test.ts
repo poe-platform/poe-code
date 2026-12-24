@@ -113,6 +113,15 @@ for (const [format, w, h, filter, hash] of [
   });
 }
 
+it("matches native Gaussian blur on the retained GBRAP alpha plane", async () => {
+  const input = Buffer.concat([Buffer.alloc(1024, 60), Buffer.alloc(1024, 90), Buffer.alloc(1024, 120), impulse]);
+  const result = await run("gblur=2:3:8", input, "gbrap");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.output.subarray(0, 3072), input.subarray(0, 3072));
+  assert.equal(createHash("sha256").update(result.output).digest("hex"),
+    "f390567424ed4db2a421c1a9ae2e7ffeb4d0f4a1dacebef8b0458d1c959eb9fc");
+});
+
 it("bounds blur scratch memory and checks cancellation inside recursive passes", async () => {
   const data = new Uint8Array(32 * 32 * 4).fill(80);
   const frame = { data, width: 32, height: 32, ptsSeconds: 0, durationSeconds: 0.25, keyframe: true };

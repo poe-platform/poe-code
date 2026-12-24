@@ -61,7 +61,7 @@ export async function gblur(
     }
     const native = frame.native?.rgba === frame.data && frame.native.width === frame.width &&
       frame.native.height === frame.height ? frame.native : undefined;
-    if (native && ![0, 4, 5, 8, 12, 13, 14, 29, 30, 49, 62, 68].includes(native.format)) {
+    if (native && ![0, 4, 5, 8, 12, 13, 14, 29, 30, 49, 62, 68, 111].includes(native.format)) {
       throw new Error("gblur: unsupported native pixel format");
     }
     const gray = native && [8, 29, 30].includes(native.format);
@@ -85,7 +85,7 @@ export async function gblur(
     const buffer = new Float32Array(frame.width * frame.height);
     let offset = 0;
     try {
-      for (let plane = 0; plane < (native ? gray ? 1 : 3 : 4); plane++) {
+      for (let plane = 0; plane < (gray ? 1 : !native || native.format === 111 ? 4 : 3); plane++) {
         const width = Math.ceil(frame.width / (native && plane > 0 ? hsub : 1));
         const height = Math.ceil(frame.height / (native && plane > 0 ? vsub : 1));
         const count = width * height;

@@ -295,6 +295,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
 function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   let bottomPadding = 1.4, topPadding = 1.4, leftPadding = 1.4, rightPadding = 1.4;
+  const borderColors = new Map<string, string>();
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
@@ -317,11 +318,15 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       if (property === "padding" || property === "padding-left") leftPadding = (property === "padding" ? left : top) ?? leftPadding;
       return;
     }
-    if ((property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {
-      let width: number | undefined, color: string | undefined, style: string | undefined;
+    if ((property === "border" || property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {
+      // Writer's shorthand starts at medium width with no style, and updates
+      // each side's retained color only when a color token is supplied.
+      let width: number | undefined = property === "border" ? 0.5 : undefined;
+      let color: string | undefined, style: string | undefined = property === "border" ? "none" : undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
         if (name === "solid" || name === "none" || property === "border-bottom" && (name === "dotted" || name === "dashed" || name === "double")) style = name;
+        else if (property === "border" && (name === "thin" || name === "medium" || name === "thick")) width = name === "thin" ? 0.05 : name === "medium" ? 0.5 : 0.75;
         else {
           const length = cssLength(value), parsedColor = cssColor(value);
           if (length !== undefined && length >= 0) width = length;
@@ -329,23 +334,28 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
           else return;
         }
       }
-      const side = property === "border-top" ? "top" : property === "border-right" ? "right" : "left";
-      if (style === "none" || width === 0) {
-        if (property === "border-bottom") delete result.bottomBorder;
-        else if (result.paragraphBox) {
-          delete result.paragraphBox.borders[side];
-          delete result.paragraphBox.padding[side];
-          if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
+      for (const side of ["top", "right", "bottom", "left"] as const) {
+        if (property !== "border" && property !== `border-${side}`) continue;
+        if (color !== undefined) borderColors.set(side, color);
+        if (style === "none" || width === 0) {
+          if (side === "bottom") delete result.bottomBorder;
+          else if (result.paragraphBox) {
+            delete result.paragraphBox.borders[side];
+            delete result.paragraphBox.padding[side];
+            if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
+          }
         }
-      }
-      else if ((style === "solid" || style === "dotted" || style === "dashed" || style === "double") && width !== undefined) {
-        // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
-        // paragraph flow, including the width available for wrapping.
-        if (property === "border-bottom") result.bottomBorder = {width, color: color ?? "000000", space: 1.4, ...(style !== "solid" ? {style} : {})};
-        else {
-          result.paragraphBox ??= {borders: {}, padding: {}};
-          result.paragraphBox.borders[side] = {width, color: color ?? "000000"};
-          result.paragraphBox.padding[side] = 1.4;
+        else if ((style === "solid" || style === "dotted" || style === "dashed" || style === "double") && width !== undefined) {
+          // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
+          // paragraph flow, including the width available for wrapping.
+          const resolvedColor = color ?? (property === "border" ? borderColors.get(side) : undefined) ?? "000000";
+          borderColors.set(side, resolvedColor);
+          if (side === "bottom") result.bottomBorder = {width, color: resolvedColor, space: 1.4, ...(style !== "solid" ? {style} : {})};
+          else {
+            result.paragraphBox ??= {borders: {}, padding: {}};
+            result.paragraphBox.borders[side] = {width, color: resolvedColor};
+            result.paragraphBox.padding[side] = 1.4;
+          }
         }
       }
       return;

@@ -404,6 +404,8 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "wdiff",
     "openssl",
     "gpg",
+    #[cfg(not(target_arch = "wasm32"))]
+    "git",
     "mdq",
     "rg",
     "find",

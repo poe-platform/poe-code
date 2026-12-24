@@ -38,6 +38,7 @@ impl Sha1 {
             }
         }
         while data.len() >= 64 {
+            if (data.len() / 64).is_multiple_of(1024) { crate::execution::reserve(0); }
             let mut block = [0u8; 64];
             block.copy_from_slice(&data[..64]);
             Self::compress(&mut self.state, &block);

@@ -7,6 +7,8 @@ mod creation_fs;
 pub mod document;
 pub mod fs;
 mod gh_config;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod git;
 mod gzip_input;
 mod office_collation;
 mod office_csv_encoding;

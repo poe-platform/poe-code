@@ -56,7 +56,7 @@ pub(super) fn limited(
     let mut remaining = limit.checked_sub(source.len()).ok_or(error)?;
     // Charge before allocating every field, including empty fields and rows.
     // This also reserves space for the typed cells used by the importer.
-    let mut push = |row: &mut Vec<String>, field: &mut String| {
+    let mut push = |row: &mut Vec<String>, field: &mut String| -> Result<(), &'static str> {
         remaining = remaining.checked_sub(256).ok_or(error)?;
         row.push(std::mem::take(field));
         Ok(())

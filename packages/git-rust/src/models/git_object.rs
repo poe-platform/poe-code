@@ -11,6 +11,7 @@ pub struct GitObject;
 impl GitObject {
     pub fn wrap(object_type: &str, object: &[u8]) -> Vec<u8> {
         let header = format!("{object_type} {}\0", object.len());
+        crate::execution::reserve(header.len().saturating_add(object.len()));
         let mut out = Vec::with_capacity(header.len() + object.len());
         out.extend_from_slice(header.as_bytes());
         out.extend_from_slice(object);

@@ -319,8 +319,10 @@ pub fn diff(
 }
 
 fn lcs_row(old: &[&str], new: &[&str]) -> Vec<usize> {
+    crate::execution::reserve((new.len() + 1).saturating_mul(std::mem::size_of::<usize>()));
     let mut row = vec![0usize; new.len() + 1];
     for a in old {
+        crate::execution::reserve(0);
         let mut diagonal = 0;
         for (j, b) in new.iter().enumerate() {
             let previous = row[j + 1];

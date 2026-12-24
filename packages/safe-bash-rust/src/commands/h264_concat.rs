@@ -43,7 +43,7 @@ impl<'a> Converter<'a> {
             let mut bytes = data;
             std::iter::from_fn(move || {
                 if bytes.is_empty() { return None; }
-                let result = (|| {
+                let result: Result<&[u8], &'static str> = (|| {
                     let (prefix, rest) = bytes.split_at_checked(length).ok_or("Truncated H.264 NAL length")?;
                     let size = prefix.iter().fold(0usize, |n, &b| n << 8 | usize::from(b));
                     let (nal, rest) = rest.split_at_checked(size).ok_or("Invalid H.264 NAL length")?;

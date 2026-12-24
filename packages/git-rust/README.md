@@ -4,6 +4,8 @@ Give a virtual workspace repository history that scripts can inspect and change.
 
 The portable WASM artifact imports `git_host.check_budget(): number`. Return `1` to continue or `0` to stop. It checks every function and loop, including request parsing, codecs, history traversal, aliases, and response encoding. Bulk byte copies run through checked loops. On refusal, discard the instance and its private memory without calling further exports; create a fresh instance for the next invocation. Unconfigured hosts can return `1`.
 
+`MemoryFs::with_filesystem` embeds the engine over a caller-owned `fs::FileSystem`; `execution::with_limits` supplies native cancellation and memory admission for that invocation. Safe Bash uses these interfaces to run local Git operations directly over its Fuse filesystem.
+
 Use it when an agent needs to understand an earlier change or save a new one in the filesystem its host provides. The command and transport support below defines which workflows are available; it is not a promise of every Git behavior.
 
 ```mermaid

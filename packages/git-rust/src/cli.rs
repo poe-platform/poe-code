@@ -122,6 +122,7 @@ pub fn execute_git_cli_with_input(
     let mut aliases = std::collections::HashSet::new();
     let stdin_text = String::from_utf8_lossy(stdin);
     loop {
+    crate::execution::reserve(0);
     #[cfg(test)]
     alias_tests::dispatch();
     let args: Vec<&str> = arguments.iter().map(String::as_str).collect();

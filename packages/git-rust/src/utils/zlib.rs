@@ -13,8 +13,18 @@ fn inflate_raw_bounded(
     let data = input
         .get(start_offset..)
         .ok_or_else(|| GitError::internal("Unexpected end of deflate stream"))?;
-    terminal_png_rust::inflate::inflate_raw_bounded(data, limit)
-        .map_err(|error| GitError::internal(&error))
+    // Bound expanded bytes before the decoder allocates them; polling also
+    // checks the native caller's cancellation/deadline between decoder chunks.
+    crate::execution::reserve(128 * 1024);
+    let limit = limit.min(crate::execution::remaining_memory() / 16);
+    let mut future = std::pin::pin!(terminal_png_rust::inflate::inflate_raw_bounded_async(data, limit));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let result = loop {
+        crate::execution::reserve(0);
+        if let std::task::Poll::Ready(result) = std::future::Future::poll(future.as_mut(), &mut context) { break result; }
+    }.map_err(|error| GitError::internal(&error))?;
+    crate::execution::reserve(result.0.len().saturating_mul(16));
+    Ok(result)
 }
 
 pub fn zlib_inflate_with_consumed(input: &[u8]) -> Result<(Vec<u8>, usize), GitError> {

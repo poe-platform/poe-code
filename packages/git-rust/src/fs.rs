@@ -71,6 +71,19 @@ impl FileStat {
     }
 }
 
+/// Filesystem supplied by an embedding runtime. Paths stay virtual; implementations
+/// own capability checks, cancellation and resource admission.
+pub trait FileSystem: std::fmt::Debug + Send + Sync {
+    fn stat(&self, path: &str, follow: bool) -> Result<FileStat, FsError>;
+    fn read_file(&self, path: &str) -> Result<Vec<u8>, FsError>;
+    fn write_file(&self, path: &str, bytes: &[u8], mode: u32) -> Result<(), FsError>;
+    fn mkdir(&self, path: &str) -> Result<(), FsError>;
+    fn remove(&self, path: &str, directory: bool) -> Result<(), FsError>;
+    fn readdir(&self, path: &str) -> Result<Vec<String>, FsError>;
+    fn symlink(&self, target: &str, path: &str) -> Result<(), FsError>;
+    fn readlink(&self, path: &str) -> Result<Vec<u8>, FsError>;
+}
+
 #[derive(Debug, Clone)]
 enum VfsEntry {
     File {
@@ -103,6 +116,7 @@ enum VfsEntry {
 
 #[derive(Debug, Clone)]
 pub(crate) struct VfsState {
+    backend: Option<Arc<dyn FileSystem>>,
     entries: BTreeMap<String, VfsEntry>,
     next_ino: u64,
     clock_tick: u32,
@@ -120,6 +134,7 @@ impl Default for VfsState {
         );
         Self {
             entries,
+            backend: None,
             next_ino: 2,
             clock_tick: 1_700_000_000,
         }
@@ -133,6 +148,10 @@ pub struct MemoryFs {
 }
 
 impl MemoryFs {
+    pub fn with_filesystem(backend: Arc<dyn FileSystem>) -> Self {
+        Self { state: Arc::new(RwLock::new(VfsState { backend: Some(backend), ..Default::default() })), pack_cache: Default::default() }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -234,12 +253,14 @@ impl MemoryFs {
     }
 
     pub fn stat(&self, filepath: &str) -> Result<FileStat, FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() { crate::execution::reserve(0); return backend.stat(filepath, true); }
         let state = self.state.read().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, true, 0)?;
         Self::stat_entry(&state, &resolved)
     }
 
     pub fn lstat(&self, filepath: &str) -> Result<FileStat, FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() { crate::execution::reserve(0); return backend.stat(filepath, false); }
         let state = self.state.read().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
         Self::stat_entry(&state, &resolved)
@@ -353,6 +374,10 @@ impl MemoryFs {
         contents: &[u8],
         mode: u32,
     ) -> Result<(), FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() {
+            crate::execution::reserve(0);
+            return backend.write_file(filepath, contents, mode);
+        }
         self.state.write().unwrap().write_file_with_mode(filepath, contents, mode)
     }
 
@@ -420,6 +445,10 @@ impl MemoryFs {
     }
 
     pub fn mkdir_single(&self, filepath: &str) -> Result<(), FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() {
+            crate::execution::reserve(0);
+            return backend.mkdir(filepath);
+        }
         self.state.write().unwrap().mkdir_single(filepath)
     }
 
@@ -428,6 +457,7 @@ impl MemoryFs {
     }
 
     pub fn rmdir(&self, filepath: &str) -> Result<(), FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() { crate::execution::reserve(0); return backend.remove(filepath, true); }
         let mut state = self.state.write().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
         match state.entries.get(&resolved) {
@@ -452,6 +482,13 @@ impl MemoryFs {
     }
 
     pub fn rm_recursive(&self, filepath: &str) -> Result<(), FsError> {
+        if self.state.read().unwrap().backend.is_some() {
+            if self.lstat(filepath)?.is_directory() {
+                for name in self.readdir(filepath)? { self.rm_recursive(&join(&[filepath, &name]))?; }
+                return self.rmdir(filepath);
+            }
+            return self.unlink(filepath);
+        }
         let mut state = self.state.write().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
         let prefix = format!("{resolved}/");
@@ -468,10 +505,15 @@ impl MemoryFs {
     }
 
     pub fn unlink(&self, filepath: &str) -> Result<(), FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() {
+            crate::execution::reserve(0);
+            return backend.remove(filepath, false);
+        }
         self.state.write().unwrap().unlink(filepath)
     }
 
     pub fn readdir(&self, filepath: &str) -> Result<Vec<String>, FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() { crate::execution::reserve(0); return backend.readdir(filepath); }
         let state = self.state.read().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, true, 0)?;
         match state.entries.get(&resolved) {
@@ -498,6 +540,7 @@ impl MemoryFs {
     }
 
     pub fn symlink(&self, target: &str, filepath: &str) -> Result<(), FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() { crate::execution::reserve(0); return backend.symlink(target, filepath); }
         let mut state = self.state.write().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
         let parent = dirname(&resolved);
@@ -530,6 +573,7 @@ impl MemoryFs {
     }
 
     pub fn readlink(&self, filepath: &str) -> Result<Vec<u8>, FsError> {
+        if let Some(backend) = self.state.read().unwrap().backend.clone() { crate::execution::reserve(0); return backend.readlink(filepath); }
         let state = self.state.read().unwrap();
         let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
         match state.entries.get(&resolved) {
@@ -541,6 +585,20 @@ impl MemoryFs {
 
 
     pub fn list_paths_under(&self, prefix: &str) -> Vec<String> {
+        if self.state.read().unwrap().backend.is_some() {
+            let mut paths = Vec::new();
+            let mut pending = vec![Self::clean_abs_path(prefix)];
+            while let Some(path) = pending.pop() {
+                let Ok(stat) = self.lstat(&path) else { continue };
+                if stat.is_directory() {
+                    for name in self.readdir(&path).unwrap_or_default().into_iter().rev() {
+                        pending.push(join(&[&path, &name]));
+                    }
+                }
+                paths.push(path);
+            }
+            return paths;
+        }
         let clean = Self::clean_abs_path(prefix);
         let slash = if clean == "/" {
             "/".to_string()
@@ -557,6 +615,19 @@ impl MemoryFs {
     }
 
     pub fn cp_recursive(&self, src: &str, dst: &str) -> Result<(), FsError> {
+        if self.state.read().unwrap().backend.is_some() {
+            let stat = self.lstat(src)?;
+            self.mkdir(&dirname(dst))?;
+            return match stat.kind {
+                NodeKind::Directory => {
+                    self.mkdir(dst)?;
+                    for name in self.readdir(src)? { self.cp_recursive(&join(&[src, &name]), &join(&[dst, &name]))?; }
+                    Ok(())
+                }
+                NodeKind::File => self.write_file_with_mode(dst, &self.read_file(src)?, stat.mode),
+                NodeKind::Symlink => self.writelink(dst, &self.readlink(src)?),
+            };
+        }
         let src_clean = Self::clean_abs_path(src);
         let dst_clean = Self::clean_abs_path(dst);
         let entries_snapshot: Vec<(String, VfsEntry)> = {
@@ -601,6 +672,10 @@ impl MemoryFs {
     }
 
     pub fn readdir_deep(&self, filepath: &str) -> Vec<String> {
+        if self.state.read().unwrap().backend.is_some() {
+            return self.list_paths_under(filepath).into_iter()
+                .filter(|path| self.lstat(path).is_ok_and(|stat| !stat.is_directory())).collect();
+        }
         let state = self.state.read().unwrap();
         let Ok(resolved) = Self::resolve_path_internal(&state, filepath, true, 0) else {
             return Vec::new();
@@ -711,6 +786,7 @@ pub fn assert_no_symlink_in_leading_path(
 
 impl VfsState {
     pub(crate) fn read_file(&self, filepath: &str) -> Result<Vec<u8>, FsError> {
+        if let Some(backend) = &self.backend { crate::execution::reserve(0); return backend.read_file(filepath); }
         let resolved = MemoryFs::resolve_path_internal(self, filepath, true, 0)?;
         match self.entries.get(&resolved) {
             Some(VfsEntry::File { data, .. }) => Ok(data.clone()),
@@ -728,6 +804,7 @@ impl VfsState {
         contents: &[u8],
         mode: u32,
     ) -> Result<(), FsError> {
+        if let Some(backend) = &self.backend { crate::execution::reserve(0); return backend.write_file(filepath, contents, mode); }
         let resolved = MemoryFs::resolve_path_internal(self, filepath, true, 0)?;
         let parent = dirname(&resolved);
         match self.entries.get(&parent) {
@@ -767,6 +844,7 @@ impl VfsState {
     }
 
     pub(crate) fn mkdir_single(&mut self, filepath: &str) -> Result<(), FsError> {
+        if let Some(backend) = &self.backend { crate::execution::reserve(0); return backend.mkdir(filepath); }
         let resolved = MemoryFs::resolve_path_internal(self, filepath, false, 0)?;
         if self.entries.contains_key(&resolved) {
             return Err(FsError::eexist(&resolved));
@@ -790,6 +868,7 @@ impl VfsState {
     }
 
     pub(crate) fn unlink(&mut self, filepath: &str) -> Result<(), FsError> {
+        if let Some(backend) = &self.backend { crate::execution::reserve(0); return backend.remove(filepath, false); }
         let resolved = MemoryFs::resolve_path_internal(self, filepath, false, 0)?;
         match self.entries.get(&resolved) {
             Some(VfsEntry::Dir { .. }) => Err(FsError::eisdir(&resolved)),

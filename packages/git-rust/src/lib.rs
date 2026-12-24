@@ -4,6 +4,7 @@ pub mod commands;
 pub mod cli;
 #[doc(hidden)]
 pub mod environment;
+pub mod execution;
 pub mod crypto;
 #[cfg(not(target_arch = "wasm32"))]
 mod openpgp;

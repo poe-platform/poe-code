@@ -767,8 +767,10 @@ fn emit_hunk(
 fn lcs_indices(a: &[&[u8]], b: &[&[u8]]) -> Vec<(usize, usize)> {
     let n = a.len();
     let m = b.len();
+    crate::execution::reserve((m + 1).saturating_mul(4).saturating_add(std::mem::size_of::<Vec<u32>>()).saturating_mul(n + 1));
     let mut dp = vec![vec![0u32; m + 1]; n + 1];
     for i in (0..n).rev() {
+        crate::execution::reserve(0);
         for j in (0..m).rev() {
             if a[i] == b[j] {
                 dp[i][j] = dp[i + 1][j + 1] + 1;

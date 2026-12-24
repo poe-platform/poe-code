@@ -1046,7 +1046,7 @@ impl PageOutput {
     ) -> Result<Vec<u8>, &'static str> {
         const INVALID: &str = "could not copy selected PDF pages";
         let mut output = Self::new(limit);
-        let open = |handle: &str| {
+        let open = |handle: &str| -> Result<PageSource<'_>, &'static str> {
             let (bytes, password) = inputs.get(handle).ok_or(INVALID)?;
             let mut source = PageSource::open(bytes, password, false, memory.clone(), &Default::default(), None)?;
             source.require_page_assembly()?;

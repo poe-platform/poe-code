@@ -6868,6 +6868,14 @@ impl<'a> EvalState<'a> {
             }
         }
 
+        #[cfg(not(target_arch = "wasm32"))]
+        if effective_cmd == "git" {
+            if let Some(source) = self.fd_table.get(&0).and_then(|fd| fd.file_input(self.budget)) {
+                source.materialize(stdin).map_err(EvalError::Budget)?;
+            }
+            return Ok(crate::commands::git::run(args, stdin, self.cwd, self.env, self.fs.clone(), self.budget));
+        }
+
         let fs_ref = &self.fs;
         let budget_ref = self.budget;
         let custom_ref = self.custom_commands;

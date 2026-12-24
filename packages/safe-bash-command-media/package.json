@@ -48,7 +48,8 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.44",
-    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.38"
+    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.38",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
   },
   "overrides": {
     "@poe-code/remote-execution": {

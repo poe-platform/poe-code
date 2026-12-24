@@ -1,0 +1,234 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "OpenInFullScreenMode-true",
+      "options": {
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "fb95a16fe33089f1fe1d4ee21b31dc23498bf8e89c237c086e70927df1e25823",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/FullScreen",
+      "returnMode": "/UseNone"
+    },
+    {
+      "variant": "OpenInFullScreenMode-false",
+      "options": {
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "d34d1965cb7d00b2a2f7b83898fe7395702ac886e28b62ff5fbfb7d45771bf2c",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "returnMode": null
+    },
+    {
+      "variant": "view1-fulltrue",
+      "options": {
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "bf9e75e183663eb48920b09a61fa57c6db5c9c19aa78be5f4df1c502d1f8ab6e",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/FullScreen",
+      "returnMode": "/UseOutlines"
+    },
+    {
+      "variant": "view1-fullfalse",
+      "options": {
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "508e9aed212ce3eb91140900b5ccea4dbc006e3e5962d1b441429766bb8da4a0",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "returnMode": null
+    },
+    {
+      "variant": "view2-fulltrue",
+      "options": {
+        "InitialView": {
+          "type": "long",
+          "value": "2"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "b073424a8bb7f052588d8c77a1f0f054020172b62f44ca865ef46807d4f293a0",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/FullScreen",
+      "returnMode": "/UseThumbs"
+    },
+    {
+      "variant": "view2-fullfalse",
+      "options": {
+        "InitialView": {
+          "type": "long",
+          "value": "2"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "10595a4a1a5284943cdaa9631327b6b4b2334f17e476f946d710f29c35fea5ef",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseThumbs",
+      "returnMode": null
+    },
+    {
+      "variant": "combined-true",
+      "options": {
+        "HideViewerMenubar": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "HideViewerWindowControls": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "CenterWindow": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "5a28338030081db35b4cd85b6c89f57fc7e2575184493282b14f2bddea5ee9e3",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/FullScreen",
+      "returnMode": "/UseOutlines"
+    },
+    {
+      "variant": "combined-false",
+      "options": {
+        "HideViewerMenubar": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "HideViewerWindowControls": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "CenterWindow": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "2e4914709c35efbe3cc5024dc874c176017ff34e78fed245a6870e0c1a96dcea",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "returnMode": null
+    }
+  ]
+}

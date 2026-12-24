@@ -803,6 +803,7 @@ export class RetainedPdf {
   let selectedPages: number[] | undefined;
   let watermark: PdfWatermark | undefined;
   let pageMode: string | undefined;
+  let fullScreen = false;
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
   let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown, hideViewerWindowControls: unknown, resizeWindowToInitialPage: unknown, centerWindow: unknown;
@@ -823,6 +824,8 @@ export class RetainedPdf {
       hideViewerWindowControls = unwrap("HideViewerWindowControls");
       resizeWindowToInitialPage = unwrap("ResizeWindowToInitialPage");
       centerWindow = unwrap("CenterWindow");
+      const openInFullScreenMode = unwrap("OpenInFullScreenMode");
+      fullScreen = openInFullScreenMode === true || openInFullScreenMode === "true";
       initialPage = unwrap("InitialPage");
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
@@ -1189,6 +1192,7 @@ export class RetainedPdf {
   }
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     const preferences = cosDict({
+      ...(fullScreen ? {NonFullScreenPageMode: cosName(pageMode ?? "UseNone")} : {}),
       ...((typeof title === "string" ? title.length : title?.size) && displayDocumentTitle !== false && displayDocumentTitle !== "false"
         ? {DisplayDocTitle: {kind: "boolean", value: true}} : {}),
       ...(hideViewerToolbar === true || hideViewerToolbar === "true" ? {HideToolbar: {kind: "boolean", value: true}} : {}),
@@ -1197,7 +1201,7 @@ export class RetainedPdf {
       ...(resizeWindowToInitialPage === true || resizeWindowToInitialPage === "true" ? {FitWindow: {kind: "boolean", value: true}} : {}),
       ...(centerWindow === true || centerWindow === "true" ? {CenterWindow: {kind: "boolean", value: true}} : {})
     });
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(fullScreen || pageMode ? {PageMode: cosName(fullScreen ? "FullScreen" : pageMode!)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(preferences.entries.length ? {ViewerPreferences: preferences} : {}),
       ...(namedDestinationRoot ? {Dests: cosRef(namedDestinationRoot)} : {}),
       ...(sourceOdt ? {Names: cosDict({EmbeddedFiles: cosDict({Names: cosArray([cosString("Original.odt"),

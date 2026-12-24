@@ -50,6 +50,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
   let pdfDoc = PdfDocument.load(bytes), changed = false;
   const title = pdfDoc.getMetadata().title;
   let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown, hideViewerWindowControls: unknown, resizeWindowToInitialPage: unknown, centerWindow: unknown;
+  let fullScreen = false;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
@@ -141,6 +142,8 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     hideViewerWindowControls = unwrap("HideViewerWindowControls");
     resizeWindowToInitialPage = unwrap("ResizeWindowToInitialPage");
     centerWindow = unwrap("CenterWindow");
+    const openInFullScreenMode = unwrap("OpenInFullScreenMode");
+    fullScreen = openInFullScreenMode === true || openInFullScreenMode === "true";
     initialPage = unwrap("InitialPage");
     magnification = unwrap("Magnification");
     zoom = unwrap("Zoom");
@@ -191,6 +194,23 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
       changed = true;
     } else if (dictGet(preferences, key)) {
       dictDelete(preferences, key);
+      changed = true;
+    }
+  }
+  if (fullScreen) {
+    const pageMode = dictGet(catalog, "PageMode");
+    dictSet(preferences, "NonFullScreenPageMode", pageMode?.kind === "name" && (pageMode.decoded === "UseOutlines" || pageMode.decoded === "UseThumbs") ? pageMode : cosName("UseNone"));
+    dictSet(catalog, "ViewerPreferences", preferences);
+    dictSet(catalog, "PageMode", cosName("FullScreen"));
+    changed = true;
+  } else {
+    if (dictGet(preferences, "NonFullScreenPageMode")) {
+      dictDelete(preferences, "NonFullScreenPageMode");
+      changed = true;
+    }
+    const pageMode = dictGet(catalog, "PageMode");
+    if (pageMode?.kind === "name" && pageMode.decoded === "FullScreen") {
+      dictDelete(catalog, "PageMode");
       changed = true;
     }
   }

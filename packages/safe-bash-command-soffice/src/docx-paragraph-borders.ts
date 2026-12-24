@@ -1,6 +1,6 @@
 import { docxTableBorder } from "./docx-table-borders.js";
 
-export interface DocxParagraphBorder { width: number; color: string; space: number; style?: "dotted" | "dashed" }
+export interface DocxParagraphBorder { width: number; color: string; space: number; style?: "dotted" | "dashed" | "double" }
 
 export function docxParagraphBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined): DocxParagraphBorder | undefined {
   if (style !== "single" && style !== "none" && style !== "nil") throw new Error("Unsupported DOCX paragraph border style");
@@ -14,7 +14,9 @@ export function docxParagraphBorder(style: string | undefined, size: string | un
 /** Keep whole-twip PDF layout separate from mapped paint precision. */
 export function docxParagraphBorderPaint(border: DocxParagraphBorder | undefined) {
   if (!border) return undefined;
-  const twips = Math.floor(border.width * 20);
+  // HTML double borders split into two strokes and an equal gap, each rounded
+  // to whole twips. Reserve all three parts in paragraph flow.
+  const twips = border.style === "double" ? Math.round(border.width * 20 / 3) : Math.floor(border.width * 20);
   const mapped = twips * 0.05, integer = Math.trunc(mapped);
-  return {...border, width: twips / 20, strokeWidth: integer + Math.trunc((mapped - integer) * 100000) / 100000};
+  return {...border, width: twips * (border.style === "double" ? 3 : 1) / 20, strokeWidth: integer + Math.trunc((mapped - integer) * 100000) / 100000};
 }

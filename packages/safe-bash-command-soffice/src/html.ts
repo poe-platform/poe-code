@@ -305,7 +305,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       let width: number | undefined, color: string | undefined, style: string | undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
-        if (name === "solid" || name === "none" || property === "border-bottom" && (name === "dotted" || name === "dashed")) style = name;
+        if (name === "solid" || name === "none" || property === "border-bottom" && (name === "dotted" || name === "dashed" || name === "double")) style = name;
         else {
           const length = cssLength(value), parsedColor = cssColor(value);
           if (length !== undefined && length >= 0) width = length;
@@ -322,7 +322,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
           if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
         }
       }
-      else if ((style === "solid" || style === "dotted" || style === "dashed") && width !== undefined) {
+      else if ((style === "solid" || style === "dotted" || style === "dashed" || style === "double") && width !== undefined) {
         // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
         // paragraph flow, including the width available for wrapping.
         if (property === "border-bottom") result.bottomBorder = {width, color: color ?? "000000", space: 1.4, ...(style !== "solid" ? {style} : {})};

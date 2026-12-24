@@ -4825,6 +4825,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               ]}
             ]});
             page.setContentAst(content);
+          } else if (border.style === "double") {
+            for (const offset of [-border.width / 3, border.width / 3])
+              page.drawLine({x1: borderRight, x2: borderLeft, y1: borderY + offset, y2: borderY + offset, strokeWidth: border.strokeWidth, stroke});
           } else page.drawLine({x1: borderLeft, x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth, stroke});
         }
         previousLeading = grid || spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;

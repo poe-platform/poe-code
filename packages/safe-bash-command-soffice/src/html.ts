@@ -271,14 +271,14 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       if (unit === "px" && (size < 1 || size >= 0x7fffffff / 2)) return;
       result.size = unit === "px" ? Math.trunc(size) * 0.75 : size;
     } else if (property === "line-height") {
-      // Writer's normal creates no spacing item, leaving the inherited value intact.
+      // Writer's normal and zero heights create no spacing item, preserving prior spacing.
       if (value?.type === "Number" || value?.type === "Percentage") {
         const number = Number(value.value), line = Math.round(number * (value.type === "Number" ? 240 : 2.4));
-        if (number < 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
+        if (number <= 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
         result.lineSpacing = {line, rule: "auto"};
       } else {
         const length = value?.type === "Dimension" ? cssLength(value) : undefined;
-        if (length === undefined || length < 0) return;
+        if (length === undefined || length <= 0) return;
         // Writer imports absolute CSS lengths as minimum, not exact, heights.
         const line = Math.round(length * 20);
         if (!Number.isSafeInteger(line) || line > 2147483647) return;

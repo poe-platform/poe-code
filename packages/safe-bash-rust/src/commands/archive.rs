@@ -10325,12 +10325,14 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 }
 
 fn openssl_digest(name: &str) -> Digest {
-    let name = match name {
-        "blake2b512" => "blake2b",
-        "md5" | "sha1" | "sha224" | "sha384" | "sha512" | "ripemd160" => name,
-        _ => "sha256",
+    let (name, bits) = match name {
+        "sha3-256" => ("sha3", 256),
+        "sha3-512" => ("sha3", 512),
+        "blake2b512" => ("blake2b", 512),
+        "md5" | "sha1" | "sha224" | "sha384" | "sha512" | "ripemd160" => (name, 512),
+        _ => ("sha256", 512),
     };
-    Digest::checksum(name, 512).unwrap()
+    Digest::checksum(name, bits).unwrap()
 }
 
 fn openssl_hash(name: &str, data: &[u8]) -> Vec<u8> {
@@ -10569,7 +10571,7 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-md5" | "-sha1" | "-sha224" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" | "-blake2b512" => {
+                    "-md5" | "-sha1" | "-sha224" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" | "-blake2b512" | "-sha3-256" | "-sha3-512" => {
                         hash_name = a[1..].to_string()
                     }
                     "-binary" => binary = true,
@@ -10678,7 +10680,7 @@ fn cmd_openssl(
                     "BLAKE2B-512".to_string()
                 } else if hash_name == "ripemd160" {
                     "RIPEMD-160".to_string()
-                } else if hash_name.starts_with("sha") && hash_name != "sha1" {
+                } else if hash_name.starts_with("sha") && hash_name != "sha1" && !hash_name.starts_with("sha3-") {
                     format!("SHA2-{}", &hash_name[3..])
                 } else {
                     hash_name.to_uppercase()

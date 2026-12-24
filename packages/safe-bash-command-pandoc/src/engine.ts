@@ -140,7 +140,7 @@ class Session extends ExecutionContext {
 
       if (options.tocDepth !== undefined && (!Number.isInteger(options.tocDepth) || options.tocDepth < 1 || options.tocDepth > 6)) this.fail("E_OPTION", "tocDepth must be 1 through 6");
       if (options.css !== undefined && (!Array.isArray(options.css) || options.css.some(path => typeof path !== "string" || !path))) this.fail("E_OPTION", "css must be a list of stylesheet paths");
-      if (options.highlightStyle !== undefined && !highlightStyles.has(options.highlightStyle)) this.fail("E_OPTION", "Unknown highlight style");
+      if (options.highlightStyle !== undefined && options.highlightStyle !== "none" && !highlightStyles.has(options.highlightStyle)) this.fail("E_OPTION", "Unknown highlight style");
       this.tocDepth = options.tocDepth;
       this.css = options.css;
       this.highlightStyle = options.highlightStyle;

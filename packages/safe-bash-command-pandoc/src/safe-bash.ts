@@ -54,7 +54,11 @@ export function createStandalonePandocCommand(capabilities: Omit<ConversionConte
             readFile: (path, signal, maxBytes) => readFuseFile(context.fs!, resolvePath(context.cwd ?? "/", path), {signal, ...(maxBytes === undefined || maxBytes === Infinity ? {} : {maxBytes})}),
             writeFile: (path, bytes, signal) => writeFuseFile(context.fs!, resolvePath(context.cwd ?? "/", path), bytes, {signal})
           } : context;
-          const {options, operands, destination, limits} = await resolveConversionArgs(context.args, files, context.signal, configured);
+          const {options, operands, destination, limits, warnings} = await resolveConversionArgs(context.args, files, context.signal, configured);
+          for (const warning of warnings) {
+            await context.stderr.write(encoder.encode(`[WARNING] ${warning}\n`));
+            context.signal.throwIfAborted();
+          }
           const inputs = (operands ?? [{chunks: context.stdin}]).map(input => ({...input, ...(input.base === undefined && context.cwd !== undefined ? {base: context.cwd} : {})}));
           const resourceFiles: ResourceFileSystem | undefined = context.fs === undefined ? undefined : {
             lstat: path => statFusePath(context.fs!, path, {signal: context.signal, followFinal: false}),

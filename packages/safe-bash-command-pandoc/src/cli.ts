@@ -21,8 +21,9 @@ export interface CommandInputs {
 }
 
 /** Parsing creates lazy inputs. Only the validated converter may acquire them. */
-export function parseConversionArgs(args: readonly string[], files: CommandInputs, signal: AbortSignal, defaultInputs: readonly string[] = []): {options: ConversionOptions; operands: readonly InputSource[] | undefined; destination?: string} {
+export function parseConversionArgs(args: readonly string[], files: CommandInputs, signal: AbortSignal, defaultInputs: readonly string[] = []): {options: ConversionOptions; operands: readonly InputSource[] | undefined; destination?: string; warnings: readonly string[]} {
   const options: {-readonly [K in keyof ConversionOptions]?: ConversionOptions[K]} = {};
+  const warnings: string[] = [];
   const pdfFonts: InputSource[] = [];
   const metadataJson: MetadataObject[] = [];
   const metadataFiles: InputSource[] = [];
@@ -64,14 +65,19 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
       if (options[key] !== undefined) fail(`Repeated option: ${arg}`);
       options[key] = true; continue;
     }
+    if (arg === "--no-highlight") {
+      options.highlightStyle = "none";
+      warnings.push("Deprecated: --no-highlight. Use --syntax-highlighting=none instead.");
+      continue;
+    }
     const equals = arg.indexOf("=");
     const name = equals < 0 ? arg : arg.slice(0, equals);
-    if (["--toc-depth", "--css", "-c", "--highlight-style", "--reference-doc"].includes(name)) {
+    if (["--toc-depth", "--css", "-c", "--highlight-style", "--syntax-highlighting", "--reference-doc"].includes(name)) {
       const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
       if (!value || value.startsWith("-")) fail(`Missing value: ${name}`);
       if (name === "--toc-depth") options.tocDepth = Number(value);
       else if (name === "--css" || name === "-c") options.css = [...options.css ?? [], value!];
-      else if (name === "--highlight-style") options.highlightStyle = value!;
+      else if (name === "--highlight-style" || name === "--syntax-highlighting") options.highlightStyle = value!;
       else options.referenceDoc = source(value!);
       continue;
     }
@@ -281,5 +287,5 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
   if (metadataJson.some(m => "bibliography" in m) && !(options.filters ?? []).some(f => f.kind === "citeproc")) {
     options.filters = [...(options.filters ?? []), { kind: "citeproc" }];
   }
-  return {options: {lossy: true, ...options, from: options.from!, to: options.to!, ...(yes ? {yes: true} : {}), ...(pdfFonts.length ? {pdfFonts} : {}), ...(metadataJson.length ? {metadataJson} : {}), ...(metadataFiles.length ? {metadataFiles} : {})}, operands: operands.length ? operands : undefined, ...(destination === undefined ? {} : {destination})};
+  return {warnings, options: {lossy: true, ...options, from: options.from!, to: options.to!, ...(yes ? {yes: true} : {}), ...(pdfFonts.length ? {pdfFonts} : {}), ...(metadataJson.length ? {metadataJson} : {}), ...(metadataFiles.length ? {metadataFiles} : {})}, operands: operands.length ? operands : undefined, ...(destination === undefined ? {} : {destination})};
 }

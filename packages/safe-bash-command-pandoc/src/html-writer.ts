@@ -35,8 +35,8 @@ class HtmlWriter {
     this.context.charge("references", 1);
     this.chunks.push(text); this.length += text.length;
   }
-  escape(text: string, attribute = false): void {
-    if (!this.context.ascii && text.length < 256 && !/[\0&<>\r"]/.test(text)) {
+  escape(text: string, attribute = false, code = false): void {
+    if (!code && !this.context.ascii && text.length < 256 && !/[\0&<>\r"]/.test(text)) {
       if (text) this.add(text);
       return;
     }
@@ -49,7 +49,8 @@ class HtmlWriter {
       else if (ch === "<") rep = "&lt;";
       else if (ch === ">") rep = "&gt;";
       else if (ch === "\r") rep = "&#13;";
-      else if (attribute && ch === '"') rep = "&quot;";
+      else if ((attribute || code) && ch === '"') rep = "&quot;";
+      else if (code && ch === "'") rep = "&#39;";
       chunk += rep;
       if(chunk.length >= 256) {this.add(chunk); chunk = "";}
     }
@@ -109,7 +110,7 @@ class HtmlWriter {
       if(value.length === 3 && typeof value[0] === "string" && Array.isArray(value[1]) && Array.isArray(value[2]) && value[0]) this.reserved.add(value[0]);
       for(const child of value) this.reserve(child);
     } else {
-      if ("t" in value && value.t === "CodeBlock") this.highlighted ||= !!codeLanguage((value as Extract<Block, {t: "CodeBlock"}>).c[0][1]);
+      if (this.context.highlightStyle !== "none" && "t" in value && value.t === "CodeBlock") this.highlighted ||= !!codeLanguage((value as Extract<Block, {t: "CodeBlock"}>).c[0][1]);
       for(const child of Object.values(value)) this.reserve(child);
     }
   }
@@ -269,8 +270,8 @@ class HtmlWriter {
           break;
         }
         case "CodeBlock": {
-          const [attr, source] = node.c, language = codeLanguage(attr[1]);
-          if (!language) {this.add("<pre"); this.attrs(attr, attr[0], false, true); this.add("><code>"); this.escape(source); this.add("</code></pre>\n"); break;}
+          const [attr, source] = node.c, language = this.context.highlightStyle === "none" ? undefined : codeLanguage(attr[1]);
+          if (!language) {this.add("<pre"); this.attrs(attr, attr[0], false, true); this.add("><code>"); this.escape(source, false, true); this.add("</code></pre>\n"); break;}
           const id = attr[0] || this.unique(`cb${++this.codeCount}`);
           this.add('<div class="sourceCode"'); this.attribute("id", id); this.add("><pre");
           const classes = ["sourceCode", ...attr[1].map(name => name === "numberLines" ? "numberSource" : codeLanguage([name]) === language ? language : name)];

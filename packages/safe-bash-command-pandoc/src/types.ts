@@ -153,6 +153,7 @@ export interface WriteOptions {
   readonly toc?: boolean;
   readonly tocDepth?: number;
   readonly css?: readonly string[];
+  /** Built-in highlighting theme, or "none" to keep code unhighlighted. */
   readonly highlightStyle?: string;
   readonly referenceDoc?: InputSource;
   readonly stripComments?: boolean;

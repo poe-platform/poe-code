@@ -116,12 +116,12 @@ class HtmlTape {
       if (output) yield output;
     })());
   }
-  private async escape(value: string | TextRange, attribute = false): Promise<void> {
+  private async escape(value: string | TextRange, attribute = false, code = false): Promise<void> {
     const range = typeof value === "string" ? await this.text.from([value]) : value;
     const escape = (char: string) => {
       if (char === "\0") throw new PandocError("E_CAPABILITY", "convert", "NUL cannot be represented in HTML", "html5");
       if (this.options.ascii && char.codePointAt(0)! > 127) return `&#${char.codePointAt(0)};`;
-      return char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : char === "\r" ? "&#13;" : attribute && char === '"' ? "&quot;" : char;
+      return char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : char === "\r" ? "&#13;" : (attribute || code) && char === '"' ? "&quot;" : code && char === "'" ? "&#39;" : char;
     };
     if (Number.isFinite(this.context.limits.references) || Number.isFinite(this.context.limits.retainedBytes)) {
       let fragment = "";
@@ -144,6 +144,7 @@ class HtmlTape {
     return false;
   }
   private async language(attrs: number): Promise<string | undefined> {
+    if (this.options.highlightStyle === "none") return undefined;
     for await (const child of this.tree.children(await this.at(attrs, 1))) {
       const name = await this.tree.smallText(child, 64), language = name === undefined ? undefined : codeLanguage([name]);
       if (language) return language;
@@ -496,7 +497,7 @@ class HtmlTape {
         }
       } else if (tag === "CodeBlock") {
         const attrs = await this.at(content!, 0), language = await this.language(attrs), code = await this.at(content!, 1);
-        if (!language) {await this.add("<pre"); await this.attrs(attrs, undefined, undefined, false, true); await this.add("><code>"); await this.escape(await this.scalar(code)); await this.add("</code></pre>\n"); continue;}
+        if (!language) {await this.add("<pre"); await this.attrs(attrs, undefined, undefined, false, true); await this.add("><code>"); await this.escape(await this.scalar(code), false, true); await this.add("</code></pre>\n"); continue;}
         let id = await this.scalar(await this.at(attrs, 0));
         if (!id.units) id = await this.unique(await this.text.from([`cb${++this.codeCount}`]));
         await this.add('<div class="sourceCode"'); await this.attribute("id", id); await this.add("><pre");

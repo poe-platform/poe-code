@@ -20,15 +20,9 @@ test("synchronous OpenSSL Base64 preserves padding and 64-column wrapping", () =
   }
 });
 
-test("synchronous SSH fingerprints preserve unpadded Base64 hashes", () => {
-  const blob = Buffer.concat([
-    Buffer.from("0000000b7373682d6564323535313900000020", "hex"),
-    Buffer.from(Array.from({length: 32}, (_, i) => i))
-  ]);
-  const publicKey = Buffer.from(`ssh-ed25519 ${blob.toString("base64")} fixture\n`);
-  const fingerprint = createHash("sha256").update(blob).digest("base64").replace(/=+$/, "");
-  assert.equal(evalSyncSshKeygen(undefined, ["-l", "-f", "/key"], () => publicKey),
-    `256 SHA256:${fingerprint} fixture (ED25519)\n`);
+test("synchronous SSH fingerprints defer to the published command before reading keys", () => {
+  assert.equal(evalSyncSshKeygen(undefined, ["-l", "-f", "/key"],
+    () => { assert.fail("fingerprinting must use the published command"); }), undefined);
 });
 
 for (const algorithm of ["sha1", "sha256", "sha384", "sha512"]) {

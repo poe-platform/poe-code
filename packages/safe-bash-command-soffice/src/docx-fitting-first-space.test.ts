@@ -29,6 +29,7 @@ function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: 
 // The raw references retain the tagged-only extra blank and all origin residuals.
 // Tagged expectations include the qualified synthetic blank. Existing source
 // tag paths remain distinct from the reference exporter’s tag hierarchy.
+// Tagged whole-fit and no-fit controls live in docx-tagged-fitting-space.test.ts.
 for (const [group, cases] of [["primary", primary], ["threshold", threshold], ["prefix", prefix], ["single-run", singleRun], ["styled", styled], ["styled-boundary", styledBoundary], ["styled-complete", styledComplete]] as const)
 for (const sample of cases) for (const route of ["command", "sync"] as const)
 it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, async () => {
@@ -53,13 +54,12 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(inputPath) : await readFuseFile(fs, inputPath), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    // Preserve historical byte guards; tagged no-fit outputs have a separate
-    // qualified hash for the synthetic blank, never authored red paint.
+    // Preserve historical byte guards for untagged whole-fit and no-fit controls.
     if (sample.width === 385 || sample.width === 226 && sample.kern === "0" || "authoredBlankFits" in sample && !sample.authoredBlankFits) {
       assert.equal(createHash("sha256").update(output).digest("hex"),
         tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
           ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
-          ?? ("qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route] : before.outputSHA256));
+          ?? before.outputSHA256);
       return;
     }
     const pdf = PdfDocument.load(output);
@@ -89,6 +89,10 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     assert.ok(Math.abs(blank.matrix[4]! - expected.matrix[4]!) < 0.012,
       `first fitting blank origin: ${blank.matrix[4]} versus reference ${expected.matrix[4]}`);
     assert.deepEqual(display.annotations.map(link => link.uri), "spaceUris" in sample ? sample.spaceUris : sample.firstSpaceUri ? [sample.firstSpaceUri] : []);
-    assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
+    if (sample.taggedPDF) {
+      assert.deepEqual(tagPaths(page.getContentAst()), [["P:0"], ["Link:1"], ["P:2"]]);
+      assert.deepEqual(display.glyphs.map(glyph => glyph.mcid), [0, 1, 2, 2],
+        "the authored linked blank belongs to Link; the synthetic blank and next line belong to P");
+    } else assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
   } finally {await fs.destroy();}
 });

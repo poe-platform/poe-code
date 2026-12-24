@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { defaultStorageCacheBytes, PagedStorageCache } from "@poe-code/safe-fs/storage";
-import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, type FuseRevision, type FuseStat } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, resolveFusePath, writeFuseFile, type FuseRevision, type FuseStat } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, FsError } from "safe-bash-contracts";
 import { createPptxCommand, type PptxCommandEngine, type PptxRetainedInput } from "./index.js";
 
@@ -8,10 +8,11 @@ it.each([false, true])("inherits the shared input cache and spills only beyond i
   const size = spill ? 2 * defaultStorageCacheBytes + 1 : defaultStorageCacheBytes / 2;
   const owner = createMemoryFuseFileSystem();
   await mkdirFusePath(owner, '/scratch');await writeFuseFile(owner, '/deck.pptx',new Uint8Array(size).fill(7));
+  const source = await resolveFusePath(owner, '/deck.pptx');
   const fs=owner,sourceHandles=new Set<Awaited<ReturnType<typeof fs.open>>>();
   let opens=0,closes=0,spillWrites=0;
   const open=fs.open.bind(fs),release=fs.release.bind(fs),read=fs.read.bind(fs),write=fs.write!.bind(fs);
-  vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);sourceHandles.add(fh);opens++;return fh;});
+  vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);if(args[0]===source.ino){sourceHandles.add(fh);opens++;}return fh;});
   vi.spyOn(fs,'read').mockImplementation(async(...args)=>{expect(args[3]).toBeLessThanOrEqual(16384);return read(...args);});
   vi.spyOn(fs,'write').mockImplementation(async(...args)=>{spillWrites+=args[3].length;return write(...args);});
   vi.spyOn(fs,'release').mockImplementation(async(...args)=>{if(sourceHandles.delete(args[1]))closes++;await release(...args);});
@@ -39,6 +40,7 @@ it.each([false, true])("inherits the shared input cache and spills only beyond i
   else expect(spillWrites).toBe(0);
   expect(await readFuseDirectory(owner, "/scratch")).toEqual([]);
   await expect(retained!.read(0, 1, { signal: new AbortController().signal })).rejects.toMatchObject({ code: "EBADF" });
+  await source.forget();
 });
 
 it("snapshots stdin incrementally and applies a smaller limit to repeated input admission", async () => {

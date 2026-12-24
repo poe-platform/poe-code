@@ -21,8 +21,11 @@ function input() {
   return doc.save();
 }
 function pages(text) {
-  return [...text.matchAll(/%%Page: (\d+) \d+\n(?:<< \/PageSize \[([^\]]+)\] >> setpagedevice\n)?gsave\n([^\n]+) scale\n(\d+) (\d+) 8 \[[^\]]+\]\n\{currentfile 3 string readhexstring pop\} false 3 colorimage\n([0-9a-f]+)\ngrestore\nshowpage/g)]
-    .map(match => ({ordinal: Number(match[1]), pageSize: match[2], scale: match[3], width: Number(match[4]), height: Number(match[5]), pixels: Buffer.from(match[6], "hex")}));
+  return [...text.matchAll(/%%Page: (\d+) \d+\n([\s\S]*?)(?=%%Page:|%%Trailer)/g)].map(([, ordinal, body]) => {
+    const pageSize = /<< \/PageSize \[([^\]]+)\] >> setpagedevice/.exec(body)?.[1];
+    const raster = /gsave\n([^\n]+) scale\n(\d+) (\d+) 8 \[[^\]]+\]\n\{currentfile 3 string readhexstring pop\} false 3 colorimage\n([0-9a-f]+)\ngrestore\nshowpage/.exec(body);
+    return {ordinal: Number(ordinal), pageSize, body, ...(raster ? {scale: raster[1], width: Number(raster[2]), height: Number(raster[3]), pixels: Buffer.from(raster[4], "hex")} : {})};
+  });
 }
 for (const runtime of ["TypeScript", "Rust"]) {
   for (const format of ["ps", "eps"]) test(`${runtime} Cairo ${format} paints selected images and rotated pages`, {skip: !WebAssembly.Suspending}, async () => {
@@ -46,6 +49,16 @@ for (const runtime of ["TypeScript", "Rust"]) {
         for (const [i, page] of rendered.entries()) {
           assert.equal(page.ordinal, i + 1);
           const rotated = selected[i] === 3;
+          if (!page.pixels) {
+            assert.equal(format, "ps");
+            assert.notEqual(selected[i], 2, "the image page keeps its raster payload");
+            assert.equal(page.pageSize, rotated ? "16 24" : "24 16");
+            assert.ok(page.body.includes(rotated ? "[0 -1 1 0 -0 24] concat" : "[1 0 0 1 -0 -0] concat"));
+            assert.ok(page.body.includes(`${rotated ? "0 0 1" : "0.1 0.4 0.8"} setrgbcolor`));
+            assert.ok(page.body.includes("0 0 moveto\n24 0 lineto\n24 16 lineto\n0 16 lineto\n closepath\nfill"));
+            assert.ok(page.body.endsWith("showpage\n"));
+            continue;
+          }
           assert.deepEqual([page.width, page.height], rotated ? [16, 24] : [24, 16]);
           assert.equal(page.scale, rotated ? "16 24" : "24 16");
           assert.equal(page.pageSize, format === "eps" ? undefined : page.scale);
@@ -84,7 +97,8 @@ for (const runtime of ["TypeScript", "Rust"]) {
       const selection = format === "eps" ? "-f 1 -l 1" : "";
       const derived = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf`);
       assert.equal(derived.exitCode, 0, derived.stderr);
-      assert.equal(pages(new TextDecoder().decode(await readFuseFile(fs, `/in.${format}`))).length, format === "eps" ? 1 : 3);
+      const complete = await readFuseFile(fs, `/in.${format}`);
+      assert.equal(pages(new TextDecoder().decode(complete)).length, format === "eps" ? 1 : 3);
       await writeFuseFile(fs, `/out.${format}`, kept);
       await writeFuseFile(fs, "/bad.pdf", new TextEncoder().encode("not a PDF"));
       const malformed = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} /bad.pdf /out.${format}`);
@@ -96,7 +110,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
       await assert.rejects(shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf /out.${format}`, {limits: {maxOutputBytes: 1}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
       assert.deepEqual(await readFuseFile(fs, `/out.${format}`), kept);
       try {
-        const limited = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf /out.${format}`, {limits: {maxOutputBytes: format === "eps" ? 1000 : 5000}});
+        const limited = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf /out.${format}`, {limits: {maxOutputBytes: complete.length - 1}});
         assert.notEqual(limited.exitCode, 0);
       } catch (error) {
         assert.equal(error.name, "ShellLimitError");

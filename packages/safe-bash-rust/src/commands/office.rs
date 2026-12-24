@@ -205,7 +205,19 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
     let flush =
         |blocks: &mut Vec<Block>, buf: &mut String, heading, preformatted, marker: &mut String| {
             let value = if preformatted {
-                std::mem::take(buf)
+                let mut text = String::with_capacity(buf.len());
+                let mut column = 0;
+                for ch in buf.chars() {
+                    if ch == '\t' {
+                        let spaces = 8 - column % 8;
+                        text.extend(std::iter::repeat_n(' ', spaces));
+                        column += spaces;
+                    } else {
+                        text.push(ch);
+                        column = if ch == '\n' { 0 } else { column + 1 };
+                    }
+                }
+                text
             } else {
                 buf.split('\n')
                     .map(|line| {
@@ -335,6 +347,9 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 _ => {}
             }
         } else if tag == "pre" {
+            if exit && buf.ends_with('\n') {
+                buf.pop();
+            }
             flush(&mut blocks, &mut buf, heading, preformatted, &mut marker);
             preformatted = !exit;
             pre_start = !exit;
@@ -637,12 +652,25 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
     for block in blocks {
         let heading = matches!(block, Block::Text(_, true));
         match block {
-            Block::Text(t, _) | Block::Preformatted(t) => {
+            Block::Text(t, _) => {
                 xml.push_str("<w:p>");
                 if heading {
                     xml.push_str(r#"<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>"#);
                 }
                 write!(xml, "<w:r><w:t>{}</w:t></w:r></w:p>", escape(t)).ok()?;
+            }
+            Block::Preformatted(t) => {
+                for line in t.split('\n') {
+                    write!(
+                        xml,
+                        "<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+                        escape(line)
+                    )
+                    .ok()?;
+                    if xml.len() > limit {
+                        return None;
+                    }
+                }
             }
             Block::Table(rows) => {
                 xml.push_str("<w:tbl>");

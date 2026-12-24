@@ -991,4 +991,21 @@ dispatch, live pause, tightened command budgets and malformed snapshots. All
 363 tests, lint/typechecks and build pass on Node 26.15.0. A separate native Bash
 comparison (not part of tests/CI) matched 270 combinations of initial values,
 RHS effects and declaration/prefix contexts through 5,950 fresh boundary restores.
-Append delivery and installed-artifact verification are the current next steps.
+Delivered as `b1abaf037276ce10482247440b6c015ba9a1a84b`, verified on remote main.
+Owning CI/publication `51586031903` and root CI `51586032040` succeeded. Published
+`0.0.46` passed a fresh installation and 249 boundary restores across the retained
+source/token scenario, expansion ordering and append scenarios. It also passed
+live arithmetic and unset-prefix append recovery, retaining command ceilings and
+completed captures. The append scenario had exactly 11 host effects, 25 commands,
+237 input bytes and 84 output bytes, with two signals and all file bindings freed.
+Tarball integrity was
+`sha512-frBz0xOuVGzHMgKOGBi75O9erKwtBf6sRfji7GA+94HW5uxne9zsDcQphOeMF1TYXAqlCjsQ2mThUkyzF6H0MQ==`.
+Temporary consumers, credentials and caches were removed. An additional signal
+sweep matched uninterrupted execution in 222 runs and 6,792 boundary restores.
+Verifier/audit tool-store entries are `verifyAppend`, `appendInstalledCheck`,
+`scalarAppendAudit` and `appendSignalAudit`.
+
+The 96-hour window remains active. Next investigate scalar substring expansion
+`${name:offset[:length]}` against Bash, then use existing parameter/arithmetic AST
+frames to retain index evaluation and the selected operand across pauses. Reject
+unsupported forms explicitly, and keep this package disconnected from consumers.

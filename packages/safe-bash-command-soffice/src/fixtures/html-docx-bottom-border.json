@@ -1,0 +1,67 @@
+[
+  {
+    "name": "bottom-red2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt solid #cc0000;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "3561b3dc5a85e857f4d65d631e01937f754d19448a4ce84a5579eea7c5153263",
+    "referenceDocxSha256": "f63ac9db3eabc1f06313b9793807e26005e09463dc83b92ea434acc95a73669a",
+    "paragraphs": [
+      {
+        "text": "Before",
+        "bottom": null
+      },
+      {
+        "text": "Bordered paragraph",
+        "bottom": {
+          "val": "single",
+          "sz": "16",
+          "space": "1",
+          "color": "CC0000"
+        }
+      },
+      {
+        "text": "After",
+        "bottom": null
+      }
+    ]
+  },
+  {
+    "name": "bottom-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt solid #cc0000;border-bottom:none;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "fc472ab3f464c5be60b6020d9e3f7a5514bd8cac2674e17790809a2d6614fb2b",
+    "referenceDocxSha256": "c0ec7842d2e424fbe15d39b0c0403693496dc1706e39bdaa15b24a5112516658",
+    "paragraphs": [
+      {
+        "text": "Before",
+        "bottom": null
+      },
+      {
+        "text": "Bordered paragraph",
+        "bottom": null
+      },
+      {
+        "text": "After",
+        "bottom": null
+      }
+    ]
+  },
+  {
+    "name": "control-base",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "14ed95ae72072b5abb0ceb4671ce8db2a521d7cf2e6c5dacea047e20a7689c21",
+    "referenceDocxSha256": "9a2e8998bd12e0117d18f4d07eccb4131280a16a8f8481fda00dd495d41fb9a6",
+    "paragraphs": [
+      {
+        "text": "Before",
+        "bottom": null
+      },
+      {
+        "text": "Bordered paragraph",
+        "bottom": null
+      },
+      {
+        "text": "After",
+        "bottom": null
+      }
+    ]
+  }
+]

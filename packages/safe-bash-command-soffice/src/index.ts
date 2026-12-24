@@ -6847,7 +6847,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const before = rtf && !beforeAuto ? b.spaceBefore : undefined, after = rtf && !afterAuto ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;
       const widowControl = rtf && b.widowControl;
-      const borders = rtf ? rtfParagraphBordersXml(b.paragraphBox) : "";
+      // DOCX stores eighth-point widths and rounds HTML's 1.4pt border clearance.
+      const borders = b.bottomBorder ? `<w:pBdr><w:bottom w:val="single" w:sz="${Math.round(b.bottomBorder.width * 8)}" w:space="${Math.round(b.bottomBorder.space)}" w:color="${b.bottomBorder.color.toUpperCase()}"/></w:pBdr>` : rtf ? rtfParagraphBordersXml(b.paragraphBox) : "";
       const fill = rtf ? b.paragraphFill : undefined;
       const tabs = rtf ? (b.tabStops ?? []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("") : "";
       const mark = rtf && !text && b.styles?.length === 1 && !b.styles[0]!.documentField ? docxParagraphMark({...b.styles[0]!, hidden: b.paragraphMarkHidden}) : rtf && b.paragraphMarkHidden ? "<w:rPr><w:vanish/></w:rPr>" : "";

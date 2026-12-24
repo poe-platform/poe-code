@@ -5,8 +5,8 @@ import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeText } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { Arguments, Io, hex, text, unbase64, unhex, utf8 } from "./io.js";
-import { deriveLegacyKey, RustCipher } from "./signatures.js";
+import { Arguments, Io, hex, text, unhex, utf8 } from "./io.js";
+import { deriveLegacyKey, RustCipher, unbase64 } from "./signatures.js";
 
 const ciphers = new Map<string, { name: string; keyLength: number; blockLength: number; ivLength: number; mode: string }>();
 for (const [family, widths, modes] of [
@@ -42,7 +42,7 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
   const encoded = a.has("-a") || a.has("-base64");
   if (!selected.length && encoded) {
     const input = await io.read(a.get("-in"));
-    await io.write(a.has("-d") ? unbase64(text.decode(input)) : encodeBase64(input, a.has("-A") ? 0 : 64) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
+    await io.write(a.has("-d") ? unbase64(input, a.has("-A")) : encodeBase64(input, a.has("-A") ? 0 : 64) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
     return;
   }
   if (selected.length !== 1) throw new PublicDiagnostic("select one supported cipher");
@@ -65,7 +65,7 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
     if (a.has("-S")) salt = await sizedHex(a.get("-S"), length, io);
     else if (decrypt) {
       input = await io.read(a.get("-in"));
-      if (encoded) input = unbase64(text.decode(input));
+      if (encoded) input = unbase64(input, a.has("-A"));
       if (input.length < 8 + length || text.decode(input.subarray(0, 8)) !== "Salted__") throw new PublicDiagnostic("bad magic number in encrypted input");
       salt = input.slice(8, 8 + length);
       input = input.slice(8 + length);
@@ -95,7 +95,7 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
     }
     if (!input) {
       input = await io.read(a.get("-in"));
-      if (decrypt && encoded) input = unbase64(text.decode(input));
+      if (decrypt && encoded) input = unbase64(input, a.has("-A"));
     }
     io.context.signal.throwIfAborted();
     const blockMode = mode === "cbc" || mode === "ecb", autoPad = blockMode && !a.has("-nopad");

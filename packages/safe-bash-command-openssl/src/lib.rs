@@ -8,6 +8,7 @@ use rsa::{
 use safe_bash_checksum_engine::Digest;
 
 mod ec;
+pub mod base64;
 pub mod encryption;
 mod pkcs8;
 pub mod key_management;

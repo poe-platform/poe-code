@@ -44,6 +44,12 @@ pub extern "C" fn signature_create(key: usize) -> *mut Request {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn base64_decode(request: *mut Request, no_newline: bool) {
+    let request = unsafe { &mut *request };
+    request.buffers[4] = crate::base64::decode(&request.buffers[0], no_newline);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn certificate_extension(request: *mut Request) -> i32 {
     let request = unsafe { &mut *request };
     match String::from_utf8(request.buffers[1].clone()) {

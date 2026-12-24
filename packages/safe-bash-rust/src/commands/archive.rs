@@ -10781,17 +10781,7 @@ fn cmd_openssl(
             }
             let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
             if decode {
-                let s = String::from_utf8_lossy(&input);
-                let clean: String = s
-                    .chars()
-                    .filter(|c| !matches!(c, ' ' | '\t' | '\n' | '\r'))
-                    .map(|c| match c {
-                        '-' => '+',
-                        '_' => '/',
-                        _ => c,
-                    })
-                    .collect();
-                let decoded = base64_decode(&clean)?;
+                let decoded = safe_bash_command_openssl::base64::decode(&input, no_nl);
                 return openssl_write_bytes(&decoded, out_file.as_deref(), cwd, fs, budget);
             } else {
                 let mut encoded = openssl_b64_encode(&input, !no_nl);
@@ -10987,17 +10977,7 @@ fn cmd_openssl(
 
             let mut input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
             if decrypt && encoded {
-                let s = String::from_utf8_lossy(&input);
-                let clean: String = s
-                    .chars()
-                    .filter(|c| !matches!(c, ' ' | '\t' | '\n' | '\r'))
-                    .map(|c| match c {
-                        '-' => '+',
-                        '_' => '/',
-                        _ => c,
-                    })
-                    .collect();
-                input = base64_decode(&clean)?;
+                input = safe_bash_command_openssl::base64::decode(&input, no_nl);
             }
             let salted = !nosalt && hex_key.is_none();
             let mut salt = Vec::new();
@@ -14471,6 +14451,28 @@ mod tests {
             assert_eq!(collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/broken.zip").unwrap(), b"broken");
             assert_eq!(collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/input").unwrap(), b"contents");
             assert!(!operand_stat(&vfs.fuse(), &ExecutionBudget::default(), "/copy.zip", true).is_ok());
+        }
+    }
+
+    #[test]
+    fn openssl_base64_recorded_decoding() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../safe-bash-command-openssl/src/base64-cases.json"
+        )).unwrap();
+        let fs = MemoryVfs::new();
+        for case in cases.as_array().unwrap() {
+            let mut argv = args(&["base64", "-d"]);
+            if case["noNewline"].as_bool().unwrap() { argv.push("-A".into()); }
+            let result = cmd_openssl(&argv, case["input"].as_str().unwrap(), "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{case}: {}", result.stderr);
+            assert_eq!(result.stderr, "", "{case}");
+            assert_eq!(openssl_hex_encode(&crate::vfs::stream_string_to_bytes(&result.stdout)), case["outputHex"].as_str().unwrap(), "{case}");
+        }
+        for (input, no_newline, expected) in [("v!fej\n", false, ""), ("vfej\n", false, "abc"), ("vfej", false, ""), ("vfej", true, "abc")] {
+            let mut argv = args(&["enc", "-aes-256-ctr", "-a", "-d", "-K", &"0".repeat(64), "-iv", &"0".repeat(32)]);
+            if no_newline { argv.push("-A".into()); }
+            let result = cmd_openssl(&argv, input, "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, expected, ""));
         }
     }
 

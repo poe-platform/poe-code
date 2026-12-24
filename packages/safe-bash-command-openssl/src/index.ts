@@ -3,7 +3,8 @@ import { concatBytes } from "@noble/hashes/utils.js";
 import { commandRuntimeIdentity, getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { Arguments, HelpRequested, hex, Io, text, unbase64, utf8 } from "./io.js";
+import { Arguments, HelpRequested, hex, Io, text, utf8 } from "./io.js";
+import { unbase64 } from "./signatures.js";
 import { cipherFlags, encrypt } from "./encryption.js";
 import { keys } from "./keys.js";
 import { publicKeyOperation } from "./public-key.js";
@@ -65,7 +66,7 @@ async function execute(context: CommandContext, limits: OpensslLimits): Promise<
     const a = new Arguments(args, "-d -e -A -a -base64", "-in -out");
     if (a.positional.length) throw new PublicDiagnostic("unexpected base64 argument");
     const input = await io.read(a.get("-in"));
-    await io.write(a.has("-d") ? unbase64(text.decode(input)) : encodeBase64(input, a.has("-A") ? 0 : 64) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
+    await io.write(a.has("-d") ? unbase64(input, a.has("-A")) : encodeBase64(input, a.has("-A") ? 0 : 64) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
   } else if (sub === "passwd") {
     const a = new Arguments(args, "-1 -5 -6 -apr1 -aixmd5 -stdin -table -reverse", "-salt -in");
     const modes = ["-1", "-5", "-6", "-apr1", "-aixmd5"].filter(flag => a.has(flag));

@@ -12,10 +12,6 @@ export function unhex(value: string): Uint8Array<ArrayBuffer> {
   if (value.length % 2 || Array.from(value.toLowerCase()).some(c => !"0123456789abcdef".includes(c))) throw new PublicDiagnostic("invalid hex value");
   return Uint8Array.from({ length: value.length / 2 }, (_, i) => Number.parseInt(value.slice(i * 2, i * 2 + 2), 16));
 }
-export function unbase64(value: string): Uint8Array<ArrayBuffer> {
-  const clean = Array.from(value).filter(c => !" \t\n\r".includes(c)).join("").split("-").join("+").split("_").join("/");
-  return Uint8Array.from(atob(clean), c => c.charCodeAt(0));
-}
 export function pem(label: string, bytes: Uint8Array): string {
   return `-----BEGIN ${label}-----\n${encodeBase64(bytes, 64)}\n-----END ${label}-----\n`;
 }

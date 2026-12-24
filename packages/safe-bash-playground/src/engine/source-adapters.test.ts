@@ -167,6 +167,7 @@ describe("pinned browser source adapters", () => {
           let runtime = warm?.runtime;
           try {
             let currentState;
+            let restoredSnapshot;
             if (warm) {
               currentState = warm.currentState;
               ${refresh ? "currentState.shellStartedAt = Date.now();" : ""}

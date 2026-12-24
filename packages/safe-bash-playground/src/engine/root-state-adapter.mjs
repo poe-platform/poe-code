@@ -136,7 +136,16 @@ export function instrumentRootState(source) {
       const warmRootSelection = (statement) => {
         const block = statement.parent;
         if (!ts.isBlock(block)) return undefined;
-        const selection = block.statements[block.statements.indexOf(statement) + 1];
+        let selectionIndex = block.statements.indexOf(statement) + 1;
+        const pendingSnapshot = block.statements[selectionIndex];
+        if (pendingSnapshot && ts.isVariableStatement(pendingSnapshot)
+          && (pendingSnapshot.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Let
+          && pendingSnapshot.declarationList.declarations.length === 1) {
+          const declaration = pendingSnapshot.declarationList.declarations[0];
+          if (ts.isIdentifier(declaration.name) && declaration.name.text === "restoredSnapshot"
+            && !declaration.initializer) selectionIndex++;
+        }
+        const selection = block.statements[selectionIndex];
         if (!selection || !ts.isIfStatement(selection) || !ts.isIdentifier(selection.expression)
           || selection.expression.text !== "warm" || !ts.isBlock(selection.thenStatement)
           || !selection.elseStatement || !ts.isBlock(selection.elseStatement)) return undefined;
@@ -169,7 +178,7 @@ export function instrumentRootState(source) {
         }
         const published = assignedValue(constructed[observationIndex], "state");
         if (!published || !ts.isIdentifier(published) || published.text !== "currentState") return undefined;
-        return { name: "currentState", selection, observationIndex };
+        return { name: "currentState", selection, selectionIndex, observationIndex };
       };
       const rootStateBinding = (statement) => {
         if (ts.isVariableStatement(statement)) {
@@ -215,9 +224,9 @@ export function instrumentRootState(source) {
                 ])
               );
               return factory.updateBlock(node, [
-                ...node.statements.slice(0, index + 1),
+                ...node.statements.slice(0, binding.selectionIndex),
                 observedSelection,
-                ...node.statements.slice(index + 2)
+                ...node.statements.slice(binding.selectionIndex + 1)
               ]);
             }
             return factory.updateBlock(node, [

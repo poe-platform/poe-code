@@ -1,0 +1,83 @@
+[
+  {
+    "name": "leading-newline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>\nAlpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "preBaselines": [
+      66.7,
+      78.05
+    ],
+    "afterDelta": 0.0
+  },
+  {
+    "name": "trailing-newline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\nBeta\n</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "preBaselines": [
+      66.7,
+      78.05
+    ],
+    "afterDelta": 0.0
+  },
+  {
+    "name": "trailing2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\nBeta\n\n</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\n\nAfter\n",
+    "preBaselines": [
+      66.7,
+      78.05
+    ],
+    "afterDelta": 11.35
+  },
+  {
+    "name": "trailing3",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\nBeta\n\n\n</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\n\n\nAfter\n",
+    "preBaselines": [
+      66.7,
+      78.05
+    ],
+    "afterDelta": 22.7
+  },
+  {
+    "name": "leading2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>\n\nAlpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\n\nAlpha\nBeta\nAfter\n",
+    "preBaselines": [
+      78.05,
+      89.4
+    ],
+    "afterDelta": 11.35
+  },
+  {
+    "name": "leading3",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>\n\n\nAlpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\n\n\nAlpha\nBeta\nAfter\n",
+    "preBaselines": [
+      89.4,
+      100.75
+    ],
+    "afterDelta": 22.7
+  },
+  {
+    "name": "lines",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\n\nBeta\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\n\nBeta\nGamma\nAfter\n",
+    "preBaselines": [
+      66.7,
+      89.4,
+      100.75
+    ],
+    "afterDelta": 22.7
+  },
+  {
+    "name": "inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha <b>Bold</b>  <i>Italic</i>\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha Bold  Italic\nBeta\nAfter\n",
+    "preBaselines": [
+      66.7,
+      78.05
+    ],
+    "afterDelta": 0.0
+  }
+]

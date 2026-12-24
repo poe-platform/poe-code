@@ -76,7 +76,7 @@ test("terminal break normalization keeps nested and sibling paragraph scope, sty
   assert.deepEqual(blocks.map(block => block.text), ["1. Alpha\n", "• ", "• Child", "Tail", "2. Beta", "1. ", "2. Sibling", "", "After"]);
   assert.deepEqual(blocks[0]!.bookmarks, [{name: "end", offset: 9, start: true}, {name: "end", offset: 9, start: false}]);
   assert.ok(blocks[0]!.styles!.some(style => style.start === 3 && style.end === 9 && style.bold));
-  assert.deepEqual(parseHtmlBlocks("<pre>Alpha\n\n<br></pre><p>Beta<br></p>").map(block => block.text), ["Alpha\n\n\n", "Beta"]);
+  assert.deepEqual(parseHtmlBlocks("<pre>Alpha\n\n<br></pre><p>Beta<br></p>").map(block => block.text), ["Alpha\n\n", "Beta"]);
   for (const margin of [0, 6, 30]) {
     const [block] = parseHtmlBlocks(`<p style="margin-bottom:${margin}pt">Alpha<br><br></p>`);
     assert.equal(block!.text, "Alpha");

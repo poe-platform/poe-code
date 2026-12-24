@@ -806,6 +806,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     // even when those breaks were its entire content, including counted items.
     const hasContent = value.length > 0;
     let terminalBreaks = 0;
+    // Closing PRE consumes one newline, preserving any additional blank lines.
+    if (preformatted && value.endsWith("\n")) value = value.slice(0, -1);
     if (!preformatted) for (; terminalBreaks < 2 && value.endsWith("\n"); terminalBreaks++) value = value.slice(0, -1);
     if (hasContent || bookmarks.length || emptyItem && (marker || numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };

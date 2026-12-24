@@ -98,6 +98,7 @@ mod yq_null_tag;
 mod yq_object_keys;
 mod yq_octal_arithmetic;
 mod yq_omit;
+mod yq_parent;
 mod yq_path_key;
 mod yq_pick_duplicates;
 mod yq_plain_colon;

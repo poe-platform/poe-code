@@ -17,6 +17,7 @@ mod map_values;
 mod merge;
 mod pick;
 mod omit;
+mod parent;
 mod properties;
 mod sort_keys;
 mod sort_by;
@@ -4298,6 +4299,9 @@ fn evaluate_operator(
             }
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if name == "parent" {
+        return parent::evaluate(expression, inputs, vars, emit);
     }
     if matches!(name, "path" | "key") && argument.is_none() {
         for input in inputs {

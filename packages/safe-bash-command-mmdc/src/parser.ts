@@ -1,6 +1,7 @@
 import { parseRadar } from "./parsers/radar.js";
 import { parsePacket } from "./parsers/packet.js";
 import { parseKanban } from "./parsers/kanban.js";
+import { parseTreemap } from "./parsers/treemap.js";
 import { parseBlock } from "./parsers/block.js";
 import { parseChart } from "./parsers/charts.js";
 import { parseSankey } from "./parsers/sankey.js";
@@ -89,6 +90,8 @@ export function* parseMermaidSteps(
   if (headWord === "block-beta" || headWord === "block") return complete(yield* parseBlock(statements, budget));
 
   if (["radar", "radar:", "radar-beta", "radar-beta:"].includes(headWord)) return complete(yield* parseRadar(statements, budget));
+
+  if (headWord === "treemap" || headWord === "treemap-beta") return complete(yield* parseTreemap(statements, budget));
 
   if (headWord === "pie") return complete(parsePie(statements, budget));
 

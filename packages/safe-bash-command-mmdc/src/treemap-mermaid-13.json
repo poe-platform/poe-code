@@ -1,0 +1,347 @@
+{
+  "version": "13.0.0",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36",
+  "cases": [
+    {
+      "id": "reported",
+      "source": "treemap-beta\n \"Root\"\n  \"A\": 5\n  \"B\": 3",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "Root",
+        "8",
+        "A",
+        "5",
+        "B",
+        "3"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapSectionHeader",
+          "x": "10",
+          "y": "35",
+          "width": "980",
+          "height": "25"
+        },
+        {
+          "class": "treemapSection section1",
+          "x": "10",
+          "y": "35",
+          "width": "980",
+          "height": "355"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "20",
+          "y": "70",
+          "width": "596",
+          "height": "310"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "626",
+          "y": "70",
+          "width": "354",
+          "height": "310"
+        }
+      ]
+    },
+    {
+      "id": "nested",
+      "source": "treemap\ntitle Portfolio\n\"Root\"\n  \"Group\"\n    \"Alpha\": 2.5\n    \"Beta\", 1.5\n  \"Other\": 4",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "Portfolio",
+        "Root",
+        "8",
+        "Group",
+        "4",
+        "Alpha",
+        "2.5",
+        "Beta",
+        "1.5",
+        "Other",
+        "4"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapSectionHeader",
+          "x": "10",
+          "y": "65",
+          "width": "980",
+          "height": "25"
+        },
+        {
+          "class": "treemapSection section1",
+          "x": "10",
+          "y": "65",
+          "width": "980",
+          "height": "355"
+        },
+        {
+          "class": "treemapSectionHeader",
+          "x": "20",
+          "y": "100",
+          "width": "475",
+          "height": "25"
+        },
+        {
+          "class": "treemapSection section2",
+          "x": "20",
+          "y": "100",
+          "width": "475",
+          "height": "310"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "30",
+          "y": "135",
+          "width": "281",
+          "height": "265"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "321",
+          "y": "135",
+          "width": "164",
+          "height": "265"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "505",
+          "y": "100",
+          "width": "475",
+          "height": "310"
+        }
+      ]
+    },
+    {
+      "id": "forest",
+      "source": "treemap-beta\n\"First\"\n  \"A & B\": 6\n\"Second\"\n  \"C\": 2",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "First",
+        "6",
+        "Second",
+        "2",
+        "A & B",
+        "6",
+        "C",
+        "2"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapSectionHeader",
+          "x": "10",
+          "y": "35",
+          "width": "733",
+          "height": "25"
+        },
+        {
+          "class": "treemapSection section1",
+          "x": "10",
+          "y": "35",
+          "width": "733",
+          "height": "355"
+        },
+        {
+          "class": "treemapSectionHeader",
+          "x": "753",
+          "y": "35",
+          "width": "237",
+          "height": "25"
+        },
+        {
+          "class": "treemapSection section2",
+          "x": "753",
+          "y": "35",
+          "width": "237",
+          "height": "355"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "20",
+          "y": "70",
+          "width": "713",
+          "height": "310"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "763",
+          "y": "70",
+          "width": "217",
+          "height": "310"
+        }
+      ]
+    },
+    {
+      "id": "leaves",
+      "source": "treemap\n\"A\": 5\n\"B\": 3",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "A",
+        "5",
+        "B",
+        "3"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapLeaf",
+          "x": "10",
+          "y": "35",
+          "width": "609",
+          "height": "355"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "629",
+          "y": "35",
+          "width": "361",
+          "height": "355"
+        }
+      ]
+    },
+    {
+      "id": "zero",
+      "source": "treemap-beta\n\"Root\"\n  \"Zero\": 0\n  \"A\": 2",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "Root",
+        "2",
+        "A",
+        "2"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapSectionHeader",
+          "x": "10",
+          "y": "35",
+          "width": "980",
+          "height": "25"
+        },
+        {
+          "class": "treemapSection section1",
+          "x": "10",
+          "y": "35",
+          "width": "980",
+          "height": "355"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "20",
+          "y": "70",
+          "width": "960",
+          "height": "310"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "985",
+          "y": "70",
+          "width": "0",
+          "height": "310"
+        }
+      ]
+    },
+    {
+      "id": "negative",
+      "source": "treemap-beta\n\"A\": -1",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 6: Unexpected character `-`; a treemap has no negative values.\n2 | \"A\": -1\n  |      ^"
+    },
+    {
+      "id": "exponent",
+      "source": "treemap-beta\n\"A\": 1e3",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 7: Expected a name in quotes (`\"Root\"`) or `classDef`, got `e3`; a value is digits, with `.` before the decimals, and has no exponent or unit.\n2 | \"A\": 1e3\n  |       ^^\nExpected: a name in quotes (`\"Root\"`), `classDef`"
+    },
+    {
+      "id": "bare",
+      "source": "treemap-beta\nA: 1",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Expected a name in quotes (`\"Root\"`) or `classDef`, got `A`; a name is written in quotes: `\"A\"`.\n2 | A: 1\n  | ^\nExpected: a name in quotes (`\"Root\"`), `classDef`"
+    },
+    {
+      "id": "empty",
+      "source": "treemap-beta",
+      "accepted": true,
+      "rendered": true,
+      "texts": [],
+      "rectangles": []
+    },
+    {
+      "id": "section",
+      "source": "treemap-beta\n\"Empty\"",
+      "accepted": true,
+      "rendered": true,
+      "texts": [],
+      "rectangles": [
+        {
+          "class": "treemapLeaf",
+          "x": "10",
+          "y": "30",
+          "width": "980",
+          "height": "0"
+        }
+      ]
+    },
+    {
+      "id": "leaf-child",
+      "source": "treemap-beta\n\"A\": 1\n  \"B\": 2",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "B",
+        "2",
+        "A",
+        "1"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapLeaf",
+          "x": "10",
+          "y": "35",
+          "width": "650",
+          "height": "355"
+        },
+        {
+          "class": "treemapLeaf",
+          "x": "670",
+          "y": "35",
+          "width": "320",
+          "height": "355"
+        }
+      ]
+    },
+    {
+      "id": "fraction",
+      "source": "treemap-beta\n\"A\": .5",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "A",
+        "0.5"
+      ],
+      "rectangles": [
+        {
+          "class": "treemapLeaf",
+          "x": "10",
+          "y": "35",
+          "width": "980",
+          "height": "355"
+        }
+      ]
+    },
+    {
+      "id": "trailing",
+      "source": "treemap-beta\n\"A\": 1 junk",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 8: Expected a name in quotes (`\"Root\"`) or `classDef`, got `junk`; a name is written in quotes: `\"junk\"`.\n2 | \"A\": 1 junk\n  |        ^^^^\nExpected: a name in quotes (`\"Root\"`), `classDef`"
+    }
+  ],
+  "scope": "Mermaid 13.0.0 original JavaScript parse and browser render. Text and hierarchy reference; local treemap geometry is independent.",
+  "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+}

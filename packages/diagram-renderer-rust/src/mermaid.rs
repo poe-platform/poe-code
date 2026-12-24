@@ -37,6 +37,8 @@ pub mod kanban;
 mod mindmap;
 #[path = "mermaid/xychart.rs"]
 pub mod xychart;
+#[path = "mermaid/treemap.rs"]
+pub mod treemap;
 #[path = "mermaid/pie.rs"]
 pub mod pie;
 #[path = "mermaid/packet.rs"]

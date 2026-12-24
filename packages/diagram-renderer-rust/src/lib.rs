@@ -85,6 +85,11 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
         }
         "sankey" | "sankey-beta" => mermaid::sankey::Sankey::parse(&scanned, limit, &mut || Ok(()))?
             .layout(&theme, padding, title.as_deref(), limit, &mut || Ok(()))?,
+        "treemap" | "treemap-beta" => {
+            let mut chart = mermaid::treemap::Treemap::parse(&scanned, limit, &mut || Ok(()))?;
+            chart.title = chart.title.or(title);
+            chart.layout(&theme, padding, limit, &mut || Ok(()))?
+        }
         "pie" => {
             let mut pie = mermaid::pie::Pie::parse(&scanned, limit)?;
             pie.title = pie.title.or(title);

@@ -1,4 +1,4 @@
-export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "kanban" | "packet" | "radar";
+export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "kanban" | "packet" | "radar" | "treemap";
 
 export type FlowDirection = "TB" | "TD" | "BT" | "LR" | "RL";
 
@@ -426,6 +426,7 @@ export interface RadarData {
 }
 
 export interface MermaidDocument {
+  readonly treemap?: readonly { parent: number; value: number }[] | undefined;
   readonly radar?: RadarData | undefined;
   readonly packet?: readonly { readonly start: number; readonly end: number }[] | undefined;
   readonly gantt?: {

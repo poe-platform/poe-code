@@ -616,25 +616,47 @@ A sourced file changed after reading without replay. Accounting retained exactly
 All file bindings and pipe buffers released. Tarball integrity matched metadata;
 temporary consumer, credentials and cache were removed.
 
-Next priority: nounset with set -u/+u and set -o/+o nounset, including combined
--euo pipefail. No nounset code or tests have been written yet. Twelve native Bash
-reference cases were verified using stdin scripts (not executed by runtime tests):
-missing scalars and positional indices fail; empty assigned strings succeed;
-default/alternative operators remain lazy; := can assign an empty string; negation
-and conditions do not suppress unbound errors; child substitution errors return 1,
-while an enclosing successful command can continue; assignment failure exits the
-parent only with errexit; unassigned locals shadow outer values; temporary command
-prefixes do not apply to ordinary argument expansion. Zero-argument @/* stay valid.
+Nounset supports set -u/+u, set -o/+o nounset and combined -euo pipefail. It is
+saved in each shell environment and inherited by all children. An explicit
+unbound frame emits before-unbound-variable before diagnosing and installing an
+exit unwind. Signals may change variables/options without changing the selected
+error. The pending name is validated against its parent's current AST word part.
+Checkpoint format 22 adds the option and frame; earlier formats reject.
 
-Reference mode matters: Bash stdin scripts return status 1 for unbound variables
-and parameter-error expansions, matching existing durable behavior. Bash -c can
-return 127 at top level for the same text; do not import that invocation-specific
-status into this interpreter. Save nounset in child environments and inherit it
-into substitutions. Add a durable boundary before the unbound diagnostic/exit;
-do not throw and bypass EXIT. Plain variable WordParts currently have no pending
-error phase, unlike parameter frames. Preserve prefix/argument lookup differences,
-source ownership, and malformed-snapshot checks. Keep the package isolated from
-existing consumers and retain cumulative budgets.
+Ten tests cover missing/empty scalars and arguments, lazy parameter operators,
+local shadowing, prefix lookup, conditions, child scope isolation, dynamic source,
+signals, live pauses, quotas, malformed snapshots, retained files and exact-once
+effects. Native Bash reference investigations use stdin scripts: their error
+status is 1; Bash -c's invocation-specific top-level 127 is not copied here.
+All 286 tests, lint/typechecks and build passed. Delivered as 2cfbfabb80, verified
+on remote main. Owning CI/publication 51562149569 and root CI 51562149592 passed.
+Published 0.0.32 passed a fresh installation and 107 checkpoint restores through
+five host effects, two selected errors, signal mutation, source mutation after
+reading, binary pipes, EXIT cleanup and retained redirects. Input was exactly
+273 bytes, output 80 bytes, and 20 commands retained the ceiling of 40. The
+three-byte pipeline ceiling and two-byte failure check survived restore. All file
+bindings released; tarball integrity matched metadata and temporary data was removed.
+
+Reference investigation also found that expansion errors inside EXIT preserve
+the status that entered the handler. Nounset handles this, and a separate failing
+regression corrected existing parameter-error and invalid-assignment behavior.
+Delivered as 7ab8e59948, verified on remote main. Owning CI/publication 51562448754
+and root CI 51562448885 passed. Published 0.0.33 passed the same installed recovery
+scenario plus zero/nonzero EXIT statuses for both parameter-error kinds, restoring
+every boundary. Temporary consumer, credentials, cache and tarball were removed.
+
+Parameter length expansion is now implemented locally using existing word frames:
+Unicode code-point lengths for scalar/positional values, argument counts for @/*,
+and digit counts for #/?. It preserves IFS/scalar distinctions, lazy branches,
+prefix lookup and values already expanded before substitution boundaries. Missing
+length operands use existing nounset frames. Five tests first failed on unsupported
+syntax and now pass; all 291 package tests, lint/typechecks and build pass.
+Delivery and installed-publication verification remain.
+Snapshot format advances to 23: parsing now correctly distinguishes the length
+form ${#?} from the parameter operator ${#?word}. The option-flags length ${#-}
+is explicitly unsupported; ${#+} and ${#=} reject as invalid rather than being
+misread as operators on # with empty words. Further recorded Bash comparisons
+and failing regressions established those distinctions.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

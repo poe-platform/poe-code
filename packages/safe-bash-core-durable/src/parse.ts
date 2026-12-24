@@ -1,4 +1,4 @@
-export type WordPart = { kind: "text" | "variable"; value: string; quoted: boolean }
+export type WordPart = { kind: "text" | "variable" | "length"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; value: string; present: boolean; whitespace: boolean }
@@ -234,8 +234,15 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         }
         if (!here && quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
         let name = "";
+        let length = false;
         if (source[position] === "{") {
           position++;
+          if (source[position] === "#" && source[position + 2] === "}" && "-+=".includes(source[position + 1] ?? "\0")) unsupported("parameter length operand");
+          if (source[position] === "#" && (identifier(source[position + 1] ?? "") || "#@*0123456789".includes(source[position + 1] ?? "\0") ||
+            source[position + 1] === "?" && source[position + 2] === "}")) {
+            length = true;
+            position++;
+          }
           if ("?#@*".includes(source[position] ?? "\0")) name = source[position++]!;
           else if ("0123456789".includes(source[position] ?? "\0")) {
             while ("0123456789".includes(source[position] ?? "\0")) name += source[position++];
@@ -243,6 +250,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9") && Number(name) > 0)) unsupported("parameter expansion");
           if (source[position] !== "}") {
+            if (length) unsupported("parameter length operator");
             const colon = source[position] === ":";
             if (colon) position++;
             const operator = source[position];
@@ -265,7 +273,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             text("$", here || quote !== undefined || parameterQuote === true); continue;
           }
         }
-        parts.push({ kind: "variable", value: name, quoted: here || quote !== undefined || parameterQuote === true });
+        parts.push({ kind: length ? "length" : "variable", value: name, quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
       }
@@ -549,7 +557,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const ifs = variables.IFS ?? " \t\n";
   const join = [...ifs][0] ?? "";
   const vector = part.kind === "variable" && (part.value === "@" || part.value === "*");
-  const values = vector
+  let values = vector
     ? part.quoted && part.value === "@" && !assignment ? positional
       : !part.quoted && !assignment && !ifs.length ? positional
         : [positional.join(part.value === "@" && assignment ? " " : join)]
@@ -557,6 +565,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
       : [part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? positional[Number(part.value) - 1] ?? ""
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
+  if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : [...values[0]!].length)];
   for (let index = 0; index < values.length; index++) {
     if (index > 0 && present) { fields.push(value); value = ""; present = false; whitespace = false; }
     const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;

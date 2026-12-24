@@ -372,6 +372,12 @@ expansion error within its failing scope. An explicit exit from an EXIT handler
 may override the status; an expansion error inside that handler stops it while
 preserving its original status.
 
+`${#name}` and `${#1}` return the value's length in Unicode code points;
+`${#@}` and `${#*}` return the number of positional arguments. `${##}` measures
+the number of digits in `$#`, and `${#?}` does the same for the last status.
+Unquoted lengths use normal IFS splitting. Unset values have length zero unless
+nounset is enabled. Length results already expanded before a pause stay fixed.
+
 With `set -u`, expanding an unset variable or missing positional argument exits
 the current shell scope with status 1. Assigned empty strings and empty `$@`/`$*`
 remain valid. Parameter defaults and alternatives keep their lazy behavior.
@@ -635,7 +641,7 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 22. It records original and dynamic source,
+The current checkpoint format is version 23. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, nested parameter frames and pending assignments/errors, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

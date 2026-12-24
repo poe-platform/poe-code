@@ -60,7 +60,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 22;
+  version: 23;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -156,7 +156,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 22, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 23, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -580,7 +580,7 @@ export class DurableExecution {
             continue;
           }
           const part = word.parts[frame.part]!;
-          if (part.kind === "variable" && state.nounset && (identifier(part.value) ? !Object.hasOwn(variables, part.value)
+          if ((part.kind === "variable" || part.kind === "length") && state.nounset && (identifier(part.value) ? !Object.hasOwn(variables, part.value)
             : !["?", "#", "@", "*"].includes(part.value) && Number(part.value) > state.positional.length)) {
             state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name: part.value });
             return { kind: "before-unbound-variable", sequence: ++state.sequence, offset: command.offset, name: part.value };

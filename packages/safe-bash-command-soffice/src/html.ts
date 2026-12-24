@@ -294,7 +294,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
 
 function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
-  let bottomPadding = 1.4, topPadding = 1.4;
+  let bottomPadding = 1.4, topPadding = 1.4, leftPadding = 1.4;
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
@@ -302,12 +302,13 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if ((property === "padding-bottom" || property === "padding-top") && tag === "p") {
+    if ((property === "padding-bottom" || property === "padding-top" || property === "padding-left") && tag === "p") {
       const values = declaration.value.children.toArray();
       const length = values.length === 1 ? cssLength(values[0]) : undefined;
       if (length !== undefined && length >= 0) {
         if (property === "padding-bottom") bottomPadding = Math.max(1.4, length);
-        else topPadding = Math.max(1.4, length);
+        else if (property === "padding-top") topPadding = Math.max(1.4, length);
+        else leftPadding = Math.max(1.4, length);
       }
       return;
     }
@@ -416,6 +417,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   // removed border has no clearance. Zero retains Writer's 28-twip minimum.
   if (result.bottomBorder) result.bottomBorder.space = bottomPadding;
   if (result.paragraphBox?.borders.top) result.paragraphBox.padding.top = topPadding;
+  if (result.paragraphBox?.borders.left) result.paragraphBox.padding.left = leftPadding;
   return result;
 }
 

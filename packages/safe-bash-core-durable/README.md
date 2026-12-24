@@ -25,6 +25,7 @@ here-document delimiter remains literal and never runs a command.
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
+| Tilde prefixes | `~`, `~+`, `~-` and zero directory-stack references expand from the shell environment, preserving quoting and assignment positions |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar substrings and prefix/suffix removal retain nested progress |
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded UTF-8 capture |
@@ -939,7 +940,17 @@ twice creates two independent branches only when it needs no retained file
 or invocation bindings; retained capabilities transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects background jobs, arrays, brace/tilde expansion,
+Tilde expansion uses the shell's `HOME`, `PWD` and `OLDPWD`. Resolved prefixes are
+protected from word splitting and pathname expansion. Assignment values also
+expand tildes after colons, including assignment-shaped command arguments.
+Quoted prefixes and here-document bodies remain literal; redirections,
+here-strings and unquoted parameter alternatives expand normally. Expansion
+proceeds in word order, so a later tilde can observe an earlier parameter
+assignment. Unresolved names remain literal. The sandbox does not consult host
+accounts for `~user` or an unset `HOME`; nonzero directory-stack references remain
+literal until directory-stack commands are supported.
+
+This experimental core rejects background jobs, arrays, brace expansion,
 and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.

@@ -1539,3 +1539,27 @@ TERM terminates the execution without waiting for unrelated external work or
 starting the deferred handler. The failing-first test now passes with all 458
 package tests, lint/typechecks and build. The checkpoint format stays 46.
 Root packaging validation continues through the declared native test targets.
+
+Identity publication `0.0.64` (commit `09a86a0046e7314097d4b757b3d59f40067bd262`)
+passed nine installed recovery/identity tests and both separate-process recovery
+checks; owning run `51618818199` succeeded. Downloaded integrity matched
+`sha512-1Y8hjKer/Xo1/1etrIEIAp/MAqqmjiGWMJnmG9lUOaiIzxdxGhVnte4F10DlnKOxKeVipgkuDEhMEf0psJT6KQ==`.
+The signal-priority commit `e67bd3100090ce194b09f7f1f07c2ad19035df66` is verified
+on remote main and its owning run `51619073932` succeeded. Installed verification
+is running after fixing the verifier's single-versus-double-quoted import rewrite.
+
+Tilde expansion now has three failing-first tests and all 461 package tests,
+lint/typechecks and build passing. The parser records lexical tilde parts;
+ordinary AST word progress retains expanded values across snapshots. Prefixes
+use HOME/PWD/OLDPWD, including zero directory-stack references, assignment colons,
+redirections, here-strings, unquoted alternatives, and literal pattern quoting.
+Quoted/adjacent expansion prefixes and here-document bodies stay literal. Native
+Bash probes verified quoting, zero-reference spellings and parameter-assignment
+order. As in the existing sandboxed engine, no host account database is read;
+unresolved usernames/HOME and unavailable nonzero stack entries remain literal.
+No snapshot shape changed, so format 46 remains compatible. Delivery is pending.
+
+The root verification has passed the corrected native jq target and progressed
+into installed TypeScript/Rust integration coverage. It has reported a QDF
+reference/length assertion failure; collect the detailed diagnostic and validate
+against current main before fixing or rerunning. The staging fix remains pending.

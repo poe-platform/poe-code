@@ -1,4 +1,4 @@
-export type WordPart = { kind: "text" | "variable" | "length"; value: string; quoted: boolean }
+export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":"; colon: boolean; quoted: boolean; word: Word };
@@ -470,7 +470,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (parameterQuote !== undefined && character === "}") break;
         if (parameterQuote === false && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && " \t\r\n;&|<>()".includes(character)) break;
-        if (parameterQuote !== true && (caseWord || parameterQuote !== undefined ? "~" : "{}~").includes(character)) unsupported("word expansion");
+        if (parameterQuote === undefined && !caseWord && "{}".includes(character)) unsupported("word expansion");
       }
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
@@ -482,8 +482,31 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     const prefix = first?.kind === 'text' && !first.quoted ? first.value : '';
     const equals = prefix.indexOf("=");
     const name = equals < 0 ? "" : prefix.slice(0, equals);
-    return { parts, assignment: !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name.endsWith('+') ? name.slice(0, -1) : name) ? name : null,
-      plain: plain ? parts.map(part => part.kind === 'text' ? part.value : '').join('') : null };
+    const assignment = !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name.endsWith('+') ? name.slice(0, -1) : name) ? name : null;
+    const literal = plain ? parts.map(part => part.kind === 'text' ? part.value : '').join('') : null;
+    const expanded: WordPart[] = [];
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index]!;
+      if (here || arithmetic || context === 'here' || part.kind !== 'text' || part.quoted) { expanded.push(part); continue; }
+      let retained = 0;
+      for (let offset = index === 0 ? assignment === null ? 0 : assignment.length + 1 : 0;
+        offset >= 0 && offset < part.value.length;
+        offset = assignment === null ? -1 : part.value.indexOf(':~', offset)) {
+        if (part.value[offset] === ':') offset++;
+        const initial = index === 0 && offset === (assignment === null ? 0 : assignment.length + 1);
+        if (part.value[offset] !== '~' || !initial && !(assignment !== null && offset > 0 && part.value[offset - 1] === ':')) continue;
+        let end = offset + 1;
+        while (end < part.value.length && part.value[end] !== '/' && part.value[end] !== ':') end++;
+        // An adjacent quoted/expanded part belongs to the prefix, even if it is empty.
+        if (end === part.value.length && index + 1 < parts.length) continue;
+        if (retained < offset) expanded.push({ kind: 'text', value: part.value.slice(retained, offset), quoted: false });
+        expanded.push({ kind: 'tilde', value: part.value.slice(offset + 1, end), quoted: false });
+        retained = end; offset = end - 1;
+      }
+      if (retained === 0) expanded.push(part);
+      else if (retained < part.value.length) expanded.push({ kind: 'text', value: part.value.slice(retained), quoted: false });
+    }
+    return { parts: expanded, assignment, plain: literal };
   }
 
   function command(depth: number): Command {
@@ -826,6 +849,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: string; quoted: boolean } |
   { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
   variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion): void {
+  if (part.kind === 'tilde') {
+    const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
+    const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD'
+      : part.value === '+' || digits.length > 0 && [...digits].every(character => character === '0') ? 'PWD' : undefined;
+    const home = name !== undefined && Object.hasOwn(variables, name) ? variables[name] : undefined;
+    part = { kind: 'text', value: home ?? '~' + part.value, quoted: home !== undefined };
+  }
   const fields = state.fields;
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;

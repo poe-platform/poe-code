@@ -606,12 +606,35 @@ rightmost ordering, incoming status, child/nested scope isolation, signals befor
 and between stages, condition/negation/errexit handling, EXIT and redirect failures,
 malformed snapshots and quotas. A live pause retains binary bytes and an already
 failed producer, then resumes the remaining stages exactly once. All 276 tests pass.
-Lint/typechecks and build pass. Delivery verification pending.
+Lint/typechecks and build pass. Delivered as cfeb6ed4f7, verified on remote main.
+Owning CI/publication 51560201023 and root CI 51560201164 passed. Published 0.0.31
+passed a fresh installation and 94 checkpoint restores through ten host effects,
+binary pipeline bytes, signal-driven option changes, rightmost failure selection,
+subsequent pipelines using the new setting, and pipefail/errexit EXIT cleanup.
+A sourced file changed after reading without replay. Accounting retained exactly
+207 input bytes, 27 output bytes, 20 commands and a six-byte pipeline ceiling.
+All file bindings and pipe buffers released. Tarball integrity matched metadata;
+temporary consumer, credentials and cache were removed.
 
-Next priority: expand shell option coverage or scalar parameter operations using
-recorded behavior and explicit durable expansion state. Keep the package isolated
-from existing consumers; retain sequential pipeline limitations and cumulative
-resource accounting.
+Next priority: nounset with set -u/+u and set -o/+o nounset, including combined
+-euo pipefail. No nounset code or tests have been written yet. Twelve native Bash
+reference cases were verified using stdin scripts (not executed by runtime tests):
+missing scalars and positional indices fail; empty assigned strings succeed;
+default/alternative operators remain lazy; := can assign an empty string; negation
+and conditions do not suppress unbound errors; child substitution errors return 1,
+while an enclosing successful command can continue; assignment failure exits the
+parent only with errexit; unassigned locals shadow outer values; temporary command
+prefixes do not apply to ordinary argument expansion. Zero-argument @/* stay valid.
+
+Reference mode matters: Bash stdin scripts return status 1 for unbound variables
+and parameter-error expansions, matching existing durable behavior. Bash -c can
+return 127 at top level for the same text; do not import that invocation-specific
+status into this interpreter. Save nounset in child environments and inherit it
+into substitutions. Add a durable boundary before the unbound diagnostic/exit;
+do not throw and bypass EXIT. Plain variable WordParts currently have no pending
+error phase, unlike parameter frames. Preserve prefix/argument lookup differences,
+source ownership, and malformed-snapshot checks. Keep the package isolated from
+existing consumers and retain cumulative budgets.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

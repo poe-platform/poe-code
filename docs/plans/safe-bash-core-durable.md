@@ -1784,3 +1784,35 @@ strings and cannot represent this result. Preserve `out/durable-transform-audit.
 and its failing log until arbitrary-byte value work resolves the difference.
 Do not turn this comparison into a passing qualification claim. Invalid bytes
 from `@E` reject rather than silently becoming replacement characters.
+
+Transform delivery: local `b39eabd02cb` was rebased in a clean sparse main
+checkout and pushed as `18deabe42a3fc6c2a5cf236ff005e5ef690f3b86`.
+Remote ancestry and package tree `49c53b454a7ecb6973cb16ccfc3e7163af0155f1`
+match the tested source. Owning workflow `51635759350` succeeded. The delivery
+checkout was purged. Exact installed-artifact verification is running.
+An additional six-script native/checkpoint sweep passed 242 event restores,
+covering nested alternatives, arithmetic, functions, substitutions, concurrent
+pipelines, here-documents, here-strings and transformed file targets. Invocation
+counts matched uninterrupted runs. This does not resolve the 16 byte differences.
+
+The next byte-value work must use Contracts' `ShellValue`, owned
+`shellValueFromBytes`, `concatShellValues`, `createCommandArguments`, and
+`setEnvironmentValue`/`getEnvironmentValue` at host boundaries. Existing Contracts
+0.0.32 already has these. ByteShellValue has private WeakMap payloads and serializes
+as `{}`, so snapshots must explicitly encode owned byte payloads and restore them
+before execution. Do not infer original bytes from `shellValueText`, which is a
+lossy display API. The aggregate's session-state format uses numeric byte arrays.
+Byte migration must cover word fields, patterns/values, variables, prefix bindings,
+positionals, function locals, source/eval/trap contexts, invocation contexts,
+substitution/read results, parameter operands and all snapshot validation paths.
+A surrogate-escape string scheme or a display-string-keyed side map would violate
+value identity and must not be used as a shortcut. Existing invalid-byte rejection
+tests in substitution and ANSI-C quoting will need replacement with exact-byte,
+every-boundary recovery assertions as those paths become supported.
+
+Publication `0.0.77` was downloaded by exact source commit and its SHA-512 matched
+the registry. All seven installed transform tests and both fresh-process
+root/streaming recovery checks passed (format 55).
+Integrity: `sha512-a7XifIZgCEdEj/9EXNXpy4gdJUQmpMlEceVGe/Y1Hb1JqbwG6GhbLZb00S+QdV3HfCHHmrUwseCAV5yRb6+N1w==`.
+Verifier is stored as `verifyTransforms`. Its temporary consumer/cache/auth files
+were purged. No consumer integration was added. The 96-hour goal remains active.

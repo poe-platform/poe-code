@@ -8,20 +8,13 @@ import { command, forEachRecord, type Session, type StreamFormatLimits } from "s
 
 type Style = "a" | "t" | "n" | BytePattern;
 
-const longOptions: Record<string, string> = {
+const longOptions: Record<string, string | false> = {
   "header-numbering": "h", "body-numbering": "b", "footer-numbering": "f",
   "starting-line-number": "v", "line-increment": "i", "no-renumber": "p",
   "join-blank-lines": "l", "number-separator": "s", "number-width": "w",
   "number-format": "n", "section-delimiter": "d",
+  help: false, version: false,
 };
-// Include informational options when deciding whether a prefix is unique.
-const longNames = [...Object.keys(longOptions), "help", "version"];
-for (const [name, key] of Object.entries(longOptions)) {
-  for (let length = 1; length < name.length; length++) {
-    const prefix = name.slice(0, length);
-    if (longNames.filter(candidate => candidate.startsWith(prefix)).length === 1) longOptions[prefix] = key;
-  }
-}
 
 class PatternBudget extends Budget {
   constructor(readonly session: Session) {

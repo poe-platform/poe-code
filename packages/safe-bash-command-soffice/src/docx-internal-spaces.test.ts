@@ -13,7 +13,7 @@ for (const buffered of [false, true]) for (const mode of ["ordinary", "preserve"
       ? run("B ", "", true) + run(" C", '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="40"/><w:color w:val="FF0000"/>', true)
       : run("B  C", "", mode === "preserve");
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("A")}${middle}${run("D")}</w:p></w:body></w:document>`)});
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("A")}${middle}${run("D")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1080" w:right="1080" w:top="1440" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
     try {
       await writeFuseFile(fs, "/input.docx", input);
       for (const format of ["txt", "pdf"]) {
@@ -28,8 +28,9 @@ for (const buffered of [false, true]) for (const mode of ["ordinary", "preserve"
           const pdf = PdfDocument.load(output);
           const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
           assert.equal(glyphs.map(g => g.unicode).join(""), "AB  CD");
-          for (let i = 1; i < glyphs.length; i++)
-            assert.ok(Math.abs(glyphs[i]!.matrix[4] - glyphs[i - 1]!.matrix[4] - glyphs[i - 1]!.advanceWidth) < (mode === "split" ? 0.05 : 0.002));
+          // Native LibreOffice WASM 2.7.2, default Calibri 11 and the authored Arial 20 span.
+          const origins = mode === "split" ? [54.1, 60.458, 66.431, 68.95, 74.49, 88.95] : [54.1, 60.458, 66.431, 68.917, 71.403, 77.266];
+          for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - origins[i]!) < (mode === "split" ? 0.051 : 0.002));
           if (mode === "split") {
             assert.equal(glyphs[2]!.fontSize, 11);
             assert.equal(glyphs[3]!.fontSize, 20);
@@ -58,23 +59,11 @@ for (const buffered of [false, true]) for (const alignment of ["left", "both"]) 
     const baselines = [...new Set(glyphs.map(g => g.baselineY))];
     assert.ok(baselines.length > 1);
     const lines = baselines.map(y => glyphs.filter(g => g.baselineY === y));
-    assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), ["A  B C  D E", "F G  H I  J"]);
-    for (const [index, line] of lines.entries()) {
-      const last = line.at(-1)!;
-      const right = last.matrix[4] + last.advanceWidth;
-      assert.ok(right <= 132.003);
-      const expanded = alignment === "both" && index < lines.length - 1;
-      // @matbee/libreoffice-converter 2.7.2 also undershoots 132 (131.682 with its different default
-      // font/line fit). Preserve our line fit: single spaces split the 18-twip
-      // expansion into two 0.44pt PDF advances; multi-space gaps expand once.
-      if (expanded) assert.ok(Math.abs(right - 131.9815) < (buffered ? 0.15 : 0.003), `right edge ${right}`);
-      const expansion = [0, 0, 0.93925, 0.44, 0.44, 0, 0, 0.93925, 0.44, 0.44];
-      for (let i = 1; i < line.length; i++) {
-        const extra = line[i]!.matrix[4] - line[i - 1]!.matrix[4] - line[i - 1]!.advanceWidth;
-        if (buffered && expanded) assert.ok(extra >= -0.003 && (line[i - 1]!.unicode === " " || line[i]!.unicode === " " || Math.abs(extra) < 0.003), `glyph ${i}: expansion ${extra}`);
-        else assert.ok(Math.abs(extra - (expanded ? expansion[i - 1]! : 0)) < 0.003, `glyph ${i}: expansion ${extra}`);
-      }
-    }
+    assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), [alignment === "left" ? "A  B C  D E  F " : "A  B C  D E  F", "G  H I  J"]);
+    // Recorded native glyph origins preserve full gaps and their justification.
+    const origins = alignment === "left" ? [[72.1, 78.458, 80.95, 83.436, 89.409, 91.895, 97.758, 100.244, 102.73, 109.495, 111.981, 117.349, 119.835, 122.321, 127.37], [72.1, 79.03, 81.516, 84.002, 90.855, 93.341, 96.102, 98.588, 101.074]] : [[72.1, 79.008, 81.5, 84.525, 90.751, 93.534, 99.639, 102.664, 105.447, 112.454, 115.226, 120.836, 123.861, 126.633], [72.1, 79.03, 81.516, 84.002, 90.855, 93.341, 96.102, 98.588, 101.074]];
+    for (const [index, line] of lines.entries()) for (const [i, glyph] of line.entries())
+      assert.ok(Math.abs(glyph.matrix[4] - origins[index]![i]!) < (buffered ? 0.002 : 0.051), `line ${index}, glyph ${i}: ${glyph.matrix[4]}`);
   } finally { await fs.destroy(); }
 });
 

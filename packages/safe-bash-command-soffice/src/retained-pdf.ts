@@ -2702,7 +2702,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
       if ((endnoteSeparator !== undefined || bodyPaint && !odtBodyPaint && text.writerPageGeometry && paintWidth <= lineWidth(firstLine, lineIndex)) && (alignment === "both" || alignment === "distribute") && end > first) {
-        if (endnoteSeparator !== undefined) gaps = 0;
+        gaps = 0;
         const start = Number(await words.get(BigInt(first * 9)));
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
         // Round complete styled portions, including blanks, before expansion.
@@ -2725,7 +2725,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
             portionWidth += docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines);
             layoutWidth += docxCursorWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
-            if (endnoteSeparator !== undefined && character === " ") gaps++;
+            if (character === " ") gaps++;
             const point = character.codePointAt(0)!;
             offset += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
           }
@@ -4235,8 +4235,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight && !((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout || endnoteLayout ? docxFitWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale, active, paintSize, rise);
-                  if ((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing) {
+                  if (active?.highlight && !((endnoteSeparator !== undefined || roundBodySpaces) && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout || endnoteLayout ? docxFitWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale, active, paintSize, rise);
+                  if ((endnoteSeparator !== undefined || roundBodySpaces) && wordSpacing) {
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
                       const length = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
@@ -4288,7 +4288,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 x += (await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint || endnoteLayout, deviceSize)) * scale;
               }
-              if (end === limit && wordSpacing && endnoteSeparator === undefined && (!roundBodySpaces || tracking || !retainGaps || range.length !== 1)) {
+              if (end === limit && wordSpacing && endnoteSeparator === undefined && (!roundBodySpaces || tracking || !retainGaps)) {
                 if (active?.highlight) await highlight(wordSpacing, active, paintSize, rise);
                 x += wordSpacing;
               }

@@ -2841,7 +2841,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
             }
           }
           const breakEnd = hardBreakStyles.get(lineIndex - 1)?.end;
-          const keepGap = block.preformatted || !!line || breakEnd !== undefined && text[breakEnd] === " " || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
+          const keepGap = block.preformatted || !!line || breakEnd !== undefined && text[breakEnd] === " " || bodyFit && (lineIndex === 0 || manualBreaks.has(lineIndex - 1)) && styles.some(style => style.start <= offset - word.length - gap.length && style.end > offset - word.length - gap.length && style.preserveSpace);
           paintAdjustment += (keepGap ? gapPaintAdjustment : 0) + wordPaintAdjustment;
           units += (keepGap ? space - join : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
@@ -2987,7 +2987,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               // A blank manual continuation takes its metrics from the break run.
               if (active && !line && lineIndex > 0) hardBreakStyles.set(lineIndex, active);
               manualBreaks.add(lineIndex); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
-              if (tabStops) { space = 0; gap = " "; gapPaintAdjustment = 0; whitespace = false; }
+              space = 0; gap = ""; gapPaintAdjustment = 0; whitespace = false;
             }
           } else {
             const afterSpace = whitespace;
@@ -3076,7 +3076,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
       const measureLine = (line: string, lineIndex: number, offset: number, lastLine: boolean) => {
         // PRE lines keep their exact source length, including blank-only lines.
         const start = block.preformatted ? offset + (lineIndex > 0 && text[offset] === "\n" ? 1 : 0)
-          : text.indexOf(line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
+          : text.indexOf(line.startsWith(" ") ? " " : line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
         if (block.preformatted) end += line.length;

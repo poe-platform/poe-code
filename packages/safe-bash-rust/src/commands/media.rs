@@ -17872,10 +17872,10 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             if arg == "-e" {
                 pending.encoding = Some(val.clone());
             } else if arg == "-t" {
-                if val != "wav" {
-                    return err_out("sox: Only WAV PCM format is supported\n", 1);
+                if val != "wav" && val != "raw" {
+                    return err_out("sox: Only WAV input and WAV/raw PCM output formats are supported\n", 1);
                 }
-                pending.ftype = Some("wav".to_string());
+                pending.ftype = Some(val.clone());
             } else {
                 let Ok(num) = sox_numeric(Some(val), arg) else {
                     return err_out(&format!("sox: Invalid {arg}: {val}\n"), 1);
@@ -17911,8 +17911,17 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         return err_out("sox: Expected input and output files\n", 1);
     }
     let output = files.pop().unwrap();
+    let raw_output = output.1.ftype.as_deref() == Some("raw");
+    let memory = budget.alloc_guard.scope();
+    let mut input_format = None;
+    if let Err(error) = budget.check_cancelled() {
+        return err_out(&format!("sox: {error}\n"), 1);
+    }
     let mut buffers: Vec<PcmAudio> = Vec::new();
     for (inp_name, inp_opts) in &files {
+        if inp_opts.ftype.as_deref() == Some("raw") {
+            return err_out("sox: Only WAV PCM input is supported\n", 1);
+        }
         if inp_name == "-n" {
             if files.len() != 1 {
                 return err_out("sox: Null input must stand alone\n", 1);
@@ -17937,18 +17946,30 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             };
             b
         };
+        if raw_output {
+            let info = match probe_wav_info(&data) {
+                Ok(info) => info,
+                Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+            };
+            // Admit both the decoded channels and their concatenated copy.
+            let working = info.samples.saturating_mul(info.channels).saturating_mul(16);
+            if let Err(error) = memory.reserve(working.saturating_add(data.len())) {
+                return err_out(&format!("sox: {error}\n"), 1);
+            }
+        }
         let (mut pcm, info) = match decode_wav_pcm(&data) {
             Ok(v) => v,
             Err(e) => return err_out(&format!("sox: {e}\n"), 1),
         };
+        let actual = if info.codec == "pcm_float" {
+            "floating-point"
+        } else if info.bits_per_sample == 8 {
+            "unsigned-integer"
+        } else {
+            "signed-integer"
+        };
+        input_format.get_or_insert((info.bits_per_sample, actual));
         if let Some(ref enc) = inp_opts.encoding {
-            let actual = if info.codec == "pcm_float" {
-                "floating-point"
-            } else if info.bits_per_sample == 8 {
-                "unsigned-integer"
-            } else {
-                "signed-integer"
-            };
             if enc != actual {
                 return err_out(
                     "sox: Input encoding override disagrees with WAV header\n",
@@ -18315,43 +18336,83 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             Err(e) => return err_out(&format!("sox: {e}\n"), 1),
         };
     }
-    let floating = out_opts.encoding.as_deref() == Some("floating-point");
-    let bits = out_opts.bits.unwrap_or(if floating {
-        32
-    } else if out_opts.encoding.as_deref() == Some("unsigned-integer") {
-        8
+    let output_bytes = if raw_output {
+        let (input_bits, input_encoding) = input_format.unwrap_or((16, "signed-integer"));
+        let encoding = out_opts.encoding.as_deref().unwrap_or(input_encoding);
+        let bits = out_opts.bits.unwrap_or(if encoding == "floating-point" && !matches!(input_bits, 32 | 64) {
+            32
+        } else {
+            input_bits
+        });
+        let format = match encoding {
+            "signed-integer" if matches!(bits, 8 | 16 | 24 | 32) => ffmpeg_pcm::Format::Signed(bits as u16, false),
+            "unsigned-integer" if matches!(bits, 8 | 16 | 24 | 32) => ffmpeg_pcm::Format::Unsigned(bits as u16, false),
+            "floating-point" if matches!(bits, 32 | 64) => ffmpeg_pcm::Format::Float(bits as u16, false),
+            "signed-integer" | "unsigned-integer" | "floating-point" => return err_out("sox: Unsupported raw PCM precision\n", 1),
+            _ => return err_out("sox: Unsupported encoding\n", 1),
+        };
+        let width = usize::from(format.bits() / 8);
+        let frames = pcm.channels.first().map_or(0, Vec::len);
+        let length = frames.saturating_mul(pcm.channels.len()).saturating_mul(width);
+        if length > budget.remaining_output_bytes() {
+            return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)), 1);
+        }
+        // Binary stdout is represented as a stream string until publication.
+        if let Err(error) = memory.reserve(length.saturating_mul(if output.0 == "-" { 5 } else { 1 })) {
+            return err_out(&format!("sox: {error}\n"), 1);
+        }
+        let mut bytes = vec![0; length];
+        for (frame, chunk) in bytes.chunks_exact_mut(width * pcm.channels.len()).enumerate() {
+            if frame % 1024 == 0 && let Err(error) = budget.check_cancelled() {
+                return err_out(&format!("sox: {error}\n"), 1);
+            }
+            for (channel, sample) in chunk.chunks_exact_mut(width).enumerate() {
+                format.write_float(pcm.channels[channel][frame], sample);
+            }
+        }
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("sox: {error}\n"), 1);
+        }
+        bytes
     } else {
-        16
-    });
-    if let Some(ref enc) = out_opts.encoding {
-        if !matches!(
-            enc.as_str(),
-            "signed-integer" | "unsigned-integer" | "floating-point"
-        ) {
-            return err_out("sox: Unsupported encoding\n", 1);
+        let floating = out_opts.encoding.as_deref() == Some("floating-point");
+        let bits = out_opts.bits.unwrap_or(if floating {
+            32
+        } else if out_opts.encoding.as_deref() == Some("unsigned-integer") {
+            8
+        } else {
+            16
+        });
+        if let Some(ref enc) = out_opts.encoding {
+            if !matches!(
+                enc.as_str(),
+                "signed-integer" | "unsigned-integer" | "floating-point"
+            ) {
+                return err_out("sox: Unsupported encoding\n", 1);
+            }
+            if (enc == "unsigned-integer" && bits != 8) || (enc == "signed-integer" && bits == 8) {
+                return err_out(
+                    "sox: WAV uses unsigned 8-bit and signed 16/24/32-bit PCM\n",
+                    1,
+                );
+            }
         }
-        if (enc == "unsigned-integer" && bits != 8) || (enc == "signed-integer" && bits == 8) {
-            return err_out(
-                "sox: WAV uses unsigned 8-bit and signed 16/24/32-bit PCM\n",
-                1,
-            );
+        match encode_wav_pcm(&pcm, bits, floating) {
+            Ok(b) => b,
+            Err(e) => return err_out(&format!("sox: {e}\n"), 1),
         }
-    }
-    let wav_bytes = match encode_wav_pcm(&pcm, bits, floating) {
-        Ok(b) => b,
-        Err(e) => return err_out(&format!("sox: {e}\n"), 1),
     };
     let mut stdout = String::new();
     if output.0 == "-" {
-        stdout = crate::vfs::bytes_to_stream_string(&wav_bytes);
+        stdout = crate::vfs::bytes_to_stream_string(&output_bytes);
     } else if output.0 != "-n" {
-        if out_opts.ftype.as_deref() != Some("wav")
+        if !raw_output && out_opts.ftype.as_deref() != Some("wav")
             && !output.0.to_ascii_lowercase().ends_with(".wav")
         {
             return err_out("sox: Output must be WAV (.wav)\n", 1);
         }
         let full = crate::vfs::path::absolute_operand(cwd, &output.0);
-        if let Err(error) = crate::commands::write_operand(fs, budget, &full, &wav_bytes, crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &full, &output_bytes, crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
     }
     BuiltinOutcome {
         stdout,

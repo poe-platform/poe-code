@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `sox input.wav -t raw output.raw` writes headerless little-endian PCM, preserving the input precision, encoding, channel count, and sample rate unless overridden with `-b`, `-e`, `-c`, or `-r`. Use `-t raw -` for binary stdout. Output and working-memory limits and cancellation apply before publishing the raw bytes.
+
 Native `magick -set key value` assigns an image property and `+set key` removes it from the current images. PNG output retains text properties, including comments and labels, through later image operations. Read them with `identify -format '%[comment]' image.png` or `magick image.png -format '%[comment]' info:`.
 
 Native `date -d` and `date -f` resolve local calendar dates using the `TZ` offset at the requested date. Times skipped by a daylight-saving transition are rejected; repeated times select their first occurrence. An explicit numeric offset selects that instant directly.

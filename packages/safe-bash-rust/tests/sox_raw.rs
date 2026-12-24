@@ -1,0 +1,320 @@
+use safe_bash_rust::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+
+fn wave(bits: u16, channels: u16, floating: bool, data: &[u8]) -> Vec<u8> {
+    let align = channels * bits / 8;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt \x10\0\0\0");
+    wav.extend_from_slice(&(if floating { 3u16 } else { 1 }).to_le_bytes());
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&8000u32.to_le_bytes());
+    wav.extend_from_slice(&(8000 * u32::from(align)).to_le_bytes());
+    wav.extend_from_slice(&align.to_le_bytes());
+    wav.extend_from_slice(&bits.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    wav.extend_from_slice(data);
+    wav
+}
+
+#[test]
+fn raw_preserves_wave_samples_in_files_and_stdout() {
+    let pcm: Vec<u8> = (0..8000i16)
+        .flat_map(|n| n.wrapping_mul(13).to_le_bytes())
+        .collect();
+    for (bits, channels, floating, data) in [
+        (16, 1, false, pcm),
+        (8, 2, false, vec![0, 255, 128, 1, 127, 129]),
+        (
+            24,
+            2,
+            false,
+            vec![0, 0, 128, 255, 255, 127, 1, 0, 0, 255, 255, 255],
+        ),
+        (
+            32,
+            1,
+            false,
+            [i32::MIN, -1, 0, 1, i32::MAX]
+                .into_iter()
+                .flat_map(i32::to_le_bytes)
+                .collect(),
+        ),
+        (
+            32,
+            2,
+            true,
+            [-1f32, -0.5, 0., 0.5]
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect(),
+        ),
+        (
+            64,
+            1,
+            true,
+            [-1f64, -0.5, 0., 0.5]
+                .into_iter()
+                .flat_map(f64::to_le_bytes)
+                .collect(),
+        ),
+    ] {
+        let fs = MemoryVfs::new();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/tone.wav",
+            &wave(bits, channels, floating, &data),
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            std::sync::Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for output in ["output.raw", "- > output.raw", "- | cat > output.raw"] {
+            let result = shell
+                .exec(&format!("sox /tone.wav -t raw {output}"))
+                .unwrap();
+            assert_eq!(
+                result.exit_code, 0,
+                "{bits} bits/{channels} channels: {}",
+                result.stderr
+            );
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output.raw",
+                    &Default::default()
+                ))
+                .unwrap(),
+                data,
+                "{bits} bits/{channels} channels: {output}"
+            );
+        }
+    }
+}
+
+#[test]
+fn raw_applies_explicit_encoding_precision_rate_and_channels() {
+    let fs = MemoryVfs::new();
+    let data: Vec<u8> = [-16384i16, 0, 16384, 8192]
+        .into_iter()
+        .flat_map(i16::to_le_bytes)
+        .collect();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &wave(16, 1, false, &data),
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (options, expected) in [
+        ("-e signed-integer -b 8", vec![192, 0, 64, 32]),
+        ("-e unsigned-integer -b 8", vec![64, 128, 192, 160]),
+        (
+            "-e unsigned-integer -b 16",
+            vec![0, 64, 0, 128, 0, 192, 0, 160],
+        ),
+        (
+            "-e signed-integer -b 24",
+            vec![0, 0, 192, 0, 0, 0, 0, 0, 64, 0, 0, 32],
+        ),
+        (
+            "-e unsigned-integer -b 24",
+            vec![0, 0, 64, 0, 0, 128, 0, 0, 192, 0, 0, 160],
+        ),
+        (
+            "-e unsigned-integer -b 32",
+            vec![0, 0, 0, 64, 0, 0, 0, 128, 0, 0, 0, 192, 0, 0, 0, 160],
+        ),
+        (
+            "-e floating-point -b 32",
+            [-0.5f32, 0., 0.5, 0.25]
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect(),
+        ),
+        (
+            "-e floating-point -b 64",
+            [-0.5f64, 0., 0.5, 0.25]
+                .into_iter()
+                .flat_map(f64::to_le_bytes)
+                .collect(),
+        ),
+        (
+            "-r 8000 -c 2",
+            [-16384i16, -16384, 0, 0, 16384, 16384, 8192, 8192]
+                .into_iter()
+                .flat_map(i16::to_le_bytes)
+                .collect(),
+        ),
+    ] {
+        let result = shell
+            .exec(&format!("sox tone.wav -t raw {options} output.raw"))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.raw",
+                &Default::default()
+            ))
+            .unwrap(),
+            expected,
+            "{options}"
+        );
+    }
+    let result = shell.exec("sox tone.wav output.wav").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/output.wav",
+            &Default::default()
+        ))
+        .unwrap(),
+        wave(16, 1, false, &data)
+    );
+    let result = shell
+        .exec("sox tone.wav -t raw -r 4000 -c 2 output.raw")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let resampled = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/output.raw",
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(resampled.len(), 2 * 2 * 2);
+    for frame in resampled.as_chunks::<4>().0 {
+        assert_eq!(&frame[..2], &frame[2..]);
+    }
+    let result = shell
+        .exec("sox tone.wav -t raw output.raw trim 0 0.00025 reverse")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/output.raw",
+            &Default::default()
+        ))
+        .unwrap(),
+        [0i16, -16384]
+            .into_iter()
+            .flat_map(i16::to_le_bytes)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn raw_limits_cancellation_and_invalid_formats_preserve_destinations() {
+    use safe_bash_rust::{
+        ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
+    };
+    let fs = MemoryVfs::new();
+    let data = [0u8, 128, 255, 127, 255, 255, 0, 0];
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &wave(16, 1, false, &data),
+        &Default::default(),
+    ))
+    .unwrap();
+    for output in ["output.raw", "-"] {
+        for (options, limit, memory, cancelled, error) in [
+            ("-t raw", 8, usize::MAX, false, ""),
+            ("-t raw", 7, usize::MAX, false, "maxOutputBytes"),
+            ("-t raw", 0, usize::MAX, false, "maxOutputBytes"),
+            ("-t raw", usize::MAX, 1, false, "Memory budget"),
+            ("-t raw", usize::MAX, usize::MAX, true, "cancelled"),
+            (
+                "-t raw -e floating-point -b 16",
+                usize::MAX,
+                usize::MAX,
+                false,
+                "precision",
+            ),
+            ("-t raw -b 12", usize::MAX, usize::MAX, false, "precision"),
+            (
+                "-t raw -e invalid",
+                usize::MAX,
+                usize::MAX,
+                false,
+                "encoding",
+            ),
+            ("-t mp3", usize::MAX, usize::MAX, false, "format"),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/output.raw",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = ExecutionBudget::new(
+                ShellLimits {
+                    max_output_bytes: limit,
+                    max_memory_bytes: memory,
+                    ..Default::default()
+                },
+                None,
+            );
+            if cancelled {
+                budget.cancel_token.cancel();
+            }
+            let args: Vec<String> = format!("tone.wav {options} {output}")
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect();
+            let result = try_run_archive_command(
+                "sox",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(
+                result.exit_code == 0,
+                error.is_empty(),
+                "{options} {output}, limit={limit}, memory={memory}: {result:?}"
+            );
+            assert!(result.stderr.contains(error), "{result:?}");
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            let bytes = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.raw",
+                &Default::default(),
+            ))
+            .unwrap();
+            if !error.is_empty() || output == "-" {
+                assert_eq!(bytes, b"KEEP");
+            } else {
+                assert_eq!(bytes, data);
+            }
+            if output == "-" && error.is_empty() {
+                assert_eq!(
+                    safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout),
+                    data
+                );
+            } else {
+                assert!(result.stdout.is_empty());
+            }
+        }
+    }
+}

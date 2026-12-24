@@ -395,3 +395,192 @@ fn no_dither_aliases_round_pcm_reduction_repeatably_without_a_bridge() {
         assert_eq!(wav.len(), 44 + 80 * 2);
     }
 }
+
+#[test]
+fn s16_input_decodes_signed_little_endian_frames_without_bridge() {
+    for (channels, samples, effects, expected) in [
+        (
+            1,
+            vec![2000i16, 1692, 3335, 4882],
+            "",
+            vec![2000i16, 1692, 3335, 4882],
+        ),
+        (
+            2,
+            vec![i16::MIN, i16::MAX, -1, 1, 0, -1234],
+            "reverse",
+            vec![0, -1234, -1, 1, i16::MIN, i16::MAX],
+        ),
+        (1, vec![1000, -2000, 3000], "trim 1s 1s", vec![-2000]),
+        (2, vec![], "", vec![]),
+    ] {
+        let fs = MemoryVfs::new();
+        let data: Vec<u8> = samples.into_iter().flat_map(i16::to_le_bytes).collect();
+        let expected: Vec<u8> = expected.into_iter().flat_map(i16::to_le_bytes).collect();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.raw",
+            &data,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            std::sync::Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for input in ["in.raw", "- < in.raw"] {
+            let result = shell
+                .exec(&format!(
+                    "sox -t s16 -r 8000 -c {channels} {input} -t wav out.wav {effects}"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert!(!result.used_typescript_bridge);
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.wav", &Default::default()))
+                    .unwrap();
+            assert_eq!(output, wave(16, channels, false, &expected));
+        }
+    }
+}
+
+#[test]
+fn s16_requires_rate_channels_and_complete_frames() {
+    let fs = MemoryVfs::new();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (options, data, error) in [
+        ("-c 1", vec![0, 0], "requires -r and -c"),
+        ("-r 8000", vec![0, 0], "requires -r and -c"),
+        ("-r 8000 -c 1", vec![0], "Truncated s16 PCM frame"),
+        ("-r 8000 -c 2", vec![0, 0], "Truncated s16 PCM frame"),
+        (
+            "-r 8000 -c 2",
+            vec![0, 0, 0, 0, 0],
+            "Truncated s16 PCM frame",
+        ),
+        (
+            "-r 8000 -c 1 -b 8",
+            vec![0, 0],
+            "s16 requires signed 16-bit PCM",
+        ),
+        (
+            "-r 8000 -c 1 -e unsigned-integer",
+            vec![0, 0],
+            "s16 requires signed 16-bit PCM",
+        ),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.raw",
+            &data,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.wav",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = shell
+            .exec(&format!("sox -t s16 {options} in.raw out.wav"))
+            .unwrap();
+        assert_eq!(result.exit_code, 1, "{options}: {result:?}");
+        assert!(!result.used_typescript_bridge);
+        assert!(
+            result.stderr.contains(error),
+            "{options}: {}",
+            result.stderr
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.wav", &Default::default())).unwrap(),
+            b"KEEP"
+        );
+    }
+}
+
+#[test]
+fn s16_input_obeys_read_memory_and_cancellation_limits() {
+    use safe_bash_rust::{
+        ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
+    };
+    let fs = MemoryVfs::new();
+    let data = [0xd0, 0x07, 0x9c, 0x06, 0x07, 0x0d, 0x12, 0x13];
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.raw",
+        &data,
+        &Default::default(),
+    ))
+    .unwrap();
+    for input in ["in.raw", "-"] {
+        for (limit, memory, cancelled, error) in [
+            (8, usize::MAX, false, ""),
+            (7, usize::MAX, false, "maxInputBytes"),
+            (8, 1, false, "Memory budget"),
+            (8, usize::MAX, true, "cancelled"),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out.wav",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = ExecutionBudget::new(
+                ShellLimits {
+                    max_input_bytes: limit,
+                    max_memory_bytes: memory,
+                    ..Default::default()
+                },
+                None,
+            );
+            if cancelled {
+                budget.cancel_token.cancel();
+            }
+            let args = format!("-t s16 -r 8000 -c 1 {input} out.wav")
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let stdin = safe_bash_rust::vfs::bytes_to_stream_string(&data);
+            let result = try_run_archive_command(
+                "sox",
+                &args,
+                &stdin,
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(
+                result.exit_code == 0,
+                error.is_empty(),
+                "{input}: {result:?}"
+            );
+            assert!(result.stderr.contains(error), "{input}: {result:?}");
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.wav", &Default::default()))
+                    .unwrap();
+            assert_eq!(
+                output,
+                if error.is_empty() {
+                    wave(16, 1, false, &data)
+                } else {
+                    b"KEEP".to_vec()
+                }
+            );
+        }
+    }
+}

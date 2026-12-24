@@ -17877,8 +17877,8 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             if arg == "-e" {
                 pending.encoding = Some(val.clone());
             } else if arg == "-t" {
-                if val != "wav" && val != "raw" {
-                    return err_out("sox: Only WAV input and WAV/raw PCM output formats are supported\n", 1);
+                if !matches!(val.as_str(), "wav" | "raw" | "s16") {
+                    return err_out("sox: Only WAV/s16 input and WAV/raw PCM output formats are supported\n", 1);
                 }
                 pending.ftype = Some(val.clone());
             } else {
@@ -17916,6 +17916,9 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         return err_out("sox: Expected input and output files\n", 1);
     }
     let output = files.pop().unwrap();
+    if output.1.ftype.as_deref() == Some("s16") {
+        return err_out("sox: s16 is supported only for input\n", 1);
+    }
     let raw_output = output.1.ftype.as_deref() == Some("raw");
     let memory = budget.alloc_guard.scope();
     let mut input_format = None;
@@ -17933,7 +17936,25 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             }
             continue;
         }
+        let s16 = if inp_opts.ftype.as_deref() == Some("s16") {
+            let (Some(rate), Some(channels)) = (inp_opts.rate, inp_opts.channels) else {
+                return err_out("sox: s16 input requires -r and -c\n", 1);
+            };
+            if inp_opts.bits.is_some_and(|bits| bits != 16)
+                || inp_opts.encoding.as_deref().is_some_and(|encoding| encoding != "signed-integer")
+            {
+                return err_out("sox: s16 requires signed 16-bit PCM\n", 1);
+            }
+            Some((rate, channels))
+        } else {
+            None
+        };
         let data = if inp_name == "-" {
+            if crate::vfs::stream_byte_len(stdin) > budget.limits.max_input_bytes {
+                return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxInputBytes", budget.limits.max_input_bytes,
+                )), 1);
+            }
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
             let full = crate::vfs::path::absolute_operand(cwd, inp_name);
@@ -17943,14 +17964,40 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                     1,
                 );
             }
-            let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
-                return err_out(
+            match crate::commands::collect_operand(fs, budget, &full) {
+                Ok(bytes) => bytes,
+                Err(error) if error.starts_with("ENOENT:") => return err_out(
                     &format!("sox: ENOENT: no such file or directory, readFile '{full}'\n"),
                     1,
-                );
-            };
-            b
+                ),
+                Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+            }
         };
+        if let Some((sample_rate, channel_count)) = s16 {
+            let frame_bytes = channel_count * 2;
+            if data.len() % frame_bytes != 0 {
+                return err_out("sox: Truncated s16 PCM frame\n", 1);
+            }
+            // Admit the input, decoded channels, and concatenated PCM copy.
+            let working = data.len().saturating_mul(8)
+                .saturating_add(data.capacity())
+                .saturating_add(channel_count * size_of::<Vec<f64>>() * 2);
+            if let Err(error) = memory.reserve(working) {
+                return err_out(&format!("sox: {error}\n"), 1);
+            }
+            let mut channels = vec![vec![0.0; data.len() / frame_bytes]; channel_count];
+            for (index, frame) in data.chunks_exact(frame_bytes).enumerate() {
+                if index % 1024 == 0 && let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("sox: {error}\n"), 1);
+                }
+                for (channel, bytes) in frame.as_chunks::<2>().0.iter().enumerate() {
+                    channels[channel][index] = ffmpeg_pcm::Format::Signed(16, false).sample(bytes);
+                }
+            }
+            input_format.get_or_insert((16, "signed-integer"));
+            buffers.push(PcmAudio { sample_rate, channels });
+            continue;
+        }
         if raw_output {
             let info = match probe_wav_info(&data) {
                 Ok(info) => info,

@@ -6850,6 +6850,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       // DOCX stores eighth-point widths and rounds HTML's 1.4pt border clearance.
       const htmlBorders = ([
         ["top", b.paragraphBox?.borders.top?.style === undefined ? b.paragraphBox?.borders.top : undefined, b.paragraphBox?.padding.top],
+        ["left", b.paragraphBox?.borders.left?.style === undefined ? b.paragraphBox?.borders.left : undefined, b.paragraphBox?.padding.left],
         ["bottom", b.bottomBorder, b.bottomBorder?.space]
       ] as const).map(([side, border, space]) => border ? `<w:${side} w:val="single" w:sz="${Math.round(border.width * 8)}" w:space="${Math.round(space ?? 0)}" w:color="${border.color.toUpperCase()}"/>` : "").join("");
       const borders = htmlBorders ? `<w:pBdr>${htmlBorders}</w:pBdr>` : rtf ? rtfParagraphBordersXml(b.paragraphBox) : "";

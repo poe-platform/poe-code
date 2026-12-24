@@ -369,8 +369,13 @@ Format 13 validates source phases, arguments, body ownership and return targets.
 Seven tests first failed, then passed after implementation; seven further tests
 cover active-read pauses, source-entry signals, EXIT handlers, malformed snapshots,
 UTF-8 across chunks, failed closure and nested function returns. All 184 tests,
-lint/typechecks and build pass. Finish delivery, CI/publication and a fresh
-installed-artifact recovery check before the next implementation slice.
+lint/typechecks and build pass. Delivered as `d970fbfdbd`, verified on remote main.
+Owning CI/publication `51541402570` and root CI `51541402680` passed. Published
+`0.0.22` passed a fresh installation and 72 checkpoint restores through five
+effects, nested source returns, entry signals, dynamic functions and retained
+redirections. Both sourced files changed after reading; no completed input was
+reread, and the exact input-byte count survived. Tarball integrity matched
+metadata. Temporary consumer, credentials, cache and test log were removed.
 
 Next priority: case patterns and parameter defaults, with continued snapshot,
 scope and resource audits. Keep the package isolated from existing Safe Bash consumers.

@@ -962,3 +962,33 @@ metadata; temporary consumer, credentials and cache were removed.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.
+
+Argument expansion now precedes prefix assignments, which then expand left to
+right before redirects. Simple AST frames retain separate argument/assignment
+phases and cursors; format 30 rejects the old source-order continuation. Four
+regressions cover late RHS mutations, substitution ordering, disappearing command
+words, signals, live pause and invalid cursors. All 355 tests, lint/typechecks and
+build passed. Delivered as `807409d144f3516078f03206c656f46c10886dfa`, verified on
+remote main. Owning CI/publication `51584819925` and root CI `51584820085` succeeded.
+Published `0.0.45` passed fresh installation and 148 restored boundaries, retaining
+source after mutation, output/descriptor ownership, live arithmetic pause and
+argument-prefix-redirect ordering. SHA-512 matched registry metadata; temporary
+consumer and credentials were removed.
+
+Scalar append now uses the existing AST word frames and raw assignment lhs.
+Ordinary assignments and declaration operands remain scalar; ordinary arguments
+such as `record x+=*.txt` still glob. Appends read the current value after RHS
+expansion. An initially unset command-prefix target instead keeps an empty base,
+even when its RHS creates the variable; a word-frame marker retains that decision.
+Fresh locals start empty, existing locals retain their values, and temporary
+prefix bindings participate in local declarations and their exported status.
+Export append preserves Bash's different rules for same-name prefixes and `-n`.
+Format 31 validates the marker and assignment names and rejects format 30.
+
+Eight new tests cover scalar/prototype-like names, nounset, declaration quoting,
+dynamic eval and child scopes, errors/EXIT, signals before incorporation and
+dispatch, live pause, tightened command budgets and malformed snapshots. All
+363 tests, lint/typechecks and build pass on Node 26.15.0. A separate native Bash
+comparison (not part of tests/CI) matched 270 combinations of initial values,
+RHS effects and declaration/prefix contexts through 5,950 fresh boundary restores.
+Append delivery and installed-artifact verification are the current next steps.

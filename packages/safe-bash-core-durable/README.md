@@ -16,7 +16,7 @@ here-document delimiter remains literal and never runs a command.
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments and `+=`, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
@@ -545,6 +545,14 @@ prefix assignments expand from left to right, then redirections are applied.
 Prefix assignments affect subsequent prefix values. Completed argument expansions
 survive pauses even when a later prefix expansion changes a shell variable.
 
+Scalar `name+=value` appends without splitting or pathname expansion, including
+with `local` and `export`. A fresh local starts empty; a local already bound by a
+function prefix keeps that value. Completed prefix values survive checkpoints,
+and substitutions inside an append run once. An unset command-prefix target
+starts with an empty base even when its RHS creates that variable; an
+assignment-only append reads the value after its RHS finishes. These follow
+Bash's scalar behavior; array assignments remain unsupported.
+
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
 across snapshots, including names that shell assignment syntax cannot express.
@@ -778,7 +786,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 30. It records original and dynamic source,
+The current checkpoint format is version 31. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

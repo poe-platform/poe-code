@@ -51,7 +51,7 @@ export type Frame =
   | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: string; source: string | null; body: number | null; args: string[]; assignments: Record<string, string>; positional: string[] | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
-  | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish' } & WordFrame)
+  | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish'; appendUnset?: true } & WordFrame)
   | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
   | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "removed" | "unbound"; operands?: string[] } & WordFrame)
   | ({ kind: "arithmetic"; path: number[]; phase: "expand" | "evaluate" | "error" | "finish"; evaluation: ArithmeticState | null } & WordFrame)
@@ -70,7 +70,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 30;
+  version: 31;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -177,7 +177,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 30, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 31, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -757,9 +757,15 @@ export class DurableExecution {
               if (frame.word === 0) { parent.subject = frame.fields.join(""); parent.phase = "patterns"; }
               else { parent.value = frame.fields.join(""); parent.phase = "match"; }
             } else if (parent.kind === "for") parent.values.push(...frame.fields);
-            else if (parent.kind === "simple" && frame.prefix) Object.defineProperty(parent.assignments, word.assignment!, {
-              value: frame.fields.join("").slice(word.assignment!.length + 1), enumerable: true, writable: true, configurable: true,
-            });
+            else if (parent.kind === "simple" && frame.prefix) {
+              const append = word.assignment!.endsWith('+');
+              const name = append ? word.assignment!.slice(0, -1) : word.assignment!;
+              const base = append && !frame.appendUnset ? Object.hasOwn(parent.assignments, name) ? parent.assignments[name]!
+                : Object.hasOwn(state.variables, name) ? state.variables[name]! : '' : '';
+              Object.defineProperty(parent.assignments, name, {
+                value: base + frame.fields.join("").slice(word.assignment!.length + 1), enumerable: true, writable: true, configurable: true,
+              });
+            }
             else if (parent.kind === "simple") parent.args.push(...frame.fields);
             if (parent.kind === "simple" || parent.kind === "for") parent.word++;
             state.frames.pop();
@@ -777,9 +783,9 @@ export class DurableExecution {
             return { kind: "before-unbound-variable", sequence: ++state.sequence, offset: command.offset, name: part.value };
           }
           if (part.kind === "parameter") {
-            const child: Extract<Frame, { kind: "parameter" }> = { ...frame, kind: "parameter", path: [...path, frame.part], phase: "enter", part: 0, fields: [...frame.fields], patterns: [...frame.patterns] };
-            delete child.operands;
-            state.frames.push(child);
+            state.frames.push({ kind: 'parameter', script: frame.script, list: frame.list, command: frame.command, word: frame.word,
+              redirect: frame.redirect, prefix: frame.prefix, mode: frame.mode, path: [...path, frame.part], phase: 'enter', part: 0,
+              fields: [...frame.fields], patterns: [...frame.patterns], value: frame.value, pattern: frame.pattern, present: frame.present, whitespace: frame.whitespace });
             return { kind: "parameter-enter", sequence: ++state.sequence, offset: command.offset, name: part.name };
           }
           if (part.kind === "substitution") {
@@ -1308,8 +1314,10 @@ export class DurableExecution {
           const prefix = frame.phase === 'assignments';
           if (frame.word < command.words.length && (!prefix || command.words[frame.word]!.assignment !== null)) {
             const word = command.words[frame.word]!;
+            const appendName = prefix && word.assignment!.endsWith('+') ? word.assignment!.slice(0, -1) : null;
             state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
               word: frame.word, part: 0, prefix, mode: prefix || (frame.args[0] === "local" || frame.args[0] === "export") && word.assignment !== null ? "scalar" : "fields",
+              ...(appendName !== null && frame.args.length > 0 && !Object.hasOwn(frame.assignments, appendName) && !Object.hasOwn(state.variables, appendName) ? { appendUnset: true } : {}),
               redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
             continue;
           }
@@ -1378,7 +1386,7 @@ export class DurableExecution {
             }
           }
         }
-        else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1));
+        else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "export") exitCode = await this.#export(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "unset") exitCode = await this.#unset(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "cd") exitCode = await this.#cd(frame.args.slice(1), frame.assignments);
@@ -1697,7 +1705,7 @@ export class DurableExecution {
     return { kind: "trap-enter", sequence: ++state.sequence, offset: command.offset, signal: "EXIT" };
   }
 
-  async #local(args: string[]): Promise<number> {
+  async #local(args: string[], assignments: Record<string, string>): Promise<number> {
     const state = this.#state;
     const scope = state.frames.findLastIndex(entry => entry.kind === "call" || (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave"));
     const frame = state.frames[scope];
@@ -1710,7 +1718,8 @@ export class DurableExecution {
     let status = 0;
     for (const argument of args) {
       const equals = argument.indexOf("=");
-      const name = equals === -1 ? argument : argument.slice(0, equals);
+      const append = equals > 0 && argument[equals - 1] === '+';
+      const name = equals === -1 ? argument : argument.slice(0, append ? equals - 1 : equals);
       if (!identifier(name)) {
         await this.#diagnostic(`local: ${name}: not a valid identifier\n`);
         status = 1; continue;
@@ -1719,7 +1728,14 @@ export class DurableExecution {
       const owner = temporary?.kind === "eval" || temporary?.kind === "source" ? temporary : frame;
       const saved = Object.hasOwn(owner.locals, name);
       this.#saveLocal(owner, name);
-      if (equals !== -1) Object.defineProperty(state.variables, name, {value:argument.slice(equals + 1), enumerable:true, writable:true, configurable:true});
+      const prefixed = Object.hasOwn(assignments, name);
+      if (equals !== -1 || prefixed) {
+        const base = prefixed ? assignments[name]! : saved && Object.hasOwn(state.variables, name) ? state.variables[name]! : '';
+        Object.defineProperty(state.variables, name, {
+          value: equals === -1 ? base : (append ? base : '') + argument.slice(equals + 1), enumerable: true, writable: true, configurable: true,
+        });
+        if (prefixed && !state.exported.includes(name)) state.exported.push(name);
+      }
       else if (!saved) delete state.variables[name];
     }
     return status;
@@ -1754,14 +1770,15 @@ export class DurableExecution {
     let status = 0;
     for (const argument of args.slice(index)) {
       const equals = argument.indexOf("=");
-      const name = equals === -1 ? argument : argument.slice(0, equals);
+      const append = equals > 0 && argument[equals - 1] === '+';
+      const name = equals === -1 ? argument : argument.slice(0, append ? equals - 1 : equals);
       if (!identifier(name)) {
         await this.#diagnostic(`export: ${name}: not a valid identifier\n`);
         status = 1; continue;
       }
       const temporary = Object.hasOwn(assignments, name);
       if (equals !== -1 || temporary && !remove) Object.defineProperty(state.variables, name, {
-        value: equals !== -1 ? argument.slice(equals + 1) : assignments[name], enumerable: true, writable: true, configurable: true,
+        value: equals !== -1 ? (append && (!temporary || remove) && Object.hasOwn(state.variables, name) ? state.variables[name]! : '') + argument.slice(equals + 1) : assignments[name], enumerable: true, writable: true, configurable: true,
       });
       if (remove) {
         if (!temporary) state.exported = state.exported.filter(key => key !== name);

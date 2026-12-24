@@ -338,8 +338,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     const prefix = first?.kind === 'text' && !first.quoted ? first.value : '';
     const equals = prefix.indexOf("=");
     const name = equals < 0 ? "" : prefix.slice(0, equals);
-    if (!here && !arithmetic && !caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
-    return { parts, assignment: !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name) ? name : null,
+    return { parts, assignment: !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name.endsWith('+') ? name.slice(0, -1) : name) ? name : null,
       plain: plain ? parts.map(part => part.kind === 'text' ? part.value : '').join('') : null };
   }
 

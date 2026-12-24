@@ -54,7 +54,7 @@ test("negation and left-associative conditional lists retain status", async () =
 test("syntax errors and unsupported expansions are rejected rather than approximated", () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ["record; ; record", "record &&", "record 'unclosed", "record ${x:1}", "record $0", "record $'text'", "x+=value", "record foo{bar,baz}"]) {
+  for (const source of ["record; ; record", "record &&", "record 'unclosed", "record ${x:1}", "record $0", "record $'text'", "x[0]+=value", "record foo{bar,baz}"]) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }
 });
@@ -104,7 +104,6 @@ test("continued assignment and function names keep their lexical meaning across 
     assert.equal(effects, 1);
     assert.equal(execution.result.stderr.length, 0);
     assert.deepEqual(rows, [['first'], ['value'], ['a b*'], ['one'], ['fn']]);
-    assert.throws(() => new DurableExecution('x+\\\n=value', { commands, fs }), /Unsupported append assignment/);
     for (const source of ['x\\=value', 'x"y"=value', "x'='value"]) {
       const result = await new DurableExecution(source, { commands, fs }).run();
       assert.equal(result.exitCode, 127, source);

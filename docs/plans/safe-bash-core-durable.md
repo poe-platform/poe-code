@@ -645,18 +645,51 @@ and root CI 51562448885 passed. Published 0.0.33 passed the same installed recov
 scenario plus zero/nonzero EXIT statuses for both parameter-error kinds, restoring
 every boundary. Temporary consumer, credentials, cache and tarball were removed.
 
-Parameter length expansion is now implemented locally using existing word frames:
+Parameter length expansion uses existing word frames:
 Unicode code-point lengths for scalar/positional values, argument counts for @/*,
 and digit counts for #/?. It preserves IFS/scalar distinctions, lazy branches,
 prefix lookup and values already expanded before substitution boundaries. Missing
 length operands use existing nounset frames. Five tests first failed on unsupported
 syntax and now pass; all 291 package tests, lint/typechecks and build pass.
-Delivery and installed-publication verification remain.
 Snapshot format advances to 23: parsing now correctly distinguishes the length
 form ${#?} from the parameter operator ${#?word}. The option-flags length ${#-}
 is explicitly unsupported; ${#+} and ${#=} reject as invalid rather than being
 misread as operators on # with empty words. Further recorded Bash comparisons
 and failing regressions established those distinctions.
+
+Delivered as 220cedb11f, verified on remote main. Owning CI/publication
+51563577622 and root CI 51563577609 passed. Published 0.0.34 passed a fresh install:
+the 107-boundary recovery scenario above, four EXIT-error status combinations,
+and a 46-boundary length scenario with a signal changing a scalar midway through
+a word. The completed length remained fixed, the subsequent length used the new
+value, positional counts were preserved, and a missing length operand stopped
+the EXIT handler without changing its entering status. The added scenario had
+exactly two host effects and 43 output bytes. Tarball SHA-512 matched metadata;
+temporary consumer, credentials, cache and test logs were removed.
+
+Next priority: prefix/suffix removal (${name#pattern}, ##, %, %%). No code/tests
+for removal have been written. Recorded native Bash stdin cases establish:
+
+- Shortest/longest removal uses shell patterns; outer expression quotes protect
+  the result but do not quote the pattern. Explicit inner quotes/backslash do.
+- Empty/unset scalars skip pattern expansion entirely. Nounset diagnoses a missing
+  operand before any pattern effects. Zero positional arguments also skip effects;
+  a vector containing one or more empty arguments expands the pattern once.
+- Quoted @ preserves argument fields; quoted * removes from each argument then
+  joins with the first IFS character. Unquoted results use ordinary IFS splitting.
+- Unicode ? removes one code point. Empty patterns preserve the original value.
+- ${##} is the length of #, while ${##word} is prefix removal from #; ${#%word}
+  is suffix removal from #. Parser disambiguation needs regression coverage.
+
+Use explicit parameter/removal frames to retain selected operand(s), pattern
+progress and results across nested substitutions/signals. Existing matchPattern
+supports bounded matching; charge cumulative work for every candidate and before
+allocating scan buffers. Pattern expansion uses its own scalar pattern mode,
+then applies the result to the parent's normal expansion mode. Unbound-frame
+validation currently accepts only variable/length word parts; missing removal
+operands need a deliberate AST ownership representation. Keep frame validation,
+source ownership, syntax preflight, scope cleanup, and cumulative budgets intact.
+Detailed recorded reference outcomes are in the tool-store removalInvestigation.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

@@ -59,7 +59,7 @@ test("digest hashing yields to cancellation and closes stdin", async () => {
   let closed = false;
   const timer = setTimeout(() => controller.abort(new Error("stop digest")), 0);
   try {
-    await assert.rejects(createGpgCommand().execute({
+    await assert.rejects(async () => createGpgCommand().execute({
       args: ["--print-md", "SHA256"], fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: controller.signal,
       stdin: (async function* () {try {while (true) yield new Uint8Array(65536);} finally {closed = true;}})(),
       stdout: {async write() {assert.fail("unexpected digest");}}, stderr: {async write() {assert.fail("unexpected diagnostic");}},

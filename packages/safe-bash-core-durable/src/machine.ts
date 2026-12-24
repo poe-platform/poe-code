@@ -22,10 +22,11 @@ export type Frame =
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
-  | { kind: "while" | "until"; script: number; list: number; command: number; phase: "test" | "condition" | "iterate" | "body"; index: number; status: number }
+  | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
+  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit"; target: number; status: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
 export interface Snapshot {
-  version: 3;
+  version: 4;
   source: string;
   frames: Frame[];
   variables: Record<string, string>;
@@ -47,6 +48,7 @@ export type Boundary =
   | { kind: "loop-condition" | "loop-body"; sequence: number; offset: number; index: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
+  | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number };
 
 export interface RunOptions {
@@ -77,7 +79,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 3, source, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 4, source, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       status: 0, stdout: [], stderr: [], commands: 0, iterations: 0, sequence: 0, limits,
     };
@@ -177,6 +179,44 @@ export class DurableExecution {
       const state = this.#state;
       while (state.frames.length) {
         const frame = state.frames.at(-1)!;
+        if (frame.kind === "unwind") {
+          const pending = state.frames.at(-2);
+          if (!pending) {
+            state.frames.pop();
+            state.status = frame.status;
+            continue;
+          }
+          if (pending.kind === "unwind") throw new Error("Invalid nested unwind");
+          if (frame.phase === "before") {
+            frame.phase = "pop";
+            return { kind: "before-unwind", sequence: ++state.sequence,
+              offset: this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset,
+              action: frame.action, frame: pending.kind };
+          }
+          const target = state.frames.length - 2 === frame.target;
+          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple"
+            ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
+          if (frame.action !== "exit") {
+            // A transfer inside a condition does not replace the loop's last body status.
+            if ((pending.kind === "while" || pending.kind === "until") && pending.phase === "condition") frame.status = pending.status;
+            if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "while" || pending.kind === "until")) {
+              pending.status = frame.status;
+              pending.phase = pending.kind === "for" ? "iterate" : "test";
+              state.status = frame.status;
+              state.frames.pop();
+              continue;
+            }
+            if (compound?.negate) frame.status = Number(frame.status === 0);
+          }
+          state.frames.splice(-2, 1);
+          state.status = frame.status;
+          if (target) {
+            state.frames.pop();
+            return { kind: "after-command", sequence: ++state.sequence, offset: compound!.offset, exitCode: state.status };
+          }
+          frame.phase = "before";
+          continue;
+        }
         if (frame.kind === "script") {
           if (frame.list === this.#program[frame.script]!.lists.length) { state.frames.pop(); continue; }
           state.frames.push({ kind: "and-or", script: frame.script, list: frame.list++, command: 0 });
@@ -197,14 +237,14 @@ export class DurableExecution {
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 }
                 : command.kind === "if"
                   ? { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 }
-                  : { kind: command.kind, script: frame.script, list: frame.list, command: index, phase: "test", index: 0, status: 0 });
+                  : { kind: command.kind, script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: 0 });
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
         if ((frame.kind === "while" || frame.kind === "until") && (command.kind === "while" || command.kind === "until")) {
+          if (frame.phase === "enter") { this.#admitCommand(); frame.phase = "test"; }
           if (frame.phase === "body") { frame.status = state.status; frame.phase = "test"; }
           if (frame.phase === "test") {
-            if (frame.index === 0) this.#admitCommand();
             frame.phase = "condition";
             state.frames.push({ kind: "script", script: command.condition, list: 0 });
             return { kind: "loop-condition", sequence: ++state.sequence, offset: command.offset, index: frame.index };
@@ -308,7 +348,13 @@ export class DurableExecution {
         if (frame.phase === "complete") { state.frames.pop(); continue; }
         this.#admitCommand();
         let exitCode = 0;
+        let unwind: Extract<Frame, { kind: "unwind" }> | undefined;
         if (frame.args.length === 0) state.variables = { ...state.variables, ...frame.assignments };
+        else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit") {
+          const result = this.#control(frame);
+          if (typeof result === "number") exitCode = result;
+          else { unwind = result; exitCode = result.status; }
+        }
         else {
           const name = frame.args[0]!;
           const definition = this.#options.commands.get(name);
@@ -338,8 +384,9 @@ export class DurableExecution {
             } finally { open = false; }
           }
         }
-        state.status = command.negate ? Number(exitCode === 0) : exitCode;
+        state.status = command.negate && unwind?.action !== "exit" ? Number(exitCode === 0) : exitCode;
         frame.phase = "complete";
+        if (unwind) { unwind.status = state.status; state.frames.push(unwind); }
         return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
       }
       return { kind: "finished", sequence: state.sequence, exitCode: state.status };
@@ -354,6 +401,53 @@ export class DurableExecution {
         this.#pauseRequest.acknowledge();
       }
     }
+  }
+
+  #control(frame: Extract<Frame, { kind: "simple" }>): number | Extract<Frame, { kind: "unwind" }> {
+    const state = this.#state;
+    let action = frame.args[0] as "break" | "continue" | "exit";
+    const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
+    const loops: number[] = [];
+    for (let index = state.frames.length - 1; index >= 0; index--) {
+      if (["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
+    }
+    const diagnostic = (message: string): void => {
+      this.#write("stderr", new TextEncoder().encode(`${frame.args[0]}: ${message}\n`));
+    };
+    if (args[0] === "--help") {
+      diagnostic(`usage: ${action} [${action === "exit" ? "status" : "n"}]`);
+      return 2;
+    }
+    if (action !== "exit" && loops.length === 0) {
+      diagnostic("only meaningful in a loop");
+      return 0;
+    }
+    let status = action === "exit" ? state.status : 0;
+    let target = action === "exit" ? -1 : loops[0]!;
+    if (args.length > 0) {
+      const argument = args[0]!;
+      let start = 0;
+      let end = argument.length;
+      while (start < end && " \t\n\r\v\f".includes(argument[start]!)) start++;
+      while (end > start && " \t\n\r\v\f".includes(argument[end - 1]!)) end--;
+      const text = argument.slice(start, end);
+      const digits = text[0] === "+" || text[0] === "-" ? text.slice(1) : text;
+      const numeric = digits.length > 0 && [...digits].every(character => character >= "0" && character <= "9");
+      const value = numeric ? BigInt(text) : 0n;
+      if (!numeric || value < -(1n << 63n) || value >= 1n << 63n) {
+        diagnostic(`${args[0]}: numeric argument required`);
+        status = action === "exit" ? 2 : 128;
+        action = "exit"; target = -1;
+      } else if (args.length > 1) {
+        diagnostic("too many arguments");
+        action = "exit"; target = -1; status = 1;
+      } else if (action === "exit") status = Number((value % 256n + 256n) % 256n);
+      else if (value <= 0n) {
+        diagnostic(`${args[0]}: loop count out of range`);
+        action = "break"; target = loops.at(-1)!; status = 1;
+      } else target = loops[value > BigInt(loops.length) ? loops.length - 1 : Number(value) - 1]!;
+    }
+    return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status };
   }
 
   #admitCommand(): void {

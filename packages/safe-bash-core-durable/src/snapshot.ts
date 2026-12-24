@@ -12,20 +12,37 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   try { value = JSON.parse(snapshot); } catch { return invalid(); }
   if (!record(value)) return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 3 || !Array.isArray(value.frames) || !variables(value.variables) ||
+  if (value.version !== 4 || !Array.isArray(value.frames) || !variables(value.variables) ||
     !strings(value.exported) || !record(value.variables) || value.exported.some(key => !Object.hasOwn(value.variables as object, key)) ||
     typeof value.cwd !== "string" || !value.cwd.startsWith("/") || !integer(value.status) || value.status > 255 ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
     if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations"].includes(name) || !integer(limit)) return invalid();
   }
-  if (value.frames.length > program.length * 3) return invalid();
+  if (value.frames.length > program.length * 3 + 1) return invalid();
   for (let index = 0; index < value.frames.length; index++) {
     const frame: unknown = value.frames[index];
     if (!record(frame) || !integer(frame.list) || !integer(frame.script)) return invalid();
     const script = program[frame.script];
     if (!script) return invalid();
     const parent = value.frames[index - 1] as Record<string, unknown> | undefined;
+    if (frame.kind === "unwind") {
+      const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
+      if (index !== value.frames.length - 1 || !parent || command?.kind !== "simple" ||
+        !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit"].includes(String(frame.action)) ||
+        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target)) return invalid();
+      if (parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
+        parent.list !== frame.list || parent.command !== frame.command)) return invalid();
+      if (frame.action === "exit") {
+        if (frame.target !== -1) return invalid();
+      } else {
+        if (!integer(frame.target) || frame.target >= index) return invalid();
+        const target = value.frames[frame.target] as Record<string, unknown>;
+        if (target.kind !== "for" && target.kind !== "while" && target.kind !== "until" ||
+          target.phase !== "body" && target.phase !== "condition") return invalid();
+      }
+      continue;
+    }
     if (frame.kind === "script") {
       if (frame.list > script.lists.length) return invalid();
       if (index === 0) {
@@ -55,8 +72,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === "while" || frame.kind === "until") {
-          if (command.kind !== frame.kind || !["test", "condition", "iterate", "body"].includes(String(frame.phase)) ||
-            !integer(frame.index) || !integer(frame.status) || frame.status > 255 || frame.phase === "body" && frame.index === 0) return invalid();
+          if (command.kind !== frame.kind || !["enter", "test", "condition", "iterate", "body"].includes(String(frame.phase)) ||
+            !integer(frame.index) || !integer(frame.status) || frame.status > 255 || frame.phase === "body" && frame.index === 0 ||
+            frame.phase === "enter" && (frame.index !== 0 || frame.status !== 0)) return invalid();
         } else if (frame.kind === "if") {
           if (command.kind !== "if" || !["test", "condition", "body"].includes(String(frame.phase)) || !integer(frame.branch) ||
             frame.branch > command.branches.length || frame.branch === command.branches.length && (frame.phase !== "body" || command.otherwise === null)) return invalid();

@@ -112,21 +112,31 @@ into an empty consumer and passed public-import, nested loop/branch restoration,
 filesystem side-effect, and binary output checks. This version is published and
 verified, but the overall 96-hour task is not complete.
 
-A further filesystem qualification test brings the suite to 43 cases. It uses
+A further filesystem qualification test brought the suite to 43 cases. It uses
 the memory SafeFS backend and confirms that destroying/restoring at every nested
-event neither loses nor repeats file appends. Deliver this test and monitor its
-owning workflow. Remove the published consumer and temporary test logs after use.
+event neither loses nor repeats file appends. Delivered as `56138e245ce`, verified
+on remote main. Owning CI/publication run `51517993876` and root Package CI
+`51517994046` passed. Published version `0.0.6` passed installed public-import,
+restore, filesystem append and binary output checks.
+
+Control transfers now use an explicit unwind frame. `break`, `continue`, and
+`exit` have normal command boundaries, then `before-unwind` before each frame
+removal/reset. Restore retains the pending transfer; it never re-runs a completed
+intrinsic or command. Recorded shell cases cover nested loop levels, negated
+compounds, invalid arguments, signed 64-bit statuses, and transfers from loop
+conditions. While/until have a separate entry phase to avoid charging entry again
+after a condition's continue. This changes checkpoint interpretation: format 4
+rejects earlier snapshots. The expanded suite includes live pause during unwinding
+and malformed-transfer validation. Commit/publish this slice after package checks.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: core shell control flow
-(break/continue/return/exit), functions, command substitutions, filesystem
+Next priorities: functions and return, command substitutions, filesystem
 checkpoint/redirection ownership, traps, and explicit pipeline semantics.
-Keep tests destroying and restoring the execution after every boundary. Root CI
-for the initial commit remains subject to monitoring even after owning CI passes.
+Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

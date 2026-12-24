@@ -12,6 +12,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
 | Limits | Cumulative command/iteration counts, captured output bytes, and syntax depth survive restoration |
 
 ```ts
@@ -55,7 +56,7 @@ arguments, and `after-command` includes the resulting exit code. The `finished`
 event retains the last sequence and is safe to request repeatedly.
 Groups also emit `enter-group` and `leave-group`, preserving their nested frames
 and shared variables across restoration. Command limits count simple commands,
-assignment-only commands, group entry, and for-loop entry.
+assignment-only commands, and entry into groups, branches, and loops.
 For loops expand their value list once and emit `loop-iteration` before assigning
 the next value or executing the body. That event includes the zero-based `index`
 and `value`. Saved frames retain the expanded list, current position, and last
@@ -70,6 +71,23 @@ While and until loops emit `loop-condition` before each test and `loop-body`
 before each admitted body. These events include the zero-based iteration
 `index`. The final condition determines whether to stop; the loop's exit status
 remains the last body's status, or zero when no body ran.
+
+`break`, `continue`, and `exit` run inside the interpreter and cannot be replaced
+by registry commands. They emit the ordinary command boundaries, followed by
+`before-unwind` before removing or resetting each enclosing frame. This event
+includes the transfer's `action`, originating command `offset`, and affected
+`frame` kind. A checkpoint retains both the destination and pending unwind phase.
+Nested loop levels, completed effects, and exit status survive restoration.
+`exit` without an argument uses the preceding status; signed decimal statuses
+wrap modulo 256. Numeric arguments must fit a signed 64-bit integer.
+
+```text
+break → after-command → before-unwind → remove one frame
+                              ↑                │
+                              └── repeat ──────┘
+                              │
+                         target loop → continue after loop
+```
 
 ```text
 before-command → expand words → before-dispatch → execute → after-command
@@ -102,10 +120,12 @@ This first slice rejects functions, substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-are supplied by the registry; shell builtins are not included yet. There is no
+are supplied by the registry except for the three control transfers above.
+Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 3. It records script identifiers and
-loop progress, and rejects earlier experimental checkpoint versions.
+The current checkpoint format is version 4. It records script identifiers,
+loop entry/iteration progress, and control transfers, and rejects earlier
+experimental checkpoint versions.

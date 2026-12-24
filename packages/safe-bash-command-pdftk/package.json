@@ -32,7 +32,8 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
     "esbuild": "0.28.1",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "pdf-lib": "https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz"
   },
   "sideEffects": false,
   "poeCode": {

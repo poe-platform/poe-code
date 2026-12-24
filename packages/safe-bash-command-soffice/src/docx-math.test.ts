@@ -29,7 +29,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     assert.equal(pdf.pageCount, 1);
     const display = pdf.getPage(0).evaluateDisplayList(), glyphs = display.glyphs;
     assert.equal(glyphs.map(g => g.unicode).join("").split(" ").join(""), "ScientificnotesEnergy:E=mc2inSIunits.x+1y-1Endofnotes.");
-    const exponent = glyphs.find(g => g.unicode === "2")!, base = glyphs.find(g => g.unicode === "c" && g.baselineY < 720)!;
+    const exponent = glyphs.find(g => g.unicode === "2")!, base = glyphs.find(g => g.unicode === "c" && g.fontName === "LiberationSerif-Italic")!;
     assert.ok(exponent.baselineY > base.baselineY + 2, "exponent must be raised");
     assert.ok(exponent.fontSize < base.fontSize, "script must be smaller");
     const numerator = glyphs.find(g => g.unicode === "x")!, denominator = glyphs.filter(g => g.unicode === "y").at(-1)!;
@@ -41,8 +41,9 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
       assert.ok(segment.y > denominator.bbox[3] && segment.y < numerator.bbox[1], "bar separates numerator and denominator");
     }
     assert.ok(numerator.matrix[4] > 250, "displayed fraction is centered");
-    const prose = glyphs.slice(0, "Scientific notes".length);
-    assert.ok(prose.every(g => g.baselineY === 720 && g.fontSize === 11), "preceding prose retains its geometry");
+    const prose = glyphs.filter(g => g.baselineY === glyphs[0]!.baselineY);
+    assert.equal(prose.map(g => g.unicode).join(""), "Scientific notes");
+    assert.ok(prose.every(g => g.fontName === "Carlito-Regular" && g.fontSize === 11), "preceding prose retains its font and size");
     assert.deepEqual(files.get("/input.docx"), original);
   });
 
@@ -106,8 +107,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
 
   it(`reserves line and page space for equations (${convert.name})`, async () => {
-    const input = archive('<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(37) +
-      `<w:p><w:r><w:t>${'word '.repeat(16)}</w:t></w:r><m:oMath>${fraction}</m:oMath><w:r><w:t> tail</w:t></w:r></w:p>`);
+    const input = archive('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/></w:pPr><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(34) +
+      `<w:p><w:r><w:t>${'word '.repeat(16)}</w:t></w:r><m:oMath>${fraction}</m:oMath><w:r><w:t> tail</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:bottom="1080" w:left="1080" w:right="1080"/></w:sectPr>`);
     const files = new Map([["/input.docx", input]]);
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);

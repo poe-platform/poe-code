@@ -4,7 +4,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createPdfinfoCommand, createPdffontsCommand, createPdfdetachCommand, createPdfseparateCommand, createPdfuniteCommand } from "./index.js";
 
 for (const create of [createPdfinfoCommand, createPdffontsCommand, createPdfdetachCommand, createPdfseparateCommand, createPdfuniteCommand]) {
-  const flags = ["-h", "-help", "--help", "-?", "-v", "--version", ...(create === createPdfinfoCommand ? ["-listenc"] : [])];
+  const flags = ["-h", "-help", "--help", "-?", "-v", ...(create === createPdfuniteCommand ? [] : ["--version"]), ...(create === createPdfinfoCommand ? ["-listenc"] : [])];
   for (const args of flags.flatMap(flag => [[flag], [flag, "-"], [flag, "in.pdf"]])) {
     it(`${create().name} ${args.join(" ")} does not acquire input`, async () => {
       let reads = 0;

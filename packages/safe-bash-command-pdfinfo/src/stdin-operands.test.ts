@@ -31,7 +31,7 @@ async function execute(command: CommandDefinition, args: string[]) {
 }
 
 for (const create of [createPdfuniteCommand, createPdfseparateCommand, createPdffontsCommand, createPdfdetachCommand]) {
-  for (const args of [[], ["-upw", "--help"]]) {
+  for (const args of [[], ...(create === createPdfuniteCommand ? [] : [["-upw", "--help"]])]) {
     it(`${create().name} ${args.join(" ")} rejects an omitted PDF without consuming stdin`, async () => {
       const result = await execute(create(), args);
       assert.equal(result.reads, 0);

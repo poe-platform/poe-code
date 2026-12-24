@@ -1,0 +1,182 @@
+{
+  "upstream": {
+    "name": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+  },
+  "method": "Original npm JavaScript mermaid.parse and mermaid.render in Chromium; SVG visible text, node IDs and relationship line styles. Native geometry is intentionally independent.",
+  "cases": [
+    {
+      "name": "reported",
+      "source": "block-beta\n columns 2\n a b",
+      "accepted": true,
+      "text": [
+        "a",
+        "b"
+      ],
+      "nodes": [
+        {
+          "id": "a",
+          "transform": "translate(22,0)"
+        },
+        {
+          "id": "b",
+          "transform": "translate(74,0)"
+        }
+      ],
+      "relations": []
+    },
+    {
+      "name": "shapes-relations",
+      "source": "block\ncolumns 3\na[\"Start\"] b(\"Middle\") c{\"End\"}\na --> b\nb --> c",
+      "accepted": true,
+      "text": [
+        "Start",
+        "Middle",
+        "End"
+      ],
+      "nodes": [
+        {
+          "id": "a",
+          "transform": "translate(36.62,0)"
+        },
+        {
+          "id": "b",
+          "transform": "translate(117.86,0)"
+        },
+        {
+          "id": "c",
+          "transform": "translate(199.1,0)"
+        }
+      ],
+      "relations": [
+        {
+          "id": "1-a-b",
+          "dashed": false
+        },
+        {
+          "id": "1-b-c",
+          "dashed": false
+        }
+      ]
+    },
+    {
+      "name": "spans-spaces",
+      "source": "block-beta\ncolumns 4\na:2 space b\nc d e f\na --> c",
+      "accepted": true,
+      "text": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "nodes": [
+        {
+          "id": "a",
+          "transform": "translate(48,-24)"
+        },
+        {
+          "id": "b",
+          "transform": "translate(178,-24)"
+        },
+        {
+          "id": "c",
+          "transform": "translate(22,24)"
+        },
+        {
+          "id": "d",
+          "transform": "translate(74,24)"
+        },
+        {
+          "id": "e",
+          "transform": "translate(126,24)"
+        },
+        {
+          "id": "f",
+          "transform": "translate(178,24)"
+        }
+      ],
+      "relations": [
+        {
+          "id": "1-a-c",
+          "dashed": false
+        }
+      ]
+    },
+    {
+      "name": "nested",
+      "source": "block-beta\ncolumns 2\nblock:group\ncolumns 2\na b\nend\nc\na --> c",
+      "accepted": true,
+      "text": [
+        "a",
+        "b",
+        "c"
+      ],
+      "nodes": [
+        {
+          "id": "group",
+          "transform": "translate(56,0)"
+        },
+        {
+          "id": "a",
+          "transform": "translate(30,0)"
+        },
+        {
+          "id": "b",
+          "transform": "translate(82,0)"
+        },
+        {
+          "id": "c",
+          "transform": "translate(176,0)"
+        }
+      ],
+      "relations": [
+        {
+          "id": "1-a-c",
+          "dashed": false
+        }
+      ]
+    },
+    {
+      "name": "auto-label-style",
+      "source": "block-beta\ncolumns auto\na[\"A & B\"] b[(\"Data\")]\na -- \"read\" --> b\nstyle a fill:#ff0000",
+      "accepted": true,
+      "text": [
+        "A & B",
+        "Data",
+        "read"
+      ],
+      "nodes": [
+        {
+          "id": "a",
+          "transform": "translate(33.9,0)"
+        },
+        {
+          "id": "b",
+          "transform": "translate(109.69,0)"
+        }
+      ],
+      "relations": [
+        {
+          "id": "1-a-b",
+          "dashed": false
+        }
+      ]
+    },
+    {
+      "name": "invalid-span",
+      "source": "block-beta\na:bad",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 2: Expected a block such as `a` or `a[\"text\"]`, a composite `block:id … end`, `columns` or `space` or `classDef`, `class` or `style`, got `:`."
+    },
+    {
+      "name": "unclosed",
+      "source": "block-beta\nblock:g\na",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Unclosed composite: the `block` has no `end`. Add `end` after its last statement."
+    }
+  ]
+}

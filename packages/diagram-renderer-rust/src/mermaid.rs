@@ -4,6 +4,9 @@ use super::escape_mmdc_xml as esc;
 mod vector;
 use std::{collections::BTreeMap, fmt::Write};
 
+#[path = "mermaid/block.rs"]
+mod block;
+
 #[path = "mermaid/c4.rs"]
 mod c4;
 #[path = "mermaid/card.rs"]
@@ -613,6 +616,7 @@ impl Pill {
     }
 }
 pub struct Graph<'a> {
+    block: Option<block::Grid>,
     edge_id: fn(usize) -> String,
     notes: Vec<state::Note>,
     endpoints: labels::Endpoints,
@@ -629,6 +633,7 @@ pub struct Graph<'a> {
 impl<'a> Graph<'a> {
     fn core(wrapping_width: f64, limit: usize) -> Self {
         Self {
+            block: None,
             notes: Vec::new(),
             endpoints: Default::default(),
             edge_id: |i| format!("edge_{i}"),
@@ -668,6 +673,9 @@ pub fn parse<'a>(
         .ok_or("mmdc: E_SYNTAX (line 1, column 1): Diagram source is empty\n")?;
     let header = header_stmt.text.trim_end();
     let keyword = header.split_ascii_whitespace().next().unwrap_or("");
+    if matches!(keyword, "block" | "block-beta") {
+        return block::parse(lines, title, description, wrapping_width, secondary_size, limit);
+    }
     if matches!(
         keyword,
         "C4Context" | "C4Container" | "C4Component" | "C4Dynamic" | "C4Deployment"
@@ -890,6 +898,7 @@ pub fn parse<'a>(
         return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
     }
     Ok(Graph {
+        block: None,
         notes: Vec::new(),
         endpoints: Default::default(),
         edge_id: |i| format!("edge_{}", i + 1),
@@ -914,6 +923,7 @@ pub fn layout(
     limit: usize,
 ) -> Result<Scene, String> {
     let Graph {
+        block,
         mut notes,
         mut endpoints,
         edge_id,
@@ -964,41 +974,51 @@ pub fn layout(
             return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
         }
     }
-    if ranks::place(
-        &mut nodes,
-        &edges,
-        &groups,
-        (horizontal, reversed),
-        &endpoints,
-        gaps,
-        limit,
-    )
-    .is_none()
-    {
-        return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
-    }
-    let Some(group_order) = groups::place(&mut groups, &mut nodes, limit) else {
-        return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
+    let is_block = block.is_some();
+    let group_order = if let Some(grid) = block {
+        grid.place(&mut nodes, &mut groups, gaps, limit)?
+    } else {
+        if ranks::place(
+            &mut nodes,
+            &edges,
+            &groups,
+            (horizontal, reversed),
+            &endpoints,
+            gaps,
+            limit,
+        )
+        .is_none()
+        {
+            return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
+        }
+        let Some(group_order) = groups::place(&mut groups, &mut nodes, limit) else {
+            return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
+        };
+        group_order
     };
     if (!groups.is_empty() || (!horizontal && gaps.0 < 24.))
         && let Err(error) = groups::verify_nodes(&nodes, horizontal, limit)
     {
         return Err(error);
     }
+    let routes = if is_block {
+        block::routes(&nodes, &groups, &edges, &pairs, edge_id, limit)
+    } else {
+        route::waypoints(
+            &nodes,
+            &groups,
+            &edges,
+            &pairs,
+            (horizontal, reversed),
+            edge_id,
+            limit,
+        )
+    };
     let Some(route::Routes {
         paths: mut waypoints,
         labels: reserved_labels,
         intersection,
-    }) = route::waypoints(
-        &nodes,
-        &groups,
-        &edges,
-        &pairs,
-        (horizontal, reversed),
-        edge_id,
-        limit,
-    )
-    else {
+    }) = routes else {
         return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
     };
     let positions = labels::place(

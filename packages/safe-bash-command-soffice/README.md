@@ -64,8 +64,8 @@ height that grows for taller text, while numbers and percentages scale the font'
 line metrics. Paragraphs inherit line height through containing elements; explicit
 child values override it, while `normal` retains the inherited value, matching
 Writer import. Default paragraphs keep 115% spacing and their authored margins.
-HTML PDF list items honor inline `margin-top`, including explicit `0pt` resets.
-A top margin on `ol` or `ul` applies to each item; item values override that list's margin.
+HTML PDF list items honor inline `margin-top` and `margin-bottom`, including explicit `0pt` resets.
+A margin on `ol` or `ul` applies to each item; item values override that list's margin.
 HTML PDF block `margin-left` values in physical CSS units shift every line and reduce
 wrapping width. Nested block margins add; an explicit zero retains the parent margin.
 Paragraph `background-color` fills the line area within the left and right margins,

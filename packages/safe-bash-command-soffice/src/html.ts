@@ -651,7 +651,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
-  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; spaceBefore: number | undefined }[] = [];
+  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; spaceBefore: number | undefined; spaceAfter: number | undefined }[] = [];
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
   let lastBareListParagraph: DocBlock | undefined;
@@ -1123,11 +1123,14 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
-      // Writer applies the list container's upper margin to each item. An
+      // Writer applies the list container's margins to each item. An
       // authored item value, including zero, overrides only that item.
-      if (tag === "li" && !exit) spacing.spaceBefore = paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore ?? 0;
-      // An authored item margin suppresses the terminal-break default gap.
-      if (tag === "li" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
+      if (tag === "li" && !exit) {
+        spacing.spaceBefore = paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore ?? 0;
+        // Authored lower spacing suppresses the terminal-break default gap.
+        const after = paragraph.spaceAfter ?? lists.at(-1)?.spaceAfter;
+        if (after !== undefined) spacing.spaceAfter = after;
+      }
       // Writer captions use Text Body leading without the nested paragraph's lower margin.
       if (tag === "caption" && !exit) spacing = {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing};
       // Bare list paragraphs inherit the current block scope, restored on exit.
@@ -1158,6 +1161,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const bulletType = type?.toLowerCase();
           lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
             spaceBefore: paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore,
+            spaceAfter: paragraph.spaceAfter ?? lists.at(-1)?.spaceAfter,
             bullet: bulletType === "disc" ? "\ue008" : bulletType === "circle" ? "\ue009" : bulletType === "square" ? "\ue00b" : "•",
             start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
         }

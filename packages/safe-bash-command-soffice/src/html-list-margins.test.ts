@@ -6,28 +6,29 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
-import cases from "./html-list-margin-top-cases.json" with {type: "json"};
+import cases from "./html-list-margins-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2, pinned fonts, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Compare changes from 0pt:
-// list containers apply upper spacing per item, not once around the list.
+// List containers apply authored spacing per item, not once around the list.
 // Default lower spacing and marker fonts are independent of these deltas.
-function source(tag: string, scope: string, value: number) {
-  const style = `style="margin-top:${value}pt"`;
+function source(tag: string, prop: string, scope: string, value: number) {
+  const style = `style="margin-${prop}:${value}pt"`;
   return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>Before</p>' +
-    `<${tag} ${scope === "container" ? style : ""}><li ${scope === "first" ? style : ""}>Alpha</li>` +
+    `<${tag} ${scope === "container" ? style : ""}><li ${scope === "first" ? style : ""}>${scope === "paragraph" ? `<p ${style}>Alpha</p>` : "Alpha"}</li>` +
     `<li ${scope === "second" ? style : ""}>Beta</li><li >Gamma</li></${tag}><p>After</p></body></html>`;
 }
 
-for (const tag of ["ol", "ul"]) for (const scope of ["container", "first", "second"])
-test(`HTML list margin-top matches recorded PDF deltas: ${tag} ${scope}`, async () => {
+for (const tag of ["ol", "ul"]) for (const prop of ["top", "bottom"])
+for (const scope of prop === "bottom" ? ["container", "first", "second", "paragraph"] : ["container", "first", "second"])
+test(`HTML list margin-${prop} matches recorded PDF deltas: ${tag} ${scope}`, async () => {
   const fs = createMemoryFuseFileSystem();
   let control: number[] = [];
-  const reference = cases.find(row => row.tag === tag && row.scope === scope && row.value === 0)!;
+  const reference = cases.find(row => row.tag === tag && row.prop === prop && row.scope === scope && row.value === 0)!;
   try {
     for (const value of [0, 6, 30]) {
-      const html = source(tag, scope, value), input = new TextEncoder().encode(html);
-      const sample = cases.find(row => row.tag === tag && row.scope === scope && row.value === value)!;
+      const html = source(tag, prop, scope, value), input = new TextEncoder().encode(html);
+      const sample = cases.find(row => row.tag === tag && row.prop === prop && row.scope === scope && row.value === value)!;
       assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
       await writeFuseFile(fs, "/input.html", input);
       const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
@@ -59,10 +60,22 @@ test("HTML list upper margins preserve zero overrides, nested containers and sib
   assert.deepEqual(blocks.map(block => block.spaceAfter), [0, 0, 0, 0, 14.15, 14.15, 14.15]);
 });
 
+test("HTML list lower margins preserve zero overrides, nested containers and sibling scope", () => {
+  const blocks = parseHtmlBlocks('<ol style="margin-bottom:6pt"><li style="margin-bottom:30pt">Alpha</li>' +
+    '<li style="margin-bottom:0pt">Beta<ul style="margin-bottom:30pt"><li>Child</li><li style="margin-bottom:0pt">Reset</li></ul></li>' +
+    '<li>Gamma<ul><li>Inherited</li></ul></li></ol><ul><li>Sibling</li></ul><p>After</p>');
+  assert.deepEqual(blocks.map(block => block.text), ["1. Alpha", "2. Beta", "• Child", "• Reset", "3. Gamma", "• Inherited", "• Sibling", "After"]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [30, 0, 30, 0, 6, 6, 14.15, 14.15]);
+  assert.deepEqual(blocks.map(block => block.spaceBefore ?? 0), [0, 0, 0, 0, 0, 0, 0, 0]);
+  const reset = parseHtmlBlocks('<ol style="margin-bottom:6pt"><li>Outer<ul style="margin-bottom:0pt">' +
+    '<li>Child<br><br></li></ul></li><li>Next</li></ol>');
+  assert.deepEqual(reset.map(block => block.spaceAfter), [6, 0, 6]);
+});
+
 for (const failure of ["output limit", "cancel before publication"] as const)
-test(`HTML list upper margins preserve bounded atomic output on ${failure}`, async () => {
+test(`HTML list margins preserve bounded atomic output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = new TextEncoder().encode(source("ol", "container", 30));
+  const input = new TextEncoder().encode(source("ol", "bottom", "container", 30));
   const previous = new TextEncoder().encode("previous PDF"), stopped = new Error("cancelled before publication");
   try {
     await writeFuseFile(fs, "/input.html", input);

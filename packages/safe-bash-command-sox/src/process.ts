@@ -65,7 +65,29 @@ export interface ProcessingOptions {
   repeatable?: boolean;
   replayGain?: "off" | "track" | "album";
 }
-export function processAudio(
+export function processAudio(...args: Parameters<typeof processAudioSteps>) {
+  const steps = processAudioSteps(...args);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+export async function processAudioCooperatively(...args: Parameters<typeof processAudioSteps>) {
+  const steps = processAudioSteps(...args);
+  let deadline = performance.now() + 4;
+  let step = steps.next();
+  while (!step.done) {
+    if (performance.now() >= deadline) {
+      // A task boundary lets timer-driven aborts run; a resolved promise does not.
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      deadline = performance.now() + 4;
+    }
+    step = steps.next();
+  }
+  return step.value;
+}
+
+function* processAudioSteps(
   inputs: Uint8Array[],
   args: readonly string[],
   output: FormatOptions,
@@ -77,7 +99,7 @@ export function processAudio(
   },
   inputOptions: (FormatOptions & { name?: string })[] = [],
   options: ProcessingOptions = {}
-): { outputs: Uint8Array[]; outputClips: number[]; profiles: { name: string; bytes: Uint8Array }[]; stdout?: Uint8Array; stderr: string; exitCode: number } {
+): Generator<void, { outputs: Uint8Array[]; outputClips: number[]; profiles: { name: string; bytes: Uint8Array }[]; stdout?: Uint8Array; stderr: string; exitCode: number }> {
   const memory = options.memory ?? new AudioMemory();
   const warnings = options.warnings !== false;
   const keep: ArrayBufferView[] = [];
@@ -293,7 +315,7 @@ export function processAudio(
   const rendered: PcmAudio[] = [];
   let parts: PcmAudio[] = [];
   let ditherSeed: number | undefined;
-  const runChain = (source: PcmAudio, args: readonly string[], trimLengths: number[]) => {
+  const runChain = function* (source: PcmAudio, args: readonly string[], trimLengths: number[]) {
     let pcm = source;
     let precision = options.guard || options.norm !== undefined ? 32 : inputPrecision;
     let consumed = source.channels[0]!.length;
@@ -861,7 +883,7 @@ export function processAudio(
           )
         };
       } else if (effect === "synth") {
-        const result = synthAudio(
+        const result = yield* synthAudio(
           pcm,
           effectArgs(),
           !buffers.length && frames() === 0 && output.channels === undefined,
@@ -992,7 +1014,7 @@ export function processAudio(
         ...stream,
         channels: stream.channels.map((channel) => channel.subarray(offset))
       };
-      const result = runChain(source, chain, trimLengths[chainIndex - 1]!);
+      const result = yield* runChain(source, chain, trimLengths[chainIndex - 1]!);
       if (result.plot !== undefined) {
         memory.retain([result.plot]);
         return { outputs: [], outputClips: [], profiles: [], stdout: result.plot, stderr: "", exitCode: 2 };
@@ -1006,7 +1028,7 @@ export function processAudio(
     }
     finish();
   }
-  // Synchronous bounded processing reports completion once, without timers or per-sample text.
+  // Bounded processing reports completion once, without per-sample text.
   // The command awaits the invocation stderr sink after all output writes succeed.
   if (options.progress) memory.reserve(512);
   if (options.progress) stderr += `Out: ${outputFrames} samples\nDone.\n`;

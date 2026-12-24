@@ -15,13 +15,13 @@ it.each([false, true])(
     vi.resetModules();
     const controller = new AbortController();
     const reason = new Error("Cancelled while loading audio processing");
-    const processAudio = vi.fn();
+    const processAudioCooperatively = vi.fn();
     const loadFormats = vi.fn(async () => vi.importActual("./formats.js"));
     const loadProcessing = vi.fn(async () => {
       const actual = await vi.importActual<typeof import("./process.js")>("./process.js");
-      processAudio.mockImplementation(actual.processAudio);
+      processAudioCooperatively.mockImplementation(actual.processAudioCooperatively);
       if (abort) controller.abort(reason);
-      return { ...actual, processAudio };
+      return { ...actual, processAudioCooperatively };
     });
     vi.doMock("./process.js", loadProcessing);
     vi.doMock("./formats.js", loadFormats);
@@ -71,11 +71,11 @@ it.each([false, true])(
       });
       if (abort) {
         await expect(execution).rejects.toBe(reason);
-        expect(processAudio).not.toHaveBeenCalled();
+        expect(processAudioCooperatively).not.toHaveBeenCalled();
         await expect(readFuseFile(fs, "/out.wav")).rejects.toThrow();
       } else {
         expect(await execution).toEqual({ exitCode: 0 });
-        expect(processAudio).toHaveBeenCalledOnce();
+        expect(processAudioCooperatively).toHaveBeenCalledOnce();
         expect(decodePcm(await readFuseFile(fs, "/out.wav")).channels[0]).toHaveLength(80);
       }
       expect(loadProcessing).toHaveBeenCalledOnce();

@@ -736,9 +736,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         }
         if (output.name === "-n") output.options.type = "null";
         const nullOptions = files[0]?.name === "-n" ? files[0].options : {};
-        const { processAudio } = await import("./process.js");
+        const { processAudioCooperatively } = await import("./process.js");
         checkBudget();
-        const result = processAudio(
+        const result = await processAudioCooperatively(
           inputs,
           effectArgs,
           { ...nullOptions, ...output.options },

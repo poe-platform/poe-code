@@ -53,7 +53,11 @@ it("keeps the loop alive when a positional xfade starts beyond the output limit"
 
 for (const limits of [{ maxCpuMs: 0 }, { maxMemoryBytes: 1 }, { maxOutputBytes: 3071 },
   { maxFrames: 4 }, { maxDurationSeconds: 1 }]) {
-  it(`enforces ${Object.keys(limits)[0]} while supplying looped xfade inputs`, async () => {
+  it(`enforces ${Object.keys(limits)[0]} while supplying looped xfade inputs`, async (t) => {
+    if (limits.maxCpuMs !== undefined) {
+      let now = 0;
+      t.mock.method(Date, "now", () => ++now);
+    }
     await assert.rejects(run([...loop, "-i", "/a.png", ...loop, "-i", "/b.png", ...graph, "-t", "1"],
       "rawvideo", limits), /limit|budget/i);
   });

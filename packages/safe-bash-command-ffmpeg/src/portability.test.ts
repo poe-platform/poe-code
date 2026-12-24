@@ -27,15 +27,15 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
   assert.deepEqual(codecImplementations.map(([path]) => path.slice(path.lastIndexOf("/media-codecs/") + "/media-codecs/".length)).sort(),
     ["dist/index.js", "dist/vendor/runtime.js", "dist/vendor/x264-encoder.js"]);
   const codecBytes = codecImplementations.reduce((total, [, input]) => total + input.bytesInOutput, 0);
-  // The published H.264 encoder now includes both 8- and 10-bit chroma paths.
-  assert.ok(codecBytes < 10_600_000, `the focused portable codec must remain bounded: ${codecBytes} bytes`);
+  // Published codecs include VP8/VP9 decoders and 8- and 10-bit H.264 chroma paths.
+  assert.ok(codecBytes < 12_300_000, `the focused portable codec must remain bounded: ${codecBytes} bytes`);
   const otherCodeBytes = Object.values(result.metafile.outputs)
     .flatMap(output => Object.entries(output.inputs))
     .filter(([path]) => !["/media-codecs/", "/image-ast/", "/pdf-ast/"].some(owner => path.includes(owner)))
     .reduce((total, [, input]) => total + input.bytesInOutput, 0);
   // Published FFprobe includes its own prebuilt media graph. Measure this
   // installed dependency layout rather than substituting sibling source.
-  assert.ok(otherCodeBytes < 23_200_000, `command and published dependencies: ${otherCodeBytes} bytes`);
-  assert.ok(result.outputFiles[0]!.contents.byteLength < 43_800_000,
+  assert.ok(otherCodeBytes < 8_000_000, `command and published dependencies: ${otherCodeBytes} bytes`);
+  assert.ok(result.outputFiles[0]!.contents.byteLength < 45_500_000,
     `complete Worker bundle: ${result.outputFiles[0]!.contents.byteLength} bytes`);
 });

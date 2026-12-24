@@ -22,6 +22,8 @@ it("stream-copies native padded BGR AVI without changing its codec or pixels", a
     const actual = parseAvi(files.get("/out.avi")!).tracks[0]!;
     assert.equal(actual.codecDescriptions[0]!.codecName, "rawvideo");
     assert.equal(actual.codecDescriptions[0]!.pixFmt, "bgr24");
-    assert.deepEqual(actual.samples, expected.samples);
+    // Remuxing moves packets within the container; their payload and timing stay unchanged.
+    assert.deepEqual(actual.samples.map(({ offset: ignoredOffset, ...sample }) => sample),
+      expected.samples.map(({ offset: ignoredOffset, ...sample }) => sample));
     assert.deepEqual(actual.decodedVideoFrames, expected.decodedVideoFrames);
 });

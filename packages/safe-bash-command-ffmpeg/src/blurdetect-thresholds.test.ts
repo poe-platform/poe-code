@@ -125,7 +125,7 @@ it("cancels selected-plane analysis before output and releases scratch", async (
   const reason = new Error("stop threshold analysis");
   const budget = new MediaBudgetTracker();
   let checks = 0;
-  budget.checkCpu = () => { if (++checks === 3) setTimeout(() => controller.abort(reason), 0); };
+  budget.checkCpu = () => { if (++checks === 3) controller.abort(reason); };
   await assert.rejects(collect(blurdetect([frame()], `${argument}:planes=7`, "yuv444p", budget,
     { logLevel: 40, async write() { assert.fail("diagnostic after cancellation"); } }, controller.signal)), error => error === reason);
   assert.equal(budget.getStats().currentMemoryBytes, 0);

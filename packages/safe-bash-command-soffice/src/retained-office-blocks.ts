@@ -1,4 +1,4 @@
-import {docxTextAlignments, type DocxTextAlignment} from "./docx-text-alignment.js";
+import type {DocxTextAlignment} from "./docx-text-alignment.js";
 import {readDocxCommentPoints, type RetainedDocxComments} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -632,7 +632,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async textAlignment(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTextAlignment | undefined> {
     const value = await this.textAlignments.get(BigInt(snapshot.firstBlock + index));
-    return value === undefined ? undefined : docxTextAlignments[Number(value)];
+    return value === undefined ? undefined : (await import("./docx-text-alignment.js")).docxTextAlignments[Number(value)];
   }
   async setCenterLastLine(first: number, end: number): Promise<void> {
     for (let index = first; index < end; index++) {

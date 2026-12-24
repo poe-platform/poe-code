@@ -1,12 +1,8 @@
-import { encodedTextEncoder } from "./encoded-text.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
-import { textEncodings } from "./encoded-text.js";
-import { starCalcCsvEncoder } from "./starcalc-csv.js";
 import { isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { RetainedPlainText, plainTextStories } from "./retained-plain.js";
-import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
@@ -15,7 +11,6 @@ import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { escapeHtmlText } from "./html-escape.js";
 import {htmlNoteAnchor} from "./html-note.js";
-import {formatNoteCounter} from "./docx-footnotes.js";
 import type { RetainedRtfText } from "./retained-rtf.js";
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
 import { withSofficeInputs, type RetainedSofficeContext, type SofficeSnapshot } from "./retained-input.js";
@@ -151,7 +146,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           try {
             const sourceOdt = document && format === "pdf" && (wordPackage || input.toLowerCase().endsWith(".odt"))
               ? await (await import("./pdf-add-stream.js")).retainPdfSource(storage, source, context, resolvePath(cwd, input), wordPackage, filterOptions) : undefined;
-            archive = document ? format === "odt" ? await (await import("./retained-odt-writer.js")).retainTextOdt(storage, document, signal) : await (await import("./retained-pdf.js")).retainTextPdf(storage, document, document.snapshot(), document.documentTitle, {...context, inputPath: resolvePath(cwd, input)}, filterOptions, 1, undefined, 0, sourceOdt) : await retainOfficeXml(storage, (async function* () {
+            archive = document ? format === "odt" ? await (await import("./retained-odt-writer.js")).retainTextOdt(storage, document, signal) : await (await import("./retained-pdf.js")).retainTextPdf(storage, document, document.snapshot(), document.documentTitle, {...context, inputPath: resolvePath(cwd, input)}, filterOptions, 1, undefined, 0, sourceOdt) : await (await import("./retained-docx.js")).retainOfficeXml(storage, (async function* () {
             for (let offset = 0; offset < text.size; offset += 16384) {
               signal.throwIfAborted();
               yield new Uint8Array(await storage.read(text.position + offset, Math.min(16384, text.size - offset)));
@@ -259,7 +254,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
               if (run.noteId) {
                 if (uri) { yield encoder.encode("</a>"); uri = undefined; }
                 const kind = run.noteKind!;
-                const label = formatNoteCounter(++noteCounters[kind], kind === "endnote" ? "lowerRoman" : "decimal");
+                const label = (await import("./docx-footnotes.js")).formatNoteCounter(++noteCounters[kind], kind === "endnote" ? "lowerRoman" : "decimal");
                 yield encoder.encode(htmlNoteAnchor(kind, run.noteId, label));
                 continue;
               }
@@ -335,7 +330,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         // complete encoded range first so publication and later inputs are contiguous.
         let archive;
         try {
-          archive = format === "docx" ? await retainTextDocx(storage, text, snapshot, signal) : format === "pdf" ? await (await import("./retained-pdf.js")).retainTextPdf(storage, text, snapshot, stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : undefined;
+          archive = format === "docx" ? await (await import("./retained-docx.js")).retainTextDocx(storage, text, snapshot, signal) : format === "pdf" ? await (await import("./retained-pdf.js")).retainTextPdf(storage, text, snapshot, stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : undefined;
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -359,9 +354,9 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         if (written !== size) throw new FsError("EIO", { message: "Text encoder returned fewer bytes than measured" });
         output = { position, size };
       }
-      const textEncoding = format === "txt" && explicitFilter === "Text" ? textEncodings[(filterOptions?.split(",")[0] ?? "").toUpperCase()] : undefined;
+      const textEncoding = format === "txt" && explicitFilter === "Text" ? (await import("./encoded-text.js")).textEncodings[(filterOptions?.split(",")[0] ?? "").toUpperCase()] : undefined;
       if (textEncoding && textEncoding !== "76") {
-        const decoder = new TextDecoder(), encoder = starCalcCsvEncoder(textEncoding), position = storage.allocate(0);
+        const decoder = new TextDecoder(), encoder = (await import("./starcalc-csv.js")).starCalcCsvEncoder(textEncoding), position = storage.allocate(0);
         let offset = 0, size = 0;
         do {
           signal.throwIfAborted();
@@ -390,7 +385,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       }
       if (format === "txt" && explicitFilter === "Text (encoded)") {
         try {
-          const encode = encodedTextEncoder(filterOptions), position = storage.allocate(0);
+          const encode = (await import("./encoded-text.js")).encodedTextEncoder(filterOptions), position = storage.allocate(0);
           let offset = 0, size = 0;
           do {
             signal.throwIfAborted();

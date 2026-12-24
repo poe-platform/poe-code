@@ -47,7 +47,7 @@
     "acorn": "8.17.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
     "miniflare": "4.20260708.1",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.433",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.436",
     "@cloudflare/workers-types": "4.20260415.1",
     "esbuild": "0.28.1",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89",

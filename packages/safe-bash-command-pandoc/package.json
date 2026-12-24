@@ -87,7 +87,7 @@
   "dependencies": {
     "entities": "^6.0.1",
     "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.39",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.433",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.436",
     "saxes": "6.0.0",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.41",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.43",

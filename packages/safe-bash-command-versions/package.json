@@ -29,6 +29,6 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-    "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.51"
+    "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.54"
   }
 }

@@ -124,10 +124,10 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
     "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.60",
-    "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.44",
+    "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.45",
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.63",
     "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.46",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.62",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.63",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
     "esbuild": "0.28.1",
     "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz"

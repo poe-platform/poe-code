@@ -1,3 +1,4 @@
+pub mod wget;
 pub mod curl;
 pub mod http;
 pub mod archive;

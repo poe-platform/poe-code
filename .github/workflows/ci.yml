@@ -430,6 +430,8 @@ on:
       - "!tests/fixtures/media/hls-missing.json"
       - "!scripts/yq-workspace-boundary.test.ts"
       - "packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json"
+      - packages/safe-bash-command-wget/Cargo.toml
+      - packages/safe-bash-command-wget/src/*.rs
 permissions:
   actions: read
   contents: read

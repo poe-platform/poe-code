@@ -1344,7 +1344,9 @@
         "$TURBO_ROOT$/packages/office-package-rust/**",
         "!$TURBO_ROOT$/packages/office-package-rust/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/lua-rust/**",
-        "!$TURBO_ROOT$/packages/lua-rust/{dist,target,node_modules}/**"
+        "!$TURBO_ROOT$/packages/lua-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs"
       ],
       "cache": false
     },
@@ -1390,7 +1392,9 @@
         "$TURBO_ROOT$/packages/pdf-ast/src/fixtures/annotation-resources/**",
         "$TURBO_ROOT$/tests/fixtures/media/tagged-duplicates.json",
         "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf",
-        "$TURBO_ROOT$/tests/fixtures/media/optional-content-merge.json"
+        "$TURBO_ROOT$/tests/fixtures/media/optional-content-merge.json",
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs"
       ],
       "cache": false,
       "dependsOn": [
@@ -1466,7 +1470,9 @@
         "$TURBO_ROOT$/packages/safe-bash-command-truncate/**",
         "!$TURBO_ROOT$/packages/safe-bash-command-truncate/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/safe-bash-command-printf/**",
-        "!$TURBO_ROOT$/packages/safe-bash-command-printf/{dist,target,node_modules}/**"
+        "!$TURBO_ROOT$/packages/safe-bash-command-printf/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs"
       ],
       "passThroughEnv": [
         "RUSTC_WRAPPER",

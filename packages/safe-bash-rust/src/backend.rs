@@ -133,7 +133,10 @@ impl HybridBackend {
     pub fn new(mode: BackendMode) -> Self {
         Self {
             mode,
-            commands: [("curl".into(), crate::commands::curl::create_curl_command(Default::default()))].into(),
+            commands: [
+                ("curl".into(), crate::commands::curl::create_curl_command(Default::default())),
+                ("wget".into(), crate::commands::wget::create_wget_command(Default::default())),
+            ].into(),
             ..Default::default()
         }
     }

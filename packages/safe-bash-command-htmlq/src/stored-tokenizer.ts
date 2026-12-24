@@ -75,6 +75,9 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
   const length = (await text.info(root)).length;
   budget.charge("work", length * 2);
   const cursor = new Cursor(text.chunks(root));
+  // Reuse one bounded lexical window instead of rereading a short stored frame
+  // for every name, value and entity transformation. Large frames stay streamed.
+  const frame = length <= 2048 ? await cursor.peek(length) : undefined;
   const queries = new StoredQueries(tree, text, storage, budget);
   const finish = (token: StoredHtmlToken): StoredHtmlToken => {
     budget.bound("tokenBytes", length * 2); budget.charge("work", length + 1); return token;
@@ -82,7 +85,8 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
   const transformed = async (start: number, end: number, replacement: string, lower = false, entities = false, attribute = false): Promise<number> => {
     budget.charge("work", (end - start) * 33);
     async function* chunks() {
-      for await (const chunk of text.chunks(await text.slice(root, start, end))) {
+      const source = frame === undefined ? text.chunks(await text.slice(root, start, end)) : [frame.slice(start, end)];
+      for await (const chunk of source) {
         const clean = chunk.replaceAll("\0", replacement);
         yield lower ? asciiLower(clean) : clean;
       }

@@ -92,7 +92,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         }
         return id;
     };
-    const meta = async (id: number) => { const node = await tree.read(id); return { ...node, name: await value(node.name) }; };
+    const meta = async (id: number) => { const node = await tree.read(id); return { namespace: node.namespace, name: await value(node.name) }; };
     const make = async (kind: HtmlNode["kind"], name: string | number = "", data: string | number = "", namespace: HtmlNamespace = "html"): Promise<number> => {
         budget.charge("nodes", 1);
         const nameId = typeof name === "string" ? await nameRef(name) : name;

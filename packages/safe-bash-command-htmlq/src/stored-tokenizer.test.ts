@@ -129,3 +129,25 @@ test("attribute-free tags keep the absent sentinel without allocating DOM record
     assert.equal(budget.snapshot().attributes, 0);
   } finally { await tokenizer.close(); await storage.close(); }
 });
+
+test("small lexical frames reuse the cursor window when transforming stored text", async t => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 2);
+  const text = new TextStore(storage), tree = new DocumentStore(storage);
+  const read = t.mock.method(storage, "read");
+  const tokenizer = new StoredHtmlTokenizer((async function* () { yield "<P>hello &amp;</P>"; })(),
+    new HtmlBudget({ signal }), tree, text, storage);
+  try {
+    const tokens = [];
+    for (let i = 0; i < 3; i++) tokens.push(await tokenizer.next());
+    assert.equal(read.mock.callCount(), 3, "Decode each small frame from one backing read");
+    const actual = [];
+    for (const token of tokens) {
+      assert.ok(token);
+      let value = "";
+      for await (const chunk of text.chunks("data" in token ? token.data : token.name)) value += chunk;
+      actual.push([token.kind, value]);
+    }
+    assert.deepEqual(actual, [["start", "p"], ["text", "hello &"], ["end", "p"]]);
+  } finally { await tokenizer.close(); await storage.close(); }
+});

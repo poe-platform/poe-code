@@ -7,7 +7,7 @@ const namespaces: readonly HtmlNamespace[] = ["html", "svg", "mathml"];
 const attributeNamespaces: readonly HtmlAttribute["namespace"][] = ["none", "xml", "xmlns", "xlink"];
 const fields = ["name", "data", "parent", "first", "last", "previous", "next", "templateContents", "firstAttribute", "lastAttribute", "childCount", "attributeCount"] as const;
 type Field = typeof fields[number];
-export interface StoredHtmlNode extends Record<Field, number> {
+export interface StoredHtmlNode extends Readonly<Record<Field, number>> {
   readonly id: number;
   readonly kind: HtmlNode["kind"];
   readonly namespace: HtmlNamespace;
@@ -20,26 +20,39 @@ export interface StoredHtmlAttribute {
   readonly namespace: HtmlAttribute["namespace"];
 }
 
-/** Fixed-width DOM records. Text fields are references to caller-backed text;
- * node identity is its storage offset, with no resident node registry. */
+/** Fixed-width DOM records with a bounded write-back cache. Text fields refer
+ * to caller-backed text; node identity is its reserved storage offset. */
 export class DocumentStore {
   private mutations = 0;
   get revision(): number { return this.mutations; }
   private readonly nodes = new Map<number, StoredHtmlNode>();
+  private readonly dirty = new Set<number>();
   get residentNodes(): number { return this.nodes.size; }
-  private retain(node: StoredHtmlNode): void {
-    this.nodes.delete(node.id);
-    if (this.nodes.size === 512) this.nodes.delete(this.nodes.keys().next().value!);
-    this.nodes.set(node.id, node);
+  private async retain(node: StoredHtmlNode): Promise<void> {
+    if (this.nodes.size === 512) {
+      const [id, oldest] = this.nodes.entries().next().value!;
+      if (this.dirty.has(id)) {
+        const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
+        view.setFloat64(0, kinds.indexOf(oldest.kind), true);
+        view.setFloat64(8, namespaces.indexOf(oldest.namespace), true);
+        for (const [index, field] of fields.entries()) view.setFloat64(16 + index * 8, oldest[field], true);
+        // Keep the dirty entry intact if backing storage fails.
+        await this.storage.write(id, bytes);
+        this.dirty.delete(id);
+      }
+      this.nodes.delete(id);
+    }
+    this.nodes.set(node.id, Object.freeze(node));
   }
   constructor(private readonly storage: Storage, private readonly cooperate?: () => void | Promise<void>) {}
 
   async create(kind: HtmlNode["kind"], values: Partial<Record<Field, number>> & { namespace?: HtmlNamespace } = {}): Promise<number> {
-    const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-    view.setFloat64(0, kinds.indexOf(kind), true);
-    view.setFloat64(8, namespaces.indexOf(values.namespace ?? "html"), true);
-    for (const [index, field] of fields.entries()) view.setFloat64(16 + index * 8, values[field] ?? 0, true);
-    return this.storage.append(bytes);
+    const id = this.storage.allocate(112);
+    const node = { id, kind, namespace: values.namespace ?? "html" } as Record<Field, number> & StoredHtmlNode;
+    for (const field of fields) node[field] = values[field] ?? 0;
+    await this.retain(node);
+    this.dirty.add(id);
+    return id;
   }
 
   async read(id: number): Promise<StoredHtmlNode> {
@@ -47,24 +60,19 @@ export class DocumentStore {
     if (checkpoint) await checkpoint;
     if (!id) throw new HtmlError("E_OWNERSHIP", "Absent stored HTML node");
     const cached = this.nodes.get(id);
-    if (cached) { this.retain(cached); return { ...cached }; }
+    if (cached) { this.nodes.delete(id); this.nodes.set(id, cached); return cached; }
     const bytes = await this.storage.read(id, 112), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const node = { id, kind: kinds[view.getFloat64(0, true)]!, namespace: namespaces[view.getFloat64(8, true)]! } as StoredHtmlNode;
+    const node = { id, kind: kinds[view.getFloat64(0, true)]!, namespace: namespaces[view.getFloat64(8, true)]! } as Record<Field, number> & StoredHtmlNode;
     for (const [index, field] of fields.entries()) node[field] = view.getFloat64(16 + index * 8, true);
-    this.retain(node);
-    return { ...node };
+    await this.retain(node);
+    return node;
   }
 
   async patch(id: number, values: Partial<Record<Field, number>>): Promise<void> {
     const node = { ...await this.read(id), ...values };
-    const bytes = new Uint8Array(112), view = new DataView(bytes.buffer);
-    view.setFloat64(0, kinds.indexOf(node.kind), true);
-    view.setFloat64(8, namespaces.indexOf(node.namespace), true);
-    for (const [index, field] of fields.entries()) view.setFloat64(16 + index * 8, node[field], true);
-    this.nodes.delete(id);
     this.mutations++;
-    await this.storage.write(id, bytes);
-    this.retain(node);
+    this.nodes.set(id, Object.freeze(node));
+    this.dirty.add(id);
   }
 
   async detach(id: number): Promise<void> {
@@ -153,12 +161,20 @@ export class StoredSequence {
   private capacity = 0;
   private count = 0;
   private window: { offset: number; bytes: Uint8Array } | undefined;
+  private dirty = false;
   get residentBytes(): number { return this.window?.bytes.byteLength ?? 0; }
   constructor(private readonly storage: Storage) {}
   get length(): number { return this.count; }
 
+  private async flush(): Promise<void> {
+    if (!this.dirty) return;
+    await this.storage.write(this.start + this.window!.offset, this.window!.bytes);
+    this.dirty = false;
+  }
+
   private async reserve(count: number): Promise<void> {
     if (count <= this.capacity) return;
+    await this.flush();
     const capacity = Math.max(256, this.capacity * 2, count);
     const start = this.storage.allocate(capacity * 8);
     for (let offset = 0; offset < this.count * 8; offset += 16384)
@@ -169,18 +185,20 @@ export class StoredSequence {
   async get(index: number): Promise<number | undefined> {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.count) return undefined;
     const offset = Math.floor(index / 2048) * 16384;
-    if (this.window?.offset !== offset) this.window = { offset, bytes: await this.storage.read(this.start + offset, Math.min(16384, this.capacity * 8 - offset)) };
+    if (this.window?.offset !== offset) {
+      await this.flush();
+      this.window = { offset, bytes: await this.storage.read(this.start + offset, Math.min(16384, this.capacity * 8 - offset)) };
+    }
     const { bytes } = this.window;
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(index * 8 - offset, true);
   }
 
   async set(index: number, value: number): Promise<void> {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.count) throw new RangeError("Invalid stored sequence index");
-    const bytes = new Uint8Array(8);
-    new DataView(bytes.buffer).setFloat64(0, value, true);
-    await this.storage.write(this.start + index * 8, bytes);
-    if (this.window && index * 8 >= this.window.offset && index * 8 < this.window.offset + this.window.bytes.length)
-      this.window.bytes.set(bytes, index * 8 - this.window.offset);
+    await this.get(index);
+    const { offset, bytes } = this.window!;
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setFloat64(index * 8 - offset, value, true);
+    this.dirty = true;
   }
 
   async push(value: number): Promise<void> {
@@ -214,6 +232,7 @@ export class StoredSequence {
     const added = insert === undefined ? 0 : 1;
     const count = this.count - remove + added;
     await this.reserve(count);
+    await this.flush();
     this.window = undefined;
     const source = (index + remove) * 8, destination = (index + added) * 8;
     const length = (this.count - index - remove) * 8;

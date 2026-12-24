@@ -132,3 +132,61 @@ test("absent attribute fragments iterate empty while absent node reads still fai
     assert.equal((await tree.attributes(clone).next()).done, true);
   } finally { await storage.close(); }
 });
+
+test("stored DOM coalesces resident mutations and persists them before eviction", async t => {
+  const f = await fixture(), { tree, storage } = f;
+  const read = t.mock.method(storage, "read"), write = t.mock.method(storage, "write");
+  try {
+    const root = await tree.create("element", { name: 123, namespace: "svg" });
+    const original = await tree.read(root);
+    const writes = write.mock.callCount();
+    for (let count = 1; count <= 100; count++) await tree.patch(root, { childCount: count });
+    assert.equal(read.mock.callCount(), 0, "New records must already be cached");
+    assert.equal(write.mock.callCount(), writes, "Resident patches must share one eventual write");
+    assert.equal(original.childCount, 0, "Read snapshots must survive later patches");
+    for (let count = 0; count < 512; count++) await tree.create("text");
+    assert.equal(tree.residentNodes, 512);
+    const persisted = await new DocumentStore(storage).read(root);
+    assert.equal(persisted.childCount, 100);
+    assert.equal(persisted.name, 123);
+    assert.equal(persisted.namespace, "svg");
+    assert.deepEqual(await tree.read(root), persisted);
+  } finally { await storage.close(); }
+});
+
+test("failed dirty-node eviction retains the latest node for a retry", async t => {
+  const f = await fixture(), { tree, storage } = f;
+  try {
+    const root = await tree.create("element");
+    await tree.patch(root, { data: 42 });
+    for (let count = 0; count < 511; count++) await tree.create("text");
+    const failure = new Error("backing write failed"), write = storage.write;
+    const mock = t.mock.method(storage, "write", async (id: number, bytes: Uint8Array) => {
+      if (id === root) throw failure;
+      await write.call(storage, id, bytes);
+    });
+    await assert.rejects(tree.create("text"), error => error === failure);
+    assert.equal(tree.residentNodes, 512);
+    mock.mock.restore();
+    await tree.create("text");
+    assert.equal((await new DocumentStore(storage).read(root)).data, 42);
+  } finally { await storage.close(); }
+});
+
+test("stored parser stacks coalesce writes within their bounded window", async t => {
+  const f = await fixture(), sequence = new StoredSequence(f.storage);
+  const write = t.mock.method(f.storage, "write");
+  try {
+    for (let index = 0; index < 100; index++) {
+      await sequence.push(index);
+      assert.equal(await sequence.pop(), index);
+    }
+    assert.equal(write.mock.callCount(), 0, "Short-lived stack entries need no backing writes");
+    await sequence.push(123);
+    for (let index = 1; index < 4097; index++) await sequence.push(index);
+    assert.equal(await sequence.get(0), 123);
+    assert.equal(await sequence.get(4096), 4096);
+    assert.ok(write.mock.callCount() < 20, `Performed ${write.mock.callCount()} writes`);
+    assert.ok(sequence.residentBytes <= 16384);
+  } finally { await f.storage.close(); }
+});

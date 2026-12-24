@@ -579,13 +579,38 @@ option forms, nested transfers, pipelines, substitutions, sources, redirection
 failures, live pauses, signal timing, malformed snapshots and budgets. Failing
 regressions fixed signal handlers inheriting outer condition suppression and
 validation rejecting an EXIT handler's successful status override. All 269 tests,
-lint/typechecks and build pass. Delivery verification pending.
+lint/typechecks and build pass. Delivered as 3ade523ddb, verified on remote main.
+Owning CI/publication 51558851662 and root CI 51558851638 passed. Published 0.0.30
+passed a fresh installation and 92 checkpoint restores through four expected
+command failures, one emission and two observations. It exercised condition
+suppression, substitution reset, non-final pipeline-stage failure, active locals
+and retained output in EXIT, successful status override, and a signal deferred
+through the pending exit. The sourced file changed after reading without replay;
+input remained exactly 246 bytes and 20 commands retained the ceiling of 40.
+A separate command-limit failure did not run EXIT. All file bindings released;
+tarball integrity matched metadata. Temporary consumer, credentials and cache
+were removed.
 
 Next priority: pipefail for the existing bounded sequential pipelines. Investigate
 when the option is selected, rightmost nonzero stage status, negation, errexit,
 child isolation and signals before stage installation. Preserve incoming status
 for each stage independently of accumulated pipeline result. Do not claim streaming
-semantics or add concurrency. Keep the package isolated from existing consumers.
+semantics or add concurrency. Native reference checks confirmed:
+
+- With pipefail, stages returning 3, 5, 0 yield 5; negation applies once afterward.
+- A child changing pipefail does not change the parent's option.
+- Command substitution inherits pipefail, unlike errexit.
+- A signal handler changing the parent's option mid-pipeline affects later
+  pipelines, while the current pipeline uses the option selected at its start.
+- With both errexit and pipefail, false | true exits; using that pipeline as an
+  if condition selects the else branch without exiting.
+
+Capture the selected option once before first pipeline-stage-enter. Keep it
+separate from the parent environment refreshed at each stage's installation.
+Accumulate rightmost nonzero stage status separately from frame.status, which
+currently preserves the incoming status for every stage. Consider combined -eo
+option parsing; current set supports repeated e and standalone -o. No pipefail
+code or tests have been written yet. Keep the package isolated from consumers.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

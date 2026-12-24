@@ -73,12 +73,12 @@ async function convert(html: string, route: "command" | "file") {
   });
 }
 
-test("HTML cell margins preserve CSS precedence, zero, defaults and paragraph scope", () => {
+test("HTML cell margins preserve declaration order, zero, defaults and paragraph scope", () => {
   for (const [style, before] of [
     ["margin-top:20pt", 20],
     ["margin-top:20pt;margin-top:0", 20],
     ["margin-top:20pt;margin-top:0pt", 0],
-    ["margin-top:0pt!important;margin:20pt", 0],
+    ["margin-top:0pt!important;margin:20pt", 20],
     ["margin:20pt!important;margin-top:0", 20],
     ["margin-top:20pt;margin-top:invalid", 20],
     ["margin-top:26.666666666666668px", 20],

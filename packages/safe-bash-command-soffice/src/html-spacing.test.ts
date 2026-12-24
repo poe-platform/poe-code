@@ -36,9 +36,9 @@ for (const [name, html, separation] of [
   assert.equal(Buffer.compare(await readFuseFile(fs, "/input.html"), input), 0);
 });
 
-test("paragraph margins retain CSS precedence, units and inline text order without inheritance", () => {
-  for (const style of ["margin:0pt!important;margin-bottom:20pt", "margin-bottom:0pt!important;margin:20pt", "margin:0pt;margin-bottom:invalid"]) {
-    assert.equal(parseHtmlBlocks(`<p style="${style}">A</p>`)[0]!.spaceAfter, 0, style);
+test("paragraph margins retain declaration order, units and inline text order without inheritance", () => {
+  for (const [style, after] of [["margin:0pt!important;margin-bottom:20pt", 20], ["margin-bottom:0pt!important;margin:20pt", 20], ["margin:0pt;margin-bottom:invalid", 0]] as const) {
+    assert.equal(parseHtmlBlocks(`<p style="${style}">A</p>`)[0]!.spaceAfter, after, style);
   }
   for (const value of ["1in", "72pt", "96px", "2.54cm", "25.4mm"]) {
     assert.equal(parseHtmlBlocks(`<p style="margin-bottom:${value}">A</p>`)[0]!.spaceAfter, 72);

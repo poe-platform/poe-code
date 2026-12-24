@@ -39,11 +39,11 @@ for (const expected of cases) it(`preserves HTML heading paragraph spacing: ${ex
   } finally {await fs.destroy();}
 });
 
-it("retains positive heading margins, CSS precedence and inherited line height", () => {
+it("retains positive heading margins, declaration order and inherited line height", () => {
   const blocks = parseHtmlBlocks('<body style="line-height:150%"><p style="margin-bottom:2pt">Before</p>' +
     '<h2 style="margin:3pt 4pt 5pt 6pt!important;margin-top:90pt">Heading</h2><p style="margin-top:7pt">After</p></body>');
   assert.equal(blocks[0]!.spaceAfter, 2);
-  assert.equal(blocks[1]!.spaceBefore, 3);
+  assert.equal(blocks[1]!.spaceBefore, 90);
   assert.equal(blocks[1]!.spaceAfter, 5);
   assert.deepEqual(blocks[1]!.indent, {left: 6, right: 4, firstLine: 0});
   assert.deepEqual(blocks[1]!.lineSpacing, {line: 360, rule: "auto"});

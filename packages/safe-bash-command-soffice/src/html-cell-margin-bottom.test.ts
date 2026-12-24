@@ -128,11 +128,11 @@ async function convert(body: string, route: "command" | "file") {
     near(rows[1]!.height - rows[0]!.height, 20);
   });
 
-  test(`HTML cell bottom margins follow CSS precedence without inheritance (command)`, async () => {
-    for (const style of ["margin:0pt!important;margin-bottom:20pt", "margin-bottom:0pt!important;margin:20pt", "margin:0pt;margin-bottom:invalid"]) {
+  test(`HTML cell bottom margins follow declaration order without inheritance (command)`, async () => {
+    for (const [style, after] of [["margin:0pt!important;margin-bottom:20pt", 20], ["margin-bottom:0pt!important;margin:20pt", 20], ["margin:0pt;margin-bottom:invalid", 0]] as const) {
       const {glyphs} = await convert(`<table style="margin-bottom:99pt"><tr><td><p style="${style}">A<span style="margin-bottom:99pt">B</span></p><p>C</p><p>D</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
-      near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 13.8);
+      near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 13.8 + after);
       near(glyphs[2]!.baselineY - glyphs[3]!.baselineY, 27.95);
     }
   });

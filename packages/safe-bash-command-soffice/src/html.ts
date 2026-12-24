@@ -339,25 +339,23 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
     });
     if (!values.length || values.length > (property === "margin" ? 4 : 1) ||
       (tag === "img" || heading) && values.some(value => value === undefined)) return;
-    // Writer skips numeric margin components. Recognized shorthand values set
+    // Writer applies inline margins in declaration order, ignoring !important.
+    // It skips numeric margin components. Recognized shorthand values set
     // fallback sides before later recognized components override them.
     const left = property === "margin" ? values[3] ?? values[1] ?? values[0] : values[0];
-    if (left !== undefined && (property === "margin" || property === "margin-left") && (!important.has("margin-left") || declaration.important)) {
+    if (left !== undefined && (property === "margin" || property === "margin-left")) {
       result.indent = {...result.indent, left, firstLine: 0};
-      if (declaration.important) important.add("margin-left");
     }
     const right = property === "margin" ? values[1] ?? values[0] : values[0];
-    if (right !== undefined && (property === "margin" || property === "margin-right") && (!important.has("margin-right") || declaration.important)) {
+    if (right !== undefined && (property === "margin" || property === "margin-right")) {
       result.indent = {left: 0, firstLine: 0, ...result.indent, right};
-      if (declaration.important) important.add("margin-right");
     }
     for (const [name, field, value] of [
       ["margin-top", "spaceBefore", values[0]],
       ["margin-bottom", "spaceAfter", property === "margin" ? values[2] ?? values[0] : values[0]],
     ] as const) {
-      if (value === undefined || property !== "margin" && property !== name || important.has(name) && !declaration.important) continue;
+      if (value === undefined || property !== "margin" && property !== name) continue;
       result[field] = value;
-      if (declaration.important) important.add(name);
     }
   });
   return result;

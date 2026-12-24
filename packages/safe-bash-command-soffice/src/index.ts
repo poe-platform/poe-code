@@ -4202,7 +4202,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: double?.width ?? overline.width});
                 }
               }
-              if (active?.strike && !active.strikeWords) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor,
+              const strikeAdvance = advance + (active?.htmlListMarker && offset + 1 === active.end ? active.markerAdvance ?? 0 : 0);
+              if (active?.strike && !active.strikeWords) drawStrike(active, x, x + strikeAdvance, strikeAdvance + spaceLayoutLoss, spaceSize, rise, spaceColor,
                 odtFonts && bodyPaint && active.strike === true && !active.characterSpacing && !active.autoKerning && !active.rotation
                   && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing
                   ? docxFitWidth(" ", spaceSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100 : undefined);

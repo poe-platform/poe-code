@@ -39,6 +39,8 @@ fn main() -> Result<(), String> {
 
 `ShellOptions` sets the working directory, environment, and backend mode. Execution results include stdout, stderr, exit code, working directory, and whether a TypeScript bridge was used.
 
+Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without replacement, preserving headers by default. Use `-n` to include the first row in the population and `-d` for a custom input delimiter. Input and output stay in the supplied filesystem and obey execution budgets. This bounded profile supports uniform sampling; seeded, weighted and grouped modes are unsupported.
+
 ## Behavior and limits
 
 Native `xan explode colors input.csv` splits pipe-separated cells into rows. Use `--sep TEXT` for another separator, select multiple aligned columns, or use `--pad` for unequal split lengths. `--keep`, `--rename`, `--singularize`, and `--drop-empty` control retained columns, headers, and empty rows. `-n` accepts headerless input, `-d` sets the input delimiter, and `-o` writes through the supplied filesystem. Invalid selections, mismatched row widths, and input, memory, work, or output limits fail before replacing output files. Expression-based splitting is outside this bounded profile.

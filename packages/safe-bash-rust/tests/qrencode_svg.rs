@@ -4,6 +4,63 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn native_svg_physical_dimensions_match_recorded_dpi_rounding() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    // Root dimensions recorded from libqrencode 4.1.1. The Micro QR cases
+    // straddle decimal rounding boundaries affected by its float32 arithmetic.
+    for (args, width, cases) in [
+        (
+            "-m 1 'HELLO 123'",
+            23,
+            &[
+                ("", "2.43"),
+                ("-d 72", "2.43"),
+                ("-d 96", "1.83"),
+                ("--dpi=300", "0.58"),
+            ][..],
+        ),
+        (
+            "--micro -s 6 -m 2 12345",
+            15,
+            &[("-d 71", "3.22"), ("-d 72", "3.17"), ("-d 73", "3.13")][..],
+        ),
+        (
+            "--micro -s 5 -m 0 12345",
+            11,
+            &[("-d 19", "7.35"), ("-d 20", "6.99"), ("-d 21", "6.65")][..],
+        ),
+        ("-v 1 -s 2 -m 3 TEST", 27, &[("-d 72", "1.90")][..]),
+    ] {
+        let mut pattern = None;
+        for (dpi, length) in cases {
+            let command = format!("qrencode -t SVG {dpi} {args}");
+            let result = shell.exec(&command).unwrap();
+            assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+            assert!(result.stderr.is_empty(), "{command}");
+            assert!(!result.used_typescript_bridge, "{command}");
+            assert!(
+                result.stdout.contains(&format!(
+                    "<svg width=\"{length}cm\" height=\"{length}cm\" viewBox=\"0 0 {width} {width}\""
+                )),
+                "{command}: unexpected SVG dimensions"
+            );
+            let (_, cells) = result.stdout.split_once("\n\t<g id=\"QRcode\">").unwrap();
+            assert_eq!(
+                pattern.get_or_insert_with(|| cells.to_owned()),
+                cells,
+                "{command}"
+            );
+        }
+    }
+}
+
+#[test]
 fn native_svg_matches_recorded_qrencode_4_1_1_matrix_and_renderer() {
     let mut shell = Shell::new(
         Arc::new(MemoryVfs::new().fuse()),

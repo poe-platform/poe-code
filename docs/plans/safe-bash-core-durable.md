@@ -623,7 +623,22 @@ Six new regressions first failed on the corresponding defects, including old
 snapshot admission. All 351 tests, lint/typechecks and build pass. Format 29 rejects
 format 28 because previously accepted continued tokens could now produce different
 AST kinds. Every-boundary tests retain exact substitution offsets, selected case
-branches, argument values, command counts and file ownership. Delivery pending.
+branches, argument values, command counts and file ownership. Delivered as
+fa0b086fd6, verified on remote main. Owning CI/publication 51582272467 and root CI
+51582272706 passed. Published 0.0.44 passed fresh installation and 104 boundary
+restores with 12 host effects, 19 commands, 414 input bytes, 109 output bytes and
+two exact substitution offsets. Source mutation after reading, a signal during
+parameter matching, descriptor aliasing, literal delimiters and live arithmetic
+pause all passed. Format 28 rejected; original ceilings survived larger restore
+requests and all file bindings released. Tarball SHA-512 matched metadata;
+temporary consumer, credentials and cache removed.
+
+A further insertion audit placed a backslash-newline at every source position in
+two representative scripts with functions, local variables, parameters, arithmetic,
+loops, case, command lists, redirected groups, descriptor aliases and pipelines.
+All 267 variants and 16,338 boundary restores preserved event kinds, effect order,
+results and counters. The audit lives in the session tool store as
+continuedTokenAudit; it created no repository files.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

@@ -10326,7 +10326,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
 fn openssl_digest(name: &str) -> Digest {
     let name = match name {
-        "md5" | "sha1" | "sha384" | "sha512" | "ripemd160" => name,
+        "md5" | "sha1" | "sha224" | "sha384" | "sha512" | "ripemd160" => name,
         _ => "sha256",
     };
     Digest::checksum(name, 512).unwrap()
@@ -10512,7 +10512,7 @@ fn cmd_openssl(
 
         if matches!(sub, "help" | "--help" | "-h") {
             return Ok(ok_out(
-                "Usage: openssl <subcommand> [options]\nSubcommands: version, dgst, md5, sha1, sha256, sha384, sha512, ripemd160, rand, base64, enc, genpkey, genrsa, rsa, ecparam, ec, pkey, pkeyutl, req, x509, passwd\n",
+                "Usage: openssl <subcommand> [options]\nSubcommands: version, dgst, md5, sha1, sha224, sha256, sha384, sha512, ripemd160, rand, base64, enc, genpkey, genrsa, rsa, ecparam, ec, pkey, pkeyutl, req, x509, passwd\n",
             ));
         }
         if matches!(sub, "version" | "--version" | "-v") {
@@ -10547,7 +10547,7 @@ fn cmd_openssl(
         }
         if matches!(
             sub,
-            "dgst" | "md5" | "sha1" | "sha256" | "sha384" | "sha512" | "ripemd160"
+            "dgst" | "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "ripemd160"
         ) {
             let mut hash_name = if sub == "dgst" {
                 "sha256".to_string()
@@ -10568,7 +10568,7 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-md5" | "-sha1" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" => {
+                    "-md5" | "-sha1" | "-sha224" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" => {
                         hash_name = a[1..].to_string()
                     }
                     "-binary" => binary = true,

@@ -1,0 +1,498 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "outlines": [
+    {
+      "level": 1,
+      "title": "Chapter A",
+      "page": 1
+    },
+    {
+      "level": 2,
+      "title": "Section A1",
+      "page": 1
+    },
+    {
+      "level": 3,
+      "title": "Topic A1a",
+      "page": 1
+    },
+    {
+      "level": 3,
+      "title": "Topic A1b",
+      "page": 1
+    },
+    {
+      "level": 2,
+      "title": "Section A2",
+      "page": 1
+    },
+    {
+      "level": 1,
+      "title": "Chapter B",
+      "page": 1
+    },
+    {
+      "level": 2,
+      "title": "Section B1",
+      "page": 1
+    },
+    {
+      "level": 3,
+      "title": "Topic B1a",
+      "page": 1
+    }
+  ],
+  "cases": [
+    {
+      "document": "docx",
+      "variant": "plain",
+      "convertFormat": "pdf",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "553120ada7f4006d3bfb50ec9b8b56185ad039740db5a4b894b4c9905b2e2c35",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "empty",
+      "convertFormat": "pdf:writer_pdf_Export:{}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "c793ef0196c0ccb1f40971154772e7c8b7a2d92d313ff951708dd478c1b73d0f",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level-2",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"-2\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "8d8b5302eff14b9f413aef33817080d421636059763bfad25aeb9de662a941d5",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level-1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"-1\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "80366155066d129077e30c81228bf799e7f18dfbda78b45e87e4c02ef81cbffe",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "1dfdfef9e10bbd397eb9d4b4cbdcfc65811b7987a71e7d68c75cb74e5c7158ce",
+      "rootCount": null,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "3d0d26636b79db07c4a027f293cac8c9e132caa43999ec3859176168a7dc8520",
+      "rootCount": 2,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level2",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"2\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "b1ea9e22f2235789e0bb88c608e544983da2c1ff359c9ffbdaa8068351404d4e",
+      "rootCount": 5,
+      "counts": [
+        2,
+        -2,
+        0,
+        0,
+        0,
+        1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level3",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"3\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "1c5299458456054bdae3eb6a1605e061323ef7e02d6d3c101b6a7a7542be2766",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "level9",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"9\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "5b2e4e9332465ccf57360f0a99b8fb322c268443df0178eb81636c902db99df1",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "disabled",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "6759dd94b0c347b1e177a6d6734d3e5be9a29fd48553168cb88f0c157eacea39",
+      "rootCount": null,
+      "counts": []
+    },
+    {
+      "document": "docx",
+      "variant": "disabled-level0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "698c4f45a8eb9b31c9a29fbd6a9e3ec89846628808a0a58f61690e5af2a94b24",
+      "rootCount": null,
+      "counts": []
+    },
+    {
+      "document": "docx",
+      "variant": "disabled-level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "395831682e8c4dd8461f08dd87221495acee1d27ac88ce95d032da087d9245e9",
+      "rootCount": null,
+      "counts": []
+    },
+    {
+      "document": "docx",
+      "variant": "enabled-level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"true\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "e9fa23d6730cb89a72cf5356801a13ae8495ff6bee20893da21b2fd24ef113b9",
+      "rootCount": 2,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "docx",
+      "variant": "sidebar-level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"1\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "fc142227a5c34c4b2adb0a051209d14c8d224152758773bd597410c03fc2bb96",
+      "outputSHA256": "b6d70e0d9c8c35bd1a8262d8e6243663d2144cadad3aa3321f1a3a71a47b5d76",
+      "rootCount": 2,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "plain",
+      "convertFormat": "pdf",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "da6fa71ce8a9cd9b4371ecf5d624f9cdc699dbd6c65cc2cbf30d20a610a81dce",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "empty",
+      "convertFormat": "pdf:writer_pdf_Export:{}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "f3f94588868247d607a5994e8f1f39d2482137f2e89c7edaa0b45675fda62cd7",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level-2",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"-2\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "02cc287130c77618b0036b80fd11296474dde1601e61caf9980ad7d690d6e05d",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level-1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"-1\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "c36f6d0aa65cc41a5d278e747ff47f6f3980233ae8f9703cc32974ffb68a54c4",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "10dc185f134745e9144e3fd7333fd2137bbd3728a97ac28a14ea4f4a39de68ad",
+      "rootCount": null,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "ca6fcb427986cf5c0acb7e103e12305f9b35d69186bbde9a4c9fd70b97ed2865",
+      "rootCount": 2,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level2",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"2\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "f4c33ee6c70ca57d23162000802a195b6df22a9b3dc6c9d9a83c248a0a597251",
+      "rootCount": 5,
+      "counts": [
+        2,
+        -2,
+        0,
+        0,
+        0,
+        1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level3",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"3\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "4b9c0ed2c3bdbed20eefd4ff4c5fa34343cab474c8ef90275989779243ea76a6",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "level9",
+      "convertFormat": "pdf:writer_pdf_Export:{\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"9\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "5c72479c2191ebd01c1347bfa092ff17cb9745e126c372d066691897182a37c6",
+      "rootCount": 8,
+      "counts": [
+        4,
+        2,
+        0,
+        0,
+        0,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "disabled",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "23d825c441afc18fa54bd8f26006c35a7f12b810ae1a0d258e199047a8bf3a5a",
+      "rootCount": null,
+      "counts": []
+    },
+    {
+      "document": "odt",
+      "variant": "disabled-level0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "626d325834f5b2ba5de29918237e462f73e12f7a137074a416e19dff2c714a7a",
+      "rootCount": null,
+      "counts": []
+    },
+    {
+      "document": "odt",
+      "variant": "disabled-level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"false\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "e14dc88a5ae00826c8f9742cf31c4787456f7873d456a78b3ddd3139eae9e921",
+      "rootCount": null,
+      "counts": []
+    },
+    {
+      "document": "odt",
+      "variant": "enabled-level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"ExportBookmarks\":{\"type\":\"boolean\",\"value\":\"true\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "f84ea611e6be707f193cab2e364ad01f72745790fff9d1e27eac81bc4a726aa8",
+      "rootCount": 2,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    },
+    {
+      "document": "odt",
+      "variant": "sidebar-level1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"1\"},\"OpenBookmarkLevels\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "3fe7889b84b34d99a0247c1da758c789301aa834b12e0dcaa7a5a9d286ffc611",
+      "outputSHA256": "148f48dac6b2c6912cbc642023fd54e2fed598c072c292c5446a0ad21b4730b4",
+      "rootCount": 2,
+      "counts": [
+        -2,
+        -2,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ]
+    }
+  ]
+}

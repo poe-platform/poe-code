@@ -104,6 +104,23 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
         pdfDoc = filteredDoc;
       }
     }
+    const openBookmarkLevels = Number(unwrap("OpenBookmarkLevels") ?? -1);
+    if (Number.isInteger(openBookmarkLevels) && openBookmarkLevels >= 0) {
+      const updateCounts = (node: PdfCosNode | undefined, depth: number): number => {
+        const entry = pdfDoc.cos.resolveDict(node);
+        if (!entry) return 0;
+        let count = 0;
+        for (let child = dictGet(entry, "First"); child;) {
+          const visible = updateCounts(child, depth + 1);
+          count += depth < openBookmarkLevels ? 1 + Math.max(0, visible) : -1;
+          child = dictGet(pdfDoc.cos.resolveDict(child)!, "Next");
+        }
+        if (count && (depth || count > 0)) dictSet(entry, "Count", cosNumber(count));
+        else dictDelete(entry, "Count");
+        return count;
+      };
+      updateCounts(dictGet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines"), 0);
+    }
     const convertTargets = unwrap("ConvertOOoTargetToPDFTarget");
     if (convertTargets === true || convertTargets === "true") {
       for (const page of pdfDoc.getPages()) {

@@ -89,7 +89,7 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
       try { data = JSON.parse(convertSpec.slice(optionsStart + 1)); } catch { /* Invalid JSON retains default export behavior. */ }
       if (data && typeof data === "object" && !Array.isArray(data)) {
         // LibreOffice accepts FirstPageOnLeft but resets it before PDF export.
-        const supported = ["PageRange", "SelectPdfVersion", "ExportBookmarks", "ExportBookmarksToPDFDestination", "InitialView", "PageLayout", "FirstPageOnLeft", "DisplayPDFDocumentTitle", "HideViewerToolbar", "HideViewerMenubar", "HideViewerWindowControls", "ResizeWindowToInitialPage", "CenterWindow", "OpenInFullScreenMode", "InitialPage", "Magnification", "Zoom", "PDFViewSelection",
+        const supported = ["PageRange", "SelectPdfVersion", "ExportBookmarks", "OpenBookmarkLevels", "ExportBookmarksToPDFDestination", "InitialView", "PageLayout", "FirstPageOnLeft", "DisplayPDFDocumentTitle", "HideViewerToolbar", "HideViewerMenubar", "HideViewerWindowControls", "ResizeWindowToInitialPage", "CenterWindow", "OpenInFullScreenMode", "InitialPage", "Magnification", "Zoom", "PDFViewSelection",
           "Watermark", "TiledWatermark", "WatermarkColor", "WatermarkFontName", "WatermarkFontHeight", "WatermarkRotateAngle",
           "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes", "ExportPlaceholders", "ExportFormFields",
           "UseLosslessCompression", "Quality", "ReduceImageResolution", "MaxImageResolution", "ExportHiddenSlides", "ExportNotesPages", "ExportOnlyNotesPages",

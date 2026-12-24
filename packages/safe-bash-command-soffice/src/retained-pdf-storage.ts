@@ -806,6 +806,7 @@ export class RetainedPdf {
   let fullScreen = false;
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
+  let openBookmarkLevels = -1;
   let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown, hideViewerWindowControls: unknown, resizeWindowToInitialPage: unknown, centerWindow: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   let pdfViewSelection: unknown;
@@ -841,6 +842,8 @@ export class RetainedPdf {
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
       pageLayout = pdfPageLayout(unwrap("PageLayout"));
       watermark = PdfWatermark.fromFilter(filter, signal);
+      const levels = Number(unwrap("OpenBookmarkLevels") ?? -1);
+      if (Number.isInteger(levels)) openBookmarkLevels = levels;
       const bookmarks = unwrap("ExportBookmarks");
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
       const named = unwrap("ExportBookmarksToPDFDestination");
@@ -930,8 +933,8 @@ export class RetainedPdf {
   const sourceObject = nextAnnotation + (namedDestinationRoot ? 1 : 0);
   const structureRoot = sourceObject + (sourceOdt ? 1 : 0);
   const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
-  const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 7 + field)) ?? 0n);
-  const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 7 + field), BigInt(value));
+  const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 8 + field)) ?? 0n);
+  const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 8 + field), BigInt(value));
   for (let index = 1; index <= outlineCount; index++) {
     signal.throwIfAborted();
     const level = Number(await outlines.get(BigInt((index - 1) * 4)));
@@ -945,10 +948,17 @@ export class RetainedPdf {
     else await setTree(parent, 1, index);
     await setTree(parent, 2, index);
     await setTree(index, 6, outputPage + 1);
-    for (const ancestor of ancestors) await setTree(ancestor.index, 5, await getTree(ancestor.index, 5) + 1);
+    if (openBookmarkLevels >= 0 && ancestors.length >= openBookmarkLevels) await setTree(index, 7, 1);
+    // Expanded ancestors count visible descendants; collapsed parents count
+    // only the children that opening them would reveal. Depth follows the
+    // emitted tree, including promoted headings after page selection.
+    for (const ancestor of ancestors) {
+      if (openBookmarkLevels < 0 || ancestors.length <= openBookmarkLevels || ancestor.index === parent && parent !== 0)
+        await setTree(ancestor.index, 5, await getTree(ancestor.index, 5) + 1);
+    }
     ancestors.push({level, index});
   }
-  const outlineSize = await getTree(0, 5);
+  const outlineSize = await getTree(0, 1);
   async function* outlineBody(index: number) {
     yield encoder.encode(index ? `<< /Parent ${outlineRoot + await getTree(index, 0)} 0 R` : "<< /Type /Outlines");
     for (const [field, name] of ["First", "Last", "Prev", "Next"].entries()) {
@@ -956,7 +966,7 @@ export class RetainedPdf {
       if (target) yield encoder.encode(` /${name} ${outlineRoot + target} 0 R`);
     }
     const count = await getTree(index, 5);
-    if (count) yield encoder.encode(` /Count ${count}`);
+    if (count) yield encoder.encode(` /Count ${await getTree(index, 7) ? -count : count}`);
     if (index) {
       const first = Number(await outlines.get(BigInt((index - 1) * 4 + 1)));
       const source = Number(await outlines.get(BigInt((index - 1) * 4 + 2)));

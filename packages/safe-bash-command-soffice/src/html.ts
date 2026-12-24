@@ -835,6 +835,13 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         ...sheet.ids.get(node.attrs.find(attr => attr.name === "id")?.value ?? "")};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
+    if (!exit && tag === "p" && "attrs" in node) {
+      // Writer applies a valid paragraph align attribute after inline CSS.
+      const align = node.attrs.find(attr => attr.name === "align")?.value.toLowerCase();
+      if (align === "left" || align === "char") style = {...style, alignment: undefined};
+      else if (align === "center" || align === "middle") style = {...style, alignment: "center"};
+      else if (align === "right" || align === "justify") style = {...style, alignment: align === "justify" ? "both" : align};
+    }
     if (!exit && tag !== "html" && "attrs" in node) {
       const locale = htmlLocale(node.attrs.find(attr => attr.name === "lang")?.value ?? "");
       if (locale) {

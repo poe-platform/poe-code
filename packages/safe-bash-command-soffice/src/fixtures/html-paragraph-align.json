@@ -1,0 +1,184 @@
+{
+  "cases": [
+    {
+      "name": "left",
+      "attrs": "",
+      "css": "text-align:left;",
+      "alignment": "left"
+    },
+    {
+      "name": "center",
+      "attrs": "",
+      "css": "text-align:center;",
+      "alignment": "center"
+    },
+    {
+      "name": "right",
+      "attrs": "",
+      "css": "text-align:right;",
+      "alignment": "right"
+    },
+    {
+      "name": "justify",
+      "attrs": "",
+      "css": "text-align:justify;",
+      "alignment": "justify"
+    },
+    {
+      "name": "attr-center",
+      "attrs": "align=\"center\"",
+      "css": "",
+      "alignment": "center"
+    },
+    {
+      "name": "attr-right",
+      "attrs": "align=\"right\"",
+      "css": "",
+      "alignment": "right"
+    },
+    {
+      "name": "attr-justify",
+      "attrs": "align=\"justify\"",
+      "css": "",
+      "alignment": "justify"
+    },
+    {
+      "name": "attr-right-css-center",
+      "attrs": "align=\"right\"",
+      "css": "text-align:center;",
+      "alignment": "right"
+    },
+    {
+      "name": "attr-right-css-important",
+      "attrs": "align=\"right\"",
+      "css": "text-align:center!important;",
+      "alignment": "right"
+    },
+    {
+      "name": "attr-left-css-center",
+      "attrs": "align=\"left\"",
+      "css": "text-align:center;",
+      "alignment": "left"
+    },
+    {
+      "name": "attr-center-css-right",
+      "attrs": "align=\"center\"",
+      "css": "text-align:right;",
+      "alignment": "center"
+    },
+    {
+      "name": "attr-invalid-css-center",
+      "attrs": "align=\"invalid\"",
+      "css": "text-align:center;",
+      "alignment": "center"
+    },
+    {
+      "name": "attr-empty-css-center",
+      "attrs": "align=\"\"",
+      "css": "text-align:center;",
+      "alignment": "center"
+    },
+    {
+      "name": "attr-middle",
+      "attrs": "align=\"middle\"",
+      "css": "",
+      "alignment": "center"
+    },
+    {
+      "name": "attr-char-css-center",
+      "attrs": "align=\"char\"",
+      "css": "text-align:center;",
+      "alignment": "left"
+    }
+  ],
+  "lines": {
+    "left": [
+      [
+        56.8,
+        92.8
+      ],
+      [
+        56.8,
+        575.2
+      ],
+      [
+        56.8,
+        568.0
+      ],
+      [
+        56.8,
+        186.4
+      ],
+      [
+        56.8,
+        85.6
+      ]
+    ],
+    "center": [
+      [
+        56.8,
+        92.8
+      ],
+      [
+        57.45,
+        575.85
+      ],
+      [
+        64.65,
+        568.65
+      ],
+      [
+        251.9,
+        381.5
+      ],
+      [
+        56.8,
+        85.6
+      ]
+    ],
+    "right": [
+      [
+        56.8,
+        92.8
+      ],
+      [
+        58.1,
+        576.5
+      ],
+      [
+        72.5,
+        576.5
+      ],
+      [
+        447.0,
+        576.6
+      ],
+      [
+        56.8,
+        85.6
+      ]
+    ],
+    "justify": [
+      [
+        56.8,
+        92.8
+      ],
+      [
+        56.8,
+        575.837
+      ],
+      [
+        56.8,
+        575.896
+      ],
+      [
+        56.8,
+        186.4
+      ],
+      [
+        56.8,
+        85.6
+      ]
+    ]
+  }
+}

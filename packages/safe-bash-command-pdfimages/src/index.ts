@@ -1,5 +1,6 @@
 import { publishFileOutput as publishPdfOutput } from "safe-bash-contracts/filesystem-output";
 import { resolvePath } from "safe-bash-contracts/path";
+import { mkdirFusePath } from "safe-bash-contracts/filesystem";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
 import {
@@ -442,6 +443,7 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     plan = await drainSteps(parsePdfimagesArgs(getCommandArguments(context).args), signal);
     if ("exitCode" in plan) { if (plan.stdout) await emit(plan.stdout); return await error(plan.stderr, plan.exitCode); }
     const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
+    if (!context.env.TMPDIR) await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     const maxInputBytes = Math.min(InputByteBudget.limit(options.limits?.maxInputBytes), context.inputBudget?.maxBytes ?? Infinity);
     try {
       if (plan.inputPath === "-") {

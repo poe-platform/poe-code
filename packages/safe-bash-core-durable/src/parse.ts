@@ -1,6 +1,6 @@
 export type WordPart = { kind: "text" | "variable" | "length"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
-  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; value: string; present: boolean; whitespace: boolean }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
 export interface Word {
@@ -237,9 +237,9 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         let length = false;
         if (source[position] === "{") {
           position++;
-          if (source[position] === "#" && source[position + 2] === "}" && "-+=".includes(source[position + 1] ?? "\0")) unsupported("parameter length operand");
-          if (source[position] === "#" && (identifier(source[position + 1] ?? "") || "#@*0123456789".includes(source[position + 1] ?? "\0") ||
-            source[position + 1] === "?" && source[position + 2] === "}")) {
+          if (source[position] === "#" && source[position + 2] === "}" && "-+=%".includes(source[position + 1] ?? "\0")) unsupported("parameter length operand");
+          if (source[position] === "#" && (identifier(source[position + 1] ?? "") || "@*0123456789".includes(source[position + 1] ?? "\0") ||
+            "#?".includes(source[position + 1] ?? "\0") && source[position + 2] === "}")) {
             length = true;
             position++;
           }
@@ -253,11 +253,14 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             if (length) unsupported("parameter length operator");
             const colon = source[position] === ":";
             if (colon) position++;
-            const operator = source[position];
-            if (operator !== "-" && operator !== "+" && operator !== "=" && operator !== "?") return unsupported("parameter expansion");
+            const first = source[position];
+            if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" ||
+              colon && (first === "#" || first === "%")) return unsupported("parameter expansion");
+            let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
             position++;
+            if ((operator === "#" || operator === "%") && source[position] === operator) { operator = operator === "#" ? "##" : "%%"; position++; }
             const quoted = here || quote !== undefined || parameterQuote === true;
-            const fallback = word(depth + 1, caseWord, operator === "?" ? false : quoted);
+            const fallback = word(depth + 1, caseWord, operator === "?" || operator === "#" || operator === "##" || operator === "%" || operator === "%%" ? false : quoted);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
             parts.push({ kind: "parameter", name, operator, colon, quoted, word: fallback });
@@ -549,14 +552,16 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" }> | { kind: "value"; value: string; quoted: boolean },
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" }> | { kind: "value"; value: string; quoted: boolean } |
+  { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
   variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion): void {
   const fields = state.fields;
   let { value, present, whitespace } = state;
   const assignment = mode === "scalar" || mode === "pattern";
   const ifs = variables.IFS ?? " \t\n";
   const join = [...ifs][0] ?? "";
-  const vector = part.kind === "variable" && (part.value === "@" || part.value === "*");
+  const vector = part.kind === "vector" || part.kind === "variable" && (part.value === "@" || part.value === "*");
+  if (part.kind === "vector") positional = part.values;
   let values = vector
     ? part.quoted && part.value === "@" && !assignment ? positional
       : !part.quoted && !assignment && !ifs.length ? positional

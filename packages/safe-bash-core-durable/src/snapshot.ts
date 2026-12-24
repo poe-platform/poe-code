@@ -61,7 +61,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 23 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 24 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -124,14 +124,26 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         const wrapper = value.frames[index - 2];
         if (frame.kind === "parameter") {
           if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand" ||
-            !["enter", "expand", "finish", "assign", "error", "invalid"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
+            !["enter", "expand", "finish", "assign", "error", "invalid", "match", "removed", "unbound"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
             frame.prefix !== parent.prefix) return invalid();
           const parentPath = parent.kind === "parameter" ? parent.path as number[] : [];
           if (path.length !== parentPath.length + 1 || path.at(-1) !== parent.part || !parentPath.every((entry, index) => path[index] === entry)) return invalid();
           const parameter = wordAt(command, frame.word, frame.redirect, parentPath)?.parts[parent.part as number];
           if (parameter?.kind !== "parameter") return invalid();
+          const removal = parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%";
           const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
-          const mode = selected && parameter.operator === "=" ? "scalar" : selected && parameter.operator === "?" ? "message" : parent.mode;
+          const mode = removal && frame.phase !== "enter" && frame.phase !== "unbound" ? "pattern"
+            : selected && parameter.operator === "=" ? "scalar" : selected && parameter.operator === "?" ? "message" : parent.mode;
+          if (removal) {
+            if (!["enter", "expand", "match", "removed", "unbound"].includes(String(frame.phase))) return invalid();
+            if (frame.phase === "enter" || frame.phase === "unbound") {
+              if (frame.operands !== undefined || frame.part !== 0 || frame.phase === "unbound" && ["?", "#", "@", "*"].includes(parameter.name)) return invalid();
+              if (frame.phase === "unbound" && value.frames[index + 1]?.kind !== "unbound" && value.frames[index + 1]?.kind !== "unwind") return invalid();
+            } else if (!strings(frame.operands) || parameter.name !== "@" && parameter.name !== "*" && frame.operands.length !== 1 ||
+              !Array.isArray(frame.fields) || frame.fields.length !== 0 || frame.whitespace !== false ||
+              frame.phase === "match" && frame.part !== word?.parts.length ||
+              frame.phase === "removed" && frame.part !== 0 && frame.part !== word?.parts.length) return invalid();
+          } else if (frame.operands !== undefined || ["match", "removed", "unbound"].includes(String(frame.phase))) return invalid();
           if (frame.mode !== mode || frame.phase === "assign" && (parameter.operator !== "=" || !identifier(parameter.name) || frame.part !== word?.parts.length) ||
             frame.phase === "error" && (parameter.operator !== "?" || frame.part !== word?.parts.length) ||
             frame.phase === "invalid" && (parameter.operator !== "=" || identifier(parameter.name) || frame.part !== 0) ||
@@ -151,6 +163,12 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           typeof frame.present !== "boolean" || !["fields", "scalar", "pattern", "message"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
           frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || frame.mode !== "scalar")) return invalid();
       } else {
+        if (frame.kind === "unbound" && parent.kind === "parameter" && parent.phase === "unbound") {
+          const path = parent.path as number[];
+          const parameter = wordAt(command, parent.word as number, parent.redirect as boolean, path.slice(0, -1))?.parts[path.at(-1)!];
+          if (parameter?.kind !== "parameter" || frame.name !== parameter.name) return invalid();
+          continue;
+        }
         if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand") return invalid();
         const word = wordAt(command, parent.word as number, parent.redirect as boolean, parent.kind === "parameter" ? parent.path as number[] : []);
         const part = word?.parts[parent.part as number];
@@ -181,6 +199,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           if ((part.kind === "variable" || part.kind === "length") && frame.interrupt === "nounset" && !["?", "#", "@", "*"].includes(part.value)) failure = true;
           if (part.kind === "parameter") {
             if (frame.interrupt === "parameter" && (part.operator === "=" || part.operator === "?")) failure = true;
+            if (frame.interrupt === "nounset" && (part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%") &&
+              !["?", "#", "@", "*"].includes(part.name)) failure = true;
             words.push(part.word);
           }
         }

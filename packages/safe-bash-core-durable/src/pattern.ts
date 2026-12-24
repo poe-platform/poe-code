@@ -10,6 +10,23 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
   xdigit: [[48, 57], [65, 70], [97, 102]],
 };
 
+/** Remove the shortest/longest matching edge, charging scans and copies before allocation. */
+export function removePattern(value: string, pattern: string, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void): string {
+  work(value.length);
+  const characters = [...value];
+  const prefix = operator === "#" || operator === "##";
+  const longest = operator.length === 2;
+  for (let count = longest ? characters.length : 0; count >= 0 && count <= characters.length; count += longest ? -1 : 1) {
+    work(count + 1);
+    const candidate = (prefix ? characters.slice(0, count) : characters.slice(characters.length - count)).join("");
+    if (matchPattern(candidate, pattern, work)) {
+      work(characters.length - count);
+      return (prefix ? characters.slice(count) : characters.slice(0, characters.length - count)).join("");
+    }
+  }
+  return value;
+}
+
 /** Anchored shell matching. Work is charged before allocation and during scans. */
 export function matchPattern(value: string, pattern: string, work: (amount: number) => void): boolean {
   work(value.length + pattern.length);

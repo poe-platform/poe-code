@@ -19,7 +19,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
-| Parameter expansion | Lazy defaults (`-`, `:-`), alternatives (`+`, `:+`), assignments (`=`, `:=`) and errors (`?`, `:?`) retain nested progress |
+| Parameter expansion | Defaults, alternatives, assignments, errors, lengths and prefix/suffix removal retain nested progress |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
@@ -378,6 +378,30 @@ the number of digits in `$#`, and `${#?}` does the same for the last status.
 Unquoted lengths use normal IFS splitting. Unset values have length zero unless
 nounset is enabled. Length results already expanded before a pause stay fixed.
 
+`${name#pattern}` removes the shortest matching prefix; `##` removes the longest.
+`%` and `%%` do the same at the end of the value. For example,
+`${path##*/}` extracts the final path component and `${file%.txt}` removes a
+matching suffix. Matching uses the same bounded Unicode patterns as `case`.
+Quotes around the whole expansion protect its result; quotes or backslashes
+inside the pattern protect wildcard characters.
+
+`parameter-enter` pauses before operand selection. The frame saves that selection,
+expands the pattern once, and emits `before-parameter-match` before matching. `parameter-leave` retains
+the completed result before adding it to the parent word. Signals cannot change
+an operand already selected or repeat a completed pattern substitution.
+Empty/unset scalars and empty argument vectors skip pattern effects; a vector
+containing empty arguments evaluates its pattern once. Nounset rejects a missing
+operand before pattern effects. Quoted `@` preserves separate results; quoted `*`
+joins them with the first IFS character. Unquoted results use normal splitting.
+Candidate scans, matching and buffer copies consume the cumulative
+`maxPatternSteps` budget, including work across restores.
+
+```text
+parameter-enter → save operand → expand pattern → before-parameter-match
+                                                        ↓
+continue parent word ← parameter-leave ← save removal result
+```
+
 With `set -u`, expanding an unset variable or missing positional argument exits
 the current shell scope with status 1. Assigned empty strings and empty `$@`/`$*`
 remain valid. Parameter defaults and alternatives keep their lazy behavior.
@@ -632,7 +656,7 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
 background jobs, arrays, arithmetic, pathname expansion,
-and other parameter operators such as substring and pattern removal. Syntax known to be unsupported is rejected
+and other parameter operators such as substring and replacement. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -641,8 +665,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 23. It records original and dynamic source,
+The current checkpoint format is version 24. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-partial words and pending separators, nested parameter frames and pending assignments/errors, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words and pending separators, nested parameter frames and pending assignments/errors, removal operands and patterns, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

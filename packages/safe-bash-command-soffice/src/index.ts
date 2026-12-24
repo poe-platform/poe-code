@@ -1254,7 +1254,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (item.localName !== "anchor") { anchorOnly = false; break; }
         anchorOnly = true;
       }
-      if (anchorOnly) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(paragraphFont.size !== undefined ? {paragraphFont} : {})});
+      if (anchorOnly) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, paragraphFont});
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];

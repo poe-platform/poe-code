@@ -2736,7 +2736,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         natural = docxFontHeight(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading);
         ascent = docxParagraphAscent(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading) + ascentOffset;
         descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
-      } else if (firstLine && firstLineMetrics && !ascent || singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
+      } else if (firstLine && firstLineMetrics && !ascent || singleSpace || bodyFit && position === 0 && (paragraphFont?.size !== undefined || paragraphFont?.sourceFontFamily !== undefined)
         || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
         // An empty body paragraph has no run metrics, but retains its resolved mark size.
         if (paragraphFont) {

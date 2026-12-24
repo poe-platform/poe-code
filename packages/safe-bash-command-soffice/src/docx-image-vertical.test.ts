@@ -51,12 +51,7 @@ for (const mode of ["sync", "command", "async", "file"] as const) for (const ref
         const run = glyphs.slice(offset, offset + span.text.length); offset += span.text.length;
         close(run[0]!.matrix[4]!, span.x);
         for (const glyph of run) {
-          // Preserve existing text flow in two controls with independent residuals:
-          // short pictures omit the font-height floor; anchor-only paragraphs
-          // omit their empty text line. Both renderers already agree on these.
-          const baseline = span.text === "After" && reference.name === "height12" ? 108.15
-            : span.text === "After" && reference.name === "anchored" ? 96.15 : span.y;
-          close(page.height - glyph.baselineY, baseline);
+          close(page.height - glyph.baselineY, span.y);
           assert.equal(glyph.fontSize, span.size);
           assert.ok(glyph.fontName?.endsWith(span.font === "Carlito" ? "Carlito-Regular" : span.font), `${glyph.fontName} vs ${span.font}`);
         }

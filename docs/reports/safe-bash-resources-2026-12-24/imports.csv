@@ -431,6 +431,6 @@ zod-to-json-schema,3.25.2,third-party,61.066,49.094,0.199,0.0,measured import
 @poe-platform/safe-bash-pptx-engine,0.0.35,first-party,101.785,192.93,0.005,0.0,measured import
 @poe-platform/safe-bash-python-libraries,0.0.38,first-party,53.5,25.942,10.176,0.0,measured import
 @poe-platform/safe-bash-ruby-libraries,0.0.37,first-party,53.055,26.175,6.342,0.0,measured import
-@poe-platform/safe-bash,1.0.777,first-party,245.246,871.805,0.0,0.0,measured import
-@poe-platform/safe-bash/shell,1.0.777,first-party,109.898,229.252,0.0,0.0,measured import
-@poe-platform/safe-fs,1.0.777,first-party,77.086,94.599,0.0,0.0,measured import
+@poe-platform/safe-bash,1.0.777,first-party,245.246,871.805,,,measured import
+@poe-platform/safe-bash/shell,1.0.777,first-party,109.898,229.252,,,measured import
+@poe-platform/safe-fs,1.0.777,first-party,77.086,94.599,,,measured import

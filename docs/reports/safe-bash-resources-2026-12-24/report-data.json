@@ -21801,8 +21801,8 @@
         "wasmCompilations": [],
         "nativeLoads": []
       },
-      "ownMiB": 0.0,
-      "wasmMiB": 0.0,
+      "ownMiB": null,
+      "wasmMiB": null,
       "status": "measured import",
       "error": ""
     },
@@ -21825,8 +21825,8 @@
         "wasmCompilations": [],
         "nativeLoads": []
       },
-      "ownMiB": 0.0,
-      "wasmMiB": 0.0,
+      "ownMiB": null,
+      "wasmMiB": null,
       "status": "measured import",
       "error": ""
     },
@@ -21849,8 +21849,8 @@
         "wasmCompilations": [],
         "nativeLoads": []
       },
-      "ownMiB": 0.0,
-      "wasmMiB": 0.0,
+      "ownMiB": null,
+      "wasmMiB": null,
       "status": "measured import",
       "error": ""
     }

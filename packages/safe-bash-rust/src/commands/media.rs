@@ -24650,10 +24650,6 @@ mod media_unit_tests {
                 "63ae09a10fca395e14c5051d63ab96eeb3bdc841ecbc092bf4fbc6d2dde2a9b9",
             ),
             (
-                "in.png -channel RGB -negate -size 2x3 gradient:red-blue o.png",
-                "8f85bd376a62b797bddcd07ac18ac7b66f762d2fe06d6465d3789f986a5992f9",
-            ),
-            (
                 "a.gif in.png o.gif",
                 "5624847e436d3c69964ad921712f99b3a06d376f74e2db8e31e9dbead856c84d",
             ),
@@ -24688,6 +24684,28 @@ mod media_unit_tests {
                 "{cmd}"
             );
         }
+        let result = run(
+            "convert",
+            "-filter Lanczos in.png -channel RGB -negate -size 2x3 gradient:red-blue o.png",
+        );
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        // Check the selected scene's pixels independently of PNG compression.
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(
+            &fs,
+            b"/o.png",
+            &Default::default(),
+        ))
+        .unwrap();
+        let raster = png_pixels::Raster::decode(&bytes, 1024).unwrap();
+        assert_eq!((raster.width, raster.height), (2, 3));
+        assert_eq!(
+            raster.pixels,
+            [
+                [255, 0, 0, 255], [255, 0, 0, 255],
+                [128, 0, 128, 255], [128, 0, 128, 255],
+                [0, 0, 255, 255], [0, 0, 255, 255],
+            ]
+        );
     }
 
     #[test]

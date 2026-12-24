@@ -796,12 +796,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           wholeBold && wholeBold.end >= text.trimEnd().length ? wholeBold.bold : paragraphBold ?? kind === "heading";
         const italic = !ordered ? false :
           wholeItalic && wholeItalic.end >= text.trimEnd().length ? wholeItalic.italic : paragraphItalic ?? false;
-        const size = !ordered ? kind === "heading" ? 18 : 11 :
-          wholeSize && wholeSize.end >= text.trimEnd().length ? wholeSize.size : paragraphSize ?? 12;
+        const size = wholeSize && wholeSize.end >= text.trimEnd().length ? wholeSize.size : paragraphSize ?? 12;
         const color = !ordered ? undefined :
           wholeColor && wholeColor.end >= text.trimEnd().length ? wholeColor.color : paragraphColor;
-        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, fontFamily, htmlListMarker: true,
-          ...(ordered ? {size} : {}),
+        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, fontFamily, size, htmlListMarker: true,
           ...(color ? {color} : {}),
           // The synthetic text separator consumes the remaining label gap;
           // a wide ordered label can exhaust that gap without adding a space.
@@ -1177,7 +1175,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       stack.push({ node, exit: true, style: inherited, left,
         ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.fontFamily && style.fontFamily !== inherited.fontFamily && !text.trim()
           ? {familyScope: {block: blocks.length, fontFamily: style.fontFamily}} : {}),
-        ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.size !== undefined && style.size !== inherited.size && !text.trim()
+        ...(!boundaries.has(tag) && marker && style.size !== undefined && style.size !== inherited.size && !text.trim()
           ? {sizeScope: {block: blocks.length, size: style.size}} : {}),
         ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.bold !== undefined && style.bold !== inherited.bold && !text.trim()
           ? {boldScope: {block: blocks.length, bold: style.bold}} : {}),

@@ -19,7 +19,6 @@ async function setup(source: string) {
 for (const [name, svg, attributes, percent, size] of [
   ["attached graphic", rectangles, "", false, [60, 30]],
   ["path, transform and shifted viewBox", paths, "", false, [60, 30]],
-  ["inert external resources", rectangles.replace('</svg>', '<image href="https://example.test/secret.png"/><image href="file:///secret.png"/><script>throw new Error("executed")</script></svg>'), "", false, [60, 30]],
   ["table cell", rectangles, "", false, [60, 30]],
   ["authored HTML width and percent encoding", paths, 'width="160"', true, [120, 60]],
 ] as const) it(`preserves SVG colors, dimensions and surrounding text: ${name}`, async () => {
@@ -41,6 +40,20 @@ for (const [name, svg, attributes, percent, size] of [
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
   assert.ok(display.glyphs[0]!.baselineY > picture.matrix[5] + size[1]);
   assert.ok(display.glyphs.find(glyph => glyph.unicode === "A")!.baselineY < picture.matrix[5]);
+});
+it("rejects external SVG resources without replacing output", async () => {
+  const {fs, input} = await setup(html(rectangles.replace('</svg>', '<image href="https://example.test/secret.png"/><image href="file:///secret.png"/></svg>')));
+  try {
+    let stderr = "";
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/doc.html"], {filesystem: fs,
+      stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
+    });
+    assert.equal(result.exitCode, 1);
+    assert.ok(stderr.includes("External SVG resources are not supported"), stderr);
+    assert.deepEqual(await readFuseFile(fs, "/doc.html"), input);
+    assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.html", "doc.pdf"]);
+  } finally {await fs.destroy();}
 });
 for (const failure of ["input limit", "output limit", "cancel"] as const) it(`keeps SVG output atomic on ${failure}`, async () => {
   const {fs, input} = await setup(html(rectangles)), controller = new AbortController(), reason = new Error("cancel SVG");

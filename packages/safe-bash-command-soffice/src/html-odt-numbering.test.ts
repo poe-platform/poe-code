@@ -10,6 +10,9 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
+function xmlText(node: XmlElement): string {
+  return node.content.map(part => part.kind === "element" ? xmlText(part) : part.kind === "text" ? part.text : "").join("");
+}
 async function convert(html: string) {
   const fs = createMemoryFuseFileSystem(), input = encode(html);
   try {
@@ -48,7 +51,7 @@ for (const [name, attributes, restart, expected, appended, format, starts] of [
   const parts = await convert(`<p>Before</p><${tag} ${attributes}><li>Alpha</li><li ${restart}>Beta</li><li>Gamma</li></${tag}><p>After</p>`);
   const xml = decode(parts.get("content.xml")), nodes = [...elements(parseXml(xml))];
   assert.equal(nodes.filter(node => node.name === "text:list-item").length, 3);
-  assert.deepEqual(nodes.filter(node => node.name === "text:p").map(node => node.text), ["Before", "Alpha", "Beta", "Gamma", "After"]);
+  assert.deepEqual(nodes.filter(node => node.name === "text:p").map(xmlText), ["Before", "Alpha", "Beta", "Gamma", "After"]);
   const rules = nodes.filter(node => node.name === `text:list-level-style-${tag === "ul" ? "bullet" : "number"}`);
   assert.equal(rules.length, tag === "ul" ? 1 : starts.length);
   if (tag === "ol") assert.deepEqual(rules.map(rule => attr(rule, "start-value")), starts);
@@ -78,8 +81,8 @@ for (const tag of ["ol", "ul"] as const) it(`preserves nested ${tag} item owners
   // Paragraph margins can introduce a section wrapper in the HTML bridge.
   const item = lists[0]!.children[0]!.children.flatMap(node => node.name === "text:section" ? node.children : [node]);
   assert.deepEqual(item.map(node => node.name), ["text:p", "text:list", "text:p"]);
-  assert.equal(item[0]!.text, "Alpha");
-  assert.equal(item[2]!.text, "Tail");
+  assert.equal(xmlText(item[0]!), "Alpha");
+  assert.equal(xmlText(item[2]!), "Tail");
   assert.deepEqual(nodes.filter(node => node.name === `text:list-level-style-${tag === "ul" ? "bullet" : "number"}`).map(node => attr(node, "level")), ["1", "2", "1"]);
   if (tag === "ul") assert.ok(nodes.filter(node => node.name === "text:list-level-style-bullet").every(node => attr(node, "bullet-char") === "•"));
   // TXT normalizes bullets by depth; the editable ODT rules retain round bullets.

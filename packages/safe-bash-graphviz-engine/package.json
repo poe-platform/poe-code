@@ -41,11 +41,14 @@
   },
   "devDependencies": {
     "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.64",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.89",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.154",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.12",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
     "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.15"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+  }
 }

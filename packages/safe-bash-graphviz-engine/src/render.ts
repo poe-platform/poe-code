@@ -337,8 +337,9 @@ export async function renderGraph(
     throw new UsageError(`unknown format: ${format}`);
   const image = (await import("@poe-code/image-ast")).default;
   const inputOptions = {
-    // SVG dimensions already include graph dpi; convert points to pixels once.
-    density: 96,
+    // SVG dimensions already include graph dpi. The decoder converts points
+    // to CSS pixels; its default density must not scale those pixels again.
+    density: 72,
     ...(checkBudget ? { checkBudget } : {}),
     ...(signal ? { signal } : {})
   };

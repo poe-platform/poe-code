@@ -82,7 +82,7 @@
     "@antonz/python-wasi": "3.12.0",
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "binaryen": "123.0.0",
-    "fflate": "0.8.2",
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.41",
     "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.48",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",

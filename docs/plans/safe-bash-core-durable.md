@@ -484,7 +484,27 @@ regression caught double negation when unwinding arithmetic frames beneath a
 negated loop. Only command frames now apply negation during control transfer.
 All 324 package tests, lint/typechecks and build pass. A final regression also
 preserves omitted-condition semantics across backslash-newline continuation while
-keeping quoted whitespace false. Publication is pending.
+keeping quoted whitespace false. Delivered as 36d2bd5d0d, verified as an ancestor of
+remote main. Owning CI/publication 51573002974 and root CI 51573003436 passed.
+Published 0.0.38 passed fresh installation and 151 boundary restores across retained
+source text, nested loop transfers, selected increments, pre-body continue signals,
+binary pipes and output files. Seven effects, 18 commands, five admitted iterations,
+345 arithmetic units, 202 input bytes and 21 output bytes were retained exactly.
+All original ceilings survived larger restore requests and every file binding was
+released. Separate checks passed partial header errors under errexit, negated loop
+unwind from a signal, and a live pause before an increment with quota tightening.
+Tarball SHA-512 matched metadata; temporary consumer, credentials and cache removed.
+
+Next priority: pathname expansion with serializable traversal frames. Current
+parse.ts rejects literal unquoted wildcards, and expand() rejects unquoted dynamic
+wildcards. Quoting information is lost in the current final field strings, so
+preserve pattern protection through word splitting before attempting filesystem
+traversal. Contracts already exports iterateFuseDirectory/readFuseDirectory and
+statFusePath; reuse those borrowed capabilities. Directory reads need bounded
+collection and a checkpoint before I/O; retain selected names/results across pause
+and namespace changes, with no live iterator in a snapshot. Reuse bounded shell
+pattern matching, while keeping slash/leading-dot pathname rules distinct from
+case and parameter removal. No pathname-expansion code/tests have been written.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

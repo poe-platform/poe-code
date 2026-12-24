@@ -10884,7 +10884,7 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-aes-128-cbc" | "-aes-256-cbc" | "-aes-256-ctr" => {
+                    "-aes-128-cbc" | "-aes-256-cbc" | "-aes-128-ctr" | "-aes-256-ctr" => {
                         if !ciphers.contains(&a) {
                             ciphers.push(a);
                         }
@@ -10933,12 +10933,12 @@ fn cmd_openssl(
                 return Err("select one supported AES cipher".to_string());
             }
             let cipher = ciphers[0];
-            let key_len = if cipher == "-aes-128-cbc" {
+            let key_len = if matches!(cipher, "-aes-128-cbc" | "-aes-128-ctr") {
                 16usize
             } else {
                 32usize
             };
-            let is_ctr = cipher == "-aes-256-ctr";
+            let is_ctr = matches!(cipher, "-aes-128-ctr" | "-aes-256-ctr");
             let iterations = iter_opt.unwrap_or(10000);
             let password: Option<String> = if let Some(spec) = pass_opt {
                 if let Some(p) = spec.strip_prefix("pass:") {
@@ -13847,6 +13847,52 @@ include!("graphviz.rs");
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn openssl_enc_matches_recorded_aes_ciphertexts() {
+        let vfs = MemoryVfs::new();
+        let plaintext = b"synthetic plaintext\x00\xff";
+        // Recorded with OpenSSL 3.0.13, fixed synthetic keys and IV, binary stdin.
+        for (cipher, key_bytes, ciphertext) in [
+            ("-aes-128-ctr", 16, "64af7a8711cc41f914c9251b9c58ac7e46f5f96207"),
+            ("-aes-256-ctr", 32, "11d77c874cda9e61b6d605d9726b05cbc0d5a45460"),
+            ("-aes-128-cbc", 16, "1457649dd93e4bf7b9aa1e770fdabcbbeea1be55d06b7ddba19a74d9c46c1bc2"),
+            ("-aes-256-cbc", 32, "3348469927ddadecc3117cf3ca76c65c677c12699c4e95cdb921c36b0134ea98"),
+        ] {
+            let ciphertext = openssl_hex_decode(ciphertext).unwrap();
+            let lengths: &[usize] = if cipher.ends_with("-ctr") { &[0, 1, 16, 21] } else { &[21] };
+            for &len in lengths {
+                let encrypted = if cipher.ends_with("-ctr") { &ciphertext[..len] } else { &ciphertext };
+                for (direction, input, expected) in [
+                    ("-e", &plaintext[..len], encrypted),
+                    ("-d", encrypted, &plaintext[..len]),
+                ] {
+                    let result = try_run_archive_command(
+                        "openssl", &args(&["enc", cipher, direction, "-K", &"01".repeat(key_bytes), "-iv", &"02".repeat(16)]),
+                        &crate::vfs::bytes_to_stream_string(input), "/", &BTreeMap::new(),
+                        &vfs.fuse(), &ExecutionBudget::default(),
+                    ).unwrap();
+                    assert_eq!(result.exit_code, 0, "{cipher} {direction} {len}: {}", result.stderr);
+                    assert_eq!(result.stderr, "");
+                    assert_eq!(crate::vfs::stream_string_to_bytes(&result.stdout), expected, "{cipher} {direction} {len}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn openssl_enc_aes_128_ctr_invalid_key_or_iv_returns_command_error() {
+        let vfs = MemoryVfs::new();
+        for (key_bytes, iv_bytes) in [(15, 16), (32, 16), (16, 15)] {
+            let result = try_run_archive_command(
+                "openssl", &args(&["enc", "-aes-128-ctr", "-K", &"01".repeat(key_bytes), "-iv", &"02".repeat(iv_bytes)]),
+                "plaintext", "/", &BTreeMap::new(), &vfs.fuse(), &ExecutionBudget::default(),
+            ).unwrap();
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "openssl: key must contain 16 bytes and IV 16 bytes\n");
+        }
+    }
 
     #[test]
     fn openssl_ripemd160_preserves_binary_stdin_and_recorded_formatting() {

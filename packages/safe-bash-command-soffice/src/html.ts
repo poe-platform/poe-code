@@ -129,7 +129,7 @@ export interface DocBlock {
 }
 
 const hidden = new Set(["head", "script", "style", "template"]);
-const boundaries = new Set(["caption", "p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
+const boundaries = new Set(["caption", "p", "div", "section", "article", "header", "footer", "main", "aside", "address", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Map([
   ["h1", {size: 24, before: 12, after: 6}],
   ["h2", {size: 18, before: 10, after: 6}],
@@ -1308,6 +1308,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      // ADDRESS separates neighboring text without a lower gap between blocks.
+      if (tag === "address" && !exit) spacing.spaceAfter = 0;
       if (tag === "blockquote" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Inner definition and quotation paragraphs retain Standard leading instead of Text Body.
       if (tag === "p" && !exit && (definitionDepth || quotations.length) && !style.lineSpacing) spacing.lineSpacing = {line: 240, rule: "auto"};

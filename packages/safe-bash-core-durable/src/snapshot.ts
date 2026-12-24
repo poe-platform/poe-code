@@ -56,7 +56,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 15 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 16 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -119,20 +119,29 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         const wrapper = value.frames[index - 2];
         if (frame.kind === "parameter") {
           if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand" ||
-            !["enter", "expand", "finish"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
-            frame.assignment !== parent.assignment || frame.prefix !== parent.prefix) return invalid();
+            !["enter", "expand", "finish", "assign", "error", "invalid"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
+            frame.prefix !== parent.prefix) return invalid();
           const parentPath = parent.kind === "parameter" ? parent.path as number[] : [];
           if (path.length !== parentPath.length + 1 || path.at(-1) !== parent.part || !parentPath.every((entry, index) => path[index] === entry)) return invalid();
+          const parameter = wordAt(command, frame.word, frame.redirect, parentPath)?.parts[parent.part as number];
+          if (parameter?.kind !== "parameter") return invalid();
+          const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
+          const mode = selected && parameter.operator === "=" ? "scalar" : selected && parameter.operator === "?" ? "message" : parent.mode;
+          if (frame.mode !== mode || frame.phase === "assign" && (parameter.operator !== "=" || !identifier(parameter.name) || frame.part !== word?.parts.length) ||
+            frame.phase === "error" && (parameter.operator !== "?" || frame.part !== word?.parts.length) ||
+            frame.phase === "invalid" && (parameter.operator !== "=" || identifier(parameter.name) || frame.part !== 0) ||
+            selected && parameter.operator === "=" && (!identifier(parameter.name) || !Array.isArray(frame.fields) || frame.fields.length !== 0)) return invalid();
           if (frame.phase === "enter" && (frame.part !== 0 || frame.value !== parent.value || frame.present !== parent.present ||
             !strings(frame.fields) || frame.fields.length !== (parent.fields as string[]).length || !frame.fields.every((field, index) => field === (parent.fields as string[])[index]))) return invalid();
         } else if (frame.redirect) {
-          if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix || frame.assignment) return invalid();
+          if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix || frame.mode !== "fields") return invalid();
         } else if (parent.kind === "case") {
-          if (parent.phase !== (frame.word === 0 ? "subject" : "expand") || frame.word !== parent.word || !frame.assignment || frame.prefix) return invalid();
+          if (parent.phase !== (frame.word === 0 ? "subject" : "expand") || frame.word !== parent.word || frame.mode !== (frame.word === 0 ? "scalar" : "pattern") || frame.prefix) return invalid();
         } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? "expand" : "words") || frame.word !== parent.word) return invalid();
+        else if (frame.mode !== (parent.kind === "simple" && (frame.prefix || ["local", "export"].includes((parent.args as string[])[0]!) && word?.assignment !== null) ? "scalar" : "fields")) return invalid();
         if (!word || !integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || typeof frame.value !== "string" ||
-          typeof frame.present !== "boolean" || typeof frame.assignment !== "boolean" || typeof frame.prefix !== "boolean" ||
-          frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || !frame.assignment)) return invalid();
+          typeof frame.present !== "boolean" || !["fields", "scalar", "pattern", "message"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
+          frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || frame.mode !== "scalar")) return invalid();
       } else {
         if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand") return invalid();
         const word = wordAt(command, parent.word as number, parent.redirect as boolean, parent.kind === "parameter" ? parent.path as number[] : []);
@@ -148,9 +157,19 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     }
     if (frame.kind === "unwind") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
-      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || command?.kind !== "simple" ||
+      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && command.kind !== "simple" ||
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return"].includes(String(frame.action)) ||
-        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && !signal(frame.interrupt)) return invalid();
+        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && !signal(frame.interrupt)) return invalid();
+      if (frame.interrupt === "parameter") {
+        const words = command.redirects.map(redirect => redirect.word);
+        if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...command.words ?? []);
+        let failure = false;
+        while (words.length) for (const part of words.pop()!.parts) if (part.kind === "parameter") {
+          if (part.operator === "=" || part.operator === "?") failure = true;
+          words.push(part.word);
+        }
+        if (!failure || frame.action !== "exit") return invalid();
+      }
       if (frame.interrupt === null && parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();
       const inner = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave"));

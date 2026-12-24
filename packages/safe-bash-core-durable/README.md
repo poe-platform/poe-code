@@ -17,7 +17,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
-| Parameter defaults | `${name-word}`, `${name:-word}`, `${name+word}`, and `${name:+word}` lazily expand nested words |
+| Parameter expansion | Lazy defaults (`-`, `:-`), alternatives (`+`, `:+`), assignments (`=`, `:=`) and errors (`?`, `:?`) retain nested progress |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
@@ -301,7 +301,7 @@ boundaries, partial fields and completed captures across snapshots.
 
 `parameter-enter` pauses before checking the named parameter. `parameter-leave`
 pauses after the selected value or word has expanded, before attaching it to its
-parent word. Both events include `name`. A signal handler can change variables at
+parent word or applying an assignment/error. Both events include `name`. A signal handler can change variables at
 these boundaries; a selected or completed expansion is never recomputed.
 
 ```text
@@ -309,6 +309,30 @@ parameter-enter → select value or word → nested expansion boundaries → par
         ↑                                          │                         │
         └────────────── snapshot / restore ────────┘                         ↓
                                                               continue parent word
+```
+
+`${name=word}` assigns when unset; `${name:=word}` also assigns when empty.
+The selected word expands once as a scalar, retaining spaces in the stored value.
+The outer expansion then applies its own quoting: `${name:="a b"}` produces two
+arguments when unquoted, while `"${name:=a b}"` produces one. Assignment preserves
+export attributes and active local scope. `parameter-leave` precedes the write,
+so a snapshot there retains the chosen value without applying it yet. Special
+parameters can use their existing value, but cannot receive an assignment.
+
+`${name?message}` exits the current shell scope when unset; `:?` also rejects an
+empty value. The selected message expands once, and `parameter-leave` pauses before
+the diagnostic and exit. Explicit quotes inside the message protect its fields;
+quotes around the whole parameter do not. An omitted message uses a default
+diagnostic; an explicitly empty message stays empty. Errors return status 1 and
+run that scope's EXIT handler before unwinding locals and retained redirections.
+An error inside a substitution, subshell or pipeline stage stops that child;
+normal parent status handling still applies. Neither `!` nor `||` rescues an
+expansion error within its failing scope. EXIT handlers may override the status.
+
+```text
+parameter-leave → assign saved scalar → continue parent word
+        │
+        └──────→ emit saved diagnostic → EXIT handler → resumable unwind
 ```
 
 Only exported variables reach registered commands, together with that command's
@@ -463,7 +487,7 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 This experimental core rejects backtick substitutions, here-documents,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
-and other parameter operators, including assignment (`:=`) and error (`:?`) forms. Syntax known to be unsupported is rejected
+and other parameter operators such as substring and pattern removal. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -472,8 +496,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 15. It records original and dynamic source,
+The current checkpoint format is version 16. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
-partial words, nested parameter frames, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

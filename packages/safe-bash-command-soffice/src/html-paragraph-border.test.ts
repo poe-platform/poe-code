@@ -6,18 +6,19 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
 import bottomSamples from "./fixtures/html-bottom-border.json" with {type: "json"};
+import bottomPaddingSamples from "./fixtures/html-bottom-padding.json" with {type: "json"};
 import topSamples from "./fixtures/html-top-border.json" with {type: "json"};
 import leftSamples from "./fixtures/html-left-border.json" with {type: "json"};
 import rightSamples from "./fixtures/html-right-border.json" with {type: "json"};
 
-const samples = [...bottomSamples, ...topSamples, ...leftSamples, ...rightSamples];
+const samples = [...bottomSamples, ...bottomPaddingSamples, ...topSamples, ...leftSamples, ...rightSamples];
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
 // Float32 reference coordinates rounded to 0.001pt; glyph advance is 7.2pt.
 // Direct PDFs and ODT rereads had identical rasters at 72 and 144 DPI.
 for (const route of ["sync", "async", "file", "command"] as const)
-for (const sample of route === "sync" ? samples : samples.filter(value => value.name.endsWith("-red2")))
+for (const sample of route === "sync" ? samples : samples.filter(value => value.name.endsWith("-red2") || value.name === "bottom-four"))
 test(`HTML paragraph border matches recorded Writer geometry: ${sample.name} (${route})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html), original = input.slice();
   const inputPath = route === "async" ? "/input.htm" : "/input.html", files = new Map([[inputPath, input]]);
@@ -116,6 +117,45 @@ test("HTML bottom border clearance moves the final line to the next page when ne
       const start = paths[0]!.segments[0]!;
       assert.equal(start.kind, "move");
       if (start.kind === "move") assert.ok(start.y + 1 < glyphs[0]!.baselineY);
+    }
+  }
+});
+
+test("HTML bottom padding uses the final named-side length only for a visible paragraph border", () => {
+  const border = "border-bottom:2pt solid #cc0000";
+  for (const [style, space] of [
+    [`padding-bottom:4pt;${border}`, 4],
+    [`${border};padding-bottom:4pt;${border}`, 4],
+    [`${border};PADDING-BOTTOM: /* clearance */ 12PT`, 12],
+    [`${border};padding-bottom:4pt;padding-bottom:0`, 1.4],
+    ...["-1pt", "auto", "10%", "4pt 12pt", "1e100pt"].map(value => [`${border};padding-bottom:4pt;padding-bottom:${value}`, 4] as const),
+    [`padding-bottom:4pt;${border};border-bottom:none`, undefined],
+    [`${border};padding-bottom:4pt;border-bottom:0 solid red`, undefined],
+    ["padding-bottom:4pt;border-top:2pt solid red", undefined],
+  ] as const) {
+    const block = parseHtmlBlocks(`<p style="${style}">Text</p>`)[0]!;
+    assert.equal(block.bottomBorder?.space, space, style);
+    if (block.paragraphBox) assert.equal(block.paragraphBox.padding.top, 1.4);
+  }
+});
+
+test("HTML bottom padding participates in page overflow without moving earlier lines", () => {
+  const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;widows:0;orphans:0;border-bottom:2pt solid #cc0000";
+  for (const padding of ["", ";padding-bottom:12pt"]) {
+    const html = `<p style="${style}${padding}">${Array(52).fill("Line").join("<br>")}</p>`;
+    const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.pageCount, padding ? 2 : 1);
+    const first = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(first.glyphs.length, (padding ? 51 : 52) * 4);
+    assert.equal(first.glyphs[0]!.baselineY, 792 - 38.75);
+    assert.equal(first.paths.length, padding ? 0 : 1);
+    if (padding) {
+      const last = pdf.getPage(1).evaluateDisplayList();
+      assert.equal(last.glyphs.map(glyph => glyph.unicode).join(""), "Line");
+      assert.equal(last.paths.length, 1);
     }
   }
 });
@@ -236,11 +276,11 @@ test("HTML left and right borders retain separate continuous rules", () => {
   assert.ok(Math.abs(target[0]!.matrix[4] - 59.2) < 0.000001);
 });
 
-for (const side of ["bottom", "bottom-dotted", "bottom-dashed", "bottom-double", "top", "left", "right"] as const)
+for (const side of ["bottom", "bottom-dotted", "bottom-dashed", "bottom-double", "bottom-padding", "top", "left", "right"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 test(`HTML ${side} border PDF output stays atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(`cancel HTML ${side} border`);
-  const input = new TextEncoder().encode(samples.find(sample => sample.name === `${side}-red2`)!.html);
+  const input = new TextEncoder().encode(samples.find(sample => sample.name === (side === "bottom-padding" ? "bottom-twelve" : `${side}-red2`))!.html);
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},

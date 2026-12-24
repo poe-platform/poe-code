@@ -294,6 +294,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
 
 function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
+  let bottomPadding = 1.4;
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
@@ -301,6 +302,12 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
+    if (property === "padding-bottom" && tag === "p") {
+      const values = declaration.value.children.toArray();
+      const length = values.length === 1 ? cssLength(values[0]) : undefined;
+      if (length !== undefined && length >= 0) bottomPadding = Math.max(1.4, length);
+      return;
+    }
     if ((property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {
       let width: number | undefined, color: string | undefined, style: string | undefined;
       for (const value of declaration.value.children) {
@@ -402,6 +409,9 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       result[field] = value;
     }
   });
+  // Resolve after all declarations: padding may precede the border, and a
+  // removed border has no clearance. Zero retains Writer's 28-twip minimum.
+  if (result.bottomBorder) result.bottomBorder.space = bottomPadding;
   return result;
 }
 

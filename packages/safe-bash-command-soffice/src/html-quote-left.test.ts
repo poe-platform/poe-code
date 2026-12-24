@@ -72,10 +72,11 @@ test("quotation left context accounts for authored right margins", () => {
   }
 });
 
-test("quotation left indentation preserves independent paragraph properties and first-line offsets", () => {
+test("quotation indentation preserves paragraph spacing and first-line offsets", () => {
   const paragraph = '<p style="text-indent:-12pt;margin-right:24pt;line-height:150%;margin-bottom:6pt">Alpha<br>Beta</p>';
   const plain = parseHtmlBlocks(paragraph), quoted = parseHtmlBlocks(`<blockquote>${paragraph}</blockquote>`);
   assert.equal(quoted[0]!.indent?.left, 28.35);
-  quoted[0]!.indent = {...quoted[0]!.indent!, left: plain[0]!.indent!.left};
+  assert.equal(quoted[0]!.indent?.right, 52.35);
+  quoted[0]!.indent = {...quoted[0]!.indent!, left: plain[0]!.indent!.left, right: plain[0]!.indent!.right!};
   assert.deepEqual(quoted, plain);
 });

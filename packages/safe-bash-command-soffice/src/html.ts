@@ -755,7 +755,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
   let leftMargin = 0;
-  const quotations: {left: number; right: number; firstBlock: number; firstLeft?: number; authoredLeft?: number}[] = [];
+  const quotations: {left: number; right: number; firstBlock: number; firstHard?: boolean; authoredLeft?: number; authoredRight?: number}[] = [];
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let preformattedLineSpaceAfter: number | undefined;
   let paragraphCss = "";
@@ -1269,13 +1269,14 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const right = Math.max(0, (quotations.at(-1)?.right ?? 0) + (quotationMargins?.right ?? 0)) + 567 / 20;
           const hard = margin === 567 / 20 && right === 567 / 20;
           quotations.push({left: margin, right, firstBlock: blocks.length,
-            ...(hard && attribute?.trim() ? {firstLeft: 0} : {}),
-            ...(hard && quotationMargins?.left !== undefined ? {authoredLeft: Math.max(0, quotationMargins.left)} : {})});
+            ...(hard && attribute?.trim() ? {firstHard: true} : {}),
+            ...(hard && quotationMargins?.left !== undefined ? {authoredLeft: Math.max(0, quotationMargins.left)} : {}),
+            ...(hard && quotationMargins?.right !== undefined ? {authoredRight: Math.max(0, quotationMargins.right)} : {})});
         }
       } else if (!exit && attribute?.trim()) {
         // A paragraph's own CSS resolves against the retained quote context.
         const quotation = quotations.at(-1);
-        if (quotation) delete quotation.firstLeft;
+        if (quotation) delete quotation.firstHard;
       }
       paragraphFamily = style.fontFamily;
       paragraphSize = style.size;
@@ -1323,7 +1324,14 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       leftMargin = margin;
       const quotation = quotations.at(-1);
       if (quotation && margin === quotation.left && (exit || tag === "blockquote" || !attribute?.trim()))
-        leftMargin = (blocks.length === quotation.firstBlock ? quotation.firstLeft : undefined) ?? quotation.authoredLeft ?? margin;
+        leftMargin = blocks.length === quotation.firstBlock && quotation.firstHard ? 0 : quotation.authoredLeft ?? margin;
+      if (quotation) {
+        const right = quotation.right + (paragraph.indent?.right ?? 0);
+        spacing.indent = {left: 0, firstLine: 0, ...spacing.indent,
+          right: right === quotation.right && (exit || tag === "blockquote" || !attribute?.trim())
+            ? blocks.length === quotation.firstBlock && quotation.firstHard ? 0 : quotation.authoredRight ?? right
+            : right};
+      }
       // Writer's PageAfter replaces PageBefore, but left/right page styles keep
       // their before boundary independently of the paragraph's after-break.
       if ((tag === "p" || headings.has(tag)) && (pageBreakBefore === "left" || pageBreakBefore === "right" || pageBreakBefore === "always" && !pageBreakAfter)) blocks.push({kind: "pageBreakBefore"});

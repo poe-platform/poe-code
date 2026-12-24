@@ -45,11 +45,11 @@ for (const format of ["txt", "pdf"]) test(`HTML pre newlines match recorded Writ
 test("HTML pre consumes one terminal LF while retaining spaces, scoped styles and bookmarks", () => {
   const blocks = parseHtmlBlocks('<pre>\r\n  A  <b>B\n</b><i>C\r\n\r\n</i><span id="end"></span></pre>' +
     '<pre>Tail\n  </pre><pre>Next\n</pre><p>After<br><br></p>');
-  assert.deepEqual(blocks.map(block => block.text), ["  A  B\nC\n", "Tail\n  ", "Next", "After"]);
+  assert.deepEqual(blocks.map(block => block.text), ["  A  B", "C", "", "Tail", "  ", "Next", "After"]);
   const pre = blocks[0]!;
-  assert.deepEqual(pre.styles!.filter(style => style.bold).map(style => pre.text!.slice(style.start, style.end)), ["B\n"]);
-  assert.deepEqual(pre.styles!.filter(style => style.italic).map(style => pre.text!.slice(style.start, style.end)), ["C\n"]);
-  assert.deepEqual(pre.bookmarks, [{name: "end", offset: 9, start: true}, {name: "end", offset: 9, start: false}]);
+  assert.deepEqual(pre.styles!.filter(style => style.bold).map(style => pre.text!.slice(style.start, style.end)), ["B"]);
+  assert.deepEqual(blocks[1]!.styles!.filter(style => style.italic).map(style => blocks[1]!.text!.slice(style.start, style.end)), ["C"]);
+  assert.deepEqual(blocks[2]!.bookmarks, [{name: "end", offset: 0, start: true}, {name: "end", offset: 0, start: false}]);
   for (const block of blocks) for (const style of block.styles ?? []) {
     assert.ok(style.start < style.end && style.end <= block.text!.length, "styles stay within retained text");
   }

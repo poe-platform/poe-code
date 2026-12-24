@@ -51,7 +51,7 @@ test("HTML alignment inherits through blocks and restores the containing paragra
   const blocks = parseHtmlBlocks('<div style="text-align:center">Before<p style="text-align:right">Right</p>After' +
     '<p style="text-align:left">Left <span style="text-align:center">inline</span></p><pre>Pre\nformatted</pre></div><p>Default</p>');
   assert.deepEqual(blocks.map(block => [block.text, block.alignment]), [
-    ["Before", "center"], ["Right", "right"], ["After", "center"], ["Left inline", undefined], ["Pre\nformatted", "center"], ["Default", undefined]
+    ["Before", "center"], ["Right", "right"], ["After", "center"], ["Left inline", undefined], ["Pre", "center"], ["formatted", "center"], ["Default", undefined]
   ]);
 });
 

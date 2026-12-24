@@ -50,10 +50,10 @@ for (const sample of cases) test(`HTML pre tabs match recorded Writer output: ${
 test("HTML pre tab columns reset at newlines, breaks and new blocks without changing body whitespace", () => {
   const blocks = parseHtmlBlocks('<p>Before\t text</p><pre>\nA<span>&#9;<b>B</b></span>\tC\r\n\n\tD<br>\t<i>E</i>  </pre>' +
     '<pre>\tF</pre><p>After\t text</p>');
-  assert.deepEqual(blocks.map(block => block.text), ["Before text", "A       B       C\n\n        D\n        E  ", "        F", "After text"]);
+  assert.deepEqual(blocks.map(block => block.text), ["Before text", "A       B       C", "", "        D", "        E  ", "        F", "After text"]);
   const pre = blocks[1]!;
   const bold = pre.styles!.filter(style => style.bold).map(style => pre.text!.slice(style.start, style.end));
-  const italic = pre.styles!.filter(style => style.italic).map(style => pre.text!.slice(style.start, style.end));
+  const italic = blocks[4]!.styles!.filter(style => style.italic).map(style => blocks[4]!.text!.slice(style.start, style.end));
   assert.deepEqual(bold, ["B"]);
   assert.deepEqual(italic, ["E"]);
 });

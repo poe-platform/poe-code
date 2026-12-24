@@ -67,9 +67,9 @@ for (const mode of ["command", "async", "sync"] as const) for (const fixture of 
 
 test("HTML color ranges follow normalized whitespace, breaks, entities and list prefixes", () => {
   const blocks = parseHtmlBlocks('<ol><li>  Plain  <span style="color:#f00">  R&amp;D <br> Red  </span> End </li></ol><pre style="color:#00f">  Blue\n </pre>');
-  assert.deepEqual(blocks.map(block => block.text), ["1. Plain R&D\nRed End", "  Blue\n "]);
+  assert.deepEqual(blocks.map(block => block.text), ["1. Plain R&D\nRed End", "  Blue", " "]);
   assert.deepEqual(blocks.map(block => block.styles?.map(style => [block.text!.slice(style.start, style.end), style.color])),
-    [[["1. ", undefined], ["Plain ", undefined], ["R&D\nRed ", "ff0000"], ["End", undefined]], [["  Blue\n ", "0000ff"]]]);
+    [[["1. ", undefined], ["Plain ", undefined], ["R&D\nRed ", "ff0000"], ["End", undefined]], [["  Blue", "0000ff"]], [[" ", "0000ff"]]]);
 });
 
 test("inline color declarations honor CSS parsing, validity and importance", () => {

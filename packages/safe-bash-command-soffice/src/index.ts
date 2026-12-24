@@ -2912,16 +2912,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               + (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance) * unitScale <= lineMaximum(lineIndex === 0));
           if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
-            if (block.preformatted && char === "\n") {
-              // Retain the line's trailing blanks; the break adds no space.
-              if (whitespace) { line += gap; units += space; paintAdjustment += gapPaintAdjustment; }
-              manualBreaks.add(lineIndex);
-              lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line;
-              line = ""; units = 0; paintAdjustment = 0;
-              gap = ""; space = 0; gapPaintAdjustment = 0; whitespace = false;
-              offset += char.length;
-              continue;
-            }
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
               if (whitespace && space) { units += space; line += gap; }
@@ -2936,7 +2926,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const afterPreserved = odtFonts && styles[styleIndex - 1]?.preserveSpace && styles[styleIndex - 1]!.end === offset;
             if (block.preformatted || !whitespace || active?.preserveSpace || afterPreserved || tabStops && block.defaultTabStop !== undefined) {
               const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
-              if (block.preformatted && (line || gap) && units + space + advance > lineMaximum(lineIndex === 0)) {
+              // A word separator stays with the preceding line; only a run of
+              // preserved blanks can itself wrap before the next word arrives.
+              if (block.preformatted && whitespace && (line || gap) && units + space + advance > lineMaximum(lineIndex === 0)) {
                 lineWidths[lineIndex++] = (units + space + paintAdjustment + gapPaintAdjustment) / unitScale; yield line + gap;
                 line = ""; units = 0; paintAdjustment = 0;
                 gap = ""; space = 0; gapPaintAdjustment = 0;
@@ -3240,9 +3232,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // the final line's combined font box for its upper spacing.
         const advance = (gridLine ? gridLine.advance : compressed ? compressed.height : spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
-          : docxLineAdvance(natural, spacingRule))
-          // PRE newlines end line paragraphs; soft wraps keep their usual pitch.
-          + (block.preformatted && !lastLine && text[end] === "\n" ? (block.preformattedLineSpaceAfter ?? 0) + (block.spaceBefore ?? 0) : 0);
+          : docxLineAdvance(natural, spacingRule));
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const topInset = lineIndex === 0 && !joinPrevious ? inset("top") : 0, bottomInset = lastLine && !joinNext ? inset("bottom") : 0;
         const border = docxParagraphBorderPaint(lastLine ? block.bottomBorder : undefined);

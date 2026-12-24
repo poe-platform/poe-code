@@ -90,7 +90,6 @@ export interface DocBlock {
   doNotExpandShiftReturn?: boolean;
   justifyLinesWithShrinking?: boolean;
   preformatted?: boolean;
-  preformattedLineSpaceAfter?: number;
   styles?: { rtfCharacterStyle?: import("./rtf-styles.js").RtfStyle | undefined; characterBoldReset?: boolean | undefined; boldReset?: boolean | undefined; trackedChange?: import("./rtf-revisions.js").RtfRevision | undefined; revision?: boolean | undefined; htmlNote?: {kind: "footnote" | "endnote"; number: number; paragraphs: string[]}; noteId?: number | undefined; noteKind?: "footnote" | "endnote" | undefined; checkbox?: boolean | undefined; legacyDropdown?: {selection: number; choices: string[]} | undefined; hidden?: boolean | undefined; characterStyle?: number | undefined; sourceFontFamily?: string | undefined; word97Insertion?: {author: string; date: number} | undefined; documentField?: import("./docx-body-fields.js").DocxDocumentField | undefined; markerAdvance?: number | undefined; htmlListMarker?: "ordered" | "bullet"; autoKerning?: boolean | undefined; rtfNoLigatures?: boolean | undefined; spaceExpansion?: number; preserveSpace?: boolean; hardBreak?: boolean; start: number; end: number; bold: boolean; italic: boolean; rotation?: boolean | 270 | undefined; outline?: boolean | undefined; border?: DocxRunBorder | undefined; borderNone?: boolean | undefined; caps?: boolean | undefined; smallCaps?: boolean | undefined; turkishCase?: boolean | undefined; language?: string | undefined; languageAsian?: string | undefined; languageCs?: string | undefined; imprint?: boolean | undefined; shadow?: boolean | undefined; emboss?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strikeWords?: boolean | undefined; strike?: boolean | "double" | "bold" | "/" | "X"; fontStrike?: boolean; overline?: boolean | "wave" | "bold" | "double" | undefined; overlineColor?: string | undefined; underline?: number | undefined; underlineTab?: boolean; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; shading?: string | false | undefined; tabShading?: string | undefined; fontFamilyCs?: string | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; sizeCs?: number | undefined; size?: number | undefined; emphasis?: number | undefined; ruby?: import("./docx-ruby.js").DocxRuby | undefined; combineBrackets?: string | undefined; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; htmlEscapement?: {size: number; percent: 33 | -8}; baselineRise?: number | undefined; baselineReset?: boolean | undefined; position?: number | undefined; citationSize?: number | undefined; footnoteReference?: boolean | undefined; noteLabel?: boolean | undefined; escapementSize?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; pageFieldFormat?: string | undefined; math?: DocxMathBox | undefined; image?: {textFrame?: {x: number; y: number}; bytes: Uint8Array; frameShadow?: RetainedImage["frameShadow"]; drawShadow?: RetainedImage["drawShadow"]; drawGlow?: RetainedImage["drawGlow"]; frameBorders?: RetainedImage["frameBorders"]; framePadding?: RetainedImage["framePadding"]; opacity?: number | undefined; width: number; height: number; flipHorizontal?: boolean | undefined; rotation?: number; crop?: RetainedImage["crop"]; margins?: RetainedImage["margins"]} }[];
   hyperlinkRanges?: {start: number; end: number; source: number}[];
   rows?: string[][];
@@ -747,7 +746,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
   let leftMargin = 0;
-  let spacing: ReturnType<typeof paragraphStyle> & Pick<DocBlock, "preformattedLineSpaceAfter"> = {};
+  let spacing: ReturnType<typeof paragraphStyle> = {};
+  let preformattedLineSpaceAfter: number | undefined;
   let paragraphCss = "";
   let paragraphBreakAfter = false, pendingBreakAfter = false;
   let styles: NonNullable<DocBlock["styles"]> = [];
@@ -924,7 +924,35 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       // After-breaks belong to the next content paragraph, never to an empty
       // trailing page. Adjacent before/after boundaries share the same marker.
       if (pendingBreakAfter && blocks.at(-1)?.kind !== "pageBreakBefore") blocks.push({kind: "pageBreakBefore"});
-      blocks.push(block);
+      if (preformatted) {
+        // Writer imports each PRE source line as a paragraph. Keep wraps inside
+        // that paragraph so signed first-line indentation restarts only at LF.
+        let offset = 0, styleIndex = 0, bookmarkIndex = 0;
+        const runs = block.styles ?? [], marks = block.bookmarks ?? [];
+        for (const line of block.text!.split("\n")) {
+          const end = offset + line.length, last = end === block.text!.length;
+          const paragraph = {...block, text: line};
+          if (!last) paragraph.spaceAfter = preformattedLineSpaceAfter ?? 0;
+          delete paragraph.styles;
+          delete paragraph.bookmarks;
+          while (runs[styleIndex] && runs[styleIndex]!.end <= offset) styleIndex++;
+          if (!line) {
+            const font = runs[styleIndex] ?? runs.at(-1);
+            paragraph.paragraphFont = {size: font?.size ?? 10, bold: font?.bold ?? false,
+              italic: font?.italic ?? false, fontFamily: font?.fontFamily ?? "Courier"};
+          }
+          for (let index = styleIndex; runs[index] && runs[index]!.start < end; index++) {
+            const run = runs[index]!;
+            (paragraph.styles ??= []).push({...run, start: Math.max(offset, run.start) - offset, end: Math.min(end, run.end) - offset});
+          }
+          while (marks[bookmarkIndex] && marks[bookmarkIndex]!.offset <= end) {
+            const mark = marks[bookmarkIndex++]!;
+            (paragraph.bookmarks ??= []).push({...mark, offset: mark.offset - offset});
+          }
+          blocks.push(paragraph);
+          offset = end + 1;
+        }
+      } else blocks.push(block);
       pendingBreakAfter = paragraphBreakAfter;
       marker = "";
       numberedItem = undefined;
@@ -1204,7 +1232,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       // Authored lower margins apply after each PRE line paragraph. Without
       // one, only block close restores Text Body's default lower gap.
       spacing = exit ? {} : {spaceBefore: paragraph.spaceBefore ?? 0, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing};
-      if (!exit && paragraph.spaceAfter !== undefined) spacing.preformattedLineSpaceAfter = paragraph.spaceAfter;
+      preformattedLineSpaceAfter = exit ? undefined : paragraph.spaceAfter;
       paragraphCss = "";
       leftMargin = margin;
       alignment = style.alignment;

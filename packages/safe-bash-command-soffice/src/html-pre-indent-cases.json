@@ -1,0 +1,257 @@
+[
+  {
+    "name": "layout-left24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;margin-left:24pt\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "Alpha words",
+        "left": 24.0
+      },
+      {
+        "text": "Beta words",
+        "left": 24.0
+      },
+      {
+        "text": "Gamma words",
+        "left": 24.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "layout-indent18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;text-indent:18pt\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "Alpha words",
+        "left": 18.0
+      },
+      {
+        "text": "Beta words",
+        "left": 18.0
+      },
+      {
+        "text": "Gamma words",
+        "left": 18.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "layout-hang18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;margin-left:24pt;text-indent:-18pt\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "Alpha words",
+        "left": 6.0
+      },
+      {
+        "text": "Beta words",
+        "left": 6.0
+      },
+      {
+        "text": "Gamma words",
+        "left": 6.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "layout-center",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;text-align:center\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "Alpha words",
+        "left": 230.5
+      },
+      {
+        "text": "Beta words",
+        "left": 233.5
+      },
+      {
+        "text": "Gamma words",
+        "left": 230.5
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "layout-right",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;text-align:right\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "Alpha words",
+        "left": 461.0
+      },
+      {
+        "text": "Beta words",
+        "left": 467.0
+      },
+      {
+        "text": "Gamma words",
+        "left": 461.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "indent-controls-zero",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;\">W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44 W45 W46 W47 W48 W49 W50\nNextParagraph words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nW01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44 W45 W46 W47 W48 W49 W50\nNextParagraph words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22",
+        "left": 0.0
+      },
+      {
+        "text": "W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44",
+        "left": 0.0
+      },
+      {
+        "text": "W45 W46 W47 W48 W49 W50",
+        "left": 0.0
+      },
+      {
+        "text": "NextParagraph words",
+        "left": 0.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "indent-controls-first18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;text-indent:18pt\">W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44 W45 W46 W47 W48 W49 W50\nNextParagraph words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nW01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44 W45 W46 W47 W48 W49 W50\nNextParagraph words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 ",
+        "left": 18.0
+      },
+      {
+        "text": "W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43",
+        "left": 0.0
+      },
+      {
+        "text": "W44 W45 W46 W47 W48 W49 W50",
+        "left": 0.0
+      },
+      {
+        "text": "NextParagraph words",
+        "left": 18.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "indent-controls-hang18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;margin-left:24pt;text-indent:-18pt\">W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44 W45 W46 W47 W48 W49 W50\nNextParagraph words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nW01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42 W43 W44 W45 W46 W47 W48 W49 W50\nNextParagraph words\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 ",
+        "left": 6.0
+      },
+      {
+        "text": "W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40 W41 W42",
+        "left": 24.0
+      },
+      {
+        "text": "W43 W44 W45 W46 W47 W48 W49 W50",
+        "left": 24.0
+      },
+      {
+        "text": "NextParagraph words",
+        "left": 6.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  },
+  {
+    "name": "indent-controls-p-break",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><p style=\"font-family:Courier New;font-size:10pt;margin:0pt;text-indent:18pt\">Alpha<br>Beta<br>Gamma</p><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "lines": [
+      {
+        "text": "Before",
+        "left": 0.0
+      },
+      {
+        "text": "Alpha",
+        "left": 18.0
+      },
+      {
+        "text": "Beta",
+        "left": 0.0
+      },
+      {
+        "text": "Gamma",
+        "left": 0.0
+      },
+      {
+        "text": "After",
+        "left": 0.0
+      }
+    ]
+  }
+]

@@ -75,5 +75,6 @@ it("leaves PRE newline serialization separate from ordinary HTML breaks", () => 
   const files = new Map([["/input.html", encode("<pre>Alpha\n\nBeta</pre>")]]);
   assert.equal(runSofficeCliSync(["--convert-to", "docx", "/input.html"], files).exitCode, 0);
   const blocks = paragraphs(files.get("/input.docx")!);
+  assert.deepEqual(blocks.map(block => [...elements(block)].filter(n => n.name === "w:t").map(n => n.text).join("")), ["Alpha", "", "Beta"]);
   assert.ok(!blocks.flatMap(block => [...elements(block)]).some(n => n.name === "w:br"));
 });

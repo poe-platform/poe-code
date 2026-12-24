@@ -79,15 +79,17 @@ it("keeps internal breaks inside their styled spans", async () => {
   assert.equal(breaks, 2);
 });
 
-it("preserves the existing PRE newline path without inserting literal HTML tags", async () => {
+it("retains PRE source lines as paragraphs without inserting literal HTML tags", async () => {
   const files = new Map([["/input.html", encode("<pre>Alpha\n\nBeta</pre>")]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const root = content(files.get("/input.odt")!);
   const paragraphs = [...elements(root)].filter(n => n.name === "text:p");
-  assert.deepEqual(paragraphs.map(text), ["Alpha\n\nBeta"]);
-  const name = paragraphs[0]!.attributes.find(a => a.name === "text:style-name")?.value;
-  const style = [...elements(root)].find(n => n.name === "style:style" && n.attributes.some(a => a.name === "style:name" && a.value === name));
-  assert.equal(style?.attributes.find(a => a.name === "style:parent-style-name")?.value, "Preformatted");
-  assert.equal(style?.children.find(n => n.name === "style:paragraph-properties")?.attributes.find(a => a.name === "fo:margin-bottom")?.value, "14.15pt");
+  assert.deepEqual(paragraphs.map(text), ["Alpha", "", "Beta"]);
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const name = paragraph.attributes.find(a => a.name === "text:style-name")?.value;
+    const style = [...elements(root)].find(n => n.name === "style:style" && n.attributes.some(a => a.name === "style:name" && a.value === name));
+    assert.equal(style?.attributes.find(a => a.name === "style:parent-style-name")?.value, "Preformatted");
+    assert.equal(style?.children.find(n => n.name === "style:paragraph-properties")?.attributes.find(a => a.name === "fo:margin-bottom")?.value, index === 2 ? "14.15pt" : "0pt");
+  }
 });

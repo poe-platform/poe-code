@@ -70,6 +70,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
       if (indices.length !== pdfDoc.pageCount || indices.some((page, index) => page !== index)) {
         const filteredDoc = PdfDocument.create();
         filteredDoc.copyPagesFrom(pdfDoc, indices);
+        filteredDoc.setMetadata(pdfDoc.getMetadata());
         const outline = new PdfOutline(filteredDoc.cos);
         const copyOutlines = (parent: PdfCosNode | undefined, level: number) => {
           const dictionary = pdfDoc.cos.resolveDict(parent);

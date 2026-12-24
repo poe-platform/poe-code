@@ -1,0 +1,524 @@
+{
+  "reference": "Matbee LibreOffice WASM 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "pdf-range-metadata-populated-default-wasm-font",
+      "variant": "populated",
+      "selection": "default",
+      "options": {},
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "dbfb111f746f71e37a2dcd93597c873580e751674845c782f0f435b1f904d319",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-populated-all-wasm-font",
+      "variant": "populated",
+      "selection": "all",
+      "options": {
+        "PageRange": "1-3"
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "dd293e67d9951206e3c9177af98269bc3e77fcc28f3022e88294100902a29530",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-populated-second-wasm-font",
+      "variant": "populated",
+      "selection": "second",
+      "options": {
+        "PageRange": "2"
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "9c48dbbe894c38ddd11386edb9717b0a947ed1f755d73b8bb7b8b3d7227c4e48",
+      "pages": 1,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 2 heading\nPage 2 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-populated-reverse-wasm-font",
+      "variant": "populated",
+      "selection": "reverse",
+      "options": {
+        "PageRange": "3,1"
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "182b61fb29420b9c1e2ff08f320e9e0a9cc812570ed5b30bf981b6db936db12d",
+      "pages": 2,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 3 heading\nPage 3 body text\n",
+        "Page 1 heading\nPage 1 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-unicode-default-wasm-font",
+      "variant": "unicode",
+      "selection": "default",
+      "options": {},
+      "inputSHA256": "7405b8663fdf6f3d6fb25c85e982836b076d6c3906ba9e7866e52010af5e5130",
+      "outputSHA256": "eaaf208ef296030b7090e661db42b78431c9081c336d16fd2dd4d820b1b8cc89",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Résumé & report",
+        "author": "Zoë Author",
+        "subject": "Café <summary>",
+        "keywords": "café, résumé",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-unicode-all-wasm-font",
+      "variant": "unicode",
+      "selection": "all",
+      "options": {
+        "PageRange": "1-3"
+      },
+      "inputSHA256": "7405b8663fdf6f3d6fb25c85e982836b076d6c3906ba9e7866e52010af5e5130",
+      "outputSHA256": "fe6dc78ac5aed446a3063e7f02909366f0745baa298b399efdac3bae95f3f7ea",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Résumé & report",
+        "author": "Zoë Author",
+        "subject": "Café <summary>",
+        "keywords": "café, résumé",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-unicode-second-wasm-font",
+      "variant": "unicode",
+      "selection": "second",
+      "options": {
+        "PageRange": "2"
+      },
+      "inputSHA256": "7405b8663fdf6f3d6fb25c85e982836b076d6c3906ba9e7866e52010af5e5130",
+      "outputSHA256": "215a0f7b2a216e04b789b348ed5addc731daab8c3d49674656a66d30429aed38",
+      "pages": 1,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Résumé & report",
+        "author": "Zoë Author",
+        "subject": "Café <summary>",
+        "keywords": "café, résumé",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 2 heading\nPage 2 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-unicode-reverse-wasm-font",
+      "variant": "unicode",
+      "selection": "reverse",
+      "options": {
+        "PageRange": "3,1"
+      },
+      "inputSHA256": "7405b8663fdf6f3d6fb25c85e982836b076d6c3906ba9e7866e52010af5e5130",
+      "outputSHA256": "edbd8ddd30b94b8adf4a60e8584a4a5879c25777fb45eff1444dd48fde4273ee",
+      "pages": 2,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Résumé & report",
+        "author": "Zoë Author",
+        "subject": "Café <summary>",
+        "keywords": "café, résumé",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 3 heading\nPage 3 body text\n",
+        "Page 1 heading\nPage 1 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-empty-default-wasm-font",
+      "variant": "empty",
+      "selection": "default",
+      "options": {},
+      "inputSHA256": "ab5426973066ceab74750626b2eca9165eb7d52c72c70ecb1d40996cb8702e12",
+      "outputSHA256": "9fb0e26f14a929992eddbbc0206667740d42f3a6bfdd5fd2b69e3c61444fd2cc",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "",
+        "author": "",
+        "subject": "",
+        "keywords": "",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225717Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-empty-all-wasm-font",
+      "variant": "empty",
+      "selection": "all",
+      "options": {
+        "PageRange": "1-3"
+      },
+      "inputSHA256": "ab5426973066ceab74750626b2eca9165eb7d52c72c70ecb1d40996cb8702e12",
+      "outputSHA256": "a9dbc1f33d5de7641521043cc76069cce7840b9520aea82594d7452233ae1b49",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "",
+        "author": "",
+        "subject": "",
+        "keywords": "",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225718Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-empty-second-wasm-font",
+      "variant": "empty",
+      "selection": "second",
+      "options": {
+        "PageRange": "2"
+      },
+      "inputSHA256": "ab5426973066ceab74750626b2eca9165eb7d52c72c70ecb1d40996cb8702e12",
+      "outputSHA256": "2d2083abc371b458a6e65b105f0caeb68db86c3cfe148047962c8eca6cdd2359",
+      "pages": 1,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "",
+        "author": "",
+        "subject": "",
+        "keywords": "",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225718Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 2 heading\nPage 2 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-empty-reverse-wasm-font",
+      "variant": "empty",
+      "selection": "reverse",
+      "options": {
+        "PageRange": "3,1"
+      },
+      "inputSHA256": "ab5426973066ceab74750626b2eca9165eb7d52c72c70ecb1d40996cb8702e12",
+      "outputSHA256": "f3b621e6163a5f83798f3c6e4d9133777dc6db64dc925a72aa714c5a7cb48ba5",
+      "pages": 2,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "",
+        "author": "",
+        "subject": "",
+        "keywords": "",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225718Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 3 heading\nPage 3 body text\n",
+        "Page 1 heading\nPage 1 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-expanded-odt-default-wasm-font",
+      "variant": "odt",
+      "selection": "default",
+      "options": {},
+      "inputSHA256": "678531fdafa6c671da5af8173313c8c0393fa7c9b82524eaac0f828b64caffd3",
+      "outputSHA256": "f1422967bad44df6aa2da0a11fa7e5289e14f1bc611d4f60d4cea73e11672531",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225946Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-expanded-odt-all-wasm-font",
+      "variant": "odt",
+      "selection": "all",
+      "options": {
+        "PageRange": "1-3"
+      },
+      "inputSHA256": "678531fdafa6c671da5af8173313c8c0393fa7c9b82524eaac0f828b64caffd3",
+      "outputSHA256": "4c8466644b81d5b5792e829f175e79559500a598d1e53aa1e9d1df927c00f430",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225946Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-expanded-odt-second-wasm-font",
+      "variant": "odt",
+      "selection": "second",
+      "options": {
+        "PageRange": "2"
+      },
+      "inputSHA256": "678531fdafa6c671da5af8173313c8c0393fa7c9b82524eaac0f828b64caffd3",
+      "outputSHA256": "e8b156f73a44726ce4265c9ef7f64345e2d356ef4f5b10cf77c1f889e92555e2",
+      "pages": 1,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225946Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 2 heading\nPage 2 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-expanded-odt-reverse-wasm-font",
+      "variant": "odt",
+      "selection": "reverse",
+      "options": {
+        "PageRange": "3,1"
+      },
+      "inputSHA256": "678531fdafa6c671da5af8173313c8c0393fa7c9b82524eaac0f828b64caffd3",
+      "outputSHA256": "965cb957705b09fe8d61b4a248d8cf5d7a11f72157fb03e57b7b2611b38d9b22",
+      "pages": 2,
+      "metadata": {
+        "format": "PDF 1.7",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225946Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 3 heading\nPage 3 body text\n",
+        "Page 1 heading\nPage 1 body text\n"
+      ],
+      "xmp": ""
+    },
+    {
+      "id": "pdf-range-metadata-expanded-pdfa-default-wasm-font",
+      "variant": "pdfa",
+      "selection": "default",
+      "options": {
+        "SelectPdfVersion": "1"
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "adefe95c6ea54c6323247a91bb2d3c4afb14c471d8d950feec859738e10ef277",
+      "pages": 3,
+      "metadata": {
+        "format": "PDF 1.4",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225946Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "xmp": "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">\n   <pdfaid:part>1</pdfaid:part>\n   <pdfaid:conformance>B</pdfaid:conformance>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n   <dc:format>application/pdf</dc:format>\n   <dc:date>\n    <rdf:Seq>\n     <rdf:li>0000-00-00T00:00:00Z</rdf:li>\n    </rdf:Seq>\n   </dc:date>\n   <dc:title>\n    <rdf:Alt>\n     <rdf:li xml:lang=\"x-default\">Range title</rdf:li>\n    </rdf:Alt>\n   </dc:title>\n   <dc:creator>\n    <rdf:Seq>\n     <rdf:li>Ada Author</rdf:li>\n    </rdf:Seq>\n   </dc:creator>\n   <dc:description>\n    <rdf:Alt>\n     <rdf:li xml:lang=\"x-default\">Range subject</rdf:li>\n    </rdf:Alt>\n   </dc:description>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\">\n   <pdf:Producer>LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community</pdf:Producer>\n   <pdf:Keywords>alpha, beta</pdf:Keywords>\n   <pdf:PDFVersion>1.4</pdf:PDFVersion>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\n   <xmp:CreatorTool>Writer</xmp:CreatorTool>\n   <xmp:CreateDate>0000-00-00T00:00:00Z</xmp:CreateDate>\n   <xmp:ModifyDate>0000-00-00T00:00:00Z</xmp:ModifyDate>\n   <xmp:MetadataDate>0000-00-00T00:00:00Z</xmp:MetadataDate>\n  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n<?xpacket end=\"w\"?>\n"
+    },
+    {
+      "id": "pdf-range-metadata-expanded-pdfa-second-wasm-font",
+      "variant": "pdfa",
+      "selection": "second",
+      "options": {
+        "SelectPdfVersion": "1",
+        "PageRange": "2"
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "35eb3ae528f2ce0e5f309592a3f584fc020c6e98cd907cec4a5d20e330f210b0",
+      "pages": 1,
+      "metadata": {
+        "format": "PDF 1.4",
+        "title": "Range title",
+        "author": "Ada Author",
+        "subject": "Range subject",
+        "keywords": "alpha, beta",
+        "creator": "Writer",
+        "producer": "LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community",
+        "creationDate": "D:20261218225946Z'",
+        "modDate": "",
+        "trapped": "",
+        "encryption": null
+      },
+      "texts": [
+        "Page 2 heading\nPage 2 body text\n"
+      ],
+      "xmp": "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">\n   <pdfaid:part>1</pdfaid:part>\n   <pdfaid:conformance>B</pdfaid:conformance>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n   <dc:format>application/pdf</dc:format>\n   <dc:date>\n    <rdf:Seq>\n     <rdf:li>0000-00-00T00:00:00Z</rdf:li>\n    </rdf:Seq>\n   </dc:date>\n   <dc:title>\n    <rdf:Alt>\n     <rdf:li xml:lang=\"x-default\">Range title</rdf:li>\n    </rdf:Alt>\n   </dc:title>\n   <dc:creator>\n    <rdf:Seq>\n     <rdf:li>Ada Author</rdf:li>\n    </rdf:Seq>\n   </dc:creator>\n   <dc:description>\n    <rdf:Alt>\n     <rdf:li xml:lang=\"x-default\">Range subject</rdf:li>\n    </rdf:Alt>\n   </dc:description>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\">\n   <pdf:Producer>LibreOfficeDev 24.8.8.0.0 (x86) / LibreOffice Community</pdf:Producer>\n   <pdf:Keywords>alpha, beta</pdf:Keywords>\n   <pdf:PDFVersion>1.4</pdf:PDFVersion>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\n   <xmp:CreatorTool>Writer</xmp:CreatorTool>\n   <xmp:CreateDate>0000-00-00T00:00:00Z</xmp:CreateDate>\n   <xmp:ModifyDate>0000-00-00T00:00:00Z</xmp:ModifyDate>\n   <xmp:MetadataDate>0000-00-00T00:00:00Z</xmp:MetadataDate>\n  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n                                                                                                                                                                                                        \n<?xpacket end=\"w\"?>\n"
+    }
+  ]
+}

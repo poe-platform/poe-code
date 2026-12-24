@@ -808,7 +808,7 @@ export class RetainedPdf {
   let magnification: unknown, zoom: unknown;
   let pdfViewSelection: unknown;
   let convertDocumentTargets = false, exportRelativeFileLinks = false;
-  let outputPages = pageCount, version = "1.7", copied = false;
+  let outputPages = pageCount, version = "1.7";
   if (filterOptions?.trim().startsWith("{")) {
     let filter: Record<string, unknown> | undefined;
     try {
@@ -839,7 +839,6 @@ export class RetainedPdf {
         // Impress applies the same source-slide range to both export passes.
         if (options.slidesAndNotes) selectedPages = [...selectedPages, ...selectedPages.map(page => page + slides)];
         outputPages = selectedPages.length;
-        copied = outputPages !== pageCount || selectedPages.some((page, index) => page !== index);
       }
       if (requestedVersion === 15 || requestedVersion === "15") version = "1.5";
       else if (requestedVersion === 16 || requestedVersion === "16") version = "1.6";
@@ -885,7 +884,7 @@ export class RetainedPdf {
     const font = courierPdfFont(fontObjects, name);
     if (font) archiveFonts.set(name, font);
   }
-  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", ...(!copied ? {title: typeof title === "object" ? "" : title, author: author ? "" : undefined, subject: subject ? "" : undefined, keywords: keywords ? "" : undefined, creator} : {})}, archival) : {};
+  const metadata: Partial<ReturnType<typeof pdfaMetadata>> = archival ? pdfaMetadata(fontObjects, {producer: "@poe-code/pdf-ast", title: typeof title === "object" ? "" : title, author: author ? "" : undefined, subject: subject ? "" : undefined, keywords: keywords ? "" : undefined, creator}, archival) : {};
   const unicodeDictionary = cosDict({Type: cosName("Font"), Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
     DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), BaseFont: cosName("HeiseiMin-W3"), CIDSystemInfo: cosDict({Registry: cosString("Adobe"), Ordering: cosString("Japan1"), Supplement: cosNumber(6)})})]), ToUnicode: cosRef(unicodeFont + 3)});
   const archivalUnicode = archival && unicode ? pdfaCjkFont(fontObjects, unicodeDictionary) : undefined;
@@ -1183,10 +1182,10 @@ export class RetainedPdf {
         cosDict({Type: cosName("Filespec"), F: cosString("Original.odt"), UF: cosString("Original.odt"), EF: cosDict({F: cosRef(sourceObject)})})])})})} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
-    if ((typeof title === "object" || author || subject || keywords) && !copied) {
+    if (typeof title === "object" || author || subject || keywords) {
       let length = 0; for await (const bytes of info()) length += bytes.length;
       yield { objectNumber: 3, generationNumber: 0, body: { length, chunks: info() } };
-    } else yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(typeof title !== "string" ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
+    } else yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(typeof title !== "string" ? {} : {Title: cosString(title)}), Creator: cosString(creator) }));
     for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, archiveFonts.get(name) ?? createStandard14FontDict(name));
     for (let index = 0; index < outputPages; index++) {
       const page = selectedPages?.[index] ?? index;
@@ -1302,7 +1301,7 @@ export class RetainedPdf {
       }};
     }
     for (const object of fontObjects.objects.values()) {
-      if ((typeof title === "object" || author || subject || keywords) && !copied && metadata.Metadata?.objectNumber === object.objectNumber) {
+      if ((typeof title === "object" || author || subject || keywords) && metadata.Metadata?.objectNumber === object.objectNumber) {
         let length = 0; for await (const bytes of xmpMetadata()) length += bytes.length;
         async function* body() {
           yield encoder.encode(`<< /Type /Metadata /Subtype /XML /Length ${length} >>\nstream\n`);

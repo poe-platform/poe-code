@@ -10,6 +10,7 @@ test("in-place output inherits the shared byte budget and spills only beyond it"
   const memory = createMemoryFuseFileSystem();
   const fs = { ...memory, createAnonymous: memory.createAnonymous! };
   const open = t.mock.method(fs, "createAnonymous");
+  const readers = t.mock.method(fs, "open");
   const release = t.mock.method(fs, "release");
   const work = new NativeWork({
     command: "yq", ...createCommandArguments([]), fs, cwd: "/", env: {},
@@ -35,6 +36,6 @@ test("in-place output inherits the shared byte budget and spills only beyond it"
     actual += decoder.decode();
     assert.equal(actual, text + "é😀");
   } finally { await work.close(); }
-  assert.equal(release.mock.callCount(), 1);
+  assert.equal(release.mock.callCount(), open.mock.callCount() + readers.mock.callCount());
   await fs.destroy();
 });

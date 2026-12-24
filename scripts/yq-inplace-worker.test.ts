@@ -42,10 +42,10 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
   const result=await response.json() as {code?:number;stopped:boolean;total:number;hash:number;largestWrite:number;largestAllocation:number;events:{opened:number;closed:number;largestTransfer:number};closed:number;removed:number;published:boolean;remaining:number;diagnostic:string;nodeFree:boolean};
   expect(result.nodeFree).toBe(true);expect(result.events.opened).toBeGreaterThan(0);expect(result.events.closed).toBe(result.events.opened);expect(result.remaining).toBe(0);expect(result.closed).toBe(1);expect(result.removed).toBe(1);
   expect(result.largestWrite).toBeLessThanOrEqual(16384);expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);expect(result.largestAllocation).toBeLessThanOrEqual(65536);
-  expect(result.published).toBe(mode==='success');
+  expect(result.published,JSON.stringify(result)).toBe(mode==='success');
   if(mode==='success'){
    const expected=new TextEncoder().encode('é😀'.repeat(repeats)+'\n');let hash=2166136261;for(const byte of expected)hash=Math.imul(hash^byte,16777619)>>>0;
-   expect(result.code,result.diagnostic).toBe(0);expect(result.total).toBe(expected.length);expect(result.hash).toBe(hash);
-  }else expect(result.stopped).toBe(true);
+   expect(result.code,JSON.stringify(result)).toBe(0);expect(result.total).toBe(expected.length);expect(result.hash).toBe(hash);
+  }else expect(result.stopped,JSON.stringify(result)).toBe(true);
  }finally{await runtime.dispose();}
 },60000);

@@ -9,6 +9,7 @@ test("retained input inherits the shared byte budget and spills only beyond it",
   const fs = createMemoryFuseFileSystem();
   const open = t.mock.fn(fs.createAnonymous!);
   fs.createAnonymous = open;
+  const readers = t.mock.method(fs, "open");
   const release = t.mock.method(fs, "release");
   const payload = new Uint8Array(defaultStorageCacheBytes - 8).fill(37);
   let accounted = 0;
@@ -35,5 +36,5 @@ test("retained input inherits the shared byte budget and spills only beyond it",
       assert.deepEqual(Buffer.concat(chunks), Buffer.concat([payload, Uint8Array.of(42)]));
     }
   } finally { await input.close(); }
-  assert.equal(release.mock.callCount(), 1);
+  assert.equal(release.mock.callCount(), open.mock.callCount() + readers.mock.callCount());
 });

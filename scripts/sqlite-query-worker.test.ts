@@ -78,7 +78,7 @@ it.each([...Object.keys(golden),'limit','cancel','pipe'])('streams SQLite query 
     let hash=2166136261;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;
     expect([bytes.length,hash]).toEqual(golden[mode]);
    }
-   expect(result.code).toBe(0);expect(result.total).toBe(golden[mode]![0]);expect(result.hash).toBe(golden[mode]![1]);
+   expect(result.code,JSON.stringify(result)).toBe(0);expect(result.total).toBe(golden[mode]![0]);expect(result.hash).toBe(golden[mode]![1]);
   }else if(mode==='cancel'){expect(result.cancelled).toBe(true);expect(result.total).toBe(0);}
   else{expect(result.code).toBe(1);expect(result.diagnostic).toContain(mode==='limit'?'maxOutputBytes':'stopped');if(mode==='limit')expect(result.total).toBe(0);}
  }finally{await runtime.dispose();}

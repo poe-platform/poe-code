@@ -17,10 +17,23 @@ export function createR2PagedFixture(namespace, bucket) {
       const prefix = crypto.randomUUID() + "/";
       events.opened++;
       events.peakHandles = Math.max(events.peakHandles, events.opened - events.closed);
-      let size = 0n, closing;
+      let size = 0n, closing, references = 1;
+      const handles = new Set([receipt.fh]);
       const checkOpen = (fh, options) => {
         options?.signal?.throwIfAborted();
-        check(fh === receipt.fh && !closing, "Descriptor is closed or foreign");
+        check(handles.has(fh) && !closing, "Descriptor is closed or foreign");
+      };
+      const retire = () => {
+        if (references || handles.size) return;
+        return closing ??= (async () => {
+          try {
+            for (;;) {
+              const page = await bucket.list({prefix, limit: 100});
+              if (!page.objects.length) break;
+              await bucket.delete(page.objects.map(object => object.key));
+            }
+          } finally { retained.delete(receipt.ino); }
+        })();
       };
       const readPage = async index => {
         const object = await bucket.get(prefix + index);
@@ -33,8 +46,20 @@ export function createR2PagedFixture(namespace, bucket) {
       };
       retained.set(receipt.ino, {
         async getattr(fh, options) {
-          checkOpen(fh ?? receipt.fh, options);
+          if (fh !== undefined) checkOpen(fh, options);
           return {...await target.getattr(receipt.ino, fh, options), size};
+        },
+        async open(options) {
+          const fh = await target.open(receipt.ino, options);
+          handles.add(fh); events.opened++;
+          events.peakHandles = Math.max(events.peakHandles, events.opened - events.closed);
+          return fh;
+        },
+        async forget(count) {
+          await target.forget(receipt.ino, count);
+          references -= count;
+          check(references >= 0, "Unbalanced inode reference");
+          await retire();
         },
         async seekEnd(fh, options) {checkOpen(fh, options); return size;},
         async read(fh, position, length, options) {
@@ -53,7 +78,7 @@ export function createR2PagedFixture(namespace, bucket) {
         async write(fh, position, buffer, options) {
           checkOpen(fh, options);
           check(typeof position === "bigint" && position >= 0n, "Expected positioned write");
-          const stat = await target.getattr(receipt.ino, receipt.fh);
+          const stat = await target.getattr(receipt.ino, fh);
           check(stat.nlink === 0n && stat.size === 0n, "Scratch must be anonymous and retain no payload in memory");
           const offset = Number(position % BigInt(pageBytes));
           const count = Math.min(buffer.length, pageBytes - offset);
@@ -69,27 +94,15 @@ export function createR2PagedFixture(namespace, bucket) {
           checkOpen(fh, options);
           return count;
         },
-        release(fh) {
-          check(fh === receipt.fh, "Foreign descriptor");
-          return closing ??= (async () => {
-            try {
-              // Repeat a bounded first-page listing: no growing key collection
-              // and no cursor invalidation while deleting objects.
-              for (;;) {
-                const page = await bucket.list({prefix, limit: 100});
-                if (!page.objects.length) break;
-                await bucket.delete(page.objects.map(object => object.key));
-              }
-            } finally {
-              try {await target.release(receipt.ino, receipt.fh);}
-              finally {retained.delete(receipt.ino); events.closed++;}
-            }
-          })();
+        async release(fh) {
+          checkOpen(fh);
+          try { await target.release(receipt.ino, fh); }
+          finally { handles.delete(fh); events.closed++; await retire(); }
         }
       });
       return receipt;
     };
-    if (["getattr", "seekEnd", "read", "write", "release"].includes(key)) return (ino, ...args) => {
+    if (["getattr", "open", "forget", "seekEnd", "read", "write", "release"].includes(key)) return (ino, ...args) => {
       const file = retained.get(ino);
       return file ? file[key](...args) : target[key](ino, ...args);
     };

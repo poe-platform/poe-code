@@ -1096,5 +1096,38 @@ All 381 tests, lint/typechecks and build pass. Separate native comparisons passe
 68 source-continuation variants / 1,151 restores and 202 decoded-continuation
 cases / 3,422 restores; 36 malformed cases rejected explicitly. The existing
 280-case ANSI audit also passed. Tool-store entries: `ansiContinuationAudit`,
-`ansiDecodedContinuationAudit`. Commit, publication and installed verification of
-this correction are next. Keep the 96-hour window active.
+`ansiDecodedContinuationAudit`. Delivered as `647425fc9228d87ae2509ecf797d420d8f117e40`, verified on remote main.
+Owning CI/publication `51592494339` and root CI `51592494428` succeeded. Published
+`0.0.49` passed fresh installation and 506 restored boundaries, plus the four live
+pause scenarios. The new decoded-continuation scenario preserved literal dollars,
+selected substitutions, a signal and original offsets through 37 boundaries with
+exactly two host effects. Integrity matched
+`sha512-QSV+vtlVBxWfZ9UgF/KoQVB29tiLOcJqeq7j6HMAZwAroFtVelRiz0g/PCJxj8Kj1CHaiZhTzxsD6BdMnbRp6w==`.
+Temporary consumers, credentials and caches were removed. The verifier is retained
+in tool store as `verifyAnsiContinuation`. Keep the 96-hour window active.
+
+
+Function-definition redirections and subshell bodies are being implemented with
+existing AST group/subshell/redirect frames. Plain brace bodies keep their prior
+layout; redirected brace bodies and subshell bodies retain a one-command script
+as their callable body. Registration never expands targets or opens files. Calls
+install arguments/prefix assignments before entering that body, so targets and
+here-documents see the invocation's values. Active calls keep their original body
+through redefinition. The body scope consumes its ordinary command slot.
+
+A failing subshell-function regression exposed an existing omission: inherited
+return from a child shell skipped its EXIT handler. Native probes confirmed that
+subshells, command substitutions and pipeline stages run that handler on return.
+Unwind now starts EXIT for return targeting a child scope; validation permits only
+that combination and still rejects a forged return targeting a caller. Ordinary
+break/continue behavior is unchanged. Checkpoint format 35 rejects prior formats.
+
+Ten focused tests pass for lazy targets/documents, active redefinition, return
+and exit cleanup, live pause, cumulative command ceilings, forged snapshots,
+retained source mutation, selected targets across signals, recursion and child
+returns. A separate native Bash audit matched 288 combinations through 10,161
+fresh restores (`functionBodyAudit` in tool store). Function-keyword definitions
+also accept subshell bodies with or without empty header parentheses; malformed
+parameter lists remain preflight errors. A signal sweep matched 232 runs across
+7,319 restores (`functionBodySignalAudit`). All 391 package tests, lint/typechecks
+and build pass. Commit, publication and installed verification are next.

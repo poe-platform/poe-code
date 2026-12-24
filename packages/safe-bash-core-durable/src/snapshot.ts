@@ -67,7 +67,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 34 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 35 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -112,7 +112,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         if (parent.kind !== "signal" || parent.phase !== "finish" || parent.signal !== frame.signal || !record(parent.handler) ||
           parent.handler.source !== frame.source || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command) return invalid();
       } else {
-        if (!(parent.kind === "unwind" && parent.action === "exit" && parent.phase === "before" ||
+        if (!(parent.kind === "unwind" && parent.phase === "before" && (parent.action === "exit" || parent.action === "return" &&
+          integer(parent.target) && ["subshell", "substitution", "pipeline"].includes(value.frames[parent.target]?.kind)) ||
         parent.kind === "script" && index === 1 && parent.script === 0 && parent.list === program[0]!.lists.length ||
         (parent.kind === "substitution" || parent.kind === "subshell" || parent.kind === "pipeline") && parent.phase === "body")) return invalid();
         const child = value.frames.slice(index + 1).find(entry => record(entry) &&
@@ -312,7 +313,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     }
     if (frame.kind === "unwind") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
-      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && command.kind !== "simple" ||
+      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && value.frames[index + 1]?.signal === "EXIT" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && command.kind !== "simple" ||
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return"].includes(String(frame.action)) ||
         !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && !signal(frame.interrupt)) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();

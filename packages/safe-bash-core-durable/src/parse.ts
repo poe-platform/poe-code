@@ -503,29 +503,34 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     }
     function finish(value: CommandBody & { offset: number; negate: boolean }): Command {
       while (redirect()) { /* Trailing redirects belong to this compound command. */ }
-      if (value.kind === "function" && redirects.length) unsupported("function-definition redirections");
       return { ...value, redirects };
     }
-    function definition(name: string | null): Command {
+    function definition(name: string | null, parentheses: boolean): Command {
       if (name === null || !identifier(name)) syntax("Invalid function name");
+      if (redirects.length) syntax('Redirection before function body');
       if (source[position] === "(") {
+        const opening = position;
         position++; whitespace();
-        if (source[position] !== ")") syntax("Expected closing function parenthesis");
-        position++; whitespace();
+        if (source[position] === ")") { position++; whitespace(); }
+        else if (parentheses) syntax("Expected closing function parenthesis");
+        else position = opening;
       }
       while (source[position] === "\n") { newline(); whitespace(); }
-      if (!keyword('{')) unsupported("non-brace function body");
-      position += keyword('{');
-      const body = script(depth + 1, ["}"]);
-      if (source[position] !== "}") syntax("Unclosed function body");
-      position++; whitespace();
-      return finish({ kind: "function", name: name!, body, offset, negate });
+      if (!keyword('{') && (source[position] !== '(' || token('(('))) unsupported("function body");
+      const scope = command(depth);
+      let body: number;
+      if (scope.kind === 'group' && !scope.redirects.length) body = scope.body;
+      else {
+        body = scripts.length;
+        scripts.push({ lists: [{ commands: [scope], operators: [] }] });
+      }
+      return { kind: "function", name: name!, body, offset, negate, redirects: [] };
     }
     if (keyword("function")) {
       position += keyword('function'); whitespace();
       const name = word(depth).plain;
       whitespace();
-      return definition(name);
+      return definition(name, false);
     }
     if (source[position] === "(") {
       if (token('((')) {
@@ -714,7 +719,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       }
     }
     if (!words.length && !redirects.length) syntax("Expected command");
-    if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain);
+    if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain, true);
     const reserved = words[0]?.plain ?? null;
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (source[position] !== undefined && "<>(".includes(source[position]!)) unsupported("redirection or compound command");

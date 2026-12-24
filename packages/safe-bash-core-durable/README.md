@@ -20,7 +20,7 @@ here-document delimiter remains literal and never runs a command.
 | Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
-| Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
@@ -109,11 +109,24 @@ Nested loop levels, completed effects, and exit status survive restoration.
 `exit` without an argument uses the preceding status; signed decimal statuses
 wrap modulo 256. Numeric arguments must fit a signed 64-bit integer.
 
-Define functions with `name() { …; }` or `function name { …; }`. Calls emit
+Define functions with `name() { …; }`, `function name { …; }`, or `name() ( … )`. Calls emit
 `function-enter` before installing arguments or prefix assignments, and
 `function-leave` before restoring the caller's variables and arguments. Both
 events include the function `name` and call-site `offset`. Saved calls retain
 their selected body even when a later definition replaces the function.
+
+Redirections attached to a definition, such as `save() { record "$1"; } >>"$log"`,
+expand and open on each call, after installing arguments and prefix assignments.
+Defining the function does not run its target substitutions or touch files.
+Here-document bodies also expand at each call. Redirected brace bodies and
+subshell bodies have their ordinary command, scope and redirection boundaries;
+entering that body consumes a command slot. Plain brace functions retain their
+existing direct body execution.
+
+Subshell function bodies isolate variables and traps. Their `return` and `exit`
+finish only that child scope and run its EXIT handler before restoring the caller.
+The return status, active locals, pending cleanup and retained file descriptions
+survive every boundary.
 
 `local name` and `local name=value` create dynamically scoped variables that
 called functions can read and change. Returning restores the caller's values
@@ -810,7 +823,7 @@ bindings; open files transfer one continuation. Exact source matching and format
 detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-strings,
-function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
+concurrent pipelines,
 background jobs, arrays, brace/tilde expansion,
 and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -824,7 +837,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 33. It records original and dynamic source,
+The current checkpoint format is version 35. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

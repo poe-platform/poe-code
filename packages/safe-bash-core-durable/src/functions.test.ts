@@ -215,7 +215,7 @@ test("function checkpoints reject wrong bodies, scopes, argument vectors and old
       const value=JSON.parse(snapshot); tamper(value);
       assert.throws(()=>DurableExecution.restore(source,JSON.stringify(value),{commands,fs}),/snapshot/i);
     }
-    for(const invalid of ['f(arg) { local x; }','function 9f { local x; }','f() { local x;','f() ( local x; )']) {
+    for(const invalid of ['f(arg) { local x; }','function 9f { local x; }','f() { local x;','f() ( local x;']) {
       assert.throws(()=>new DurableExecution(invalid,{commands,fs}),SyntaxError);
     }
   } finally { await fs.destroy(); }

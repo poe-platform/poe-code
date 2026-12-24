@@ -2,7 +2,7 @@ export type WordPart = { kind: "text" | "variable" | "length"; value: string; qu
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%"; colon: boolean; quoted: boolean; word: Word };
-export interface Expansion { fields: string[]; value: string; present: boolean; whitespace: boolean }
+export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
 export interface Word {
   parts: WordPart[];
@@ -304,7 +304,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (parameterQuote !== undefined && character === "}") break;
         if (parameterQuote === false && (character === "<" || character === ">") && source[position + 1] === "(") unsupported("process substitution");
         if (parameterQuote === undefined && " \t\r\n;&|<>()".includes(character)) break;
-        if (parameterQuote !== true && (caseWord || parameterQuote !== undefined ? "~" : "*?[{}~").includes(character)) unsupported("word expansion");
+        if (parameterQuote !== true && (caseWord || parameterQuote !== undefined ? "~" : "{}~").includes(character)) unsupported("word expansion");
       }
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
@@ -606,7 +606,8 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
   variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion): void {
   const fields = state.fields;
-  let { value, present, whitespace } = state;
+  const patterns = state.patterns;
+  let { value, pattern, present, whitespace } = state;
   const assignment = mode === "scalar" || mode === "pattern";
   const ifs = variables.IFS ?? " \t\n";
   const join = [...ifs][0] ?? "";
@@ -622,27 +623,28 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : [...values[0]!].length)];
   for (let index = 0; index < values.length; index++) {
-    if (index > 0 && present) { fields.push(value); value = ""; present = false; whitespace = false; }
+    if (index > 0 && present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = false; }
     const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;
     if (part.kind === "text" || part.quoted || assignment) {
       value += text;
+      if (mode === 'fields') pattern += part.quoted ? [...text].map(character => character === '/' ? character : '\\' + character).join('') : text;
       present = true;
       whitespace = false;
     } else {
-      if (mode !== "message" && [...text].some(character => "*?[".includes(character) && !ifs.includes(character))) throw new SyntaxError("Unsupported pathname expansion");
       for (const character of text) {
         if (ifs.includes(character)) {
           if (" \t\n".includes(character)) {
-            if (present) { fields.push(value); value = ""; present = false; whitespace = true; }
+            if (present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = true; }
           } else {
-            if (!whitespace) fields.push(value);
-            value = ""; present = false; whitespace = false;
+            if (!whitespace) { fields.push(value); patterns.push(pattern); }
+            value = ""; pattern = ""; present = false; whitespace = false;
           }
-        } else { value += character; present = true; whitespace = false; }
+        } else { value += character; if (mode === 'fields') pattern += character; present = true; whitespace = false; }
       }
     }
   }
   state.value = value;
+  state.pattern = pattern;
   state.present = present;
   state.whitespace = whitespace;
 }

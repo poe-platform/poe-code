@@ -2,6 +2,7 @@ import { identifier, parse, wordAt, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
 import { signalNumbers } from "./signals.js";
 import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
+import { globComponents } from "./glob.js";
 
 export function readSnapshot(source: string, snapshot: string, program: Script[], limits: Limits = {}): Snapshot {
   const invalid = (): never => { throw new TypeError("Invalid durable shell snapshot"); };
@@ -62,15 +63,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 27 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 28 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
-    !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) ||
+    !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth", "maxGlobEntries", "maxGlobBytes"].includes(name) || !integer(limit)) return invalid();
   }
   if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps) ||
-    !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth)) return invalid();
+    !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.limits.maxGlobEntries) || !integer(value.limits.maxGlobBytes)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
   let parameters = 0;
   const words: Word[] = [];
@@ -81,7 +82,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     else if (command.kind === 'arithmetic-for') { words.push(...command.expressions); parameters++; }
   }
   while (words.length) for (const part of words.pop()!.parts) if (part.kind === "parameter" || part.kind === 'arithmetic') { parameters++; words.push(part.word); }
-  if (calls.length > value.commands || value.frames.length > (program.length * 6 + parameters) * (calls.length + 1) + 1) return invalid();
+  if (calls.length > value.commands || value.frames.length > (program.length * 7 + parameters) * (calls.length + 1) + 1) return invalid();
   const owned = new Set<string>();
   for (let index = 0; index < value.frames.length; index++) {
     const frame: unknown = value.frames[index];
@@ -116,15 +117,43 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       }
       continue;
     }
+    if (frame.kind === 'glob') {
+      if (!parent || parent.kind !== 'word' || parent.phase !== 'glob' || parent.mode !== 'fields' || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
+        !['field', 'walk', 'read', 'match', 'stat', 'finish'].includes(String(frame.phase)) || typeof frame.cwd !== 'string' || !frame.cwd.startsWith('/') || frame.cwd.includes('\0') ||
+        !integer(frame.index) || !strings(parent.fields) || !strings(parent.patterns) || frame.index > parent.fields.length ||
+        !strings(frame.components) || !Array.isArray(frame.pending) || !strings(frame.entries) || !strings(frame.matches) || !strings(frame.result) || value.patternSteps === 0) return invalid();
+      const count = frame.components.length;
+      const path = (candidate: unknown): candidate is { path: string; index: number } => record(candidate) && typeof candidate.path === 'string' && !candidate.path.includes('\0') && integer(candidate.index) && candidate.index <= count;
+      if (!frame.pending.every(path) || frame.current !== null && !path(frame.current) || frame.entries.some(name => !name || name === '.' || name === '..' || name.includes('/') || name.includes('\0')) ||
+        frame.entries.length > value.globEntries || frame.phase !== 'match' && frame.entries.length !== 0) return invalid();
+      if (frame.phase === 'finish') {
+        if (frame.index !== parent.fields.length || frame.components.length !== 0 || frame.pending.length !== 0 || frame.current !== null || frame.matches.length !== 0) return invalid();
+      } else if (frame.phase === 'field') {
+        if (frame.index !== 0 || frame.components.length !== 0 || frame.pending.length !== 0 || frame.current !== null || frame.matches.length !== 0 || frame.result.length !== 0) return invalid();
+      } else {
+        if (frame.index >= parent.fields.length || parent.patterns[frame.index]!.length > value.patternSteps) return invalid();
+        const components = globComponents(parent.patterns[frame.index]!);
+        if (components.length !== count || !components.every((part, index) => part === (frame.components as string[])[index])) return invalid();
+        if (frame.phase === 'walk' ? frame.current !== null : frame.current === null || !path(frame.current) ||
+          (frame.phase === 'stat' ? frame.current.index !== count : frame.current.index >= count)) return invalid();
+      }
+      const retained = [...frame.entries, ...frame.matches, ...frame.result, ...frame.pending.map(entry => (entry as { path: string }).path), ...(path(frame.current) ? [frame.current.path] : [])];
+      if (retained.reduce((sum, text) => sum + new TextEncoder().encode(text).byteLength, 0) > value.globBytes) return invalid();
+      continue;
+    }
     if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === 'arithmetic' || frame.kind === "substitution" || frame.kind === "unbound") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       if (!parent || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command ||
         !command) return invalid();
       if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === 'arithmetic') {
+        if (frame.kind === 'word' && (!['expand', 'glob', 'finish'].includes(String(frame.phase)) ||
+          frame.phase !== 'expand' && (frame.value !== '' || frame.pattern !== '' || frame.present !== false || frame.whitespace !== false))) return invalid();
         if (!integer(frame.word) || typeof frame.redirect !== "boolean") return invalid();
         if (frame.kind !== 'word' && (!Array.isArray(frame.path) || frame.kind !== 'arithmetic' && !frame.path.length || !frame.path.every(integer))) return invalid();
         const path = frame.kind !== 'word' ? frame.path as number[] : [];
         const word = wordAt(command, frame.word, frame.redirect, path);
+        if (frame.kind === 'word' && frame.phase !== 'expand' && frame.part !== word?.parts.length) return invalid();
+        if (frame.kind === 'word' && frame.phase === 'glob' && value.frames[index + 1]?.kind !== 'glob' && value.frames[index + 1]?.kind !== 'unwind') return invalid();
         const wrapper = value.frames[index - 2];
         if (frame.kind === 'arithmetic') {
           if (frame.mode !== 'scalar' ||
@@ -230,8 +259,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             frame.phase === "error" && (parameter.operator !== "?" || frame.part !== word?.parts.length) ||
             frame.phase === "invalid" && (parameter.operator !== "=" || identifier(parameter.name) || frame.part !== 0) ||
             selected && parameter.operator === "=" && (!identifier(parameter.name) || !Array.isArray(frame.fields) || frame.fields.length !== 0)) return invalid();
-          if (frame.phase === "enter" && (frame.part !== 0 || frame.value !== parent.value || frame.present !== parent.present ||
-            !strings(frame.fields) || frame.fields.length !== (parent.fields as string[]).length || !frame.fields.every((field, index) => field === (parent.fields as string[])[index]))) return invalid();
+          if (frame.phase === "enter" && (frame.part !== 0 || frame.value !== parent.value || frame.pattern !== parent.pattern || frame.present !== parent.present ||
+            !strings(frame.fields) || frame.fields.length !== (parent.fields as string[]).length || !frame.fields.every((field, index) => field === (parent.fields as string[])[index]) ||
+            !strings(frame.patterns) || frame.patterns.length !== (parent.patterns as string[]).length || !frame.patterns.every((pattern, index) => pattern === (parent.patterns as string[])[index]))) return invalid();
         } else if (frame.redirect) {
           const redirect = command.redirects[frame.word];
           if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix ||
@@ -240,7 +270,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           if (parent.phase !== (frame.word === 0 ? "subject" : "expand") || frame.word !== parent.word || frame.mode !== (frame.word === 0 ? "scalar" : "pattern") || frame.prefix) return invalid();
         } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? "expand" : "words") || frame.word !== parent.word) return invalid();
         else if (frame.mode !== (parent.kind === "simple" && (frame.prefix || ["local", "export"].includes((parent.args as string[])[0]!) && word?.assignment !== null) ? "scalar" : "fields")) return invalid();
-        if (!word || !integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || typeof frame.value !== "string" ||
+        if (!word || !integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || !strings(frame.patterns) || frame.patterns.length !== frame.fields.length || typeof frame.pattern !== 'string' || typeof frame.value !== "string" ||
           typeof frame.whitespace !== "boolean" || frame.whitespace && (frame.present !== false || frame.value !== "" || (frame.fields as string[]).length === 0) ||
           typeof frame.present !== "boolean" || !["fields", "scalar", "pattern", "message"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
           frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || frame.mode !== "scalar")) return invalid();
@@ -471,7 +501,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !owned.has(id)) return invalid();
   }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth", "maxGlobEntries", "maxGlobBytes"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
@@ -481,6 +511,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.outputBytes > state.limits.maxOutputBytes ||
     state.arithmeticSteps > state.limits.maxArithmeticSteps! ||
+    state.globEntries > state.limits.maxGlobEntries! || state.globBytes > state.limits.maxGlobBytes! ||
     state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||
     state.patternSteps > state.limits.maxPatternSteps! ||
     state.frames.reduce((sum, frame) => sum + (frame.kind === "read" ? frame.bytes.length : 0), 0) > state.limits.maxReadBytes! ||

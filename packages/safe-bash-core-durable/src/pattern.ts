@@ -27,11 +27,9 @@ export function removePattern(value: string, pattern: string, operator: "#" | "#
   return value;
 }
 
-/** Anchored shell matching. Work is charged before allocation and during scans. */
-export function matchPattern(value: string, pattern: string, work: (amount: number) => void): boolean {
-  work(value.length + pattern.length);
+function parsePattern(pattern: string, work: (amount: number) => void): Token[] {
+  work(pattern.length);
   const characters = [...pattern];
-  const input = [...value];
   const tokens: Token[] = [];
   for (let index = 0; index < characters.length;) {
     work(1);
@@ -71,6 +69,18 @@ export function matchPattern(value: string, pattern: string, work: (amount: numb
       else tokens.push({ kind: "literal", value: "[" });
     } else tokens.push({ kind: "literal", value: character });
   }
+  return tokens;
+}
+
+export function hasPattern(pattern: string, work: (amount: number) => void): boolean {
+  return parsePattern(pattern, work).some(token => token.kind !== 'literal');
+}
+
+/** Anchored shell matching. Work is charged before allocation and during scans. */
+export function matchPattern(value: string, pattern: string, work: (amount: number) => void): boolean {
+  work(value.length);
+  const input = [...value];
+  const tokens = parsePattern(pattern, work);
   let position = 0;
   let index = 0;
   let star = -1;

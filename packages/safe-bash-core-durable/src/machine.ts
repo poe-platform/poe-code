@@ -1,8 +1,9 @@
-import { ACCESS_MODES, createCommandArguments, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
+import { ACCESS_MODES, createCommandArguments, FsError, iterateFuseDirectory, openFuseFile, resolveFusePath, resolvePath, statFusePath, validatePath, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
-import { matchPattern, removePattern } from "./pattern.js";
+import { hasPattern, matchPattern, removePattern } from "./pattern.js";
+import { advanceGlob, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState } from "./arithmetic.js";
 
@@ -19,6 +20,8 @@ export interface Limits {
   maxReadBytes?: number;
   maxArithmeticSteps?: number;
   maxArithmeticDepth?: number;
+  maxGlobEntries?: number;
+  maxGlobBytes?: number;
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
 export interface TrapDefinition { source: string; script: number; list: number; command: number }
@@ -48,7 +51,8 @@ export type Frame =
   | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: string; source: string | null; body: number | null; args: string[]; assignments: Record<string, string>; positional: string[] | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
-  | ({ kind: "word" } & WordFrame)
+  | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish' } & WordFrame)
+  | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
   | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "removed" | "unbound"; operands?: string[] } & WordFrame)
   | ({ kind: "arithmetic"; path: number[]; phase: "expand" | "evaluate" | "error" | "finish"; evaluation: ArithmeticState | null } & WordFrame)
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
@@ -66,7 +70,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 27;
+  version: 28;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -88,6 +92,8 @@ export interface Snapshot {
   inputBytes: number;
   patternSteps: number;
   arithmeticSteps: number;
+  globEntries: number;
+  globBytes: number;
   fds: Record<string, string>;
   descriptions: Record<string, Description>;
   commands: number;
@@ -115,6 +121,8 @@ type FrameBoundary =
   | { kind: "before-arithmetic"; sequence: number; offset: number; expression: string }
   | { kind: "before-arithmetic-assignment"; sequence: number; offset: number; name: string; value: string }
   | { kind: "before-arithmetic-error"; sequence: number; offset: number; message: string }
+  | { kind: 'glob-enter' | 'glob-leave'; sequence: number; offset: number }
+  | { kind: 'before-glob-directory' | 'after-glob-directory' | 'before-glob-stat' | 'after-glob-stat'; sequence: number; offset: number; path: string }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "before-source-read" | "source-enter" | "source-leave"; sequence: number; offset: number; path: string }
@@ -163,16 +171,16 @@ export class DurableExecution {
     this.#options = options;
     this.#eventSource = source;
     this.files = options.files ?? new Map();
-    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000, maxReadBytes: options.limits?.maxReadBytes ?? 1048576, maxArithmeticSteps: options.limits?.maxArithmeticSteps ?? 1000000, maxArithmeticDepth: options.limits?.maxArithmeticDepth ?? 128 };
+    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000, maxReadBytes: options.limits?.maxReadBytes ?? 1048576, maxArithmeticSteps: options.limits?.maxArithmeticSteps ?? 1000000, maxArithmeticDepth: options.limits?.maxArithmeticDepth ?? 128, maxGlobEntries: options.limits?.maxGlobEntries ?? 10000, maxGlobBytes: options.limits?.maxGlobBytes ?? 1048576 };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 27, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 28, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
-      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0,
+      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
       commands: 0, iterations: 0, sequence: 0, limits,
@@ -336,7 +344,7 @@ export class DurableExecution {
             if (event) return event;
           }
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal" &&
-            pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound'
+            pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "trap") {
             state.frames.pop();
@@ -489,6 +497,41 @@ export class DurableExecution {
             phase: "before", action: "exit", status: 1, target, interrupt: "nounset" });
           continue;
         }
+        if (frame.kind === 'glob') {
+          const parent = state.frames.at(-2)!;
+          if (parent.kind !== 'word' || parent.phase !== 'glob') throw new Error('Invalid glob owner');
+          if (frame.phase === 'finish') {
+            parent.fields = frame.result; parent.patterns = frame.result.map(() => '');
+            parent.phase = 'finish'; state.frames.pop(); continue;
+          }
+          if (frame.phase === 'read' || frame.phase === 'stat') {
+            const reading = frame.phase === 'read';
+            const path = frame.current!.path.startsWith('/') ? frame.current!.path : `${frame.cwd}/${frame.current!.path}`;
+            try {
+              if (reading) {
+                for await (const entry of iterateFuseDirectory(this.#options.fs, path, { ...(this.#options.signal ? { signal: this.#options.signal } : {}),
+                  maxEntries: state.limits.maxGlobEntries! - state.globEntries, maxBytes: state.limits.maxGlobBytes! - state.globBytes })) {
+                  state.globEntries++; state.globBytes += entry.name.byteLength;
+                  frame.entries.push(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.name));
+                }
+              } else {
+                const stat = await statFusePath(this.#options.fs, path, { ...(this.#options.signal ? { signal: this.#options.signal } : {}), followFinal: path.endsWith('/') });
+                if (!path.endsWith('/') || stat.type === 'directory') frame.matches.push(frame.current!.path);
+              }
+            } catch (reason) {
+              this.#options.signal?.throwIfAborted();
+              if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
+              frame.entries = [];
+            }
+            frame.phase = reading ? 'match' : 'walk';
+            if (!reading) frame.current = null;
+            return { kind: reading ? 'after-glob-directory' : 'after-glob-stat', sequence: ++state.sequence, offset: command.offset, path };
+          }
+          const next = advanceGlob(frame, parent.fields, parent.patterns, amount => this.#patternWork(amount), path => this.#globRetain(path));
+          if (next === 'finish') return { kind: 'glob-leave', sequence: ++state.sequence, offset: command.offset };
+          const path = frame.current!.path.startsWith('/') ? frame.current!.path : `${frame.cwd}/${frame.current!.path}`;
+          return { kind: next === 'read' ? 'before-glob-directory' : 'before-glob-stat', sequence: ++state.sequence, offset: command.offset, path };
+        }
         if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === "arithmetic") {
           const path = frame.kind === "word" ? [] : frame.path;
           const word = wordAt(command, frame.word, frame.redirect, path);
@@ -600,7 +643,7 @@ export class DurableExecution {
               continue;
             }
             if (frame.phase === "finish") {
-              parent.fields = frame.fields; parent.value = frame.value; parent.present = frame.present; parent.whitespace = frame.whitespace;
+              parent.fields = frame.fields; parent.patterns = frame.patterns; parent.pattern = frame.pattern; parent.value = frame.value; parent.present = frame.present; parent.whitespace = frame.whitespace;
               parent.part++;
               state.frames.pop();
               continue;
@@ -620,12 +663,12 @@ export class DurableExecution {
                   this.#patternWork(state.positional.length);
                   frame.operands = [...state.positional];
                 } else {
-                  const sample: Expansion = { fields: [], value: "", present: false, whitespace: false };
+                  const sample: Expansion = { fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false };
                   expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
                   frame.operands = [sample.value];
                 }
                 frame.mode = "pattern";
-                frame.fields = []; frame.value = ""; frame.present = false; frame.whitespace = false;
+                frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
                 if (frame.operands.length === 0 || name !== "@" && name !== "*" && frame.operands[0] === "") {
                   frame.phase = "removed";
                   return { kind: "parameter-leave", sequence: ++state.sequence, offset: command.offset, name };
@@ -637,7 +680,7 @@ export class DurableExecution {
                   if (name === "@" || name === "*" && !parameter.quoted && frame.mode !== "scalar" && frame.mode !== "pattern") {
                     available = state.positional.length > 1 || state.positional[0] !== "";
                   } else {
-                    const sample: Expansion = { fields: [], value: "", present: false, whitespace: false };
+                    const sample: Expansion = { fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false };
                     expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
                     available = sample.value !== "";
                   }
@@ -650,7 +693,7 @@ export class DurableExecution {
                   frame.phase = "expand";
                   if (parameter.operator === "=" || parameter.operator === "?") {
                     frame.mode = parameter.operator === "=" ? "scalar" : "message";
-                    frame.fields = []; frame.value = ""; frame.present = false; frame.whitespace = false;
+                    frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
                   }
                   if (parameter.quoted && parameter.operator !== "?") { frame.present = true; frame.whitespace = false; }
                 } else {
@@ -673,7 +716,18 @@ export class DurableExecution {
             }
           } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case") throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
-            if (frame.present) frame.fields.push(frame.value);
+            if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
+            if (frame.phase === 'expand') {
+              if (frame.present) { frame.fields.push(frame.value); frame.patterns.push(frame.pattern); }
+              frame.value = ''; frame.pattern = ''; frame.present = false; frame.whitespace = false;
+              frame.phase = 'finish';
+              if (frame.mode === 'fields' && frame.patterns.some(pattern => (pattern.includes('*') || pattern.includes('?') || pattern.includes('[')) && hasPattern(pattern, amount => this.#patternWork(amount)))) {
+                frame.phase = 'glob';
+                state.frames.push({ kind: 'glob', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
+                  phase: 'field', index: 0, components: [], pending: [], current: null, entries: [], matches: [], result: [] });
+                return { kind: 'glob-enter', sequence: ++state.sequence, offset: command.offset };
+              }
+            }
             if (frame.redirect) {
               if (wrapper?.kind !== "redirect") throw new Error("Invalid redirection owner");
               state.frames.pop();
@@ -705,7 +759,7 @@ export class DurableExecution {
           const part = word.parts[frame.part]!;
           if (part.kind === 'arithmetic') {
             state.frames.push({ kind: 'arithmetic', script: frame.script, list: frame.list, command: frame.command, word: frame.word, redirect: frame.redirect,
-              path: [...path, frame.part], prefix: frame.prefix, mode: 'scalar', phase: 'expand', part: 0, fields: [], value: '', present: false, whitespace: false, evaluation: null });
+              path: [...path, frame.part], prefix: frame.prefix, mode: 'scalar', phase: 'expand', part: 0, fields: [], patterns: [], pattern: "", value: '', present: false, whitespace: false, evaluation: null });
             return { kind: 'arithmetic-enter', sequence: ++state.sequence, offset: command.offset };
           }
           if ((part.kind === "variable" || part.kind === "length") && state.nounset && (identifier(part.value) ? !Object.hasOwn(variables, part.value)
@@ -714,7 +768,7 @@ export class DurableExecution {
             return { kind: "before-unbound-variable", sequence: ++state.sequence, offset: command.offset, name: part.value };
           }
           if (part.kind === "parameter") {
-            const child: Extract<Frame, { kind: "parameter" }> = { ...frame, kind: "parameter", path: [...path, frame.part], phase: "enter", part: 0, fields: [...frame.fields] };
+            const child: Extract<Frame, { kind: "parameter" }> = { ...frame, kind: "parameter", path: [...path, frame.part], phase: "enter", part: 0, fields: [...frame.fields], patterns: [...frame.patterns] };
             delete child.operands;
             state.frames.push(child);
             return { kind: "parameter-enter", sequence: ++state.sequence, offset: command.offset, name: part.name };
@@ -797,8 +851,8 @@ export class DurableExecution {
           if (wrapper.phase === "targets") {
             const redirect = command.redirects[wrapper.index]!;
             const here = redirect.operator === "<<" || redirect.operator === "<<-";
-            state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-              word: wrapper.index, part: 0, prefix: false, mode: here ? "scalar" : "fields", redirect: true, fields: [], value: "", present: false, whitespace: false });
+            state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
+              word: wrapper.index, part: 0, prefix: false, mode: here ? "scalar" : "fields", redirect: true, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
             if (here) return { kind: "before-here-document", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, delimiter: redirect.delimiter };
             continue;
           }
@@ -855,7 +909,7 @@ export class DurableExecution {
           if (frame.phase === 'enter') {
             this.#admitCommand(); frame.phase = 'body';
             state.frames.push({ kind: 'arithmetic', script: frame.script, list: frame.list, command: frame.command, word: 0, redirect: false,
-              path: [], prefix: false, mode: 'scalar', phase: 'expand', part: 0, fields: [], value: '', present: false, whitespace: false, evaluation: null });
+              path: [], prefix: false, mode: 'scalar', phase: 'expand', part: 0, fields: [], patterns: [], pattern: "", value: '', present: false, whitespace: false, evaluation: null });
             return { kind: 'arithmetic-enter', sequence: ++state.sequence, offset: command.offset };
           }
           state.status = command.negate ? Number(frame.status === 0) : frame.status;
@@ -872,7 +926,7 @@ export class DurableExecution {
           if (frame.phase === 'expand') {
             frame.phase = 'evaluate';
             state.frames.push({ kind: 'arithmetic', script: frame.script, list: frame.list, command: frame.command, word: frame.word, redirect: false,
-              path: [], prefix: false, mode: 'scalar', phase: 'expand', part: 0, fields: [], value: '', present: false, whitespace: false, evaluation: null });
+              path: [], prefix: false, mode: 'scalar', phase: 'expand', part: 0, fields: [], patterns: [], pattern: "", value: '', present: false, whitespace: false, evaluation: null });
             return { kind: 'arithmetic-enter', sequence: ++state.sequence, offset: command.offset };
           }
           if (frame.phase === 'iterate') {
@@ -900,8 +954,8 @@ export class DurableExecution {
         if (frame.kind === "case" && command.kind === "case") {
           if (frame.phase === "subject" || frame.phase === "expand") {
             if (frame.phase === "subject") this.#admitCommand();
-            state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-              word: frame.word, part: 0, prefix: false, mode: frame.word === 0 ? "scalar" : "pattern", redirect: false, fields: [], value: "", present: false, whitespace: false });
+            state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
+              word: frame.word, part: 0, prefix: false, mode: frame.word === 0 ? "scalar" : "pattern", redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
             continue;
           }
           if (frame.phase === "patterns") {
@@ -1075,8 +1129,8 @@ export class DurableExecution {
           if (frame.phase === "words") {
             if (frame.word === command.words!.length) frame.phase = "iterate";
             else {
-              state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-                word: frame.word, part: 0, prefix: false, mode: "fields", redirect: false, fields: [], value: "", present: false, whitespace: false });
+              state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
+                word: frame.word, part: 0, prefix: false, mode: "fields", redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
               continue;
             }
           }
@@ -1246,9 +1300,9 @@ export class DurableExecution {
             const word = command.words[frame.word]!;
             const prefix = frame.assigning && word.assignment !== null;
             if (!prefix) frame.assigning = false;
-            state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
+            state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
               word: frame.word, part: 0, prefix, mode: prefix || (frame.args[0] === "local" || frame.args[0] === "export") && word.assignment !== null ? "scalar" : "fields",
-              redirect: false, fields: [], value: "", present: false, whitespace: false });
+              redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
             continue;
           }
           frame.phase = "dispatch";
@@ -1512,6 +1566,12 @@ export class DurableExecution {
   #patternWork(amount: number): void {
     if (amount > this.#state.limits.maxPatternSteps! - this.#state.patternSteps) throw new Error("Pattern work limit exceeded");
     this.#state.patternSteps += amount;
+  }
+
+  #globRetain(path: string): void {
+    const bytes = new TextEncoder().encode(path).byteLength;
+    if (bytes > this.#state.limits.maxGlobBytes! - this.#state.globBytes) throw new Error('Glob byte limit exceeded');
+    this.#state.globBytes += bytes;
   }
 
   #arithmeticWork(amount: number): void {

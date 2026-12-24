@@ -195,9 +195,12 @@ test("default termination during a parameter unwinds retained files and runs EXI
   } finally { await fs.destroy(); }
 });
 
-test("parameter frames preserve cumulative capture limits and lazy unsupported expansion values", async () => {
+test("parameter frames preserve cumulative capture limits and lazy pathname expansion", async () => {
   const fs = createMemoryFuseFileSystem();
   let effects = 0;
+  let reads = 0;
+  const readdir = fs.readdir.bind(fs);
+  fs.readdir = async (...args) => { reads++; return readdir(...args); };
   const commands = new CommandRegistry([{ name: "effect", execute: async context => {
     effects++; await context.stdout.write(new TextEncoder().encode("xx")); return { exitCode: 0 };
   } }]);
@@ -212,7 +215,9 @@ test("parameter frames preserve cumulative capture limits and lazy unsupported e
     }, /output.*limit/i);
     assert.equal(effects, 2);
     await new DurableExecution('x=present; : ${x:-*} ${missing:+*}', { commands, fs }).run();
-    await assert.rejects(new DurableExecution(': ${missing:-*}', { commands, fs }).run(), /pathname expansion/i);
+    assert.equal(reads, 0);
+    await new DurableExecution(': ${missing:-*}', { commands, fs }).run();
+    assert.equal(reads, 1);
     await new DurableExecution('IFS=:; : ${missing:-a:b}', { commands, fs }).run();
     await new DurableExecution('IFS=:; : "${missing:-a:b}"', { commands, fs }).run();
     assert.equal(effects, 2);

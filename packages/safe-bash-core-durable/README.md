@@ -17,6 +17,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
+| Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths and prefix/suffix removal retain nested progress |
@@ -218,6 +219,40 @@ The loop returns the last body's status, or zero when no body ran. Successful
 header arithmetic preserves `$?`; command substitutions within a header can change
 it. An arithmetic header error ends the loop with status one and does not by itself
 trigger errexit. Nounset and nested expansion errors still exit the shell scope.
+
+Pathname expansion follows word splitting for command arguments, loop values and
+redirection targets. Quoted characters stay protected; unquoted variables and
+substitutions can supply patterns. Assignments, here-documents and case subjects
+remain scalar. An unmatched pattern keeps its original spelling. Multiple matches
+in a redirection target produce an ambiguous-redirect error before opening a file.
+
+`glob-enter` captures the working directory. `before-glob-directory` and
+`after-glob-directory` surround each directory read; `before-glob-stat` and
+`after-glob-stat` surround checks for literal suffixes and trailing slashes.
+These events include the absolute path. `glob-leave` retains the selected fields.
+Directory handles close before the after-read boundary or pause acknowledgment.
+
+```text
+glob-enter → before-glob-directory → read and close → after-glob-directory
+                          ↑                                  ↓
+                     next directory ← match captured names → glob-leave
+                                                       snapshot / restore
+```
+
+Snapshots retain names already read, even if those names are later removed.
+Directories not yet visited are read when execution continues. A signal changing
+`cwd` affects later words, while the current traversal keeps its captured directory.
+Keep filesystem state consistent with checkpoints when those distinctions matter.
+
+Patterns do not cross `/`; a leading dot requires a literal leading dot in its
+component. Trailing slashes require directories, including directory symlinks.
+Matches sort by Unicode code point, equivalent to UTF-8 byte order for valid names;
+locale-dependent collation is not used. Invalid UTF-8 names fail explicitly.
+There are no globstar, dotglob or nullglob options, and `GLOBIGNORE` has no special
+meaning. Repeated stars use ordinary `*` matching within one component.
+`maxGlobEntries` defaults to 10,000 cumulative directory entries and `maxGlobBytes`
+to 1 MiB of cumulative names and constructed paths. Matching and sorting also use
+`maxPatternSteps`. Restoring carries all three counters forward.
 
 `$(…)` emits `substitution-enter` before creating its child shell scope and
 `substitution-leave` before inserting the captured result into the surrounding
@@ -718,18 +753,18 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
-background jobs, arrays, pathname expansion,
+background jobs, arrays, brace/tilde expansion,
 and other parameter operators such as substring and replacement. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
-claim of full Bash compatibility. Pipeline, here-document, read, pattern and arithmetic limits have default ceilings;
+claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 27. It records original and dynamic source,
+The current checkpoint format is version 28. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-partial words and pending separators, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

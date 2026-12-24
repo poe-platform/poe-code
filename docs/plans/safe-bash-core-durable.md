@@ -495,16 +495,28 @@ released. Separate checks passed partial header errors under errexit, negated lo
 unwind from a signal, and a live pause before an increment with quota tightening.
 Tarball SHA-512 matched metadata; temporary consumer, credentials and cache removed.
 
-Next priority: pathname expansion with serializable traversal frames. Current
-parse.ts rejects literal unquoted wildcards, and expand() rejects unquoted dynamic
-wildcards. Quoting information is lost in the current final field strings, so
-preserve pattern protection through word splitting before attempting filesystem
-traversal. Contracts already exports iterateFuseDirectory/readFuseDirectory and
-statFusePath; reuse those borrowed capabilities. Directory reads need bounded
-collection and a checkpoint before I/O; retain selected names/results across pause
-and namespace changes, with no live iterator in a snapshot. Reuse bounded shell
-pattern matching, while keeping slash/leading-dot pathname rules distinct from
-case and parameter removal. No pathname-expansion code/tests have been written.
+Pathname expansion now uses serializable traversal frames. Words retain quoted
+pattern protection through splitting, parameters, positional vectors and nested
+substitutions. Assignments and other scalar contexts remain literal. Contracts'
+iterateFuseDirectory and statFusePath provide borrowed filesystem operations;
+before/after boundaries surround directory reads and suffix checks. Handles close
+before pause acknowledgment. Saved names survive namespace mutation, while future
+directory reads observe the filesystem when resumed. Each traversal captures cwd.
+
+Matching respects slash boundaries, literal leading dots, symlinks, trailing
+slashes and original path spelling. Unmatched fields preserve their raw text;
+matches sort by Unicode code point. Invalid UTF-8 fails explicitly. Directory
+entries and retained names/paths have cumulative ceilings of 10,000 and 1 MiB;
+traversal, matching and sorting also charge the existing pattern budget. Format 28
+validates word/pattern ownership, traversal phases, path indices and counters.
+
+Eleven new tests cover every-boundary restoration, quote protection, namespace
+mutation, signals, redirects, live pauses during directory I/O, quota persistence,
+invalid snapshots and error cleanup. Two former unsupported-glob expectations
+now exercise supported pathname behavior and still-unsupported tilde expansion.
+All 335 package tests, lint/typechecks and build pass. Native Bash observations
+also confirm backslashes supplied by variables interact with following quoted
+pattern parts; no separate quote-rewriting rule is needed. Delivery pending.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

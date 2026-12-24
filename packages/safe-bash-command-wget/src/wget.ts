@@ -10,7 +10,7 @@ import { validateHeaderName } from "safe-bash-network-engine/platform-portable";
 import { collectNetworkBytes as collectBytes } from "safe-bash-network-engine/shared";
 import { CurlError,type NetworkCommandsOptions,type NetworkLimits } from "safe-bash-network-engine/types";
 
-async function parseWget(context: CommandContext, limits: NetworkLimits): Promise<WgetArguments> {
+async function parseWget(context: CommandContext, limits: NetworkLimits, transport: NetworkCommandsOptions["transport"]): Promise<WgetArguments> {
   const carrier = getCommandArguments(context);
   let argumentBytes = 0;
   for (const value of carrier.values) {
@@ -83,6 +83,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
   let agent: string | undefined;
   let referer: string | undefined;
   let ended = false;
+  let noProxy = false;
   let inputFile: string | undefined;
   let cookies = true;
   let user: string | undefined;
@@ -95,6 +96,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     const argument = args[index]!;
     if (ended || !argument.startsWith("-") || argument === "-") { result.urls.push(argument); continue; }
     if (argument === "--") { ended = true; continue; }
+    if (argument === "--no-proxy") { noProxy = true; continue; }
     if (argument === "--quiet") { result.silent = true; continue; }
     if (argument === "--no-quiet") { result.silent = false; continue; }
     if (argument === "--verbose" || argument === "--no-verbose") { result.download!.verbose = argument === "--verbose"; continue; }
@@ -216,6 +218,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
   // Wget reads '-' as a filename, while curl's binary data mode treats it as stdin.
   else if (file !== undefined) result.data.push({ kind: "binary", value: `@${file === "-" ? "./-" : file}` });
   if (!result.help && !result.version) {
+    if (noProxy && transport?.direct !== true) throw new CurlError(2, "Transport cannot guarantee direct routing for --no-proxy");
     if (inputFile !== undefined) {
       let bytes: Uint8Array;
       try { bytes = inputFile === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxBufferBytes }) : await readFuseFile(context.fs, pathOf(context, inputFile), { signal: context.signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {}) }); }
@@ -251,7 +254,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
 
 export function createWgetCommand(options: NetworkCommandsOptions = {}): CommandDefinition {
   return executeWget(options, {
-    name: "wget", parse: parseWget,
+    name: "wget", parse: (context, limits) => parseWget(context, limits, options.transport),
     help: [
       "Usage: wget [OPTIONS] URL ...",
       "Downloads: -O FILE|- | -P DIR | -q | --spider | -c | -nc",
@@ -260,6 +263,7 @@ export function createWgetCommand(options: NetworkCommandsOptions = {}): Command
       "Reporting: -v/--verbose | -nv/--no-verbose | -q/--quiet",
       "           -S/--server-response | -o/--output-file FILE | -a/--append-output FILE",
       "Redirects: --max-redirect COUNT (host-capped)",
+      "Routing: --no-proxy (host-guaranteed direct transport only)",
       "TLS: --no-check-certificate | --ca-certificate FILE (capable transports only)",
       "Settings: --config FILE | --no-config | -e/--execute 'NAME = VALUE'",
       "Sessions: --load-cookies FILE | --save-cookies FILE",

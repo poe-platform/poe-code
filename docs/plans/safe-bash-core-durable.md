@@ -1616,3 +1616,26 @@ quoted-empty marker to partial expansions; nounset unwind validation includes
 case operations. Remaining full-language work (including Unicode pattern classes,
 arrays and background jobs) is still open; this is an atomic feature delivery,
 not completion of the package or 96-hour goal. Delivery is pending.
+
+
+Case-conversion commit `019d27d64d2bc0e152af7c48fb0bb6dc889aa169` is verified on
+remote main. Owning CI `51623377697` succeeded. Published `0.0.69` passed its four
+installed tests and both separate-process recovery tests. Integrity:
+`sha512-b9Q5TFhxP0Ph87wkB9Wspjh1FerDNtX4IYpAKmdf4zM3f25Fo4sR6eYHmBtP589ghgLL+JLsApw+fW2NnN3msA==`.
+Verifier is stored as `verifyCaseModification`.
+
+Parameter replacement now uses the same AST parameter frame with a lexical
+operand boundary and saved search string; format 49 preserves replacement
+quoting. Seven tests cover first/global/anchored forms, Unicode literals,
+backslashes/ampersands, empty/unset values, nested effects, positional vectors,
+signals, validation and quotas. A failing ordinary-text budget test led to a
+bounded active-state search rather than repeated candidate substring scans.
+A failing nested-star-default test now covers joining with empty IFS.
+
+An ad hoc 2688-case Bash comparison produced 2682 equal results and six differences:
+all are Unicode `[:lower:]` matching under UTF-8, against the core's current ASCII
+named-class profile. The observed example is `${v//[[:lower:]]/X}` for `v=a🙂éaz`:
+Bash replaces é, the current core does not. This validates the next pattern-class
+implementation task; do not report this comparison as fully passed. All 478 package tests, lint, both typechecks, build and separate-process
+root/streaming recovery pass. Replacement delivery is pending. The 96-hour goal remains
+active through 2026-12-28 04:51:24 UTC.

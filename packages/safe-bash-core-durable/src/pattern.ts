@@ -12,6 +12,60 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
   xdigit: [[48, 57], [65, 70], [97, 102]],
 };
 
+/** Replace leftmost-longest matches; pattern work also bounds search and output allocation. */
+export function replacePattern(value: string, pattern: string, replacement: string, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void): string {
+  work(value.length);
+  if (pattern === '' && (operator === '/' || operator === '//')) return value;
+  const characters = [...value], result: string[] = [], tokens = parsePattern(pattern, work);
+  let cursor = 0;
+  while (cursor <= characters.length) {
+    work((tokens.length + 1) * 2);
+    let active: number[] = new Array(tokens.length + 1).fill(-1), next: number[] = new Array(tokens.length + 1).fill(-1);
+    let selected: { start: number; end: number } | undefined;
+    for (let position = cursor; position <= characters.length; position++) {
+      work(tokens.length * 3 + 1);
+      if ((operator !== '/#' || position === cursor) && !selected && active[0] === -1) active[0] = position;
+      for (let index = 0; index < tokens.length; index++) {
+        if (tokens[index]!.kind === 'star' && active[index]! >= 0 && (active[index + 1] === -1 || active[index]! < active[index + 1]!)) active[index + 1] = active[index]!;
+      }
+      const start = active[tokens.length]!;
+      if (start >= 0 && (operator !== '/%' || position === characters.length) && (!selected || start <= selected.start)) selected = { start, end: position };
+      // Each active state retains its earliest start: later starts in the same
+      // state cannot beat it. Finish once no earlier/equal start can extend.
+      if (position === characters.length || selected && !active.some((start, index) => index < tokens.length && start >= 0 && start <= selected!.start)) break;
+      next.fill(-1);
+      const character = characters[position]!, point = character.codePointAt(0)!;
+      for (let index = 0; index < tokens.length; index++) {
+        if (active[index] === -1) continue;
+        const token = tokens[index]!;
+        const matches = token.kind === 'star' || token.kind === 'any' || token.kind === 'literal' && token.value === character ||
+          token.kind === 'class' && token.negate !== token.ranges.some(([from, to]) => { work(1); return point >= from && point <= to; });
+        if (!matches) continue;
+        const target = token.kind === 'star' ? index : index + 1;
+        if (next[target] === -1 || active[index]! < next[target]!) next[target] = active[index]!;
+      }
+      [active, next] = [next, active];
+    }
+    if (!selected) break;
+    work(selected.end - cursor);
+    const match = characters.slice(selected.start, selected.end).join('');
+    result.push(characters.slice(cursor, selected.start).join(''));
+    work(replacement.length);
+    for (let index = 0; index < replacement.length; index++) {
+      const character = replacement[index]!;
+      if (character === '&') { work(match.length); result.push(match); }
+      else if (character === '\\' && (replacement[index + 1] === '&' || replacement[index + 1] === '\\')) result.push(replacement[++index]!);
+      else result.push(character);
+    }
+    cursor = selected.end;
+    if (operator !== '//' || cursor === characters.length) break;
+    if (selected.start === selected.end) { work(1); result.push(characters[cursor++]!); }
+  }
+  work(characters.length - cursor);
+  result.push(characters.slice(cursor).join(''));
+  return result.join('');
+}
+
 /** Shell case operators use single-character mappings and test only the first character for ^ and ,. */
 export function modifyCase(value: string, pattern: string, operator: '^' | '^^' | ',' | ',,', unicode: boolean, work: (amount: number) => void): string {
   work(value.length);

@@ -77,7 +77,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 48 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 49 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -304,10 +304,11 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           const removal = parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%" ||
             parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
           const substring = parameter.operator === ':';
+          const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
           const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
-          const mode = (removal || substring) && frame.phase !== "enter" && frame.phase !== "unbound" ? substring ? 'scalar' : "pattern"
+          const mode = (removal || substring || replacement) && frame.phase !== "enter" && frame.phase !== "unbound" ? substring ? 'scalar' : replacement && frame.search !== undefined ? 'replacement' : "pattern"
             : selected && parameter.operator === "=" ? "scalar" : selected && parameter.operator === "?" ? "message" : parent.mode;
-          if (removal || substring) {
+          if (removal || substring || replacement) {
             if (!(substring ? ['enter', 'expand', 'slice', 'error', 'removed', 'unbound'] : ["enter", "expand", "match", "removed", "unbound"]).includes(String(frame.phase))) return invalid();
             if (frame.phase === "enter" || frame.phase === "unbound") {
               if (frame.operands !== undefined || frame.part !== 0 || frame.phase === "unbound" && ["?", "#", "@", "*"].includes(parameter.name)) return invalid();
@@ -317,6 +318,10 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
               frame.phase === "match" && frame.part !== word?.parts.length ||
               !substring && frame.phase === "removed" && frame.part !== 0 && frame.part !== word?.parts.length) return invalid();
           } else if (frame.operands !== undefined || ["match", "slice", "removed", "unbound"].includes(String(frame.phase))) return invalid();
+          if (replacement) {
+            if (frame.search !== undefined ? typeof frame.search !== 'string' || frame.phase === 'enter' || frame.phase === 'unbound' || Number(frame.part) < word.replacementStart!
+              : frame.phase === 'match' || frame.phase === 'removed' && frame.part !== 0 || frame.phase === 'expand' && Number(frame.part) > word.replacementStart!) return invalid();
+          } else if (frame.search !== undefined) return invalid();
           if (substring) {
             if (frame.phase === 'expand' ? frame.part !== 0 && frame.part !== 1 || frame.value !== '' || frame.present !== false
               : frame.phase === 'slice' || frame.phase === 'error' ? frame.part !== word?.parts.length || (word.parts.length === 1 ? frame.value !== '' : !number(frame.value)) : false) return invalid();
@@ -344,7 +349,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         if (frame.quotedEmpty !== undefined && (frame.quotedEmpty !== true || frame.mode !== 'pattern')) return invalid();
         if (!integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || !strings(frame.patterns) || frame.patterns.length !== frame.fields.length || typeof frame.pattern !== 'string' || typeof frame.value !== "string" ||
           typeof frame.whitespace !== "boolean" || frame.whitespace && (frame.present !== false || frame.value !== "" || (frame.fields as string[]).length === 0) ||
-          typeof frame.present !== "boolean" || !["fields", "scalar", "pattern", "message"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
+          typeof frame.present !== "boolean" || !["fields", "scalar", "pattern", "message", "replacement"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
           frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || parent.phase !== 'assignments' || word.assignment === null || frame.mode !== "scalar")) return invalid();
         if (frame.appendUnset !== undefined && (frame.appendUnset !== true || frame.kind !== 'word' || !frame.prefix || frame.redirect ||
           !word.assignment?.endsWith('+') || parent.kind !== 'simple' || (parent.args as string[]).length === 0)) return invalid();
@@ -402,7 +407,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           if (part.kind === "parameter") {
             if (frame.interrupt === "parameter" && (part.operator === "=" || part.operator === "?" || part.operator === ':')) failure = true;
             if (frame.interrupt === "nounset" && (part.operator === ':' || part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%" ||
-              part.operator === '^' || part.operator === '^^' || part.operator === ',' || part.operator === ',,') &&
+              part.operator === '^' || part.operator === '^^' || part.operator === ',' || part.operator === ',,' ||
+              part.operator === '/' || part.operator === '//' || part.operator === '/#' || part.operator === '/%') &&
               !["?", "#", "@", "*"].includes(part.name)) failure = true;
             words.push(part.word);
           }

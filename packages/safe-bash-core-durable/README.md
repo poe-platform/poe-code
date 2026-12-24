@@ -22,6 +22,7 @@ here-document delimiter remains literal and never runs a command.
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
+| Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
@@ -550,6 +551,22 @@ including their parameter fallbacks, keep `$'…'` text literal. Here-document
 delimiters accept ANSI-C quoting and suppress body expansion like other quoted
 delimiters. Locale quoting (`$"…"`) remains unsupported.
 
+`${name/pattern/replacement}` replaces the leftmost longest match. `//` replaces
+all occurrences; `/#` and `/%` restrict matching to the beginning or end. Omitting
+the replacement deletes matches. Unquoted `&` inserts the matched text; quote or
+escape it for a literal ampersand. Quotes also protect wildcards in the pattern.
+Positional-vector forms transform each argument separately, then apply the outer
+quoting and `IFS` rules. An empty pattern does nothing except in anchored forms,
+which insert at the selected edge.
+
+The AST frame saves the original value, expanded search pattern and partial
+replacement. Nested commands run once when resuming from a checkpoint that
+records their completion. `before-parameter-match` pauses before matching and
+`parameter-leave` saves the completed result. Set empty values still expand both
+operands; unset values and empty positional vectors skip them. Search states keep
+the earliest start that can reach each pattern position, avoiding repeated
+substring scans. The cumulative pattern budget also bounds replacement output.
+
 `${name^pattern}` uppercases the first character if it matches; `^^` considers
 every character. `,` and `,,` provide the corresponding lowercase operations.
 The pattern uses the same rules and work budget as `case`. An omitted or unquoted
@@ -984,7 +1001,7 @@ operations are not repeated on restore. Failed rotations retain Bash's stack
 mutation order; a failed `popd` directory change leaves its entry in place.
 
 This experimental core rejects background jobs, arrays, brace expansion,
-and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
+and other parameter operators such as positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -996,9 +1013,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 48. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 49. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case operands, patterns and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
+directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

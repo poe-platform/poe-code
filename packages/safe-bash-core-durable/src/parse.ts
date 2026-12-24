@@ -1,13 +1,14 @@
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",,"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean; quotedEmpty?: true }
-export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
+export type ExpansionMode = "fields" | "scalar" | "pattern" | "message" | "replacement";
 export interface Word {
   parts: WordPart[];
   assignment: string | null;
   plain: string | null;
+  replacementStart?: number;
 }
 export type Redirection = { fd: number; word: Word } & (
   { operator: "<" | ">" | ">>" | "<&" | ">&" | "<<<" } |
@@ -258,7 +259,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { value, quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here', decodedContinuations = new Set<number>()): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here', decodedContinuations = new Set<number>()): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (here) context = 'here';
     const start = position;
@@ -438,6 +439,26 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
               if (quote === '"') quotedContent = true;
               continue;
             }
+            if (first === '/') {
+              position = advance(position + 1);
+              let operator: '/' | '//' | '/#' | '/%' = '/';
+              if (source[position] === '/' || source[position] === '#' || source[position] === '%') {
+                operator = source[position] === '/' ? '//' : source[position] === '#' ? '/#' : '/%';
+                position = advance(position + 1);
+              }
+              const pattern = word(depth + 1, caseWord, 'replacement-pattern', false, false, context === 'here' ? 'here' : undefined, decodedContinuations);
+              const replacementStart = pattern.parts.length;
+              if (source[position] === '/') {
+                position++;
+                pattern.parts.push(...word(depth + 1, caseWord, false, false, false, context === 'here' ? 'here' : undefined, decodedContinuations).parts);
+              }
+              if (source[position] !== '}') syntax('Unclosed parameter replacement');
+              position++;
+              parts.push({ kind: 'parameter', name, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+                word: { parts: pattern.parts, assignment: null, plain: null, replacementStart } });
+              if (quote === '"') quotedContent = true;
+              continue;
+            }
             if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" && first !== "^" && first !== "," ||
               colon && (first === "#" || first === "%" || first === "^" || first === ",")) return unsupported("parameter expansion");
             let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
@@ -467,8 +488,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         continue;
       }
       if (!here && !arithmetic && quote === undefined) {
-        if (parameterQuote !== undefined && character === "}") break;
-        if (parameterQuote === false && (token('<(') || token('>('))) unsupported("process substitution");
+        if (parameterQuote !== undefined && character === "}" || parameterQuote === 'replacement-pattern' && character === '/') break;
+        if (parameterQuote !== undefined && parameterQuote !== true && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && " \t\r\n;&|<>()".includes(character)) break;
         if (parameterQuote === undefined && !caseWord && "{}".includes(character)) unsupported("word expansion");
       }
@@ -865,7 +886,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const fields = state.fields;
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
-  const assignment = mode === "scalar" || mode === "pattern";
+  const assignment = mode === "scalar" || mode === "pattern" || mode === "replacement";
   const ifs = variables.IFS ?? " \t\n";
   const join = [...ifs][0] ?? "";
   const vector = part.kind === "vector" || part.kind === "variable" && (part.value === "@" || part.value === "*");
@@ -882,7 +903,8 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   for (let index = 0; index < values.length; index++) {
     if (index > 0 && present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = false; }
     if (mode === "pattern" && part.quoted && values[index] === "") state.quotedEmpty = true;
-    const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;
+    const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("")
+      : mode === 'replacement' && part.quoted ? [...values[index]!].map(character => character === '&' || character === '\\' ? '\\' + character : character).join('') : values[index]!;
     if (part.kind === "text" || part.quoted || assignment) {
       value += text;
       if (mode === 'fields') pattern += part.quoted ? [...text].map(character => character === '/' ? character : '\\' + character).join('') : text;

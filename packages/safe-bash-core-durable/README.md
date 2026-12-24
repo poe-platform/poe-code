@@ -837,7 +837,9 @@ array for restoration when the function returns.
 
 `${a[index]}`, `${a[@]}`, `${a[*]}`, `${!a[@]}` and `${#a[@]}` read elements,
 vectors, keys and counts. Indexed vectors use numeric index order; associative
-vectors currently use insertion order. Negative indexed subscripts count from
+vectors preserve Bash's bucket order, including collisions and table growth.
+Snapshots retain that order and capacity across replacement and function returns.
+Negative indexed subscripts count from
 the last element. Sparse array slices select by index, and parameter defaults,
 assignments and transforms retain their ordinary expansion boundaries.
 `unset 'a[index]'` checkpoints expanded subscript text and arithmetic mutations
@@ -1256,7 +1258,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 67. It includes selected array kinds, partial associative appends, entry warnings,
+The current checkpoint format is version 68. It includes associative bucket capacity and iteration order,
+selected array kinds, partial associative appends, entry warnings,
 unassigned bindings, declaration listing cursors, local declaration markers, array variables, partial
 array assignments, selected subscripts, declarations, unset continuations, and
 array-read clearing and element-write progress, arithmetic lvalue identities,

@@ -2517,3 +2517,84 @@ out/durable-associative-compound-recovery.mjs. No current increment is delivered
 Associative compound qualification is complete: ESLint, both typechecks and
 build now pass alongside 639 tests and the native/fresh-process checks above.
 Ready for isolated delivery; no Safe Bash consumer integration is being added.
+
+Associative compound increment delivered: local f1f9edf5bf was pushed as
+7b7030502ac504db457715460815aa6993ee2a35, package tree
+c421f1f4855295d2a0f2cfccf68a91db3355ca92. The delivery checkout preserved current-main
+dev dependency changes and reran all 639 tests, lint/both typechecks and build.
+A concurrent-main push required fetch/rebase/retry; the package tree remained
+identical, and remote ancestry was verified. Delivery checkout is purged.
+Publication is pending; exact archive verifier is stored as verifyAssociativeCompound.
+
+Next: associative iteration order. Read-only upstream algorithm investigation
+(gnu-mirror-unofficial/bash, hashlib.c, assoc.h, arrayfunc.c, variables.c) confirms:
+FNV-1 with offset 2166136261 and prime 16777619; raw C char bytes enter XOR (signed
+on the native x86 target); iterate buckets ascending, prepend new collisions,
+preserve positions on overwrite. Grow by four when entry count is at least twice
+bucket count before a new insertion; rehash by iterating old bucket order and
+prepending to new buckets. Removal does not shrink. New global/local associative
+arrays start at 1024 buckets; scalar-to-associative conversion uses 128. Compound
+replacement keeps the existing bucket count. These require native validation,
+including raw bytes, collisions, deletions, growth and scope restoration, before
+implementation. No iteration-order production edits yet.
+
+Associative compound owning run: 51671531702; root CI: 51671531626. Both still
+need monitoring. Next failing-first file: src/associative-order.test.ts (three
+intentional failures, outside the delivered 639-test baseline). Native fixtures
+cover ascending buckets, collision prepend/overwrite/delete/reinsert, raw-byte
+key identity, and SHA-256 of key iteration across the 2048→2049 growth boundary.
+No associative ordering production changes have been made.
+
+Native ordering probes also confirmed differing initial bucket counts: a fresh
+`declare -A a` and local arrays yield keys [0,k237,k0,key,other], whereas converting
+an existing scalar or `declare a` binding yields [key,k237,k0,0,other]. A local
+scalar subsequently declared associative uses 1024, unlike global conversion.
+Replacement preserves existing capacity; this still needs a retained-growth
+fixture before implementation. Upstream source is reference evidence only;
+implement the behavior independently and qualify against native Bash.
+
+Associative compound publication verified as 0.0.92 with gitHead
+7b7030502ac504db457715460815aa6993ee2a35. Owning run 51671531702 succeeded. The
+downloaded archive passed 35 installed implementation tests and twelve
+fresh-process recovery checks; SHA-512 matches the registry receipt:
+sha512-mPB62lzkX1Iryl/zkEEHCcGIQLfVe6DuwdGlJbmdEo3z7eljja5kKE1kXLrt3pOOCAwxhI5lQ6uPkqn6i+s1+Q==
+Consumer checkout is purged. Installed log: out/durable-associative-compound-installed.log.
+Root CI 51671531626 still needs monitoring; do not infer success from publication.
+
+A discriminating native retained-capacity probe is now confirmed: after creating
+2049 k0…k2048 entries, replacing the array with ([z0]=v [z10]=v) yields keys
+[z10,z0], whereas a fresh associative array with those two entries yields
+[z0,z10]. FNV low buckets: z0→463/1487 and z10→890/890 for 1024/4096 buckets.
+Use this to test retained capacity after replacement, not the earlier probe whose
+chosen keys had the same order at both capacities. No ordering implementation yet.
+The original 96-hour window remains active and the full package is not complete.
+
+Associative compound release root CI 51671531626 succeeded.
+
+Associative iteration implementation is now qualified locally. Elements retain
+native ascending hash-bucket order, collision prepend order, stable overwrite
+position and fourfold rehash ordering. Capacity survives deletion, replacement,
+function return and restore. Global scalar conversion uses 128 buckets; fresh
+and local arrays use 1024. Work-budget failure during rehash leaves the original
+array and saved scope intact. Format 68 validates capacity, entry count and
+bucket order, rejecting indexed capacity and earlier formats.
+
+Failing-first local conversion fixtures exposed two additional requirements:
+local scalar-to-array conversion discards scalar contents (including before +=),
+and a fresh inner local may use a different array kind from its caller. The
+compatibility check now examines the nearest local scope. Temporary assignment
+exports and assigned/unassigned distinctions survive recovery.
+
+All 646 tests, ESLint, both typechecks and build pass. Native comparisons:
+54 ordering + 102 declaration + 164 compound cases, zero mismatches. Seven
+fresh-process ordering recovery checks pass, including retained grown capacity,
+raw-byte keys, collision reinsertion, global conversion and nested local scopes.
+Audit/recovery scripts remain temporarily under out/ until archive verification.
+README reflects format 68 and bucket order. Ready for scoped delivery.
+
+Confirmed next gap, not fixed in this increment: command-prefix assignments
+before a declaration builtin prevent compound-array argument parsing, e.g.
+`a=temp local -A a=([key]=next)`. Native behavior also has nontrivial conversion
+and diagnostic ordering when an existing indexed local is present. Add focused
+failing-first tests and native probes before changing the parser/runtime.
+Full language scope remains unfinished; continue the original 96-hour window.

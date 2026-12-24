@@ -41,7 +41,7 @@ test('saved arrays reject malformed keys, duplicate byte identities and noncanon
       const state = JSON.parse(original); state.variables.a = array;
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
     }
-    const state = JSON.parse(original); state.variables.a = { kind: 'associative', elements: [[[255], [254]], ['__proto__', 'own']] };
+    const state = JSON.parse(original); state.variables.a = { kind: 'associative', elements: [['__proto__', 'own'], [[255], [254]]] };
     assert.doesNotThrow(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }));
   } finally { await fs.destroy(); }
 });

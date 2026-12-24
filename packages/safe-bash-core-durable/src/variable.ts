@@ -1,15 +1,23 @@
-import { equalValues, type Value } from './value.js';
+import { equalValues, valueBytes, type Value } from './value.js';
 
 export interface ArrayVariable {
   kind: 'indexed' | 'associative';
   elements: [Value, Value][];
   unassigned?: true;
+  buckets?: number;
 }
 export type Variable = Value | ArrayVariable | { kind: 'unset' };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
   return value !== undefined && typeof value === 'object' && !Array.isArray(value) && value.kind !== 'unset';
+}
+
+/** Bash's FNV-1 byte hash on the signed-char platforms used by the shell contract. */
+export function associativeHash(key: Value): number {
+  let hash = 2166136261;
+  for (const byte of valueBytes(key)) hash = Math.imul(hash, 16777619) ^ (byte < 128 ? byte : byte - 256);
+  return hash >>> 0;
 }
 
 export function orderedElements(value: Variable | undefined, work: (amount: number) => void): [Value, Value][] {
@@ -41,14 +49,32 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   const array = isArrayVariable(previous) ? previous : undefined;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
-  const elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : [];
+  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : [];
   let index = -1;
   for (let offset = 0; offset < elements.length; offset++) {
     const current = elements[offset]![0]; work(current.length + key.length + 1);
     if (equalValues(current, key)) { index = offset; break; }
   }
-  if (index === -1) elements.push([key, value]); else elements[index] = [key, value];
-  Object.defineProperty(variables, name, { value: { kind: array?.kind ?? kind, elements }, enumerable: true, writable: true, configurable: true });
+  kind = array?.kind ?? kind;
+  let buckets = array?.buckets ?? (array || previous === undefined ? 1024 : 128);
+  if (index === -1 && kind === 'associative') {
+    if (elements.length >= buckets * 2 && buckets <= 268435456) {
+      buckets *= 4;
+      const entries = elements.map((entry, index) => {
+        work(entry[0].length + 1); return { entry, index, bucket: associativeHash(entry[0]) & (buckets - 1) };
+      });
+      entries.sort((left, right) => { work(1); return left.bucket - right.bucket || right.index - left.index; });
+      elements = entries.map(({ entry }) => entry);
+    }
+    work(key.length + 1);
+    const bucket = associativeHash(key) & (buckets - 1);
+    const position = elements.findIndex(([current]) => {
+      work(current.length + 1); return (associativeHash(current) & (buckets - 1)) >= bucket;
+    });
+    elements.splice(position === -1 ? elements.length : position, 0, [key, value]);
+  } else if (index === -1) elements.push([key, value]);
+  else elements[index] = [key, value];
+  Object.defineProperty(variables, name, { value: { kind, elements, ...(kind === 'associative' && buckets !== 1024 ? { buckets } : {}) }, enumerable: true, writable: true, configurable: true });
 }
 
 export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {

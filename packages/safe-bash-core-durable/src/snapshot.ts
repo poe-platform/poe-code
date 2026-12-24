@@ -1,3 +1,4 @@
+import { associativeHash } from './variable.js';
 import { joinValues, valueFromBytes, valueBytes, indexValue, valueCharacters, equalValues, type Value } from './value.js';
 import { identifier, parse, wordAt, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
@@ -29,11 +30,20 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (record(value) && value.kind === 'unset') return Object.keys(value).length === 1;
     if (!record(value) || value.kind !== 'indexed' && value.kind !== 'associative' || !Array.isArray(value.elements)) return false;
     if (value.unassigned !== undefined && (value.unassigned !== true || value.elements.length !== 0)) return false;
+    const buckets = value.buckets === undefined ? 1024 : value.buckets;
+    if (value.kind === 'indexed' ? value.buckets !== undefined : !integer(buckets) || buckets < 128 || buckets > 1073741824 ||
+      !Number.isInteger(Math.log2(buckets)) || buckets === 256 || value.elements.length > buckets * 2) return false;
+    let previousBucket = -1;
     const keys = new Set<string>();
     for (const element of value.elements) {
       if (!Array.isArray(element) || element.length !== 2 || !shellValue(element[0]) || !element[0].length || !shellValue(element[1])) return false;
       const key = element[0];
       if (value.kind === 'indexed' && (typeof key !== 'string' || !number(key) || key.startsWith('-'))) return false;
+      if (value.kind === 'associative') {
+        const bucket = associativeHash(key) & (Number(buckets) - 1);
+        if (bucket < previousBucket) return false;
+        previousBucket = bucket;
+      }
       const identity = JSON.stringify(key);
       if (keys.has(identity)) return false;
       keys.add(identity);
@@ -164,7 +174,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 67 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 68 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();

@@ -522,7 +522,8 @@ export async function parseCommonMarkInlines(
           if (parsed) {attributes = parsed; target.end = end + 1;}
         }
       }
-      const value: Inline = { t: opener.image ? "Image" : "Link", c: [attributes, [], [normalizeUri(decodeSyntax(target.url, context), context), decodeSyntax(target.title, context)]] };
+      const url = decodeSyntax(target.url, context);
+      const value: Inline = { t: opener.image ? "Image" : "Link", c: [attributes, [], [extensions.pandoc_link_targets ? url : normalizeUri(url, context), decodeSyntax(target.title, context)]] };
       if (reference) context.linkReference?.(value.c[2], reference.label, reference.style);
       if (opener.image && context.resourceTarget) {
         let offset = 0;
@@ -544,7 +545,7 @@ export async function parseCommonMarkInlines(
     if (char === "<") {
       const auto = autolink(text, i, context);
       if (auto) {
-        const target: [string, string] = [normalizeUri(auto.url, context), ""];
+        const target: [string, string] = [extensions.pandoc_link_targets ? auto.url : normalizeUri(auto.url, context), ""];
         context.autolink?.(target, auto.label, "bracketed");
         append({ t: "Link", c: [["", extensions.autolinkClasses ? [auto.url === "mailto:" + auto.label ? "email" : "uri"] : [], []], [{ t: "Str", c: auto.label }], target] });
         deactivateLinks();
@@ -593,7 +594,7 @@ export async function parseCommonMarkInlines(
     if (extensions.autolink_bare_uris && !bracket) {
       const auto = bareAutolink(text, i, context);
       if (auto) {
-        const target: [string, string] = [normalizeUri(auto.url, context), ""];
+        const target: [string, string] = [extensions.pandoc_link_targets ? auto.url : normalizeUri(auto.url, context), ""];
         if (!auto.label.startsWith("www.")) context.autolink?.(target, auto.label, "bare");
         append({ t: "Link", c: [["", extensions.autolinkClasses ? [auto.url === "mailto:" + auto.label ? "email" : "uri"] : [], []], [{ t: "Str", c: auto.label }], target] });
         deactivateLinks(); i = auto.end; continue;

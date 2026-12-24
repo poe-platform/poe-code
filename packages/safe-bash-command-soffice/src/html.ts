@@ -738,6 +738,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
   let addressDepth = 0;
+  let lastAddressParagraph: DocBlock | undefined;
   let lastBareListParagraph: DocBlock | undefined;
   let numberedItem: DocBlock["list"];
   let marker = "";
@@ -843,6 +844,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
+      if (addressDepth && kind === "paragraph") lastAddressParagraph = block;
       // Bare definition entries use Standard's zero lower margin. Explicit
       // paragraphs and authored entry margins retain their own spacing.
       if (definitionDepth && block.spaceAfter === undefined) {
@@ -1304,6 +1306,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (tag === "p" && !exit && definitionDepth && lastBareListParagraph && previous === lastBareListParagraph) {
         lastBareListParagraph.spaceAfter = 283 / 20;
       }
+      // NewPara/AddParSpace restores zero Sender spacing before P. Bare text
+      // and adjacent addresses keep zero; authored positive margins survive.
+      if (tag === "p" && !exit && previous === lastAddressParagraph && previous?.spaceAfter === 0) previous.spaceAfter = 283 / 20;
       // NewHeading/AddParSpace restores a zero lower paragraph margin before
       // opening the heading, while preserving authored positive spacing.
       if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;
@@ -1311,7 +1316,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       // ADDRESS separates neighboring text without a lower gap between blocks.
-      if (tag === "address" && !exit) spacing.spaceAfter = 0;
+      if (tag === "address" && !exit) spacing.spaceAfter = paragraph.spaceAfter ?? 0;
       if (tag === "blockquote" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Inner definition, quotation and address paragraphs inherit Standard leading.
       if (tag === "p" && !exit && (definitionDepth || quotations.length || addressDepth) && !style.lineSpacing) spacing.lineSpacing = {line: 240, rule: "auto"};

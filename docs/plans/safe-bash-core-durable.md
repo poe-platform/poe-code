@@ -1903,3 +1903,37 @@ slice offset under a different character model. Delivery remains pending.
 The byte-data release's remaining raw-source and working-directory work still
 applies. Additional malformed-IFS combinations warrant isolated reproduction;
 no full Bash parity is claimed. Keep the 96-hour goal active.
+
+Malformed-byte delivery: local `4692311791fbec7e7d7bd06a6a43e38e2f0cc7a8`
+was pushed as `4b06489535326ddc826749a2913b1d418f7a3a37`. Remote ancestry
+and package tree `1c5c58ef4d61e65311a8b797b037e08c695ede0f` were verified.
+Owning workflow `51642754525` succeeded and published `0.0.79`.
+The exact downloaded archive passed eighteen installed byte tests, seven
+transform tests and four fresh-process root/streaming recovery checks at format
+57, and matched registry integrity:
+`sha512-GyjkeEd9aaibHqwGzTlXN284xTZdmjPoQ49OOOrDsFfoc5XQuzWaDxCTqzwT21nikMta2TSI5thqP3df5mfdFA==`.
+Verifier is stored as `verifyMalformed`; delivery and consumer checkouts were
+purged. A separate 25-case malformed-IFS comparison, with each native case in a
+fresh Bash process, matched completely. The earlier interactive sequence was
+not evidence for another change.
+
+Raw source work is now started with three uncommitted failing tests in
+`src/byte-source.test.ts`: eval/source/trap text, decoded raw ANSI-C syntax inside
+a double-quoted parameter default (including a command substitution), and sourced
+raw here-document delimiters/body bytes. The failures reproduce strict UTF-8
+rejection in eval/trap/source and the temporary parser rejection. Native Bash
+independently confirmed the nested-default expected bytes FF 6F 6B and FF FE.
+Keep `out/durable-byte-source-tests.log` until those failures are resolved.
+The released 537-test suite passed; the working tree now additionally contains
+these intentionally failing TDD cases. Do not describe the current whole suite
+as passing until raw-source implementation is finished.
+
+Next implementation should keep source as canonical Value data and parse real
+byte units alongside text, preserving source offsets and existing AST shapes.
+Do not encode bytes as surrogate placeholders or reconstruct them from display
+strings. Dynamic sources, trap definitions, event source fields, source lookup
+and snapshot validation all need byte identity. Here-document delimiter/body and
+ANSI-C decoded source splicing must follow the same parser path. Maintain every-
+boundary recovery and no-repeat invocation assertions. Raw working-directory
+APIs and the remaining full-shell features are still outstanding. The 96-hour
+goal remains active through 2026-12-28 04:51:24 UTC.

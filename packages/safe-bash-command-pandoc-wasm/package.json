@@ -32,7 +32,7 @@
   "devDependencies": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz",
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
     "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
   },
   "overrides": {

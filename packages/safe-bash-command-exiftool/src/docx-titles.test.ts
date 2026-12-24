@@ -63,10 +63,10 @@ for (const fixture of fixtures) {
   });
 }
 
-test("DOCX singleton titles preserve declared text typing", async () => {
-  for (const title of ["123", "true"]) {
+test("DOCX singleton titles follow JSON scalar serialization", async () => {
+  for (const [title, scalar] of [["123", 123], ["true", true]] as const) {
     const bytes = zip([{ name: "docProps/app.xml", text: `<Properties><TitlesOfParts><vector><lpstr>${title}</lpstr></vector></TitlesOfParts></Properties>` }]);
     const actual = await invoke(bytes, createCommandArguments(["-j", "-TitlesOfParts", "chart.docx"]));
-    assert.deepEqual(JSON.parse(actual.stdout), [{ SourceFile: "chart.docx", TitlesOfParts: title }]);
+    assert.deepEqual(JSON.parse(actual.stdout), [{ SourceFile: "chart.docx", TitlesOfParts: scalar }]);
   }
 });

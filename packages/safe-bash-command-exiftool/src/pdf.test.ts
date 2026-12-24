@@ -152,8 +152,8 @@ test("PDF XMP identity survives Unicode, real Info controls and unrelated edits"
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.pdf", bytes);
     const args = ["-j", "-Creator", "-CreatorTool", "-Author", "-Producer", "input.pdf"];
-    const expected: Record<string, string> = { SourceFile: "input.pdf", ...(source === "xmp"
-      ? { Creator: "QA — Šampūnas & metadata", CreatorTool: "123" }
+    const expected: Record<string, string | number> = { SourceFile: "input.pdf", ...(source === "xmp"
+      ? { Creator: "QA — Šampūnas & metadata", CreatorTool: 123 }
       : source === "info" ? { Creator: "PDF QA App", Author: "PDF QA Person", Producer: "PDF QA Writer" } : {}) };
     const result = await invoke(args, fs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -600,7 +600,7 @@ test("PDF system extension is detected independently of the operand suffix", asy
   assert.equal(result.stdout, `PDF\n${bytes.length}\n`);
 });
 
-test("PDF JSON retains text tag types", async () => {
+test("PDF JSON follows scalar serialization for text tags", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/text.pdf", createTwoPagePdfBytes());
   const values = {Title:"1984", Author:"true", Subject:"null", Creator:"123", Producer:"false"};
@@ -609,7 +609,7 @@ test("PDF JSON retains text tag types", async () => {
   const read = await invoke(["-j", "text.pdf"], fs);
   assert.equal(read.exitCode, 0, read.stderr);
   const tags = JSON.parse(read.stdout)[0];
-  for (const [name,value] of Object.entries(values)) assert.equal(tags[name], value);
+  assert.deepEqual(Object.fromEntries(Object.keys(values).map(name => [name, tags[name]])), { Title: 1984, Author: true, Subject: "null", Creator: 123, Producer: false });
   assert.equal(tags.PageCount, 2);
 });
 
@@ -718,7 +718,7 @@ for (const [raw, expected] of [
     const result = await invoke(["-j", "-n", "-CreateDate", "-ModifyDate", "dates.pdf"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), [{
-      SourceFile: "dates.pdf", CreateDate: "2024:03:15 14:30:00+02:00", ModifyDate: expected,
+      SourceFile: "dates.pdf", CreateDate: "2024:03:15 14:30:00+02:00", ModifyDate: expected === "2025" ? 2025 : expected,
     }]);
   });
 }

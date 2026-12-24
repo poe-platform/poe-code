@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createExiftoolCommand, evalSyncExiftool } from "./command.js";
 
-// ExifTool 13.59 IPTC.pm declares these IIM datasets as strings.
+// JSON uses ExifTool 13.59 lexical scalar conversion even for IPTC string datasets.
 const fields = [[5, "ObjectName"], [80, "By-line"], [105, "Headline"], [120, "Caption-Abstract"]] as const;
 
 function jpeg(value: string): Uint8Array {
@@ -19,17 +19,17 @@ function jpeg(value: string): Uint8Array {
     (payload.length + 2) >>> 8, (payload.length + 2) & 255, ...payload, 255, 217]);
 }
 
-for (const value of ["123", "true", "false", "null", "News caption"]) {
+for (const [value, scalar] of [["123", 123], ["true", true], ["false", false], ["null", "null"], ["News caption", "News caption"]] as const) {
   const input = jpeg(value);
   const args = ["-j", ...fields.map(([, name]) => "-" + name), "-ApplicationRecordVersion", "image.jpg"];
-  const expected = [{ SourceFile: "image.jpg", ...Object.fromEntries(fields.map(([, name]) => [name, value])),
+  const expected = [{ SourceFile: "image.jpg", ...Object.fromEntries(fields.map(([, name]) => [name, scalar])),
     ApplicationRecordVersion: 4 }];
 
-  test(`sync JSON retains IPTC text ${JSON.stringify(value)}`, () => {
+  test(`sync JSON serializes IPTC text ${JSON.stringify(value)}`, () => {
     assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => input)!), expected);
   });
 
-  test(`command JSON retains IPTC text ${JSON.stringify(value)}`, async () => {
+  test(`command JSON serializes IPTC text ${JSON.stringify(value)}`, async () => {
     const fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/image.jpg", input);

@@ -278,7 +278,7 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
     resources.admit("retained", extent * 32);
     resources.admit("output", extent * 6);
   }
-  const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) || stringMetadataTags.has(tag.name.split("-")[0]!) };
+  const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars };
   const value = structured ?? (tag.listValues
     ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(",") + "]"
     : encodeJsonScalar(tag.value, options));
@@ -286,7 +286,7 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
   const fields: string[] = [];
   if (invocation.tagIds !== undefined) {
     const id = tag.id === undefined ? tag.rawName : invocation.tagIds === "hex" ? "0x" + tag.id.toString(16).padStart(4, "0") : String(tag.id);
-    fields.push('"id": ' + encodeJsonScalar(id, { ...options, quoteScalars: invocation.quoteScalars }));
+    fields.push('"id": ' + encodeJsonScalar(id, options));
   }
   if (invocation.long) fields.push('"desc": ' + encodeJsonScalar(tagDescription(tag.name, resources, tag.group, invocation.language), { ...options, quoteScalars: true }));
   fields.push('"val": ' + value);

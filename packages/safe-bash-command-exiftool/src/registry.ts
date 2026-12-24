@@ -16,7 +16,7 @@ export const xmlMetadataTags: Readonly<Record<string, readonly string[]>> = Obje
   DocSecurity: ["DocSecurity"], ScaleCrop: ["ScaleCrop"], LinksUpToDate: ["LinksUpToDate"],
   SharedDoc: ["SharedDoc"], HyperlinkBase: ["HyperlinkBase"], HyperlinksChanged: ["HyperlinksChanged"],
 });
-/** Text metadata must retain its type even when its contents look like JSON scalars. */
+/** Text tags quoted by the PHP renderer; JSON uses lexical scalar serialization. */
 export const stringMetadataTags = new Set(["XMPToolkit", "ObjectName", "Headline", "By-line", "Caption-Abstract", "Artist", "Copyright", "Title", "Author", "Subject", "Description", "ImageDescription", "Comment", "UserComment", "Creator", "CreatorTool", "CreatorCity", "CreatorCountry", "Producer", "Software", "Make", "Model", "LensModel", "Keywords", "ModifyDate", "DateTimeOriginal", "CreateDate", "FileName", "ZipFileName", "Directory", "Category", "LastModifiedBy", "ContentStatus", "ContentType", "Identifier", "Language", "LastPrinted", "Application", "Company", "Manager", "Template", "TitlesOfParts", "PresentationFormat", "HyperlinkBase", "ProfileName", "ProfileDescription", "ProfileCopyright", "DeviceMfgDesc", "DeviceModelDesc"]);
 /** Independently admitted format/tag subset; this is not the full upstream catalog. */
 const textChunks = Object.freeze(["tEXt", "zTXt", "iTXt"]);

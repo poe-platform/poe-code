@@ -43,7 +43,7 @@ for (const fixture of [
       ...Object.fromEntries(dates.map(([, name]) => [name, fixture.expectedDate])),
       ...Object.fromEntries(times.map(([, name]) => [name, fixture.expectedTime])),
       ReferenceDate: [fixture.expectedDate, "2000:01:01"],
-      Headline: "Calendar", Keywords: ["20240229", "123456+0130"],
+      Headline: "Calendar", Keywords: [20240229, "123456+0130"],
     };
     const fs = createMemoryFuseFileSystem();
     try {

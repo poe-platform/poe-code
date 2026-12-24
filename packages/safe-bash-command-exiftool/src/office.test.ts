@@ -56,13 +56,13 @@ test("absent Office tags are omitted without discarding the requested title", as
   assert.deepEqual(JSON.parse(await invoke(["-j", "-Title", "-Category", "props.xlsx"], "missing")), [{ SourceFile: "props.xlsx", Title: "Q3 Budget" }]);
 });
 
-test("Office XML decodes entities and CDATA with arbitrary namespace prefixes and retains text types", async () => {
+test("Office XML decodes entities and CDATA with arbitrary namespace prefixes before JSON scalar serialization", async () => {
   const [listing] = JSON.parse(await invoke(["-j", "props.xlsx"], "escaped"));
   assert.equal(listing.Title, "Q3 <Budget>");
   assert.equal(listing.Keywords, "Q3 & <budget>");
-  assert.equal(listing.Category, "1984");
-  assert.equal(listing.LastModifiedBy, "true");
-  assert.equal(listing.Company, "false");
+  assert.equal(listing.Category, 1984);
+  assert.equal(listing.LastModifiedBy, true);
+  assert.equal(listing.Company, false);
 });
 
 for (const extension of ["odt", "epub"] as const) {

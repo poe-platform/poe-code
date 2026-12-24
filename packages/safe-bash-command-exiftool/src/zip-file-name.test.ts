@@ -38,11 +38,11 @@ test("ZipFileName matches recorded ExifTool 13.59 for stored/deflated DOCX with 
   }
 });
 
-test("SDK ZipFileName selection retains numeric-looking names as strings and the ZIP group", async () => {
+test("SDK ZipFileName selection follows scalar serialization and retains the ZIP group", async () => {
   const input = zip([{ name: "123", text: "" }, { name: "word/document.xml", text: "" }]);
   const { args } = createExiftoolArguments({ files: ["chart.docx"], tags: ["ZipFileName"], format: "json", numeric: true, groupFamily: 1 }, { signal });
   assert.deepEqual(await invoke(input, args), {
-    exitCode: 0, stderr: "", stdout: '[{\n  "SourceFile": "chart.docx",\n  "ZIP:ZipFileName": "123"\n}]\n',
+    exitCode: 0, stderr: "", stdout: '[{\n  "SourceFile": "chart.docx",\n  "ZIP:ZipFileName": 123\n}]\n',
   });
 });
 

@@ -1,0 +1,139 @@
+{
+  "reference": "ExifTool 13.59",
+  "sourceCommit": "2200871d9cef988051d2a99d67df3bda6cbb30a8",
+  "archiveSha256": "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+  "inputPngBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAC3RFWHRUaXRsZQBIZWxsb83PwM8AAAARdEVYdERlc2NyaXB0aW9uAFdvcmxkC2fZ1QAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAAABJRU5ErkJggg==",
+  "writeArgs": [
+    "-overwrite_original",
+    "-Title=<value>",
+    "input.png"
+  ],
+  "readArgs": [
+    "-j",
+    "<mode>",
+    "-Title",
+    "input.png"
+  ],
+  "modes": [
+    [],
+    [
+      "-n"
+    ],
+    [
+      "-api",
+      "StructFormat=JSON"
+    ],
+    [
+      "-api",
+      "StructFormat=JSONQ"
+    ],
+    [
+      "-api",
+      "StructFormat=JSONQ",
+      "-api",
+      "StructFormat=JSON"
+    ]
+  ],
+  "cases": [
+    {
+      "value": "123",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 123\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 123\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 123\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"123\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 123\n}]\n"
+      ]
+    },
+    {
+      "value": "1984",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1984\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1984\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1984\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"1984\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1984\n}]\n"
+      ]
+    },
+    {
+      "value": "-0",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": -0\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": -0\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": -0\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"-0\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": -0\n}]\n"
+      ]
+    },
+    {
+      "value": "1.0",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1.0\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1.0\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1.0\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"1.0\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1.0\n}]\n"
+      ]
+    },
+    {
+      "value": "1e999",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1e999\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1e999\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1e999\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"1e999\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": 1e999\n}]\n"
+      ]
+    },
+    {
+      "value": "001",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"001\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"001\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"001\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"001\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"001\"\n}]\n"
+      ]
+    },
+    {
+      "value": "true",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": true\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": true\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": true\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"true\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": true\n}]\n"
+      ]
+    },
+    {
+      "value": "FALSE",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": false\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": false\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": false\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"FALSE\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": false\n}]\n"
+      ]
+    },
+    {
+      "value": "null",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"null\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"null\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"null\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"null\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"null\"\n}]\n"
+      ]
+    },
+    {
+      "value": "ordinary text",
+      "outputs": [
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"ordinary text\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"ordinary text\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"ordinary text\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"ordinary text\"\n}]\n",
+        "[{\n  \"SourceFile\": \"input.png\",\n  \"Title\": \"ordinary text\"\n}]\n"
+      ]
+    }
+  ]
+}

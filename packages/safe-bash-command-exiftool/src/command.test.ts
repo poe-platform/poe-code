@@ -9,9 +9,34 @@ import type { ByteSink } from "safe-bash-contracts/io";
 import { shellValueFromBytes, type ShellValue } from "safe-bash-contracts/value";
 import { createExiftoolCommand, evalSyncExiftool, type ExiftoolCommandOptions } from "./command.js";
 import { fixture, adobeApp14, jpegFrameScan, jpegRemovableMetadata } from "../tests/fixtures.js";
-import { editPng, pngChunk } from "./png.js";
+import { editPng, inspectPng, pngChunk } from "./png.js";
 import { editJpeg } from "./jpeg.js";
 import { Resources } from "./resources.js";
+import pngJsonScalars from "./fixtures/png-json-scalars.json" with { type: "json" };
+import { createExiftoolArguments } from "./sdk.js";
+
+test("PNG Title JSON matches recorded ExifTool 13.59 scalar controls", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const original = Buffer.from(pngJsonScalars.inputPngBase64, "base64");
+  for (const { value, outputs } of pngJsonScalars.cases) {
+    await writeFuseFile(fs, "/input.png", original);
+    const write = await invoke(["-overwrite_original", "-Title=" + value, "input.png"], fs);
+    assert.equal(write.exitCode, 0, write.stderr);
+    for (const [index, mode] of pngJsonScalars.modes.entries()) {
+      const result = await invoke(["-j", ...mode, "-Title", "input.png"], fs);
+      assert.deepEqual(result, { exitCode: 0, stdout: outputs[index], stderr: "" }, JSON.stringify({ value, mode }));
+    }
+  }
+});
+
+test("SDK JSON scalar controls share synchronous rendering while inspection retains text", () => {
+  const input = fixture("123");
+  for (const [quoteScalars, expected] of [[false, 123], [true, "123"]] as const) {
+    const { args } = createExiftoolArguments({ files: ["input.png"], tags: ["Title"], format: "json", quoteScalars }, { signal: new AbortController().signal });
+    assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => input)!), [{ SourceFile: "input.png", Title: expected }]);
+  }
+  assert.equal(inspectPng(input, { signal: new AbortController().signal }).tags.find(tag => tag.name === "Title")!.value, "123");
+});
 
 test("short, grouped, XML, literal template and tabular extraction", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -286,7 +311,7 @@ test("command uses native duplicate winner, -a, -s3, -b, JSON and JSONQ", async 
   assert.equal((await invoke(["-s3", "-Title", "image.png"], fs)).stdout, "1e999\n");
   assert.equal((await invoke(["-a", "-s3", "-Title", "image.png"], fs)).stdout, "first\n1e999\n");
   assert.equal((await invoke(["-b", "-Title", "image.png"], fs)).stdout, "1e999");
-  assert.equal((await invoke(["-j", "-Title", "image.png"], fs)).stdout, '[{\n  "SourceFile": "image.png",\n  "Title": "1e999"\n}]\n');
+  assert.equal((await invoke(["-j", "-Title", "image.png"], fs)).stdout, '[{\n  "SourceFile": "image.png",\n  "Title": 1e999\n}]\n');
   assert.equal((await invoke(["-j", "-api", "StructFormat=JSONQ", "-Title", "image.png"], fs)).stdout, '[{\n  "SourceFile": "image.png",\n  "Title": "1e999"\n}]\n');
 });
 
@@ -639,7 +664,7 @@ test("JSON -G4 exposes duplicate instances without colliding output tokens", asy
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("first", "second", "1e999"));
   const result = await invoke(["-j", "-G4", "-Title", "-Title", "a.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, '[{\n  "SourceFile": "a.png",\n  "Copy1:Title": "first",\n  "Copy2:Title": "second",\n  ":Title": "1e999"\n}]\n');
+  assert.equal(result.stdout, '[{\n  "SourceFile": "a.png",\n  "Copy1:Title": "first",\n  "Copy2:Title": "second",\n  ":Title": 1e999\n}]\n');
   const missing = await invoke(["-j", "-G4", "-f", "-MissingTag", "a.png"], fs);
   assert.equal(missing.stdout, '[{\n  "SourceFile": "a.png",\n  ":MissingTag": "-"\n}]\n');
 });
@@ -751,7 +776,7 @@ test("stdin extraction owns reused byte fragments and never accesses the VFS", a
   })();
   const result = await invoke(["-j", "-Title", "-"], fs, new AbortController().signal, undefined, undefined, stdin);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, '[{\n  "SourceFile": "-",\n  "Title": "1e999"\n}]\n');
+  assert.equal(result.stdout, '[{\n  "SourceFile": "-",\n  "Title": 1e999\n}]\n');
   assert.equal(finalized, true);
 });
 
@@ -934,8 +959,8 @@ test("JPEG reads, EXIF writes, replacement and deletion preserve image segments"
     const write = await invoke(["-Artist=" + artist, "-Copyright=2026", "-overwrite_original", "img.jpg"], fs);
     assert.equal(write.exitCode, 0, write.stderr);
     const read = await invoke(["-j", "img.jpg"], fs);
-    assert.equal(JSON.parse(read.stdout)[0].Artist, artist);
-    assert.equal(JSON.parse(read.stdout)[0].Copyright, "2026");
+    assert.equal(JSON.parse(read.stdout)[0].Artist, artist === "true" ? true : artist);
+    assert.equal(JSON.parse(read.stdout)[0].Copyright, 2026);
   }
   const clear = await invoke(["-all=", "-overwrite_original", "img.jpg"], fs);
   assert.equal(clear.exitCode, 0, clear.stderr);
@@ -1053,18 +1078,6 @@ test("system tag XML uses System and File namespaces", async () => {
   assert.ok(result.stdout.includes("<File:FileTypeExtension>png</File:FileTypeExtension>"));
 });
 
-test("JSON keeps numeric and boolean-looking PNG text as strings", async () => {
-  const fs = createMemoryFuseFileSystem();
-  for (const value of ["1984", "true", "false", "null"]) {
-    await writeFuseFile(fs, "/text.png", fixture(value));
-    const result = await invoke(["-j", "text.png"], fs);
-    assert.equal(result.exitCode, 0, result.stderr);
-    const tags = JSON.parse(result.stdout)[0];
-    assert.equal(tags.Title, value);
-    assert.equal(typeof tags.ImageWidth, "number");
-  }
-});
-
 test("CLI writes every admitted standard JPEG tag", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/tags.jpg", new Uint8Array([255,216,255,217]));
@@ -1074,7 +1087,7 @@ test("CLI writes every admitted standard JPEG tag", async () => {
   const read = await invoke(["-j", "-n", "tags.jpg"], fs);
   assert.equal(read.exitCode, 0, read.stderr);
   const tags = JSON.parse(read.stdout)[0];
-  for (const [name,value] of Object.entries(values)) assert.equal(tags[name], name === "Orientation" ? 6 : value, name);
+  assert.deepEqual(Object.fromEntries(Object.keys(values).map(name => [name, tags[name]])), { ...values, ImageDescription: 1984, Make: true, Model: 123, Software: false, Orientation: 6 });
 });
 
 test("exiftool reads WEBP, DOCX, PPTX, XLSX, ODT, and EPUB metadata and FileType/MIMEType", async () => {

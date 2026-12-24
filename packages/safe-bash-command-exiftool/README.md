@@ -2,6 +2,8 @@
 
 Build a useful catalog from image and document metadata before deciding which files to process. `exiftool` reports supported tags as JSON or CSV and can edit selected tags, so a pipeline can inspect dimensions, organize assets, and apply supported metadata corrections in place.
 
+JSON follows ExifTool 13.59 scalar serialization: a PNG Title of `123` becomes a number, and `true` or `FALSE` becomes a boolean. Text such as `001`, `null`, and ordinary titles remains quoted. Use `-api StructFormat=JSONQ` (SDK: `quoteScalars: true`) to quote all scalars, or `-api StructFormat=JSON` to restore the default. This applies with or without `-n`; raw inspection APIs retain the stored text.
+
 The read and write capabilities depend on the file format; a tag being visible does not automatically make it editable. Office metadata decodes OOXML text escapes such as `_x0041_` to `A`, including list items; escaped underscores remain literal. Use `-scanForXMP -s3 -Subject image.jpg` (SDK: `scanForXMP: true`) to find an appended XMP packet when ordinary extraction finds no XMP. Supported inputs are scanned incrementally, with work charged for examined bytes and memory admitted before decoding a complete packet.
 
 ```mermaid

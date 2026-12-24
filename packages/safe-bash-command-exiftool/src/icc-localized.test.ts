@@ -92,10 +92,10 @@ for (const records of [[french, english], [english, french], [french, german], [
   });
 }
 
-test("qualified ICC text stays a JSON string even when it looks numeric", async () => {
+test("qualified ICC text follows JSON scalar serialization", async () => {
   const bytes = png(profile([["frFR", "123"]]));
   const args = ["-j", "-ProfileDescription-fr-FR", "image.png"];
-  const expected = [{SourceFile: "image.png", "ProfileDescription-fr-FR": "123"}];
+  const expected = [{SourceFile: "image.png", "ProfileDescription-fr-FR": 123}];
   assert.deepEqual(JSON.parse((await execute(bytes, args)).toString()), expected);
   assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), expected);
 });

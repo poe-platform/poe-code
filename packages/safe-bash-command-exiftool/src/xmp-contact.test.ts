@@ -60,7 +60,7 @@ for (const content of [
   const result = await invoke(["-j", "-CreatorCity", "-CreatorCountry", "contact.xmp"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout),
-    [{ SourceFile: "contact.xmp", CreatorCity: "00123", CreatorCountry: "456" }]);
+    [{ SourceFile: "contact.xmp", CreatorCity: "00123", CreatorCountry: 456 }]);
 });
 
 test("contact reads retain cumulative resource limits and cancellation between files", async () => {

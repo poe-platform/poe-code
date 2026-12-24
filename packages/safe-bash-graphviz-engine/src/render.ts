@@ -17,6 +17,7 @@ import { positionedGraph } from "./positioned.js";
 import { circoPositions } from "./circo.js";
 import { sfdpPositions } from "./sfdp.js";
 import { neatoPositions } from "./neato.js";
+import { fdpPositions } from "./fdp.js";
 import { osageGraph } from "./osage.js";
 import { twopiPositions } from "./twopi.js";
 import { postscript, imageMap } from "./vector-output.js";
@@ -26,7 +27,7 @@ function admit(
   graph: DotGraph,
   limits: GraphvizLimits,
   circo: boolean,
-  neatoIterations?: string,
+  iterations: { layout: string; value: string } | undefined,
   reserve?: (bytes: number) => void,
   checkBudget?: () => void,
   sfdpIterations?: string,
@@ -123,11 +124,13 @@ function admit(
     expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
   if (circo) cost += 16 * nodes.size ** 2 + 8 * edges;
   if (radial) cost += 32 * (nodes.size + edges) + 4 * nodes.size ** 2;
-  if (neatoIterations !== undefined) {
-    const iterations = Number(neatoIterations);
-    if (!Number.isSafeInteger(iterations) || iterations < 0)
-      throw new UsageError("invalid neato maxiter");
-    cost += 6 * nodes.size ** 3 + iterations * Math.max(1, nodes.size ** 2);
+  if (iterations !== undefined) {
+    const count = Number(iterations.value);
+    if (!Number.isSafeInteger(count) || count < 0)
+      throw new UsageError(`invalid ${iterations.layout} maxiter`);
+    cost += iterations.layout === "fdp"
+      ? 10 * count * Math.max(1, nodes.size ** 2 + edges)
+      : 6 * nodes.size ** 3 + count * Math.max(1, nodes.size ** 2);
   }
   if (sfdpIterations !== undefined) {
     const iterations = Number(sfdpIterations);
@@ -236,8 +239,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
-  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2", "patchwork"].includes(layout))
-    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1, nop2 or patchwork)`);
+  if (!["sfdp", "dot", "neato", "fdp", "circo", "osage", "twopi", "nop", "nop1", "nop2", "patchwork"].includes(layout))
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, fdp, circo, osage, twopi, nop, nop1, nop2 or patchwork)`);
   const ast =
     typeof source === "string"
       ? parseDot(source, options)
@@ -250,8 +253,8 @@ export async function renderGraph(
     if (statement.kind === "attributes" && statement.target === "graph")
       Object.assign(attributes, statement.attributes);
   layout = attributes.layout || layout;
-  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2", "patchwork"].includes(layout))
-    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1, nop2 or patchwork)`);
+  if (!["sfdp", "dot", "neato", "fdp", "circo", "osage", "twopi", "nop", "nop1", "nop2", "patchwork"].includes(layout))
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, fdp, circo, osage, twopi, nop, nop1, nop2 or patchwork)`);
   // Graphviz's nop engines select neato's point-input modes, never its solver.
   if (layout === "nop" || layout === "nop1" || layout === "nop2") {
     noLayout = layout === "nop2" ? 2 : 1;
@@ -261,8 +264,8 @@ export async function renderGraph(
     ast,
     limits,
     layout === "circo" && !["canon", "dot_json", "xdot_json"].includes(format),
-    layout === "neato" && !noLayout && !["canon", "dot_json", "xdot_json"].includes(format)
-      ? (attributes.maxiter ?? "200")
+    (layout === "fdp" || (layout === "neato" && !noLayout)) && !["canon", "dot_json", "xdot_json"].includes(format)
+      ? { layout, value: attributes.maxiter ?? (layout === "fdp" ? "600" : "200") }
       : undefined,
     reserve,
     checkBudget,
@@ -309,6 +312,10 @@ export async function renderGraph(
   if (layout === "circo")
     graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });
   if (layout === "osage") graph = osageGraph(ast, graph, layoutOptions, reserve);
+  if (layout === "fdp") {
+    graph = layoutGraph(ast, { ...layoutOptions, positions: fdpPositions(graph, inputScale, checkBudget) });
+    if (!graph.nodes.length) { graph.width = 54; graph.height = 36; }
+  }
   if (layout === "neato") {
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =

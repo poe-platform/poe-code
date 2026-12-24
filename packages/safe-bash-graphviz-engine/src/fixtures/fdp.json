@@ -1,0 +1,280 @@
+{
+  "reference": "@viz-js/viz 3.32.0, Graphviz 16.1.3; renderJSON(source, {engine: \"fdp\"})",
+  "cases": [
+    {
+      "name": "empty",
+      "source": "digraph G {}",
+      "bb": "0,0,54,36",
+      "nodes": [],
+      "edges": []
+    },
+    {
+      "name": "single",
+      "source": "digraph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a }",
+      "bb": "0,0,72,36",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "36,18",
+          "width": "1",
+          "height": "0.5"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "chain",
+      "source": "digraph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -> b; b -> c; }",
+      "bb": "0,0,141.55,131.23",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "36,113.23",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "b",
+          "pos": "99.898,65.92",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "c",
+          "pos": "105.55,18",
+          "width": "1",
+          "height": "0.5"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "e,74.973,84.373 60.888,94.802 62.622,93.518 64.386,92.212 66.157,90.9"
+        },
+        {
+          "tail": 1,
+          "head": 2,
+          "pos": "e,103.4,36.262 102.07,47.53 102.08,47.415 102.09,47.299 102.11,47.183"
+        }
+      ]
+    },
+    {
+      "name": "disconnected",
+      "source": "graph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b; c -- d; e }",
+      "bb": "0,0,245.4,139.03",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "36,85.034",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "b",
+          "pos": "119.4,72.574",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "c",
+          "pos": "126,121.03",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "d",
+          "pos": "209.4,108.57",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "e",
+          "pos": "116.8,18",
+          "width": "1",
+          "height": "0.5"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "72.337,79.605 75.848,79.08 79.412,78.548 82.924,78.023"
+        },
+        {
+          "tail": 2,
+          "head": 3,
+          "pos": "162.34,115.6 165.85,115.08 169.41,114.55 172.92,114.02"
+        }
+      ]
+    },
+    {
+      "name": "pair",
+      "source": "graph G { overlap=true; node [width=.1,height=.1,label=\"\",fixedsize=true]; a -- b }",
+      "bb": "0,0,60.588,15.176",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "3.6,11.576",
+          "width": "0.1",
+          "height": "0.1"
+        },
+        {
+          "name": "b",
+          "pos": "56.988,3.6",
+          "width": "0.1",
+          "height": "0.1"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "7.4395,11.003 17.29,9.531 43.371,5.6344 53.183,4.1684"
+        }
+      ]
+    },
+    {
+      "name": "triangle",
+      "source": "graph G { overlap=true; node [width=.1,height=.1,label=\"\",fixedsize=true]; a -- b -- c -- a }",
+      "bb": "0,0,60.162,53.411",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "3.6,49.811",
+          "width": "0.1",
+          "height": "0.1"
+        },
+        {
+          "name": "b",
+          "pos": "56.562,49.122",
+          "width": "0.1",
+          "height": "0.1"
+        },
+        {
+          "name": "c",
+          "pos": "29.484,3.6",
+          "width": "0.1",
+          "height": "0.1"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "7.4089,49.761 17.086,49.635 42.553,49.304 52.499,49.175"
+        },
+        {
+          "tail": 1,
+          "head": 2,
+          "pos": "54.614,45.848 49.667,37.53 36.647,15.641 31.561,7.0917"
+        },
+        {
+          "tail": 2,
+          "head": 0,
+          "pos": "27.623,6.9233 22.893,15.367 10.447,37.587 5.5854,46.266"
+        }
+      ]
+    },
+    {
+      "name": "positions",
+      "source": "graph G {maxiter=0; node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a [pos=\"1,2!\"]; b [pos=\"4,3!\"]; a -- b }",
+      "bb": "0,0,288,108",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "36,18",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "b",
+          "pos": "252,90",
+          "width": "1",
+          "height": "0.5"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "72.154,30.051 112.03,43.342 175.81,64.603 215.73,77.91"
+        }
+      ]
+    },
+    {
+      "name": "chain-overlap",
+      "source": "digraph G {overlap=true; node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -> b; b -> c; }",
+      "bb": "0,0,117.36,115.92",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "36,97.918",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "b",
+          "pos": "72.611,70.657",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "c",
+          "pos": "81.363,18",
+          "width": "1",
+          "height": "0.5"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "e,60.932,79.353 60.623,79.583 60.675,79.545 60.726,79.506 60.778,79.468"
+        },
+        {
+          "tail": 1,
+          "head": 2,
+          "pos": "e,78.288,36.495 75.672,52.24 75.91,50.805 76.154,49.336 76.401,47.852"
+        }
+      ]
+    },
+    {
+      "name": "chain-start",
+      "source": "digraph G {maxiter=0;overlap=true; node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -> b; b -> c; }",
+      "bb": "0,0,128.17,68.06",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": "36,50.06",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "b",
+          "pos": "92.169,41.668",
+          "width": "1",
+          "height": "0.5"
+        },
+        {
+          "name": "c",
+          "pos": "73.097,18",
+          "width": "1",
+          "height": "0.5"
+        }
+      ],
+      "edges": [
+        {
+          "tail": 0,
+          "head": 1,
+          "pos": "e,72.462,44.612 72.208,44.65 72.25,44.644 72.293,44.637 72.335,44.631"
+        },
+        {
+          "tail": 1,
+          "head": 2,
+          "pos": "e,77.282,23.194 77.52,23.489 77.48,23.44 77.441,23.39 77.401,23.341"
+        }
+      ]
+    }
+  ]
+}

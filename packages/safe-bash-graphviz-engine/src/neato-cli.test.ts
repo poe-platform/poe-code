@@ -246,7 +246,7 @@ test("repeated formats and explicit filenames pair in order", async () => {
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/image"))).toContain("<svg");
 });
 test("portable layout and renderer boundaries remain explicit, including quiet errors", async () => {
-  for (const flag of ["-Kfdp", "-Tsvg:cairo"]) {
+  for (const flag of ["-Kunknown", "-Tsvg:cairo"]) {
     const result = await run([flag, "-o/result"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).not.toBe("");

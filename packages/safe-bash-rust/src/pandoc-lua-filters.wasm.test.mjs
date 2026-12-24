@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {dirname} from "node:path";
 import test from "node:test";
 import {createRustWasmBash} from "./index.js";
-const {default: lua} = await import(new URL("./fengari.generated.js", import.meta.resolve("safe-bash-command-pandoc")));
+import lua from "fengari";
 
 const cases = JSON.parse(readFileSync(new URL("../tests/fixtures/pandoc-lua-filters.json", import.meta.url), "utf8"));
 // Native tests cover semantics; Wasm keeps bytecode execution against Fengari.

@@ -2725,6 +2725,7 @@ export class SqliteDatabase {
           }
           data[col.name] = val;
         }
+        yield* this.validateStrictTypes(tbl, data);
         const rowid = this.allocateRowid(tbl);
         const candidate: TableRow = { rowid, data };
         const conflict = yield* this.checkConstraintsAndConflicts(tbl, candidate);
@@ -4359,6 +4360,23 @@ export class SqliteDatabase {
     }
   }
 
+  private *validateStrictTypes(tbl: TableDef, data: Record<string, SqlValue>): SqlSteps<void> {
+    if (!tbl.strict) return;
+    for (const col of tbl.columns) {
+      yield;
+      const value = data[col.name] ?? null;
+      const type = col.type.toUpperCase();
+      if (value === null || type === "ANY") continue;
+      const storage = typeof value === "string" || value instanceof String ? "TEXT"
+        : value instanceof Uint8Array ? "BLOB"
+        : typeof value === "bigint" || typeof value === "number" && Number.isInteger(value) ? "INTEGER"
+        : "REAL";
+      if (storage !== (type === "INT" ? "INTEGER" : type) && !(type === "REAL" && storage === "INTEGER")) {
+        throw new SqliteConstraintError(`cannot store ${storage} value in ${type} column ${tbl.name}.${col.name}`);
+      }
+    }
+  }
+
   private *checkConstraintsAndConflicts(
     tbl: TableDef,
     candidate: TableRow,
@@ -4387,6 +4405,8 @@ export class SqliteDatabase {
         }
       }
     }
+
+    if (replaceNotNull) yield* this.validateStrictTypes(tbl, candidate.data);
 
     // Check PRIMARY KEY and UNIQUE constraints against existing rows
     const keySets: string[][] = [];
@@ -4863,6 +4883,7 @@ export class SqliteDatabase {
         }
       }
 
+      yield* this.validateStrictTypes(tbl, data);
       if (!(yield* this.fireTriggers(tbl, "BEFORE", "INSERT", undefined, candidate.data))) {
         continue;
       }
@@ -4904,6 +4925,7 @@ export class SqliteDatabase {
               tbl.strict
             );
           }
+          yield* this.validateStrictTypes(tbl, newData);
           if (!(yield* this.fireTriggers(tbl, "BEFORE", "UPDATE", oldData, newData))) {
             continue;
           }
@@ -5190,6 +5212,7 @@ export class SqliteDatabase {
         }
         continue;
       }
+      yield* this.validateStrictTypes(tbl, newData);
       if (!(yield* this.fireTriggers(tbl, "BEFORE", "UPDATE", oldData, newData))) {
         continue;
       }

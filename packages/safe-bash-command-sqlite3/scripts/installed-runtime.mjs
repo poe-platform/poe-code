@@ -12,6 +12,10 @@ const fs = createMountFuseFileSystem([
 ]);
 let shell = new Shell({ fs }).use(agentCommands()).use(pythonCommands()).register(createNodeCommand()).use(sqlite3Commands());
 try {
+  const strict = await shell.exec(`sqlite3 :memory: "CREATE TABLE t(n INTEGER) STRICT; INSERT INTO t VALUES('wrong'); SELECT n FROM t;"`);
+  assert.equal(strict.exitCode, 19);
+  assert.equal(strict.stdout, "");
+  assert.equal(strict.stderr, "Error: stepping, cannot store TEXT value in INTEGER column t.n (19)\n");
   for (const [script, stdout] of [
     ['sqlite3 /data.db "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO items VALUES(1,\'first\');"', ""],
     ['sqlite3 /data.db "INSERT INTO items VALUES(2,\'second\'); SELECT name FROM items ORDER BY id;"', "first\nsecond\n"],

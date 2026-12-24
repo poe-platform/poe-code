@@ -686,7 +686,10 @@ function htmlListFormats(root: Node, noteBodies?: Set<Node>) {
           const css = node.attrs.find(attribute => attribute.name === "style")?.value;
           const declarations = css ? parseCss(css, {context: "declarationList"}) : undefined;
           if (declarations?.type === "DeclarationList") declarations.children.forEach(declaration => {
-            if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "list-style-type" || declaration.value.type !== "Value") return;
+            if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
+            const property = ident.decode(declaration.property).toLowerCase();
+            if (property !== "list-style-type" && property !== "list-style") return;
+            // Writer also accepts shorthand, but only examines its leading type.
             const value = declaration.value.children.first;
             if (value?.type !== "Identifier") return;
             const name = ident.decode(value.name).toLowerCase();

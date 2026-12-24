@@ -9,6 +9,8 @@ use fd_glob::{FdGlob, GlobSyntax, IgnoreFile, RuleError};
 mod mdq_class;
 mod mdq_classes;
 mod office_regex;
+#[cfg(test)]
+mod pcre_tests;
 use super::{ChildIo, ChildRun, CommandInput, CommandWriter};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::shell::expand::glob_match;
@@ -1003,6 +1005,7 @@ impl SeparatedRuns {
 
 #[derive(Clone)]
 pub struct ZeroRegex {
+    budget: Option<ExecutionBudget>,
     separated_runs: Option<SeparatedRuns>,
     class_run: Option<AsciiRun>,
     required_literals: Vec<String>,
@@ -1376,6 +1379,7 @@ impl ZeroRegex {
             }
         }
         Self {
+            budget: None,
             separated_runs: None,
             class_run: None,
             required_literals: Vec::new(),
@@ -1452,6 +1456,23 @@ impl ZeroRegex {
         capture: bool,
         visit: impl FnMut(usize, usize, &[Option<(usize, usize)>]) -> bool,
     ) -> bool {
+        if let Some(budget) = &self.budget {
+            let memory = budget.alloc_guard.scope();
+            return self
+                .scan_bounded(
+                    text,
+                    capture,
+                    |bytes| {
+                        budget
+                            .tick_iteration()
+                            .and_then(|()| memory.reserve(bytes))
+                            .map_err(|error| budget.record_exceeded(error))
+                            .ok()
+                    },
+                    visit,
+                )
+                .unwrap_or(false);
+        }
         self.scan_bounded(text, capture, |_| Some(()), visit)
             .unwrap()
     }
@@ -2186,6 +2207,7 @@ impl ParsedRegex {
 
 #[derive(Clone, Copy, Default)]
 struct RxFlags {
+    pcre: bool,
     icase: bool,
     multiline: bool,
     dotall: bool,
@@ -2474,7 +2496,6 @@ fn parse_rx_branches(
         RxDialect::Office { vertical_space } => Some(vertical_space),
         _ => None,
     };
-    let assertions = jq || mdq;
     let unicode_rg = matches!(dialect, RxDialect::Rg { .. });
     let rg = unicode_rg || matches!(dialect, RxDialect::Grep { .. });
     let mut mode = match dialect {
@@ -2497,6 +2518,7 @@ fn parse_rx_branches(
         },
         _ => RxFlags::default(),
     };
+    let assertions = jq || mdq || mode.pcre;
     let allow_newline = !rg || mode.multiline;
     if !allow_newline && pat.contains('\n') {
         return Err(if fixed {
@@ -3296,7 +3318,7 @@ fn parse_rx_branches(
                             end: group_count,
                         }
                     }
-                    ['?', '=' | '!', ..] | ['?', '<', '=' | '!', ..] if rg => {
+                    ['?', '=' | '!', ..] | ['?', '<', '=' | '!', ..] if rg && !assertions => {
                         return Err("unsupported ERE lookaround".into());
                     }
                     ['?', c @ ('=' | '!'), ..] if assertions => {
@@ -3375,6 +3397,7 @@ fn parse_rx_branches(
                     ['?', ..] if mdq => return Err(RxParseError::at(idx, "Unknown group flag")),
                     _ => RxGroup::Capture(None),
                 };
+                parsed.requires_vm |= matches!(kind, RxGroup::Assertion { .. });
                 let slot = if (mdq || strict_ere) && matches!(kind, RxGroup::Capture(_)) {
                     group_count += 1;
                     Some(group_count - 1)
@@ -3420,6 +3443,12 @@ fn parse_rx_branches(
                 parsed.requires_vm |= out.is_empty();
                 alts.push(std::mem::replace(&mut out, outer));
                 let mut branches = std::mem::replace(&mut alts, outer_alts);
+                if mode.pcre
+                    && matches!(kind, RxGroup::Assertion { behind: true, .. })
+                    && rx_fixed_width(&branches).is_none()
+                {
+                    return Err("PCRE lookbehind requires a fixed-width pattern".into());
+                }
                 if matches!(kind, RxGroup::ConditionTest) {
                     let atom = parsed.close_group(branches, RxGroup::Plain);
                     alts.push(vec![RxToken {
@@ -5705,6 +5734,7 @@ fn cmd_grep(
             &normalized
         };
         let flags = RxFlags {
+            pcre: matcher == Some('P'),
             icase: ignore_case,
             multiline: false,
             dotall: false,
@@ -5772,6 +5802,9 @@ fn cmd_grep(
         line_regexp,
         !use_vm && word_regexp && bounded_ere,
     );
+    if matcher == Some('P') {
+        rx.budget = Some(budget.clone());
+    }
     if use_vm {
         rx.search = RxSearch::Rg {
             empty_pattern: false,
@@ -5945,6 +5978,7 @@ fn cmd_rg(
     let args = &combined_args;
     let mut ignore_case = false;
     let mut smart_case = false;
+    let mut pcre = false;
     let mut invert = false;
     let mut count_only = false;
     let mut count_matches = false;
@@ -6087,7 +6121,9 @@ fn cmd_rg(
                 "--version" => version_mode = Some("long"),
                 "--follow" => follow = true,
                 "--no-follow" => follow = false,
-                "--no-config" | "--pcre2" | "--no-pcre2" => {}
+                "--no-config" => {}
+                "--pcre2" => pcre = true,
+                "--no-pcre2" => pcre = false,
                 "--no-messages" => no_messages = true,
                 "--messages" => no_messages = false,
                 "--no-ignore-parent" => ignore_parent = false,
@@ -6361,7 +6397,7 @@ fn cmd_rg(
                 match chars[ci] {
                     'h' => help_requested = true,
                     'V' => version_mode = Some("short"),
-                    'P' => {}
+                    'P' => pcre = true,
                     'i' => {
                         ignore_case = true;
                         smart_case = false;
@@ -6742,6 +6778,7 @@ fn cmd_rg(
     }
 
     let flags = RxFlags {
+        pcre,
         icase: ignore_case,
         multiline,
         dotall: multiline_dotall,
@@ -6852,6 +6889,9 @@ fn cmd_rg(
         false,
         false,
     );
+    if pcre {
+        rx.budget = Some(budget.clone());
+    }
     rx.unicode_word_regexp = rx.word_regexp;
     rx.search = RxSearch::Rg {
         word_assertions: true,

@@ -295,6 +295,15 @@ describe("GitHub publication manifests", () => {
       .toThrow("Undeclared runtime dependency: undeclared");
   });
 
+  it("keeps installation overrides out of the published manifest", () => {
+    const pkg = { ...packages.get("safe-bash-byte-engine")! };
+    pkg.manifest = { ...pkg.manifest, overrides: {
+      "@poe-platform/safe-fs@1.0.115": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
+    } };
+    expect(publicationManifest(pkg, packages, [])).not.toHaveProperty("overrides");
+    expect(pkg.manifest).toHaveProperty("overrides");
+  });
+
   it("ignores relative, built-in, and private imports", () => {
     expect(publicationManifest(packages.get("safe-bash-byte-engine")!, packages,
       ["./local.js", "node:fs", "cloudflare:workers", "#byte-codec-wasm"]).dependencies).toEqual({});

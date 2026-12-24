@@ -128,6 +128,7 @@ export function publicationManifest(pkg, packages, imports) {
   const manifest = pinDependencies(pkg.manifest, packages);
   manifest.name = manifest.name.startsWith("@poe-platform/") ? manifest.name : "@poe-platform/" + pkg.directory;
   delete manifest.private;
+  delete manifest.overrides;
   if (pkg.directory !== "safe-bash") {
     delete manifest.bundleDependencies;
     delete manifest.bundledDependencies;

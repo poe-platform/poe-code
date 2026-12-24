@@ -1005,7 +1005,25 @@ sweep matched uninterrupted execution in 222 runs and 6,792 boundary restores.
 Verifier/audit tool-store entries are `verifyAppend`, `appendInstalledCheck`,
 `scalarAppendAudit` and `appendSignalAudit`.
 
-The 96-hour window remains active. Next investigate scalar substring expansion
-`${name:offset[:length]}` against Bash, then use existing parameter/arithmetic AST
-frames to retain index evaluation and the selected operand across pauses. Reject
-unsupported forms explicitly, and keep this package disconnected from consumers.
+Scalar substring expansion `${name:offset[:length]}` now selects the operand before
+index evaluation. The parser represents its implicit arithmetic indices beneath
+the existing parameter AST, including ternaries, nested substitutions and continued
+delimiters. Existing arithmetic frames evaluate each reachable index. The parameter
+frame retains the scalar and start position, then emits `before-parameter-slice`
+and `parameter-leave`. Unicode scanning/copying shares the arithmetic work budget.
+Negative offsets/end positions and large int64 bounds match recorded Bash behavior.
+Unset scalars skip both indices; invalid offsets skip length effects. Nounset and
+negative-length errors use existing EXIT/unwind behavior. Individual positional
+arguments work; positional-vector slices remain explicitly unsupported.
+
+Format 32 validates the new index/slice phases and bounds, and rejects format 31.
+Eight focused tests cover every-boundary recovery, live pause, selected operands
+and writes across signals, prefix/local/eval/child scopes, quoting/globbing, lazy
+effects, syntax depth, malformed snapshots, tightened budgets and error cleanup.
+All 371 tests, lint/typechecks and build pass. A separate native Bash comparison
+matched 528 cases across 10,393 fresh restores (`substringBoundsAudit` in tool
+store). The previous syntax-rejection fixtures now use still-unsupported forms;
+`${x:#word}`/`${x:%word}` are valid lazy substring expressions whose arithmetic
+errors occur only when the variable is set. Publication verification is next.
+
+The 96-hour window remains active; keep this package disconnected from consumers.

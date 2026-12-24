@@ -53,7 +53,7 @@ export type Frame =
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish'; appendUnset?: true } & WordFrame)
   | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
-  | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "removed" | "unbound"; operands?: string[] } & WordFrame)
+  | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "slice" | "removed" | "unbound"; operands?: string[]; start?: number } & WordFrame)
   | ({ kind: "arithmetic"; path: number[]; phase: "expand" | "evaluate" | "error" | "finish"; evaluation: ArithmeticState | null } & WordFrame)
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
@@ -70,7 +70,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 31;
+  version: 32;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -115,7 +115,7 @@ type FrameBoundary =
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
   | { kind: "parameter-enter" | "parameter-leave"; sequence: number; offset: number; name: string }
-  | { kind: "before-parameter-match"; sequence: number; offset: number; name: string }
+  | { kind: "before-parameter-match" | "before-parameter-slice"; sequence: number; offset: number; name: string }
   | { kind: "before-unbound-variable"; sequence: number; offset: number; name: string }
   | { kind: "arithmetic-enter" | "arithmetic-leave"; sequence: number; offset: number }
   | { kind: "before-arithmetic"; sequence: number; offset: number; expression: string }
@@ -177,7 +177,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 31, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 32, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -621,6 +621,19 @@ export class DurableExecution {
               frame.phase = "removed";
               return { kind: "parameter-leave", sequence: ++state.sequence, offset: command.offset, name: parameter.name };
             }
+            if (frame.phase === 'slice') {
+              this.#arithmeticWork(frame.operands![0]!.length + 1);
+              const characters = [...frame.operands![0]!];
+              const length = word.parts.length === 1 ? BigInt(characters.length) : BigInt(frame.value);
+              const end = length < 0n ? BigInt(characters.length) + length : BigInt(frame.start!) + length;
+              if (end < BigInt(frame.start!)) frame.phase = 'error';
+              else {
+                frame.operands = [characters.slice(frame.start!, Number(end > BigInt(characters.length) ? BigInt(characters.length) : end)).join('')];
+                delete frame.start;
+                frame.phase = 'removed';
+              }
+              return { kind: 'parameter-leave', sequence: ++state.sequence, offset: command.offset, name: parameter.name };
+            }
             if (frame.phase === "removed") {
               expand(parameter.name === "@" || parameter.name === "*"
                 ? { kind: "vector", value: parameter.name, values: frame.operands!, quoted: parameter.quoted }
@@ -631,7 +644,8 @@ export class DurableExecution {
               continue;
             }
             if (frame.phase === "error" || frame.phase === "invalid") {
-              const message = frame.phase === "invalid" ? `$${parameter.name}: cannot assign in this way`
+              const message = parameter.operator === ':' ? `${parameter.name}: substring expression < 0`
+                : frame.phase === "invalid" ? `$${parameter.name}: cannot assign in this way`
                 : `${parameter.name}: ${parameter.word.parts.length === 0 ? parameter.colon ? "parameter null or not set" : "parameter not set"
                   : [...frame.fields, ...(frame.present ? [frame.value] : [])].join(" ")}`;
               await this.#diagnostic(message + "\n");
@@ -662,7 +676,7 @@ export class DurableExecution {
               const set = name === "@" || name === "*" ? state.positional.length > 0
                 : name === "?" || name === "#" ? true
                   : identifier(name) ? Object.hasOwn(variables, name) : Number(name) <= state.positional.length;
-              if (parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
+              if (parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
                 if (!set && state.nounset && name !== "@" && name !== "*") {
                   frame.phase = "unbound";
                   state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name });
@@ -676,9 +690,9 @@ export class DurableExecution {
                   expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
                   frame.operands = [sample.value];
                 }
-                frame.mode = "pattern";
+                frame.mode = parameter.operator === ':' ? 'scalar' : "pattern";
                 frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
-                if (frame.operands.length === 0 || name !== "@" && name !== "*" && frame.operands[0] === "") {
+                if (frame.operands.length === 0 || (parameter.operator === ':' ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
                   frame.phase = "removed";
                   return { kind: "parameter-leave", sequence: ++state.sequence, offset: command.offset, name };
                 }
@@ -715,7 +729,22 @@ export class DurableExecution {
                 }
               }
             }
+            if (parameter.operator === ':' && frame.part === 1 && frame.start === undefined) {
+              this.#arithmeticWork(frame.operands![0]!.length + 1);
+              const size = BigInt([...frame.operands![0]!].length);
+              const offset = BigInt(frame.value);
+              const start = offset < 0n ? size + offset : offset;
+              if (start < 0n || start > size) {
+                frame.operands = ['']; frame.phase = 'removed';
+                return { kind: 'parameter-leave', sequence: ++state.sequence, offset: command.offset, name: parameter.name };
+              }
+              frame.start = Number(start); frame.value = ''; frame.present = false;
+            }
             if (frame.part === word.parts.length) {
+              if (parameter.operator === ':') {
+                frame.phase = 'slice';
+                return { kind: 'before-parameter-slice', sequence: ++state.sequence, offset: command.offset, name: parameter.name };
+              }
               if (frame.operands !== undefined) {
                 frame.phase = "match";
                 return { kind: "before-parameter-match", sequence: ++state.sequence, offset: command.offset, name: parameter.name };

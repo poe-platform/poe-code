@@ -1,7 +1,7 @@
 export type WordPart = { kind: "text" | "variable" | "length"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
 export interface Word {
@@ -191,7 +191,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { value, quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' = false): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     const start = position;
     const parts: WordPart[] = [];
@@ -199,6 +199,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     let quotedContent = false;
     let plain = true;
     let parentheses = 0;
+    let conditionals = 0;
     function text(value: string, quoted: boolean): void {
       if (quote === '"') quotedContent = true;
       const last = parts.at(-1);
@@ -208,10 +209,16 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     while (position < source.length) {
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
+        if ((arithmetic === 'offset' || arithmetic === 'length') && character === '}') break;
+        if (arithmetic === 'offset' && parentheses === 0) {
+          if (character === ':' && conditionals === 0) break;
+          if (character === '?') conditionals++;
+          else if (character === ':') conditionals--;
+        }
         if (arithmetic === 'clause' && character === ';' && parentheses === 0) break;
-        if (character === ')' && parentheses === 0) break;
+        if (character === ')' && parentheses === 0 && arithmetic !== 'offset' && arithmetic !== 'length') break;
         if (character === '(') parentheses++;
-        else if (character === ')') parentheses--;
+        else if (character === ')' && parentheses > 0) parentheses--;
       }
       if (quote === "'") {
         position++;
@@ -296,6 +303,21 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             const colon = source[position] === ":";
             if (colon) position = continued(position + 1);
             const first = source[position];
+            if (colon && !['-', '+', '=', '?'].includes(first ?? '')) {
+              if (name === '@' || name === '*') unsupported('positional substring expansion');
+              if (first === '}') syntax('Missing substring offset');
+              const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset') }];
+              if (source[position] === ':') {
+                position++;
+                indices.push({ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'length') });
+              }
+              if (source[position] !== '}') syntax('Unclosed substring expansion');
+              position++;
+              parts.push({ kind: 'parameter', name, operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
+                word: { parts: indices, assignment: null, plain: null } });
+              if (quote === '"') quotedContent = true;
+              continue;
+            }
             if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" ||
               colon && (first === "#" || first === "%")) return unsupported("parameter expansion");
             let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;

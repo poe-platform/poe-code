@@ -25,7 +25,7 @@ here-document delimiter remains literal and never runs a command.
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
-| Parameter expansion | Defaults, alternatives, assignments, errors, lengths and prefix/suffix removal retain nested progress |
+| Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar substrings and prefix/suffix removal retain nested progress |
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
@@ -486,6 +486,28 @@ the number of digits in `$#`, and `${#?}` does the same for the last status.
 Unquoted lengths use normal IFS splitting. Unset values have length zero unless
 nounset is enabled. Length results already expanded before a pause stay fixed.
 
+`${name:offset:length}` selects a scalar substring by Unicode code points;
+omitting `:length` selects the remainder. Offset and length are arithmetic
+expressions, including substitutions and variable writes. A negative offset
+counts from the end (write a space before it, as in `${name: -2}`); a negative
+length selects an end position relative to the end. An end before the start
+raises an expansion error. `${1:1:2}` slices an individual positional argument;
+substring forms of `$@` and `$*` remain unsupported.
+
+The parameter frame selects the text before evaluating indices. Unset variables
+skip both indices unless nounset applies; out-of-range offsets skip length
+evaluation. Index evaluation uses the existing arithmetic boundaries and budget.
+`before-parameter-slice` retains the chosen bounds before slicing, and
+`parameter-leave` retains the result. Signals cannot change selected text or
+repeat completed index effects. Scanning and copying also consume
+`maxArithmeticSteps` across restores.
+
+```text
+parameter-enter → select text → offset → length if needed
+                                             ↓
+continue word ← parameter-leave ← slice ← before-parameter-slice
+```
+
 `${name#pattern}` removes the shortest matching prefix; `##` removes the longest.
 `%` and `%%` do the same at the end of the value. For example,
 `${path##*/}` extracts the final path component and `${file%.txt}` removes a
@@ -774,7 +796,7 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
 background jobs, arrays, brace/tilde expansion,
-and other parameter operators such as substring and replacement. Syntax known to be unsupported is rejected
+and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -786,7 +808,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 31. It records original and dynamic source,
+The current checkpoint format is version 32. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

@@ -532,11 +532,24 @@ checks exposed different colon-selection behavior for unquoted versus quoted/sca
 wildcard characters consumed as IFS delimiters do not trigger pathname expansion.
 All 252 tests, lint/typechecks and build pass. Package dependencies disappeared
 externally during testing and were restored from its exact lockfile, without a
-shared node_modules symlink; temporary credentials were removed. Delivery and
-installed-publication verification are pending.
+shared node_modules symlink; temporary credentials were removed. Delivered as
+3c0a60ed00, verified on remote main. Owning CI/publication 51556266856 and root CI
+51556266976 passed. Published 0.0.28 passed a fresh installation and 78 checkpoint
+restores through seven effects, local IFS changes, interrupted word expansion,
+custom/empty positional joins, lazy defaults, for lists and retained output.
+A sourced file changed after reading without being reread; input remained exactly
+267 bytes and 20 commands preserved the original limit of 30. A separate captured
+output check exceeded its ceiling as expected. All file bindings were released.
+Tarball integrity matched metadata; temporary consumer, credentials and cache
+were removed.
 
-Next priority after splitting delivery: audit shell option/control behavior and
-choose the next independent interpreter slice. Keep the package isolated from
+Next priority: set -- positional argument replacement, plus plain set operands.
+Test zero operands after --, explicit empty arguments, leading-dash values after
+--, function argument restoration, child isolation, eval/source scope behavior,
+command boundaries, registry override prevention and quotas. Listing/option forms
+should reject explicitly until their behavior is implemented. Native reference
+checks confirmed that set -- clears positional arguments, set x y replaces them,
+and changes inside a function restore the caller's vector on return. Keep the package isolated from
 existing consumers and continue restoring fresh instances at every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

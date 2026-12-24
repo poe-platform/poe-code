@@ -244,7 +244,7 @@ test.each(["plain-ext", "xdot"])(
   }
 );
 
-test.each(["-Tunknown", "-Kcirco"])(
+test.each(["-Tunknown", "-Kunknown"])(
   "rejects selectors outside the portable profile without side effects: %s",
   async (selector) => {
     const result = await run([selector, "-o", "out"]);

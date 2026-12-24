@@ -13,13 +13,13 @@ import {
 
 const source = 'digraph { a [label="café"]; a -> b }';
 
-// The package's portable profile accepts only dot and neato, including non-layout outputs.
+// The package's portable profile accepts dot, neato and circo, including non-layout outputs.
 test.each(["svg", "canon", "dot_json"])(
   "%s rejects unknown public renderer layouts",
   async (format) => {
     for (const input of [source, parseDot(source)]) {
       await expect(renderGraph(input, format, "bogus", {}, settings({}))).rejects.toThrow(
-        new UsageError("unsupported layout: bogus (choose dot or neato)")
+        new UsageError("unsupported layout: bogus (choose dot, neato or circo)")
       );
     }
   }

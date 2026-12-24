@@ -14,12 +14,14 @@ import {
 } from "@poe-code/graphviz-ast";
 import { UsageError, type GraphvizLimits } from "./common.js";
 import { positionedGraph } from "./positioned.js";
+import { circoPositions } from "./circo.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
 function admit(
   graph: DotGraph,
   limits: GraphvizLimits,
+  circo: boolean,
   neatoIterations?: string,
   reserve?: (bytes: number) => void,
   checkBudget?: () => void
@@ -113,6 +115,7 @@ function admit(
   // Each external label tries four positions against nodes and existing labels.
   let cost =
     expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
+  if (circo) cost += 16 * nodes.size ** 2 + 8 * edges;
   if (neatoIterations !== undefined) {
     const iterations = Number(neatoIterations);
     if (!Number.isSafeInteger(iterations) || iterations < 0)
@@ -217,8 +220,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
-  if (layout !== "dot" && layout !== "neato")
-    throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
+  if (layout !== "dot" && layout !== "neato" && layout !== "circo")
+    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato or circo)`);
   const ast =
     typeof source === "string"
       ? parseDot(source, options)
@@ -231,11 +234,12 @@ export async function renderGraph(
     if (statement.kind === "attributes" && statement.target === "graph")
       Object.assign(attributes, statement.attributes);
   layout = attributes.layout || layout;
-  if (layout !== "dot" && layout !== "neato")
-    throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
+  if (layout !== "dot" && layout !== "neato" && layout !== "circo")
+    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato or circo)`);
   const layoutCost = admit(
     ast,
     limits,
+    layout === "circo" && !["canon", "dot_json", "xdot_json"].includes(format),
     layout === "neato" && !noLayout && !["canon", "dot_json", "xdot_json"].includes(format)
       ? (attributes.maxiter ?? "200")
       : undefined,
@@ -265,6 +269,8 @@ export async function renderGraph(
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
   const origin = { x: 0, y: 0 };
+  if (layout === "circo")
+    graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });
   if (layout === "neato") {
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =

@@ -16,18 +16,8 @@ depend on runtime availability and are not evidence of uninterrupted work.
 
 ## Design investigation
 
-Requested independent read-only brainstorms have been started:
-
-- Gemini Neon: task suffix `6a7603ab-003f-408e-935e-de768934bd6c`, provider `pi`,
-  model `hey-proxy/poe/Gemini-4-Neon`.
-- Fable 5.2: task suffix `2e09799f-103c-48c8-80bf-ac5d7ad216c3`, provider
-  `claudeAgent`, model `claude-fable-5-2`.
-- Astra 6.3: task suffix `310151e0-f75b-48b5-b289-bd86b98daa92`, provider `codex`,
-  model `gpt-6.3-astra`.
-
-All task IDs begin
-`node:delegated-task:command%3Amcp%3A3b348d02-c7aa-46aa-9795-6e1c99cfc609%3Adelegate-task%3A`.
-Completion wakes the parent thread. Collect findings before implementing.
+Independent read-only brainstorms with Gemini Neon, Fable 5.2, and Astra 6.3
+completed before implementation. Their conclusions are summarized below.
 
 Current source observations:
 
@@ -86,8 +76,8 @@ cases, and sticky output-budget failure even when a command catches the error.
 Contracts 0.0.32 pins SafeFS 1.0.148; the package test dependency matches it exactly.
 Build, package lint/typechecks and repository workflow lint pass. A real packed
 tarball was installed into an empty consumer and exercised for public imports,
-fresh-instance restore, exact effect counts and binary output. Generated evidence
-is under `out/durable-package` and must be removed after use.
+fresh-instance restore, exact effect counts and binary output. That temporary
+consumer and tarball have been removed.
 
 The package owns a GitHub Packages CI workflow and is absent from root workspaces
 and all existing consumers. No CLI visual behavior changes. Runtime is portable
@@ -95,7 +85,7 @@ TypeScript using the existing published Contracts registry and filesystem types.
 
 Initial delivery: `44fc2e392e0f36a9ba81745a1e790e4e941ff229` was verified as remote
 main. Owning CI and GitHub Packages publication succeeded in run `51514995749`.
-Root Package CI run `51514995662` was still building at the last check.
+Root Package CI run `51514995662` also completed successfully.
 
 Nested brace groups were delivered as `734c549683f6c0351bd3e6db5c1a21703aa60c23`,
 verified on remote main. Owning CI/publication succeeded in run `51515721598`.
@@ -115,11 +105,22 @@ verified on remote main. Owning CI/publication passed in run `51516890793`.
 The conditional slice also accepts self-delimiting compound commands before
 their enclosing terminator and validates parent kinds before child references.
 
-The fifth slice adds while/until condition and body frames, dedicated events,
-last-body status preservation and shared cumulative iteration limits. The suite
-has 42 cases. Finish its validation/delivery and verify its published artifact.
-The initial root Package CI has passed all checks and was saving caches at the
-last observation; confirm its final conclusion.
+While/until loops were delivered as `16f346f4b4439e396db0c928dfde8e5d6a7efdca`,
+verified on remote main. Owning CI/publication run `51517392003` and root Package
+CI run `51517392076` both succeeded. GitHub Packages version `0.0.5` was installed
+into an empty consumer and passed public-import, nested loop/branch restoration,
+filesystem side-effect, and binary output checks. This version is published and
+verified, but the overall 96-hour task is not complete.
+
+A further filesystem qualification test brings the suite to 43 cases. It uses
+the memory SafeFS backend and confirms that destroying/restoring at every nested
+event neither loses nor repeats file appends. Deliver this test and monitor its
+owning workflow. Remove the published consumer and temporary test logs after use.
+
+For this checkout, Node 26.15.0 is available under
+`out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
+running the package's maintained test/lint/build scripts. The package has its own
+installed dependencies; do not install through a shared node_modules symlink.
 
 Next priorities: core shell control flow
 (break/continue/return/exit), functions, command substitutions, filesystem

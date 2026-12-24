@@ -1855,3 +1855,26 @@ delimiters remain explicit follow-up work. Arithmetic raw invalid operands still
 need shell-style error/unwind handling. Arrays, jobs, brace expansion, conditional
 commands and remaining builtins/options/transforms also remain. Continue the
 96-hour goal through 2026-12-28 04:51:24 UTC. Consumers remain untouched.
+
+Byte-data delivery: local commit `4d39380499c199700bfaf4d0b2dd630a1915dcb2`
+was pushed as `d4f95623b577e7467ad8446474a89b3e432f3578`. Remote ancestry
+and package tree `fd457982895ede4917828493fff159a51a52f372` were verified.
+Owning workflow `51640777690` succeeded and published `0.0.78`.
+The exact downloaded archive matched SHA-512 and passed fourteen installed byte
+tests, seven transform tests, and four fresh-process root/streaming recovery
+checks (ordinary and raw args/env). Integrity:
+`sha512-pkVbms6SfASNejBCgE/phBfuTWGlgsWqJaYNsaSvb/ikOxFscFUoHGgKebHe1L4cqLa9QjVIrinTx0Syh7VROg==`.
+Delivery and consumer checkouts were purged. Verifier is stored as `verifyBytes`.
+
+A broader 1280-case raw-parameter audit found 60 remaining differences (1220
+match), recorded in `out/durable-byte-parameter-audit.mjs` and its log. It does
+not invalidate the distinct passing 5160-case transform audit, but does rule out
+claiming full arbitrary-byte Bash parity. Native Bash 5.2.21 falls back to byte
+matching for an entire malformed pattern operand, accepts glibc's extended
+4/5/6-byte UTF-8 characters above U+10FFFF for lengths/slices/matching, and doubles
+bytes during case conversion of a trailing incomplete character. Examples:
+`v=$'\xc3\xa9\xff'; "${v#?}"` returns A9 FF;
+`v=$'\xf4\x90\x80\x80'; "${#v}"` returns 1;
+`v=$'\xe1\x80'; "${v@U}"` returns E1 E1 80 80.
+These are the next validated fixes. One earlier byte test assumed per-character
+pattern decoding and needs its recorded expectation corrected to the native result.

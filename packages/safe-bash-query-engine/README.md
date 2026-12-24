@@ -16,7 +16,7 @@ flowchart LR
 | --------------------- | --------------------------------------------------- |
 | Select values         | Paths, membership, `INDEX`, `JOIN`, `normals`, `finites`             |
 | Transform collections | `map`, `reduce`, `foreach`, recursive `def`         |
-| Work with text        | Regex matching, substitutions, Unicode code points, `toboolean` |
+| Work with text        | `trimstr`, regex matching, substitutions, Unicode code points, `toboolean` |
 | Process streams       | `add(filter)`, `skip`, `limit`, `tostream`, `fromstream`, `truncate_stream`         |
 | Handle dates          | UTC conversions and timezone-aware local formatting |
 

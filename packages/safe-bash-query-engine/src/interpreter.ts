@@ -1490,13 +1490,19 @@ export class Interpreter {
       yield input.slice(start, end);
       return;
     }
-    if (["startswith", "endswith", "ltrimstr", "rtrimstr"].includes(name)) {
+    if (["startswith", "endswith", "ltrimstr", "rtrimstr", "trimstr"].includes(name)) {
       for await (const value of this.run(args[0]!, input)) {
         if (typeof input !== "string" || typeof value !== "string") {
           if (name === "ltrimstr" || name === "rtrimstr") { yield input; continue; }
-          throw new JqError(`${name}() requires string inputs`);
+          throw new JqError(`${name === "trimstr" ? "startswith" : name}() requires string inputs`);
         }
         { const _p = budget.tickSync(input.length + value.length); if (_p) await _p; }
+        if (name === "trimstr") {
+          const left = input.startsWith(value) ? input.slice(value.length) : input;
+          { const pending = budget.tickSync(left.length + value.length); if (pending) await pending; }
+          yield value.length && left.endsWith(value) ? left.slice(0, -value.length) : left;
+          continue;
+        }
         const matches = name === "startswith" || name === "ltrimstr" ? input.startsWith(value) : input.endsWith(value);
         yield name === "startswith" || name === "endswith" ? matches : !matches || !value.length ? input : name === "ltrimstr" ? input.slice(value.length) : input.slice(0, -value.length);
       }

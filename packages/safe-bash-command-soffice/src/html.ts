@@ -318,7 +318,7 @@ function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []
   // declaration supplies one. Only the full shorthand defaults to medium.
   const borders = new Map(["top", "right", "bottom", "left"].map(side => [side, {width: 0, color: "000000", style: "none"}]));
   const changedSides = new Set<string>();
-  const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
+  const result: ReturnType<typeof paragraphStyle> = { ...(["ol", "ul", "li"].includes(tag) ? {} : {spaceBefore: heading?.before ?? 0}), ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = typeof style === "string" ? parseCss(style, { context: "declarationList" }) : style;
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList" && declarations.type !== "Block") return result;
@@ -651,7 +651,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
-  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean }[] = [];
+  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; spaceBefore: number | undefined }[] = [];
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
   let lastBareListParagraph: DocBlock | undefined;
@@ -1123,6 +1123,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      // Writer applies the list container's upper margin to each item. An
+      // authored item value, including zero, overrides only that item.
+      if (tag === "li" && !exit) spacing.spaceBefore = paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore ?? 0;
       // An authored item margin suppresses the terminal-break default gap.
       if (tag === "li" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Writer captions use Text Body leading without the nested paragraph's lower margin.
@@ -1154,6 +1157,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const format = tag === "ul" ? "bullet" : type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
           const bulletType = type?.toLowerCase();
           lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
+            spaceBefore: paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore,
             bullet: bulletType === "disc" ? "\ue008" : bulletType === "circle" ? "\ue009" : bulletType === "square" ? "\ue00b" : "•",
             start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
         }

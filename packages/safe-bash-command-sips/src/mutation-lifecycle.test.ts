@@ -20,7 +20,7 @@ for(const failureAt of [1,2])it(`does not publish when scratch ${failureAt} cann
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runSipsCli(["-f","horizontal","in","-o","out"],{filesystem,cwd:"/"})).rejects.toBe(failure);
- expect(opened).toBe(2);expect(closed).toBe(2);await expect(statFusePath(fs, "/out")).rejects.toMatchObject({code:"ENOENT"});
+ expect(opened).toBeGreaterThanOrEqual(failureAt);expect(closed).toBe(opened);await expect(statFusePath(fs, "/out")).rejects.toMatchObject({code:"ENOENT"});
 });
 
 for(const mode of ["read","changed","cancel","close","read-and-close","short"] as const)

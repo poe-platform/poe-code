@@ -405,7 +405,8 @@ export async function parseCommonMarkBlocks(
         for (const container of stack) container.node.source.end = endPoint(line);
         continue;
       }
-      finish();
+      // Ending a quote also terminates its open code fence for Pandoc.
+      finish(failed?.kind === "quote");
       stack.length = matched;
     }
     for (const container of stack) {

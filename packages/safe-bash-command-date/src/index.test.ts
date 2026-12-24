@@ -33,6 +33,17 @@ async function run(args: string[], fs: FuseFileSystem = createMemoryFuseFileSyst
 import { FsError } from "safe-bash-contracts";
 import { evalSyncDate } from "./date.js";
 
+test("GNU military timezone letters work in both date execution paths", async () => {
+  for (const [suffix, stdout] of [
+    ["B", "07:00:00\n"], ["L", "22:00:00\n"], ["N", "10:00:00\n"],
+    ["T", "16:00:00\n"], ["X", "20:00:00\n"], ["Z", "09:00:00\n"],
+  ]) {
+    const args = ["-u", "-d", `09:00${suffix}`, "+%T"];
+    assert.deepEqual(await run(args), { exitCode: 0, stdout, stderr: "" });
+    assert.equal(evalSyncDate(args, undefined, undefined, undefined, () => undefined), stdout);
+  }
+});
+
 test("date parses its own default output", async () => {
   const original = await run(["-u", "-d", "@1704450030"]);
   assert.equal(original.exitCode, 0);

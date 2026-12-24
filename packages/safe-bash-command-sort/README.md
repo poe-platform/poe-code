@@ -36,6 +36,8 @@ console.log(result.stdout);
 
 Sorting supports `C`, `POSIX`, and `C.UTF-8` (also `C.utf8`, `C.UTF8`, and `C.utf-8`). Each of `LC_COLLATE`, `LC_CTYPE`, `LC_NUMERIC`, and `LC_TIME` resolves from `LC_ALL`, then its category setting, then `LANG`, defaulting to `C`; empty settings are ignored. Other locales fail with status 2 before input is read or output files are changed. Use `LC_ALL=C sort …` for deterministic byte ordering. Case folding, dictionary/printing filters, blanks, and key positions operate on bytes; numbers use a dot decimal point without grouping, and months use English abbreviations.
 
+With `_POSIX2_VERSION=199209`, legacy `+FIELD[.CHAR][OPTIONS] [-FIELD[.CHAR][OPTIONS]]` keys use zero-based positions and an exclusive end. For example, `sort +1 -3` selects the same fields as `sort -k2,3`. Modern `-k` keys remain available. Use `--` before a filename such as `+1` to keep it literal in this compatibility mode.
+
 `-g` / `--general-numeric-sort` uses deterministic extended precision matching GNU's x86 long double: 64 significant binary bits with round-to-nearest, ties-to-even, and exponents from −16382 to 16383, including subnormal values. Decimal and hexadecimal inputs share this precision; infinities, NaNs, and nonnumeric keys retain their special ordering. Parsing uses bounded storage even for very long keys. Use `-n` when decimal values must be compared exactly without floating-point rounding.
 
 `-c` / `--check[=diagnose-first]` reports the source name, record number, and first out-of-order record on stderr and exits with status 1. `-C` / `--check=quiet` (also `silent`) checks without the disorder message; input errors still report status 2. Records retain their original bytes and use a NUL terminator with `-z`.

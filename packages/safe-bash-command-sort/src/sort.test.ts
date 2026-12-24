@@ -47,6 +47,39 @@ for (const [check, flag] of [["-c", "c"], ["-C", "C"], ["--check", "c"], ["--che
   }
 }
 
+for (const [args, stdin, stdout] of [
+  [["+1", "-3"], "y k b\nz k a\n", "z k a\ny k b\n"],
+  [["+1", "-2"], "y k b\nz k a\n", "y k b\nz k a\n"],
+  [["+0.1", "-0.2"], "za\nyb\n", "za\nyb\n"],
+  [["+1bn", "-2"], "y 10\nz 2\n", "z 2\ny 10\n"],
+  [["+1"], "y k b\nz k a\n", "z k a\ny k b\n"],
+  [["-k2,3"], "y k b\nz k a\n", "z k a\ny k b\n"],
+] as const) test(`legacy POSIX keys: ${args.join(" ")}`, async () => {
+  const ctx = await context(args);
+  ctx.env._POSIX2_VERSION = "199209";
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(stdin) });
+  assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+  assert.equal(Buffer.concat(ctx.output).toString(), stdout);
+  assert.equal(Buffer.concat(ctx.errors).toString(), "");
+});
+
+for (const [version, args, filename] of [
+  ["200112", ["+1"], "+1"],
+  ["199209", ["+"], "+"],
+  ["199209", ["+1x"], "+1x"],
+  ["199209", ["--", "+1"], "+1"],
+  ["199209", ["-o", "+1"], undefined],
+] as const) test(`preserves plus filenames: ${version} ${args.join(" ")}`, async () => {
+  const ctx = await context(args);
+  ctx.env._POSIX2_VERSION = version;
+  if (filename) await writeFuseFile(ctx.fs, `/work/${filename}`, new TextEncoder().encode("b\na\n"));
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("b\na\n") });
+  assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+  assert.equal(Buffer.concat(ctx.errors).toString(), "");
+  assert.equal(Buffer.concat(ctx.output).toString(), filename ? "a\nb\n" : "");
+  if (!filename) assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/work/+1")), "a\nb\n");
+});
+
 for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.name}`, async () => {
   for (const width of [1, 1024]) {
     const ctx = await context(row.args);

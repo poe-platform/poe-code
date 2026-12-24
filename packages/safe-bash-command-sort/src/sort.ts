@@ -347,6 +347,68 @@ const SORT_MODE_FLAGS: Readonly<Record<string, string>> = Object.freeze({
   random: "R",
 });
 
+function legacyPosition(argument: string): { field: number; character: number; flags: string } | undefined {
+  let offset = 1;
+  while (argument[offset] !== undefined && "0123456789".includes(argument[offset]!)) offset++;
+  if (offset === 1) return;
+  const field = argument.slice(1, offset);
+  let character = "0";
+  if (argument[offset] === ".") {
+    const begin = ++offset;
+    while (argument[offset] !== undefined && "0123456789".includes(argument[offset]!)) offset++;
+    if (offset === begin) return;
+    character = argument.slice(begin, offset);
+  }
+  const flags = argument.slice(offset);
+  if ([...flags].some(flag => !"bdfghiMnrRV".includes(flag))) return;
+  return { field: integer(field), character: integer(character), flags };
+}
+
+function legacySortArguments(args: readonly string[]): string[] {
+  const translated: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const argument = args[index]!;
+    if (argument === "--") {
+      translated.push(...args.slice(index));
+      break;
+    }
+    const start = argument.startsWith("+") ? legacyPosition(argument) : undefined;
+    if (start) {
+      const next = args[index + 1];
+      const end = next?.startsWith("-") ? legacyPosition(next) : undefined;
+      let key = `${start.field + 1}.${start.character + 1}${start.flags}`;
+      if (end) {
+        index++;
+        // Old end positions exclude the character; -k end positions include it.
+        if (end.character > 0) key += `,${end.field + 1}.${end.character}${end.flags}`;
+        else if (end.field > 0) key += `,${end.field}${end.flags}`;
+        else key = `1.2${start.flags},1.1${end.flags}`; // Empty span ending before field zero.
+      }
+      translated.push(`-k${key}`);
+      continue;
+    }
+    translated.push(argument);
+    // Preserve option values, including +POS filenames and -- used as a value.
+    let takesValue = false;
+    if (argument.startsWith("--") && !argument.includes("=")) {
+      const names = Object.keys(SORT_LONG_OPTIONS) as (keyof typeof SORT_LONG_OPTIONS)[];
+      const name = names.find(name => name === argument.slice(2))
+        ?? names.find(name => name.startsWith(argument.slice(2)));
+      const alias = name === undefined ? undefined : SORT_LONG_OPTIONS[name];
+      takesValue = typeof alias === "string" && !alias.endsWith("::") && (alias.endsWith(":") || "tkoST".includes(alias));
+    } else if (argument.startsWith("-") && !argument.startsWith("--")) {
+      for (let offset = 1; offset < argument.length; offset++) {
+        if ("tkoST".includes(argument[offset]!)) {
+          takesValue = offset === argument.length - 1;
+          break;
+        }
+      }
+    }
+    if (takesValue && index + 1 < args.length) translated.push(args[++index]!);
+  }
+  return translated;
+}
+
 async function keyBytes(line: Uint8Array, key: SortKey, separator: number | undefined, blanks: boolean, work: SortWork): Promise<Uint8Array> {
   const fields: { start: number; end: number }[] = [];
   if (separator !== undefined) {
@@ -443,7 +505,8 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
 
 async function executeSort(context: CommandContext, settings: SortCommandsOptions): Promise<{ exitCode: number }> {
   const checks = new Set<string>();
-  const parsed = options(context.args, "hngMRVdimrfbuszt:k:o:cCS:T:", SORT_LONG_OPTIONS,
+  const args = context.env._POSIX2_VERSION === "199209" ? legacySortArguments(context.args) : context.args;
+  const parsed = options(args, "hngMRVdimrfbuszt:k:o:cCS:T:", SORT_LONG_OPTIONS,
     false, undefined, undefined, (key, mode) => {
       if (key !== "check") return;
       const matches = mode === undefined ? ["diagnose-first"]

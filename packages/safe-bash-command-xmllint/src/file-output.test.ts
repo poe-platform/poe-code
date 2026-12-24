@@ -26,7 +26,7 @@ test("XML file output inherits the shared cache byte budget and spills only beyo
   } finally { await output.close(); }
   const backing = await opened.mock.calls[0]!.result;
   assert.ok(backing);
-  assert.equal(released.mock.calls.filter(call => call.arguments[0] === backing.ino).length, 1);
+  assert.equal(released.mock.calls.filter(call => call.arguments[0] === backing.ino && call.arguments[1] === backing.fh).length, 1);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
 

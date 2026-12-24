@@ -396,7 +396,18 @@ fn parse_inner(
         }
     }
     let mut leaf = None;
-    for raw in all {
+    let mut eof_blank = mode.native && !input.ends_with("\n\n");
+    loop {
+        let raw = match all.next() {
+            Some(raw) => raw,
+            // Pandoc's final blank belongs to open HTML only. Let the normal
+            // container rules close quotes before that blank reaches the leaf.
+            None if eof_blank && matches!(leaf, Some(Leaf::Html { .. })) => {
+                eof_blank = false;
+                ""
+            }
+            None => break,
+        };
         let line = Line::new(raw);
         let mut pieces = if sources.is_some() {
             vec![(0, 0, line.text.len())]

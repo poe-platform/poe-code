@@ -11,6 +11,50 @@ fn text(value: &Value) -> String {
 }
 
 #[test]
+fn commonmark_html_eof_matches_pandoc_3_15() {
+    // Recorded Pandoc 3.15 RawBlock for CommonMark 0.31.2 example 173.
+    let source = "<style\n  type=\"text/css\">\n\nfoo\n";
+    let literal = "<style\n  type=\"text/css\">\n\nfoo\n\n";
+    let closed = format!("{source}</style>\n");
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (source, expected) in [
+        (source, literal),
+        (source.trim_end(), literal),
+        (literal, literal),
+        (closed.as_str(), closed.as_str()),
+        (
+            "<style>  a &amp; b  </STYLE>\n",
+            "<style>  a &amp; b  </STYLE>\n",
+        ),
+    ] {
+        let result = shell
+            .exec_with_options(
+                "pandoc -f commonmark -t json",
+                ExecOptions {
+                    stdin: Some(source.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let actual = json::parse(result.stdout.as_bytes(), Default::default()).unwrap();
+        let expected = format!(
+            r#"{{"meta":{{}},"blocks":[{{"t":"RawBlock","c":["html",{}]}}]}}"#,
+            serde_json::to_string(expected).unwrap()
+        );
+        let expected = json::parse(expected.as_bytes(), Default::default()).unwrap();
+        assert_eq!(actual.get("meta"), expected.get("meta"));
+        assert_eq!(actual.get("blocks"), expected.get("blocks"), "{source:?}");
+    }
+}
+
+#[test]
 fn markdown_line_endings_nul_and_bom_match_javascript() {
     let Value::Array(cases) = json::parse(
         include_bytes!("../fixtures/pandoc-input-normalization.json"),

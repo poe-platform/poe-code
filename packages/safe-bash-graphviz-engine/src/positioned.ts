@@ -1,4 +1,4 @@
-import { labelSize, layoutGraph, type DotGraph, type GraphLayout, type Point } from "@poe-code/graphviz-ast";
+import { labelSize, layoutGraph, type DotGraph, type GraphLayout, type LayoutOptions, type Point } from "@poe-code/graphviz-ast";
 import { UsageError } from "./common.js";
 
 /** -n2 keeps supplied cubic splines; missing splines use the normal router. */
@@ -6,9 +6,11 @@ export function positionedGraph(
   ast: DotGraph,
   graph: GraphLayout,
   positions: Point[],
-  invertY: boolean
+  invertY: boolean,
+  options: LayoutOptions
 ): GraphLayout {
   const point = (text: string) => {
+    options.checkBudget?.();
     const parts = text.split(",");
     const x = Number(parts[0]),
       y = -Number(parts[1]);
@@ -22,6 +24,7 @@ export function positionedGraph(
     return { x, y };
   };
   const retained = graph.edges.map((edge) => {
+    options.checkBudget?.();
     if (edge.attributes.pos === undefined) return undefined;
     const splines = edge.attributes.pos.split(";").map((text) => {
       const tokens = text.split("\n").join(" ").split("\t").join(" ").split(" ").filter(Boolean);
@@ -66,6 +69,7 @@ export function positionedGraph(
     top = Math.min(top, p.y);
   }
   const placed = layoutGraph(ast, {
+    ...options,
     positions: positions.map((p) => ({ x: p.x - left, y: p.y - top }))
   });
   if (!positions.length) return placed;
@@ -80,6 +84,7 @@ export function positionedGraph(
   const coordinate = (p: Point) =>
     `${rounded(p.x + dx)},${rounded(invertY ? p.y + dy : placed.height - p.y - dy)}`;
   for (const [index, retainedEdge] of retained.entries()) {
+    options.checkBudget?.();
     if (!retainedEdge) continue;
     const edge = placed.edges[index]!;
     edge.splines = retainedEdge.splines.map((spline) => ({

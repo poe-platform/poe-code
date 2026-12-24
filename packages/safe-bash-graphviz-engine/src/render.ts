@@ -235,8 +235,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
-  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi"].includes(layout))
-    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage or twopi)`);
+  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2"].includes(layout))
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1 or nop2)`);
   const ast =
     typeof source === "string"
       ? parseDot(source, options)
@@ -249,8 +249,13 @@ export async function renderGraph(
     if (statement.kind === "attributes" && statement.target === "graph")
       Object.assign(attributes, statement.attributes);
   layout = attributes.layout || layout;
-  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi"].includes(layout))
-    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage or twopi)`);
+  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2"].includes(layout))
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1 or nop2)`);
+  // Graphviz's nop engines select neato's point-input modes, never its solver.
+  if (layout === "nop" || layout === "nop1" || layout === "nop2") {
+    noLayout = layout === "nop2" ? 2 : 1;
+    layout = "neato";
+  }
   const layoutCost = admit(
     ast,
     limits,
@@ -299,7 +304,7 @@ export async function renderGraph(
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =
       noLayout === 2
-        ? positionedGraph(ast, graph, positions, invertY)
+        ? positionedGraph(ast, graph, positions, invertY, layoutOptions)
         : layoutGraph(ast, { ...layoutOptions, positions });
     if (
       positions.length &&

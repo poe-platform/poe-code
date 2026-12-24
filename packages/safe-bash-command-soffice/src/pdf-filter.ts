@@ -179,11 +179,13 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     dictDelete(preferences, "DisplayDocTitle");
     changed = true;
   }
-  if (Number.isInteger(openingIndex) && openingIndex >= 0 && openingIndex < pdfDoc.pageCount) {
-    const page = pdfDoc.getPage(openingIndex);
-    const destination = pdfOpeningDestination(magnification, zoom, page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);
-    if (destination) {dictSet(catalog, "OpenAction", destination); changed = true;}
-  } else {dictDelete(catalog, "OpenAction"); changed = true;}
+  if (writerPageGeometry || filterOptions) {
+    if (Number.isInteger(openingIndex) && openingIndex >= 0 && openingIndex < pdfDoc.pageCount) {
+      const page = pdfDoc.getPage(openingIndex);
+      const destination = pdfOpeningDestination(magnification, zoom, page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);
+      if (destination) {dictSet(catalog, "OpenAction", destination); changed = true;}
+    } else {dictDelete(catalog, "OpenAction"); changed = true;}
+  }
   if (!pdfaPart(filterOptions)) {
     for (const object of [...pdfDoc.cos.objects.values()]) {
       if (object.value.kind !== "dict" || dictGet(object.value, "FontDescriptor")) continue;

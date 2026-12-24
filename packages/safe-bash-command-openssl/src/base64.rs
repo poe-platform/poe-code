@@ -14,7 +14,7 @@ fn block(input: &[u8], output: &mut Vec<u8>) -> Option<()> {
     if !input.len().is_multiple_of(4) {
         return None;
     }
-    for group in input.chunks_exact(4) {
+    for group in input.as_chunks::<4>().0 {
         let bits = (u32::from(digit(group[0])?) << 18)
             | (u32::from(digit(group[1])?) << 12)
             | (u32::from(digit(group[2])?) << 6)

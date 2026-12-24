@@ -1,0 +1,604 @@
+{
+  "serialized": [
+    "\n",
+    "scalar = \"\\ud800\\u007f\"\nn = inf\nnan = nan\nzero = 0\nunsafe = 1000000000000000128.0\nbig = 123\ndate = 2026-08-26T12:34:56.789Z\n",
+    "array = [ 1, { inline = true }, \"text\" ]\n\n[nested]\nname = \"agent\"\n\n[nested.empty]\n[[aot]]\nname = \"one\"\n\n[[aot]]\nname = \"two\"\n\n[aot.env]\nKEY = \"value\"\n",
+    "[[inline]]\nnested = [ 1, 2 ]\n",
+    "customDate = custom-date\n",
+    "scalar = \"text\"\narray = [ 1, 2 ]\ndate = 2026-01-01T00:00:00.000Z\n\n[nested]\nkey = \"value\"\n\n[[tables]]\nkey = \"value\"\n",
+    "name = \"agent\"\ndate = 2026-01-01T00:00:00.000Z\narray = [ 1, \"\\ud800\" ]\n\n[nested]\nenabled = true\n"
+  ],
+  "serializationErrors": [
+    {
+      "name": "TypeError",
+      "message": "stringify can only be called with an object"
+    },
+    {
+      "name": "TypeError",
+      "message": "stringify can only be called with an object"
+    },
+    {
+      "name": "TypeError",
+      "message": "cannot serialize values of type 'function'"
+    },
+    {
+      "name": "TypeError",
+      "message": "cannot serialize values of type 'symbol'"
+    },
+    {
+      "name": "TypeError",
+      "message": "cannot serialize invalid date"
+    },
+    {
+      "name": "TypeError",
+      "message": "arrays cannot contain null or undefined values"
+    },
+    {
+      "name": "TypeError",
+      "message": "Cannot convert undefined or null to object"
+    }
+  ],
+  "diagnostics": {
+    "n = 01": {
+      "message": "Invalid TOML document: leading zeroes are not allowed\n\n1:  n = 01\n        ^\n",
+      "line": 1,
+      "column": 5,
+      "codeblock": "1:  n = 01\n        ^\n"
+    },
+    "n = 9007199254740992": {
+      "message": "Invalid TOML document: integer value cannot be represented losslessly\n\n1:  n = 9007199254740992\n        ^\n",
+      "line": 1,
+      "column": 5,
+      "codeblock": "1:  n = 9007199254740992\n        ^\n"
+    },
+    "a = 1\na = 2": {
+      "message": "Invalid TOML document: trying to redefine an already defined table or value\n\n1:  a = 1\n2:  a = 2\n    ^\n",
+      "line": 2,
+      "column": 1,
+      "codeblock": "1:  a = 1\n2:  a = 2\n    ^\n"
+    },
+    "x = {a = {},a.b = 1}": {
+      "message": "Invalid TOML document: trying to redefine an already defined value\n\n1:  x = {a = {},a.b = 1}\n                 ^\n",
+      "line": 1,
+      "column": 14,
+      "codeblock": "1:  x = {a = {},a.b = 1}\n                 ^\n"
+    },
+    "x = [1,2": {
+      "message": "Invalid TOML document: cannot find end of structure\n\n1:  x = [1,2\n           ^\n",
+      "line": 1,
+      "column": 8,
+      "codeblock": "1:  x = [1,2\n           ^\n"
+    },
+    "x = \"\\q\"": {
+      "message": "Invalid TOML document: unrecognized escape sequence\n\n1:  x = \"\\q\"\n          ^\n",
+      "line": 1,
+      "column": 7,
+      "codeblock": "1:  x = \"\\q\"\n          ^\n"
+    },
+    "# preceding\r\nkey = \"\ud800\"\r\nn = 01\r\n": {
+      "message": "Invalid TOML document: leading zeroes are not allowed\n\n2:  key = \"\ud800\"\n3:  n = 01\n        ^\n",
+      "line": 3,
+      "column": 5,
+      "codeblock": "2:  key = \"\ud800\"\n3:  n = 01\n        ^\n"
+    }
+  },
+  "dates": [
+    {
+      "literal": "2026-08-26T12:34:56.789Z",
+      "before": {
+        "time": 1787747696789,
+        "iso": "2026-08-26T12:34:56.789Z",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "after": {
+        "time": 1787834096789,
+        "iso": "2026-08-27T12:34:56.789Z",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "serialized": "updated = 2026-08-26T12:34:56.789Z\n"
+    },
+    {
+      "literal": "2026-08-26T12:34:56.789+05:30",
+      "before": {
+        "time": 1787727896789,
+        "iso": "2026-08-26T12:34:56.789+05:30",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "after": {
+        "time": 1787814296789,
+        "iso": "2026-08-27T12:34:56.789+05:30",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "serialized": "updated = 2026-08-26T12:34:56.789+05:30\n"
+    },
+    {
+      "literal": "2026-08-26t12:34:56.789z",
+      "before": {
+        "time": 1787747696789,
+        "iso": "2026-08-26T12:34:56.789z",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "after": {
+        "time": 1787834096789,
+        "iso": "2026-08-27T12:34:56.789z",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "serialized": "updated = 2026-08-26T12:34:56.789z\n"
+    },
+    {
+      "literal": "2026-08-26 12:34:56.789123",
+      "before": {
+        "time": 1787747696789,
+        "iso": "2026-08-26T12:34:56.789",
+        "local": true,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "after": {
+        "time": 1787834096789,
+        "iso": "2026-08-27T12:34:56.789",
+        "local": true,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "serialized": "updated = 2026-08-26T12:34:56.789\n"
+    },
+    {
+      "literal": "2026-08-26",
+      "before": {
+        "time": 1787702400000,
+        "iso": "2026-08-26",
+        "local": true,
+        "date": true,
+        "clock": false,
+        "datetime": false
+      },
+      "after": {
+        "time": 1787788800000,
+        "iso": "2026-08-27",
+        "local": true,
+        "date": true,
+        "clock": false,
+        "datetime": false
+      },
+      "serialized": "updated = 2026-08-26\n"
+    },
+    {
+      "literal": "12:34:56.789123",
+      "before": {
+        "time": -62167173903211,
+        "iso": "12:34:56.789",
+        "local": true,
+        "date": false,
+        "clock": true,
+        "datetime": false
+      },
+      "after": {
+        "time": -62167087503211,
+        "iso": "12:34:56.789",
+        "local": true,
+        "date": false,
+        "clock": true,
+        "datetime": false
+      },
+      "serialized": "updated = 12:34:56.789\n"
+    },
+    {
+      "literal": "12:34",
+      "before": {
+        "time": -62167173960000,
+        "iso": "12:34:00.000",
+        "local": true,
+        "date": false,
+        "clock": true,
+        "datetime": false
+      },
+      "after": {
+        "time": -62167087560000,
+        "iso": "12:34:00.000",
+        "local": true,
+        "date": false,
+        "clock": true,
+        "datetime": false
+      },
+      "serialized": "updated = 12:34:00.000\n"
+    },
+    {
+      "literal": "0000-01-01",
+      "before": {
+        "time": -62167219200000,
+        "iso": "0000-01-01",
+        "local": true,
+        "date": true,
+        "clock": false,
+        "datetime": false
+      },
+      "after": {
+        "time": -62167132800000,
+        "iso": "0000-01-02",
+        "local": true,
+        "date": true,
+        "clock": false,
+        "datetime": false
+      },
+      "serialized": "updated = 0000-01-01\n"
+    },
+    {
+      "literal": "9999-12-31T23:59:59.999-23:59",
+      "before": {
+        "time": 253402387139999,
+        "iso": "9999-12-31T23:59:59.999-23:59",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "after": {
+        "time": 253402473539999,
+        "iso": "+010000-01-01T23:59:59.999-23:59",
+        "local": false,
+        "date": false,
+        "clock": false,
+        "datetime": true
+      },
+      "serialized": "updated = 9999-12-31T23:59:59.999-23:59\n"
+    }
+  ],
+  "getterCalls": [
+    "scalar",
+    "scalar",
+    "scalar",
+    "scalar",
+    "nested",
+    "nested",
+    "nested",
+    "nested",
+    "array",
+    "array",
+    "array",
+    "array",
+    "array",
+    "tables",
+    "tables",
+    "tables",
+    "tables",
+    "tables",
+    "date",
+    "date",
+    "date",
+    "date",
+    "null",
+    "undefined",
+    "undefined"
+  ],
+  "templateError": "Invalid TOML document: only letter, numbers, dashes and underscores are allowed in keys\n\n1:  = invalid\n    ^\n",
+  "tableArrays": [
+    [
+      "[[section]",
+      {
+        "value": {
+          "section": [
+            {}
+          ]
+        }
+      }
+    ],
+    [
+      "[[section]]",
+      {
+        "value": {
+          "section": [
+            {}
+          ]
+        }
+      }
+    ],
+    [
+      "[[section]x",
+      {
+        "value": {
+          "section": [
+            {}
+          ]
+        }
+      }
+    ],
+    [
+      "[[section]\nkey=1",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[section]\n2:  key=1\n    ^\n",
+        "line": 2,
+        "column": 1,
+        "codeblock": "1:  [[section]\n2:  key=1\n    ^\n"
+      }
+    ],
+    [
+      "[[section]\r\nkey=1",
+      {
+        "value": {
+          "section": [
+            {
+              "key": 1
+            }
+          ]
+        }
+      }
+    ],
+    [
+      "[[section]\n\nkey=1",
+      {
+        "value": {
+          "section": [
+            {
+              "key": 1
+            }
+          ]
+        }
+      }
+    ],
+    [
+      "[[section] ]",
+      {
+        "message": "Invalid TOML document: expected end of table declaration\n\n1:  [[section] ]\n              ^\n",
+        "line": 1,
+        "column": 11,
+        "codeblock": "1:  [[section] ]\n              ^\n"
+      }
+    ],
+    [
+      "[[section]#comment",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[section]#comment\n               ^\n",
+        "line": 1,
+        "column": 12,
+        "codeblock": "1:  [[section]#comment\n               ^\n"
+      }
+    ],
+    [
+      "[[section]\t]",
+      {
+        "message": "Invalid TOML document: expected end of table declaration\n\n1:  [[section]\t]\n              ^\n",
+        "line": 1,
+        "column": 11,
+        "codeblock": "1:  [[section]\t]\n              ^\n"
+      }
+    ],
+    [
+      "[[section]\n[other]\nx=1",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[section]\n2:  [other]\n    ^\n3:  x=1\n",
+        "line": 2,
+        "column": 1,
+        "codeblock": "1:  [[section]\n2:  [other]\n    ^\n3:  x=1\n"
+      }
+    ],
+    [
+      "[[outer.inner]",
+      {
+        "value": {
+          "outer": {
+            "inner": [
+              {}
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[[outer.inner]]",
+      {
+        "value": {
+          "outer": {
+            "inner": [
+              {}
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[[outer.inner]x",
+      {
+        "value": {
+          "outer": {
+            "inner": [
+              {}
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[[outer.inner]\nkey=1",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[outer.inner]\n2:  key=1\n    ^\n",
+        "line": 2,
+        "column": 1,
+        "codeblock": "1:  [[outer.inner]\n2:  key=1\n    ^\n"
+      }
+    ],
+    [
+      "[[outer.inner]\r\nkey=1",
+      {
+        "value": {
+          "outer": {
+            "inner": [
+              {
+                "key": 1
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[[outer.inner]\n\nkey=1",
+      {
+        "value": {
+          "outer": {
+            "inner": [
+              {
+                "key": 1
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[[outer.inner] ]",
+      {
+        "message": "Invalid TOML document: expected end of table declaration\n\n1:  [[outer.inner] ]\n                  ^\n",
+        "line": 1,
+        "column": 15,
+        "codeblock": "1:  [[outer.inner] ]\n                  ^\n"
+      }
+    ],
+    [
+      "[[outer.inner]#comment",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[outer.inner]#comment\n                   ^\n",
+        "line": 1,
+        "column": 16,
+        "codeblock": "1:  [[outer.inner]#comment\n                   ^\n"
+      }
+    ],
+    [
+      "[[outer.inner]\t]",
+      {
+        "message": "Invalid TOML document: expected end of table declaration\n\n1:  [[outer.inner]\t]\n                  ^\n",
+        "line": 1,
+        "column": 15,
+        "codeblock": "1:  [[outer.inner]\t]\n                  ^\n"
+      }
+    ],
+    [
+      "[[outer.inner]\n[other]\nx=1",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[outer.inner]\n2:  [other]\n    ^\n3:  x=1\n",
+        "line": 2,
+        "column": 1,
+        "codeblock": "1:  [[outer.inner]\n2:  [other]\n    ^\n3:  x=1\n"
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]",
+      {
+        "value": {
+          "quoted 雪": [
+            {}
+          ]
+        }
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]]",
+      {
+        "value": {
+          "quoted 雪": [
+            {}
+          ]
+        }
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]x",
+      {
+        "value": {
+          "quoted 雪": [
+            {}
+          ]
+        }
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]\nkey=1",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[\"quoted 雪\"]\n2:  key=1\n    ^\n",
+        "line": 2,
+        "column": 1,
+        "codeblock": "1:  [[\"quoted 雪\"]\n2:  key=1\n    ^\n"
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]\r\nkey=1",
+      {
+        "value": {
+          "quoted 雪": [
+            {
+              "key": 1
+            }
+          ]
+        }
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]\n\nkey=1",
+      {
+        "value": {
+          "quoted 雪": [
+            {
+              "key": 1
+            }
+          ]
+        }
+      }
+    ],
+    [
+      "[[\"quoted 雪\"] ]",
+      {
+        "message": "Invalid TOML document: expected end of table declaration\n\n1:  [[\"quoted 雪\"] ]\n                 ^\n",
+        "line": 1,
+        "column": 14,
+        "codeblock": "1:  [[\"quoted 雪\"] ]\n                 ^\n"
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]#comment",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[\"quoted 雪\"]#comment\n                  ^\n",
+        "line": 1,
+        "column": 15,
+        "codeblock": "1:  [[\"quoted 雪\"]#comment\n                  ^\n"
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]\t]",
+      {
+        "message": "Invalid TOML document: expected end of table declaration\n\n1:  [[\"quoted 雪\"]\t]\n                 ^\n",
+        "line": 1,
+        "column": 14,
+        "codeblock": "1:  [[\"quoted 雪\"]\t]\n                 ^\n"
+      }
+    ],
+    [
+      "[[\"quoted 雪\"]\n[other]\nx=1",
+      {
+        "message": "Invalid TOML document: each key-value declaration must be followed by an end-of-line\n\n1:  [[\"quoted 雪\"]\n2:  [other]\n    ^\n3:  x=1\n",
+        "line": 2,
+        "column": 1,
+        "codeblock": "1:  [[\"quoted 雪\"]\n2:  [other]\n    ^\n3:  x=1\n"
+      }
+    ]
+  ]
+}

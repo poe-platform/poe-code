@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "auth-store-rust": "*",
     "jose": "6.2.3",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",

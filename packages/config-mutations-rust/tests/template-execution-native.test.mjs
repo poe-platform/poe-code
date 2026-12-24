@@ -2,8 +2,7 @@ import {fixture,readTree} from './native-fixture.mjs';
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createRequire} from 'node:module';
-const tomlReference=createRequire(import.meta.url)('smol-toml');
+import recorded from './fixtures/toml-native.json' with {type:'json'};
 
 import {runMutations as original} from "@poe-code/config-mutations";
 import {runMutations as rust} from '../dist/execution.js';
@@ -33,9 +32,8 @@ test('native template getter receivers, lazy loader and foreign errors match SDK
 test('native template parse errors preserve cause and do not read current',async()=>{
  for(const kind of ['templateMergeJson','templateMergeToml'])await compare(()=>[{kind,target:'~/file',templateId:'agent'}],{'/home/k/file':'existing'},{templates:async()=> '{{broken'});
  await compare(()=>[{kind:'templateMergeJson',target:'~/file',templateId:'agent'}],{'/home/k/file':'existing'},{templates:async()=> '= invalid'});
- // Compare complete native TOML diagnostics with the currently locked parser.
- let expectedCause;
- assert.throws(()=>tomlReference.parse('= invalid'),error=>{expectedCause=error.message;return true;});
+ // Preserve the complete recorded smol-toml 1.7.1 diagnostic.
+ const expectedCause=recorded.templateError;
  const events=[],f=await fixture({'/home/k/file':'existing'}, { templates: async()=> '= invalid', events: events });
  await assert.rejects(rust([{kind:'templateMergeToml',target:'~/file',templateId:'agent'}],f.context),error=>{
   assert.equal(error.cause?.message,expectedCause);

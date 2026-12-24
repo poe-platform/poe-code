@@ -137,7 +137,7 @@ behavior, including duplicate keys after null-prototype assignments. Rust comput
 the resulting own fields without assigning JavaScript object prototypes.
 Removing the final array item also fixes an SDK bug that joins adjacent numbers
 (`remove [1,2,3] at index 2` returns `[1,2]`, instead of `[1,23]`).
-TOML parsing and diagnostics track the locked smol-toml 1.7 development reference;
+TOML parsing and diagnostics retain recorded smol-toml 1.7.1 compatibility expectations;
 the SDK is not a runtime dependency. TOML nesting is bounded to 1,000 levels, including dotted paths combined with
 literal nesting. Array-of-table headers preserve the reference parser's cursor
 behavior, including its acceptance of `[[section]` at end of input. Rust does not guarantee a

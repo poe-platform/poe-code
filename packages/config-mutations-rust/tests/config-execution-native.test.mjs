@@ -70,10 +70,24 @@ test('public JSON mutation callbacks and file edits retain JSONC prototype-assig
  }
 });
 
-test('public TOML mutations retain reference table admission and invalid-document recovery',async()=>{
- for(const source of ['[[section]','[[section]x','[[section]\nkey=1','[[section]\r\nkey=1','[[section]\n\nkey=1','[[section] ]'])for(const dryRun of [false,true]){
-  const target='~/file.toml',initial={'/home/k/file.toml':source};
-  await compare([{kind:'configMerge',target,value:{added:true}}],initial,{dryRun});
-  await compare([{kind:'configTransform',target,transform:document=>({content:{...document,seen:true},changed:true})}],initial,{dryRun});
+test('public TOML mutations retain recorded table admission and invalid-document recovery',async()=>{
+ // Recorded smol-toml 1.7.1 admission and serialized table suffixes.
+ for(const [source,suffix,invalid] of [
+  ['[[section]','\n[[section]]\n',false],
+  ['[[section]x','\n[[section]]\n',false],
+  ['[[section]\nkey=1','',true],
+  ['[[section]\r\nkey=1','\n[[section]]\nkey = 1\n',false],
+  ['[[section]\n\nkey=1','\n[[section]]\nkey = 1\n',false],
+  ['[[section] ]','',true]
+ ])for(const dryRun of [false,true])for(const field of ['added','seen']){
+  const target='~/file.toml',path='/home/k/file.toml',f=await fixture({[path]:source},{dryRun});
+  const mutation=field==='added'?{kind:'configMerge',target,value:{added:true}}
+   :{kind:'configTransform',target,transform:document=>({content:{...document,seen:true},changed:true})};
+  globalThis.Date=class extends realDate{constructor(...args){super(...args.length?args:[instant]);}static now(){return instant;}};
+  try{await rust([mutation],f.context,{});}finally{globalThis.Date=realDate;}
+  const expected={'/home/k/keep':'value',[path]:dryRun?source:`${field} = true\n${suffix}`};
+  if(invalid&&!dryRun)expected[path+'.invalid-2026-09-20T12-34-56-789Z.toml']=source;
+  assert.deepEqual(await readTree(f.storage),expected);
+  if(dryRun)assert.equal(f.events.some(event=>event[0]==='write'),false);
  }
 });

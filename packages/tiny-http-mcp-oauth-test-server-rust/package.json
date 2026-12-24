@@ -33,7 +33,7 @@
     "tiny-oauth-test-server-rust": "*",
     "tiny-http-mcp-oauth-test-server": "*",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [

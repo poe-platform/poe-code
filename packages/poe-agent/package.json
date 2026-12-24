@@ -28,7 +28,7 @@
     "auth-store": "npm:@poe-platform/auth-store@0.0.13",
     "fast-glob": "^3.3.3",
     "ipaddr.js": "^2.5.0",
-    "minimatch": "^10.2.6",
+    "minimatch": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.22.tgz",
     "openai": "^6.34.0",
     "shell-quote": "^1.10.0",
     "tiny-mcp-client": "https://registry.npmjs.org/tiny-mcp-client/-/tiny-mcp-client-1.0.18.tgz",

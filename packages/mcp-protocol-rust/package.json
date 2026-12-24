@@ -16,7 +16,7 @@
     "directory": "packages/mcp-protocol-rust"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@napi-rs/cli": "3.10.4",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.29",
     "memfs": "4.56.10"

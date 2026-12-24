@@ -46,6 +46,7 @@ mod xlsx_import_tests;
 #[cfg(test)]
 mod xlsx_rows_tests;
 mod xlsx_xml;
+mod xan_explode;
 mod xan_implode;
 use jq_generator::{JqFault, eval_jq, visit_jq};
 use std::ops::ControlFlow;
@@ -15723,6 +15724,9 @@ fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget
 }
 
 fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    if args.first().is_some_and(|arg| arg == "explode") {
+        return xan_explode::run(&args[1..], stdin, cwd, fs, budget);
+    }
     if args.first().is_some_and(|arg| arg == "implode") {
         return xan_implode::run(&args[1..], stdin, cwd, fs, budget)
             .unwrap_or_else(|error| err_out(&format!("xan implode: {error}\n"), 1));
@@ -15746,7 +15750,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             return err_out(&format!("xan {sub}: unexpected argument after help\n"), 1);
         }
         return ok_out(
-            "xan: CSV tools for virtual files and byte streams\nCommands: headers (h), count, select, slice, head, tail, sort, search,\n          filter, reverse, rename, drop, stats, freq (frequency), join,\n          dedup, enum, transpose, agg, groupby, to, from, cat, split, table (view), top, map, fill\npivot (pivot-wider): [COLUMNS EXPRESSION]; -g/--groupby COLUMNS, --column-sep TEXT.\nCommon: -h --help, -d --delimiter BYTE, -o --output PATH\nheaders: -j --just-names, --csv, -s --start N, --color auto|never\ncount/select/slice: -n --no-headers\ncount: -H/--human-readable, -c/--check-alignment, -a/--approx, -p/--parallel, -t/--threads N\nselect: literal selection or -e/--evaluate EXPRESSIONS, -f/--evaluate-file PATH;\nslice: -s/--start, --skip, -e/--end, -l/--len, -i/--index, -I/--indices, -L/--last\nslice bytes: -B/--byte-offset N, --end-byte N, --raw\nslice conditions: -S/--start-condition EXPR, -E/--end-condition EXPR\nConditions: named column metadata with string/number literals.\nhead/tail: -l/--limit N (default 10)\nsort: -s/--select COLUMNS, -N/--numeric, -R/--reverse, -u/--uniq\nsearch: PATTERN; -s/--select, -e/--exact, -i/--ignore-case, -v/--invert-match\nfilter: COLUMN comparison LITERAL; -v/--invert-match\nrename: NAMES; -s/--select COLUMNS; drop: SELECTION\nstats/freq: -s/--select COLUMNS; freq: -l/--limit N, -A/--all, -N/--no-extra\njoin: COLUMNS LEFT [RIGHT_COLUMNS] RIGHT; --left/--right/--full/--semi/--anti/--cross\n      --drop-key none|left|right|both, --nulls, -i/--ignore-case\nSearch uses literal substrings; filter supports the metadata above.\nagg/groupby: aggregate calls (count, sum, mean, min, max, first, last) with optional AS names.\nto: json, jsonl, ndjson, txt; from: -f json, jsonl, ndjson, txt, raw.\ncat: rows or cols [--pad]; split: -S SIZE, -O DIRECTORY, -f TEMPLATE.\nselect -e: arithmetic (+ - * / %), parentheses, literals, columns and AS aliases.\nmap: EXPRESSION COLUMN; append one computed column.\nimplode: COLUMNS; --sep TEXT, --cmp COLUMNS, -r NAMES, -P pluralize.\ntop: COLUMNS; -l/--limit N (default 10), -R/--reverse (smallest first).\ntable/view: aligned text; -s/--select COLUMNS, -n/--no-headers.\nfill: -s/--select COLUMNS, -v/--value VALUE; forward-fill empty cells by default.\nOther expressions, formats and forced color are unsupported.\nCount execution options use exact sequential counting.\n",
+            "xan: CSV tools for virtual files and byte streams\nCommands: headers (h), count, select, slice, head, tail, sort, search,\n          filter, reverse, rename, drop, stats, freq (frequency), join,\n          dedup, enum, transpose, agg, groupby, to, from, cat, split, table (view), top, map, fill\npivot (pivot-wider): [COLUMNS EXPRESSION]; -g/--groupby COLUMNS, --column-sep TEXT.\nCommon: -h --help, -d --delimiter BYTE, -o --output PATH\nheaders: -j --just-names, --csv, -s --start N, --color auto|never\ncount/select/slice: -n --no-headers\ncount: -H/--human-readable, -c/--check-alignment, -a/--approx, -p/--parallel, -t/--threads N\nselect: literal selection or -e/--evaluate EXPRESSIONS, -f/--evaluate-file PATH;\nslice: -s/--start, --skip, -e/--end, -l/--len, -i/--index, -I/--indices, -L/--last\nslice bytes: -B/--byte-offset N, --end-byte N, --raw\nslice conditions: -S/--start-condition EXPR, -E/--end-condition EXPR\nConditions: named column metadata with string/number literals.\nhead/tail: -l/--limit N (default 10)\nsort: -s/--select COLUMNS, -N/--numeric, -R/--reverse, -u/--uniq\nsearch: PATTERN; -s/--select, -e/--exact, -i/--ignore-case, -v/--invert-match\nfilter: COLUMN comparison LITERAL; -v/--invert-match\nrename: NAMES; -s/--select COLUMNS; drop: SELECTION\nstats/freq: -s/--select COLUMNS; freq: -l/--limit N, -A/--all, -N/--no-extra\njoin: COLUMNS LEFT [RIGHT_COLUMNS] RIGHT; --left/--right/--full/--semi/--anti/--cross\n      --drop-key none|left|right|both, --nulls, -i/--ignore-case\nSearch uses literal substrings; filter supports the metadata above.\nagg/groupby: aggregate calls (count, sum, mean, min, max, first, last) with optional AS names.\nto: json, jsonl, ndjson, txt; from: -f json, jsonl, ndjson, txt, raw.\ncat: rows or cols [--pad]; split: -S SIZE, -O DIRECTORY, -f TEMPLATE.\nselect -e: arithmetic (+ - * / %), parentheses, literals, columns and AS aliases.\nmap: EXPRESSION COLUMN; append one computed column.\nimplode: COLUMNS; --sep TEXT, --cmp COLUMNS, -r NAMES, -P pluralize.\ntop: COLUMNS; -l/--limit N (default 10), -R/--reverse (smallest first).\ntable/view: aligned text; -s/--select COLUMNS, -n/--no-headers.\nfill: -s/--select COLUMNS, -v/--value VALUE; forward-fill empty cells by default.\nOther expressions, formats and forced color are unsupported.\nexplode: COLUMNS; --sep TEXT, --pad, --keep, --rename CSV_NAMES, --drop-empty.\nCount execution options use exact sequential counting.\n",
         );
     }
     match sub {
@@ -17047,57 +17051,6 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     }
                 }
                 out.push_str(&format_csv_row(&row, ','));
-            }
-            ok_out(&out)
-        }
-        "explode" => {
-            let mut explicit_delim: Option<char> = None;
-            let mut positional = Vec::new();
-            let mut i = 0usize;
-            while i < rest.len() {
-                match rest[i].as_str() {
-                    "-d" | "--delimiter" if i + 1 < rest.len() => {
-                        i += 1;
-                        explicit_delim = rest[i].chars().next();
-                    }
-                    a if !a.starts_with('-') || a == "-" => positional.push(a.to_string()),
-                    _ => {}
-                }
-                i += 1;
-            }
-            if positional.is_empty() {
-                return ok_out("");
-            }
-            let col_spec = &positional[0];
-            let (sep, files) = if positional.len() >= 2 && positional[1].len() == 1 {
-                (positional[1].as_str(), &positional[2..])
-            } else {
-                ("|", &positional[1..])
-            };
-            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
-                Ok(t) => t,
-                Err(e) => return err_out(&e, 1),
-            };
-            let delim = detect_xan_delim(&text, explicit_delim);
-            let rows = parse_csv_rows(&text, delim);
-            if rows.is_empty() {
-                return ok_out("");
-            }
-            let headers = &rows[0];
-            let col_idx = resolve_xan_select_indices(col_spec, headers)
-                .into_iter()
-                .next()
-                .unwrap_or(0);
-            let mut out = format_csv_row(headers, ',');
-            for r in &rows[1..] {
-                let cell = r.get(col_idx).map(|s| s.as_str()).unwrap_or("");
-                for part in cell.split(sep) {
-                    let mut row = r.clone();
-                    if col_idx < row.len() {
-                        row[col_idx] = part.to_string();
-                    }
-                    out.push_str(&format_csv_row(&row, ','));
-                }
             }
             ok_out(&out)
         }

@@ -6,7 +6,7 @@ use safe_bash_rust::vfs::{
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
-fn check_output(command: &str, cases: &[(&str, &str)]) {
+pub(super) fn check_output(command: &str, cases: &[(&str, &str)]) {
     let filesystems: [Arc<dyn FuseFileSystem>; 3] = [
         Arc::new(MemoryVfs::new().fuse()),
         Arc::new(

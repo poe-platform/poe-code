@@ -1,6 +1,7 @@
 mod xan_cat_rows;
 mod xan_dedup;
 mod xan_empty_records;
+mod xan_explode;
 mod xan_fill;
 mod xan_integer_sum;
 mod xan_numeric_sort;

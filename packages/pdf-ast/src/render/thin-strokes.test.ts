@@ -2,6 +2,19 @@ import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
 import { renderDisplayListWindowSteps } from "./raster.js";
 
+it.each([555.29999, 555.3, 555.30001])("keeps solid stroke rounding stable across raster window origins at %s", x => {
+  const page = PdfDocument.create().addPage([560, 80]);
+  page.setRawContentStream(`0 G .1 w 1 j q 1 0 0 1 ${x} 73.5 cm 0 0 m 0 -66.7 l S Q`);
+  const options = { scale: 2, thinLineMode: "solid" as const };
+  const crop = { x: 96, y: 0, width: 1024, height: 160 };
+  const expected = page.renderToBitmap({ ...options, cropRect: crop });
+  const work = renderDisplayListWindowSteps(page.evaluateDisplayList(), crop, options);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  expect(step.value.data.length).toBe(expected.data.length);
+  expect(step.value.data.findIndex((value, index) => value !== expected.data[index])).toBe(-1);
+});
+
 // Poppler rounds the lower stroke edge and keeps at least one device pixel,
 // even with -thinlinemode none. Positions cover both sides of pixel boundaries.
 it.each([0, 0.05, 0.1, 0.125, 0.2, 0.25, 0.5, 0.75, 0.95])("keeps fractional axis strokes at offset %s", offset => {

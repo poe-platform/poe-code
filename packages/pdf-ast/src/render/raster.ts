@@ -1177,7 +1177,9 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
         // Solid outlines are already widened. Recover the original lower edge
         // before rounding so widening does not select the neighboring pixel.
         const inset = (outlineWidth - strokeWidth) / 2;
-        const adjustedLower = Math.round(lower + inset), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper - inset));
+        // Window translation can put a half-pixel boundary a few ULPs below
+        // its full-page value. Use the edge-matching tolerance when rounding.
+        const adjustedLower = Math.round(lower + inset + 1e-7), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper - inset + 1e-7));
         // Keep round-cap vertices inside the adjusted stroke bounds too.
         aligned = thinLineShape === undefined
           ? position < other ? adjustedLower : adjustedUpper

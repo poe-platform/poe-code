@@ -10,7 +10,7 @@ import samples from "./fixtures/html-horizontal-rule.json" with {type: "json"};
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, archive SHA-256
 // 56b4db099902f5cdcfb6c9b7c0048f1ae15e28bc4cfd57323f446c441679504a (base),
-// 6630dd6578034180db06e628b0a5f7baed7d02531ebc0d137d74b7edd8be120a (width, alignment, noshade and size).
+// 6630dd6578034180db06e628b0a5f7baed7d02531ebc0d137d74b7edd8be120a (width, alignment, noshade, size and color).
 for (const sample of samples) test(`HTML horizontal rules match recorded WASM: ${sample.name}`, async () => {
   assert.equal(createHash("sha256").update(sample.html).digest("hex"), sample.inputSha256);
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
@@ -45,7 +45,7 @@ for (const sample of samples) test(`HTML horizontal rules match recorded WASM: $
           assert.ok(a?.kind === "move" && b?.kind === "line");
           assert.equal(a.y, b.y);
           assert.equal(path.strokeWidth, "strokeWidth" in sample ? sample.strokeWidth : 0.1);
-          assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), [128, 128, 128]);
+          assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), "color" in sample ? sample.color : [128, 128, 128]);
           return [Math.min(a.x, b.x), page.height - a.y, Math.max(a.x, b.x), page.height - b.y];
         }).sort((a, b) => a[1]! - b[1]!);
         const expected = [...sample.borders].sort((a, b) => a[1]! - b[1]!);
@@ -59,7 +59,7 @@ for (const sample of samples) test(`HTML horizontal rules match recorded WASM: $
 
 for (const failure of ["output", "cancel"] as const) test(`HTML horizontal rules keep output atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = new TextEncoder().encode(samples.find(sample => sample.name === "hr-noshade-size6")!.html), previous = new TextEncoder().encode("previous PDF");
+  const input = new TextEncoder().encode(samples.find(sample => sample.name === "hr-red-noshade-size6")!.html), previous = new TextEncoder().encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.html", input);
     await writeFuseFile(fs, "/input.pdf", previous);

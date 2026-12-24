@@ -1271,13 +1271,16 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       const ruleAlignment = "attrs" in node ? node.attrs.find(attr => attr.name === "align")?.value.toLowerCase() : undefined;
       const noshade = "attrs" in node && node.attrs.some(attr => attr.name === "noshade");
       const size = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "size")?.value ?? "" : "", 10);
+      const ruleColor = "attrs" in node ? node.attrs.find(attr => attr.name === "color")?.value.trim().toLowerCase() : undefined;
+      const color = htmlColors.get(ruleColor ?? "") ?? (ruleColor?.startsWith("#") && ruleColor.length === 7 &&
+        [...ruleColor.slice(1)].every(char => "0123456789abcdef".includes(char)) ? ruleColor.slice(1) : undefined);
       blocks.push({kind: "paragraph", text: "", spaceBefore: 0, spaceAfter: 283 / 20,
         ...(percent > 0 && percent < 100 ? {htmlRuleWidthPercent: percent} : {}),
         ...(ruleAlignment === "left" || ruleAlignment === "right" ? {alignment: ruleAlignment} : {}),
         paragraphFont: {size: 6, bold: false, italic: false, fontFamily: "Times-Roman"},
         lineSpacing: {line: 240, rule: "auto"},
         paragraphBox: {borders: {}, padding: {}, joinBorder: false},
-        bottomBorder: {width: size > 0 && size <= 65535 ? size * 15 / 20 : noshade ? 1.5 : 0.15, color: "808080", space: 0, ...(noshade ? {} : {style: "double"})}});
+        bottomBorder: {width: size > 0 && size <= 65535 ? size * 15 / 20 : noshade ? 1.5 : color ? 0.05 : 0.15, color: color ?? "808080", space: 0, ...(noshade ? {} : {style: "double"})}});
       // The rule's next paragraph uses Text Body defaults.
       spacing = {spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: style.lineSpacing ?? {line: 276, rule: "auto"}};
       kind = "paragraph";

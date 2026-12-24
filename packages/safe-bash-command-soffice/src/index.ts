@@ -4939,7 +4939,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               ]});
               borderPage.setContentAst(content);
             } else if (border.style === "double") {
-              for (const offset of [-Math.max(0.1, border.width / 3), Math.max(0.1, border.width / 3)])
+              for (const offset of border.strokeOffsets)
                 borderPage.drawLine({x1: borderRight, x2: borderLeft, y1: borderY + offset, y2: borderY + offset, strokeWidth: border.strokeWidth, stroke});
             } else borderPage.drawLine({x1: borderLeft, x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth, stroke});
           };

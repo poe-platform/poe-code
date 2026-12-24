@@ -74,6 +74,34 @@ test("bzip2 level 9 preserves reference compression across regular and irregular
   finally { decoder.bridge_destroy(); }
 });
 
+test("bzip2 requests input after a compression block exactly drains the output buffer", () => {
+  let seed = 1;
+  // Fill a level-1 block with incompressible bytes, ending at its input boundary.
+  const input = Uint8Array.from({ length: 99982 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed >>> 24;
+  });
+  const encoder = create(false, 1);
+  const chunks: Uint8Array[] = [];
+  try {
+    let offset = 0, status = 3;
+    for (let steps = 0; offset < input.length || status === 3; steps++) {
+      assert.ok(steps < 20000, "block must finish draining");
+      const chunk = input.subarray(offset, offset + 65536);
+      new Uint8Array(encoder.memory.buffer, encoder.bridge_input(), chunk.length).set(chunk);
+      status = encoder.bridge_step(encoder.bridge_input(), chunk.length, encoder.bridge_output(), 7, 0);
+      offset += encoder.bridge_consumed();
+      chunks.push(new Uint8Array(encoder.memory.buffer, encoder.bridge_output(), encoder.bridge_produced()).slice());
+      assert.ok(status === 2 || status === 3, `codec status ${status}`);
+    }
+    assert.equal(offset, input.length);
+    chunks.push(convert(encoder, new Uint8Array(), 7));
+  } finally { encoder.bridge_destroy(); }
+  const decoder = create(true);
+  try { assert.deepEqual(convert(decoder, Buffer.concat(chunks), 4096), Buffer.from(input)); }
+  finally { decoder.bridge_destroy(); }
+});
+
 for (const cancel of [false, true]) {
   test(`bzip2 streams full blocks with bounded memory and ${cancel ? "cancels before output" : "finishes at EOF"}`, async () => {
     const controller = new AbortController();

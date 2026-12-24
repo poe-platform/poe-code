@@ -112,6 +112,9 @@ pub extern "C" fn bridge_step(
         bridge.taken = taken;
         bridge.made = made;
         match status {
+            // BZ_RUN reports an empty, fully drained call as a parameter error.
+            // The bridge permits draining without input; request the next chunk.
+            BZ_PARAM_ERROR if inlen == 0 && finish == 0 => 2,
             BZ_DATA_ERROR => -6,
             BZ_DATA_ERROR_MAGIC => -7,
             BZ_STREAM_END => 1,

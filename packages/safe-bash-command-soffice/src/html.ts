@@ -828,7 +828,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       Object.assign(block, spacing);
       // Bare definition entries use Standard's zero lower margin. Explicit
       // paragraphs and authored entry margins retain their own spacing.
-      if (definitionDepth) block.spaceAfter ??= 0;
+      if (definitionDepth && block.spaceAfter === undefined) {
+        block.spaceAfter = 0;
+        lastBareListParagraph = block;
+      }
       if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
       if (!editableNumbering && lists.length) {
         block.htmlListLevel = lists.length;
@@ -1195,9 +1198,15 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphColor = style.color;
       paragraphStrike = style.strike;
       if (tag === "dl") definitionDepth += exit ? -1 : 1;
+      const previous = blocks.at(-1);
+      // Definition and ordinary lists share the outer closing margin. Restore
+      // it only for a bare paragraph, preserving authored lower margins.
+      if (tag === "dl" && exit && !definitionDepth && !lists.length) {
+        if (lastBareListParagraph && previous === lastBareListParagraph) lastBareListParagraph.spaceAfter = 283 / 20;
+        lastBareListParagraph = undefined;
+      }
       // NewHeading/AddParSpace restores a zero lower paragraph margin before
       // opening the heading, while preserving authored positive spacing.
-      const previous = blocks.at(-1);
       if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
@@ -1237,9 +1246,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
             listFormats = undefined;
             // Writer restores Text Body's lower margin only at the outer exit.
             // Explicit paragraph margins, including zero, keep their own value.
-            if (!definitionDepth && lastBareListParagraph && previous === lastBareListParagraph)
-              lastBareListParagraph.spaceAfter = 283 / 20;
-            lastBareListParagraph = undefined;
+            if (!definitionDepth) {
+              if (lastBareListParagraph && previous === lastBareListParagraph) lastBareListParagraph.spaceAfter = 283 / 20;
+              lastBareListParagraph = undefined;
+            }
           }
         }
         else {

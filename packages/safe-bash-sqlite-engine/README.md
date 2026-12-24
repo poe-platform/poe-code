@@ -46,6 +46,6 @@ Here `fs` is a caller-owned SafeFS backend and `signal` controls cancellation. F
 
 ## Behavior and limits
 
-The runtime provides SQLite 3.53.0 through wa-sqlite. Direct VFS users must exclusively own their directory, close native connections before disposing callbacks, and supply positioned reads/writes, resizing, and fsync. Transaction receipts separate committed results from cleanup errors: do not repeat a committed write because cleanup failed. Staged query fields bound JavaScript transfers and result storage, not arbitrary native expression memory. Close retained resources when their callbacks or sessions end.
+The runtime provides SQLite 3.53.0 through wa-sqlite, including RTree virtual tables for spatial indexes. Direct VFS users must exclusively own their directory, close native connections before disposing callbacks, and supply positioned reads/writes, resizing, and fsync. Transaction receipts separate committed results from cleanup errors: do not repeat a committed write because cleanup failed. Staged query fields bound JavaScript transfers and result storage, not arbitrary native expression memory. Close retained resources when their callbacks or sessions end.
 
 See [the storage API](src/storage.ts) and [SafeFS](../safe-fs/README.md).

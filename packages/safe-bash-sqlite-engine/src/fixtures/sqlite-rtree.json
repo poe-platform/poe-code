@@ -1,0 +1,6 @@
+{
+  "reference": "SQLite 3.45.0 with SQLITE_ENABLE_RTREE",
+  "setup": "CREATE VIRTUAL TABLE t USING rtree(id,x1,x2,y1,y2); INSERT INTO t VALUES(1,0,2,0,2);",
+  "query": "SELECT id FROM t WHERE x1<=1 AND x2>=1",
+  "rows": [["1"]]
+}

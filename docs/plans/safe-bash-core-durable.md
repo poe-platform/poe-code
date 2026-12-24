@@ -214,15 +214,32 @@ no partial body and returns status 2. Function/eval depth share maxCallDepth.
 Events now include their owning source text alongside source-relative offsets.
 Regression tests cover source ownership during unwinding and temporary local
 declarations inside eval, including inheritance into subshells/substitutions.
-Format 9 validates dynamic sources and frame references. All 113 tests and
-lint/typechecks pass; finish build, delivery, and installed-publication checks.
+Format 9 validates dynamic sources and frame references. All 113 tests,
+lint/typechecks and build passed. Delivered as `e6bdf0c62d`, verified on remote
+main. Owning CI/publication `51530423850` and root Package CI `51530423777` passed.
+Published version `0.0.13` passed fresh installation and 83 boundary restores
+through seven effects, dynamic functions, local/eval/subshell scopes and file
+output. Matching tarball integrity was verified; temporary consumers were removed.
+
+EXIT traps have explicit enter/body/finish frames and an at-most-once flag per
+shell scope. An explicit exit suspends its unwind while the handler runs, keeping
+function locals, eval prefix bindings and open redirections visible. Normal
+completion also invokes the handler. The original status survives ordinary
+handler commands; handler exit or inherited-function return can replace it.
+Subshell/substitution scopes reset inherited traps and may install their own;
+handlers reset inherited loop targets. Trap frames reuse saved dynamic sources.
+Format 10 validates trap definitions, suspended exits, handler targets and the
+active handler's fired flag across child scopes. All 122 tests and lint/typechecks
+pass; finish build, delivery and installed-artifact checks. Only EXIT/0 registration,
+reset and ignored actions are supported; other signals/listing remain explicit
+unsupported forms. Host abort/failure does not invoke shell handlers.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: traps and explicit pipeline semantics.
+Next priorities: host-delivered trap signals and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

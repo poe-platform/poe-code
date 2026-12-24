@@ -17,6 +17,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
+| Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, syntax depth, and active call depth survive restoration |
 
@@ -101,7 +102,7 @@ called functions can read and change. Returning restores the caller's values
 and export flags. `return [status]` unwinds to the nearest function; `break` and
 `continue` stay within the current function's loops. Quoted `"$@"` preserves each
 argument, including empty strings; it expands to no arguments for an empty call.
-`maxCallDepth` bounds active function calls and eval frames, including recursion. The initial script has
+`maxCallDepth` bounds active function calls, eval frames, and trap handlers, including recursion. The initial script has
 no positional arguments. Local-variable attributes and listing are unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
@@ -153,6 +154,34 @@ remain callable after restore, and completed body commands stay completed.
 Invalid or unsupported syntax returns status 2 before running any of that eval
 body. An empty body returns zero. Resource-limit failures still fail execution;
 recursive eval cannot reset the command or call-depth budget.
+
+`trap 'save "$?"' EXIT` installs an exit handler (`0` also names EXIT).
+`trap - EXIT` removes it, and `trap '' EXIT` ignores it. `trap-enter` precedes
+parsing and running the saved action; `trap-leave` precedes completing the handler.
+Both events carry `signal: "EXIT"` and the source location that installed it.
+Commands inside the action have their usual boundaries and their own source text.
+
+The handler runs on normal shell completion or explicit `exit`. On explicit
+exit it runs before function locals, temporary eval assignments, or redirections
+are unwound, so it can read and use that context. Its initial `$?` is the pending
+exit status. Ordinary handler commands do not replace that status; an explicit
+`exit` in the handler does. A `return` from an inherited function context ends
+the handler with that return status. Inherited loop targets are reset.
+
+Snapshots retain the handler's progress and suspended exit, so restoring midway
+through the action does not restart it. Replacing the EXIT trap while it runs
+does not trigger a second invocation. Subshells and command substitutions reset
+inherited EXIT handlers and can install their own. Function returns alone do not
+run EXIT handlers. Host exceptions, exhausted limits, and abort signals fail the
+execution and release its files; they do not run shell exit handlers.
+Other trap signals and trap listing are not supported yet.
+
+```text
+exit → after-command → trap-enter → handler AST frames → trap-leave
+                                        ↑                    │
+                                  snapshot / restore         ↓
+                                   before-unwind → scope cleanup → finished
+```
 
 ```text
 eval-enter → parse/reuse source → execute saved AST frames → eval-leave
@@ -271,14 +300,14 @@ function-definition redirections, subshell-bodied function definitions, pipeline
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `local`, `shift`, `eval`, or registry commands.
+resolve to shell functions, the control transfers, `local`, `shift`, `eval`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 9. It records original and dynamic source,
-script identifiers, eval frames,
+The current checkpoint format is version 10. It records original and dynamic source,
+script identifiers, eval/trap frames, pending exit handlers,
 partial words, captures, loop progress, function definitions/call scopes,
 subshell scopes, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

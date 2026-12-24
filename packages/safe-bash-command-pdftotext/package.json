@@ -33,7 +33,8 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.42",
     "esbuild": "0.28.1",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "saxes": "https://registry.npmjs.org/saxes/-/saxes-6.0.0.tgz"
   },
   "sideEffects": false,
   "poeCode": {

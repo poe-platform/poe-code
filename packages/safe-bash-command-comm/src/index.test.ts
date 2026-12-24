@@ -179,6 +179,18 @@ for (const reverse of [false, true]) {
  });
 }
 
+// Recorded GNU coreutils 9.4/9.7, LC_ALL=C, TZ=UTC0.
+for (const flags of [[], ["--nocheck-order"], ["--check-order"]]) {
+ test(`comm rechecks the last transition at EOF after unpaired rows: ${flags}`, async () => {
+  const result = await run([...flags, "a", "b"], { "/a": "3\n1\n", "/b": "3\n2\n" }, { LC_ALL: "C", TZ: "UTC0" });
+  const strict = flags.includes("--check-order"), disabled = flags.includes("--nocheck-order");
+  assert.equal(result.stdout, "\t\t3\n" + (strict ? "" : "1\n\t2\n"));
+  assert.equal(result.stderr, disabled ? "" : "comm: file 1 is not in sorted order\n" +
+   (strict ? "" : "comm: file 2 is not in sorted order\ncomm: input is not in sorted order\n"));
+  assert.equal(result.exitCode, disabled ? 0 : 1);
+ });
+}
+
 test("fully paired disorder remains allowed by default", async () => {
  const files = { "/a": "c\na\nb\n", "/b": "c\na\nb\n" };
  assert.equal((await run(["/a", "/b"], files)).exitCode, 0);

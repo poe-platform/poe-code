@@ -11,16 +11,17 @@ import topSamples from "./fixtures/html-top-border.json" with {type: "json"};
 import topPaddingSamples from "./fixtures/html-top-padding.json" with {type: "json"};
 import leftSamples from "./fixtures/html-left-border.json" with {type: "json"};
 import leftPaddingSamples from "./fixtures/html-left-padding.json" with {type: "json"};
+import rightPaddingSamples from "./fixtures/html-right-padding.json" with {type: "json"};
 import rightSamples from "./fixtures/html-right-border.json" with {type: "json"};
 
-const samples = [...bottomSamples, ...bottomPaddingSamples, ...topSamples, ...topPaddingSamples, ...leftSamples, ...leftPaddingSamples, ...rightSamples];
+const samples = [...bottomSamples, ...bottomPaddingSamples, ...topSamples, ...topPaddingSamples, ...leftSamples, ...leftPaddingSamples, ...rightSamples, ...rightPaddingSamples];
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
 // Float32 reference coordinates rounded to 0.001pt; glyph advance is 7.2pt.
 // Direct PDFs and ODT rereads had identical rasters at 72 and 144 DPI.
 for (const route of ["sync", "async", "file", "command"] as const)
-for (const sample of route === "sync" ? samples : samples.filter(value => value.name.endsWith("-red2") || value.name === "bottom-four" || value.name === "top-four" || value.name === "left-four"))
+for (const sample of route === "sync" ? samples : samples.filter(value => value.name.endsWith("-red2") || value.name === "bottom-four" || value.name === "top-four" || value.name === "left-four" || value.name === "right-four"))
 test(`HTML paragraph border matches recorded Writer geometry: ${sample.name} (${route})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html), original = input.slice();
   const inputPath = route === "async" ? "/input.htm" : "/input.html", files = new Map([[inputPath, input]]);
@@ -326,6 +327,28 @@ test("HTML left padding uses the final named-side length only for a visible para
   }
 });
 
+test("HTML right padding uses the final named-side length only for a visible paragraph border", () => {
+  const border = "border-right:2pt solid #cc0000";
+  for (const [style, space] of [
+    [`padding-right:4pt;${border}`, 4],
+    [`${border};padding-right:4pt;${border}`, 4],
+    [`${border};PADDING-RIGHT: /* clearance */ 12PT`, 12],
+    [`${border};padding-right:4pt;padding-right:0`, 1.4],
+    ...["-1pt", "auto", "10%", "4pt 12pt", "1e100pt"].map(value => [`${border};padding-right:4pt;padding-right:${value}`, 4] as const),
+    [`padding-right:4pt;${border};border-right:none`, undefined],
+    [`${border};padding-right:4pt;border-right:0 solid red`, undefined],
+    ["padding-right:4pt;border-bottom:2pt solid red", undefined],
+    ["padding-right:4pt;border-top:2pt solid red;border-left:2pt solid red", undefined],
+  ] as const) {
+    const block = parseHtmlBlocks(`<p style="${style}">Text</p>`)[0]!;
+    assert.equal(block.paragraphBox?.padding.right, space, style);
+    if (block.bottomBorder) assert.equal(block.bottomBorder.space, 1.4);
+    for (const side of ["top", "left"] as const) {
+      if (block.paragraphBox?.borders[side]) assert.equal(block.paragraphBox.padding[side], 1.4);
+    }
+  }
+});
+
 test("HTML left padding reduces wrap width and preserves the rule across page fragments", () => {
   const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;widows:0;orphans:0";
   for (const padding of ["", ";padding-left:12pt"]) {
@@ -354,6 +377,34 @@ test("HTML left padding reduces wrap width and preserves the rule across page fr
   }
 });
 
+test("HTML right padding reduces wrap width without indenting text or moving the rule", () => {
+  const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;widows:0;orphans:0";
+  for (const padding of ["", ";padding-right:12pt"]) {
+    const html = `<p style="${style}">${Array(51).fill("Before").join("<br>")}</p><p style="${style};margin-right:386pt;border-right:2pt solid #cc0000${padding}">AAAA BBBB CCCC DDDD</p><p style="${style}">After</p>`;
+    const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.pageCount, 2);
+    for (const index of [0, 1]) {
+      const {glyphs, paths} = pdf.getPage(index).evaluateDisplayList();
+      const target = index === 0 ? glyphs.slice(51 * 6) : glyphs.slice(0, -5);
+      const expected = index === 0 ? padding ? "AAAA BBBB CCCC" : "AAAA BBBB CCCC DDDD" : padding ? "DDDD" : "";
+      assert.equal(target.map(glyph => glyph.unicode).join("").trimEnd(), expected);
+      assert.equal(paths.length, expected ? 1 : 0);
+      if (expected) {
+        assert.ok(Math.abs(target[0]!.matrix[4] - 56.8) < 0.000001);
+        assert.deepEqual(paths[0]!.segments, [
+          {kind: "move", x: 196.65, y: target[0]!.baselineY + 10.35},
+          {kind: "line", x: 196.65, y: target[0]!.baselineY - 3.6}
+        ]);
+      }
+      const unrelated = index === 0 ? glyphs[0]! : glyphs.at(-5)!;
+      assert.ok(Math.abs(unrelated.matrix[4] - 56.8) < 0.000001);
+    }
+  }
+});
+
 test("HTML left and right borders retain separate continuous rules", () => {
   const html = rightSamples.find(sample => sample.name === "wrap-right")!.html.replace("border-right:", "border-left:1pt solid #0000cc;border-right:");
   const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
@@ -372,11 +423,11 @@ test("HTML left and right borders retain separate continuous rules", () => {
   assert.ok(Math.abs(target[0]!.matrix[4] - 59.2) < 0.000001);
 });
 
-for (const side of ["bottom", "bottom-dotted", "bottom-dashed", "bottom-double", "bottom-padding", "top", "top-padding", "left", "left-padding", "right"] as const)
+for (const side of ["bottom", "bottom-dotted", "bottom-dashed", "bottom-double", "bottom-padding", "top", "top-padding", "left", "left-padding", "right", "right-padding"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 test(`HTML ${side} border PDF output stays atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(`cancel HTML ${side} border`);
-  const input = new TextEncoder().encode(samples.find(sample => sample.name === (side === "bottom-padding" ? "bottom-twelve" : side === "top-padding" ? "top-twelve" : side === "left-padding" ? "left-twelve" : `${side}-red2`))!.html);
+  const input = new TextEncoder().encode(samples.find(sample => sample.name === (side === "bottom-padding" ? "bottom-twelve" : side === "top-padding" ? "top-twelve" : side === "left-padding" ? "left-twelve" : side === "right-padding" ? "right-twelve" : `${side}-red2`))!.html);
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},

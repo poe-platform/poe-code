@@ -427,13 +427,22 @@ export async function parseRetainedCommonMarkInlines(
       for await (const chunk of ast.text.chunks(await ast.range(value))) {
         let start = 0;
         while (start < chunk.length) {
-          const space = chunk.indexOf(" ", start), end = space < 0 ? chunk.length : space;
+          let end = start;
+          while (end < chunk.length && chunk[end] !== " " &&
+            !(extensions.pandoc_whitespace && (chunk[end] === "\n" || chunk[end] === "\t"))) end++;
           if (end > start) {
             fragmentLength += end - start;
             const text = await ast.text.from([chunk.slice(start, end)]);
             if (pending) await ast.appendText(pending, text); else pending = await ast.string(text);
           }
-          if (space >= 0) {finishFragment(); await flush(); await push(await ast.tag("Space"));}
+          if (end < chunk.length) {
+            finishFragment(); await flush();
+            if (chunk[end] !== "\n") await push(await ast.tag("Space"));
+            else {
+              const previous = await ast.edge(out, true);
+              if (!previous || await ast.name(previous) !== "SoftBreak") await push(await ast.tag("SoftBreak"));
+            }
+          }
           start = end + 1;
         }
       }

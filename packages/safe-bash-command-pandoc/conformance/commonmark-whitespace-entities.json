@@ -1,0 +1,7 @@
+[
+  {"input":"foo&#10;&#10;bar\n","blocks":[{"t":"Para","c":[{"t":"Str","c":"foo"},{"t":"SoftBreak"},{"t":"Str","c":"bar"}]}]},
+  {"input":"&#9;foo\n","blocks":[{"t":"Para","c":[{"t":"Space"},{"t":"Str","c":"foo"}]}]},
+  {"input":"*foo&#10;&#10;bar*\n","blocks":[{"t":"Para","c":[{"t":"Emph","c":[{"t":"Str","c":"foo"},{"t":"SoftBreak"},{"t":"Str","c":"bar"}]}]}]},
+  {"input":"`foo&#10;&#9;bar`\n","blocks":[{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"foo&#10;&#9;bar"]}]}]},
+  {"input":"foo <i title=\"&#10;&#9;\">bar</i>\n","blocks":[{"t":"Para","c":[{"t":"Str","c":"foo"},{"t":"Space"},{"t":"RawInline","c":["html","<i title=\"&#10;&#9;\">"]},{"t":"Str","c":"bar"},{"t":"RawInline","c":["html","</i>"]}]}]}
+]

@@ -48,13 +48,64 @@ pub(super) fn parse(
     let empty = MdqDefinitions::default();
     let defs = definitions.unwrap_or(&empty);
     // Retain original image labels and their child atoms instead of mdq's plain descriptions.
-    parse_inner(
+    let nodes = parse_inner(
         s,
         definitions,
         raw_html,
         mdq_inline_atoms(defs, s, false, false),
         0,
-    )
+    )?;
+    Some(if defs.pandoc_whitespace {
+        normalize_whitespace(nodes)
+    } else {
+        nodes
+    })
+}
+
+// Normalize after parsing so decoded tabs cannot create hard-break syntax.
+// Code, raw content, link destinations and titles remain opaque.
+fn normalize_whitespace(nodes: Vec<PandocInline>) -> Vec<PandocInline> {
+    let mut out = Vec::with_capacity(nodes.len());
+    for mut node in nodes {
+        match &mut node {
+            PandocInline::Text(text) if text.contains(['\n', '\t']) => {
+                for part in text.split_inclusive(['\n', '\t']) {
+                    let whitespace = part.ends_with(['\n', '\t']);
+                    let literal = if whitespace {
+                        &part[..part.len() - 1]
+                    } else {
+                        part
+                    };
+                    if !literal.is_empty() {
+                        out.push(PandocInline::Text(literal.into()));
+                    }
+                    if part.ends_with('\t') {
+                        out.push(PandocInline::Space);
+                    } else if part.ends_with('\n')
+                        && !matches!(out.last(), Some(PandocInline::SoftBreak))
+                    {
+                        out.push(PandocInline::SoftBreak);
+                    }
+                }
+                continue;
+            }
+            PandocInline::Strong(children)
+            | PandocInline::Emph(children)
+            | PandocInline::Strikeout(children)
+            | PandocInline::SmallCaps(children)
+            | PandocInline::Subscript(children)
+            | PandocInline::Superscript(children)
+            | PandocInline::Quoted(_, children)
+            | PandocInline::Span(_, children)
+            | PandocInline::Link(_, children, _, _)
+            | PandocInline::Image(_, children, _, _) => {
+                *children = normalize_whitespace(std::mem::take(children));
+            }
+            _ => {}
+        }
+        out.push(node);
+    }
+    out
 }
 
 // A source-proportional work bound prevents malformed, overlapping attributes

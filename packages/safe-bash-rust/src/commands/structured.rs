@@ -47091,6 +47091,8 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 defs.pandoc_link_attributes =
                     extension(from_fmt.as_deref(), &in_fmt, "link_attributes");
                 defs.pandoc_autolink_classes = matches!(in_fmt.as_str(), "markdown" | "md");
+                defs.pandoc_whitespace =
+                    matches!(in_fmt.as_str(), "commonmark" | "commonmark_x" | "gfm");
                 let source = String::from_utf8_lossy(&raw_bytes);
                 // Normalize Markdown source before YAML, code, raw HTML and
                 // containers observe its line boundaries and column positions.

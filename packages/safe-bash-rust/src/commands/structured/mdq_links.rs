@@ -310,6 +310,7 @@ pub(super) struct Definitions {
     pub pandoc_link_attributes: bool,
     pub pandoc_implicit_figures: bool,
     pub pandoc_autolink_classes: bool,
+    pub pandoc_whitespace: bool,
     pub notes: HashMap<String, Vec<super::MdqBlock>>,
     pub note_keys: HashSet<String>,
 }

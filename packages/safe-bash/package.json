@@ -1570,7 +1570,7 @@
           "portable": true
         },
         "safe-bash-command-openssl": {
-          "version": "0.0.46",
+          "version": "0.0.47",
           "dependencies": {
             "@noble/hashes": "2.4.0",
             "@peculiar/x509": "2.1.0",
@@ -4940,7 +4940,7 @@
     "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.74",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.59",
     "@types/node": "^22.20.1",
-    "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.46",
+    "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.47",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.58",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.784.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.60",

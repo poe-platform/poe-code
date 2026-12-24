@@ -1,0 +1,116 @@
+[
+  {
+    "name": "bare",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address>Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "fd9a2be309e9c873acd33291bc0133a9a74d9b90e89fadac135b05f3047c2b60",
+    "runs": [
+      {
+        "text": "Before",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "AlphaBeta",
+        "font": "LiberationSerif-Italic"
+      },
+      {
+        "text": "After",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "courier",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address style=\"font-family:Courier New;font-size:12pt\">Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "a4032d4b06d16aa27c83676802ce218944977d48df2f092f6dcc4d90d9d09818",
+    "runs": [
+      {
+        "text": "Before",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "AlphaBeta",
+        "font": "LiberationMono-Italic"
+      },
+      {
+        "text": "After",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address style=\"font-style:normal\">Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "4b4710fa758ef0653055633f6df095e9b6e7655110441dfab8d385be4e0be863",
+    "runs": [
+      {
+        "text": "BeforeAlphaBetaAfter",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "plain-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Alpha<br>Beta</p><p>After</p></body></html>",
+    "inputSha256": "b3332762f1f88ed6093d2a2fa4b0469bf37f462331cddbbf7828b8450720ad56",
+    "runs": [
+      {
+        "text": "BeforeAlphaBetaAfter",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "span-normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address>Alpha<span style=\"font-style:normal\">Target</span>Beta</address><p>After</p></body></html>",
+    "inputSha256": "8976af1228b784d2d8699e88b106a5f33b628958b549e2487e945ced7e9fb8c1",
+    "runs": [
+      {
+        "text": "Before",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "Alpha",
+        "font": "LiberationSerif-Italic"
+      },
+      {
+        "text": "Target",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "Beta",
+        "font": "LiberationSerif-Italic"
+      },
+      {
+        "text": "After",
+        "font": "LiberationSerif"
+      }
+    ]
+  },
+  {
+    "name": "span-italic-control",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p><i>Alpha<span style=\"font-style:normal\">Target</span>Beta</i></p><p>After</p></body></html>",
+    "inputSha256": "a3336c0f335bdff66a177569b740c7d8c2bda7edded4ffad550b06f53b8c4d63",
+    "runs": [
+      {
+        "text": "Before",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "Alpha",
+        "font": "LiberationSerif-Italic"
+      },
+      {
+        "text": "Target",
+        "font": "LiberationSerif"
+      },
+      {
+        "text": "Beta",
+        "font": "LiberationSerif-Italic"
+      },
+      {
+        "text": "After",
+        "font": "LiberationSerif"
+      }
+    ]
+  }
+]

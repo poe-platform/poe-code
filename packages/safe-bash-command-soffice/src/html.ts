@@ -1099,7 +1099,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     if (!exit && style.size === undefined && headings.has(tag)) style = { ...style, size: headings.get(tag)!.size };
     if (!exit && headings.has(tag) && style.color === undefined) style = { ...style, color: "000000" };
     if (!exit && (tag === "b" || tag === "strong")) style = { ...style, bold: true };
-    if (!exit && (tag === "i" || tag === "em")) style = { ...style, italic: true };
+    if (!exit && (tag === "i" || tag === "em" || tag === "address")) style = { ...style, italic: true };
     if (!exit && (tag === "s" || tag === "strike")) style = { ...style, strike: true };
     if (tag === "u" && !exit) style = { ...style, underline: 1 };
     if (tag === "a" && !exit && "attrs" in node) {

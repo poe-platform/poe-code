@@ -4,6 +4,7 @@ use crate::ExecutionBudget;
 pub(super) use document_converter_rust::html::dom::{HtmlElement, HtmlNode, bounded_html_dom};
 use document_converter_rust::html::dom::{is_void_html_tag, parse_html_dom};
 mod ast_diff;
+mod ast_diagnostics;
 mod csvkit_calendar;
 mod csvkit_cell;
 mod csvkit_decimal;
@@ -47617,7 +47618,7 @@ fn html_heading_shift_reaches_notes_inside_inline_direction() {
     assert!(matches!(&note[0], Block::Paragraph(paragraph) if paragraph.id.is_empty()));
 }
 
-const AST_GREP_HELP: &str = "Usage: ast-grep [run] -p PATTERN [-r REWRITE] [-l LANG] [PATH ...]\n       ast-grep scan [-r RULE.yml] [--inline-rules YAML] [PATH ...]\nAliases: sg\nLanguages: ts, tsx, js, jsx, json, yaml, html, css\n--json[=pretty|compact|stream]  Emit structural matches as JSON\n-U, --update-all               Apply rewrites to virtual files\n--stdin                       Search stdin (run requires --lang)\n--globs GLOB                  Include glob, or !GLOB to exclude (repeatable)\n--heading[=always|never|auto]   Group text matches by file\n-A N / -B N / -C N             Lines after / before / around matches\nExit status: 0 matches, 1 no matches, 2 invalid arguments or execution error.\n";
+const AST_GREP_HELP: &str = "Usage: ast-grep [run] -p PATTERN [-r REWRITE] [-l LANG] [PATH ...]\n       ast-grep scan [-r RULE.yml] [--inline-rules YAML] [PATH ...]\nAliases: sg\nLanguages: ts, tsx, js, jsx, json, yaml, html, css\n--json[=pretty|compact|stream]  Emit structural matches as JSON\n-U, --update-all               Apply rewrites to virtual files\n--stdin                       Search stdin (run requires --lang)\n--globs GLOB                  Include glob, or !GLOB to exclude (repeatable)\n--heading[=always|never|auto]   Group text matches by file\n-A N / -B N / -C N             Lines after / before / around matches\nExit status: run: 0 matches, 1 no matches; scan: 0 no outstanding errors, 1 error diagnostics.\n2 invalid arguments or execution error.\n";
 
 #[derive(Debug, Clone)]
 struct AstCodeNode {
@@ -47676,6 +47677,7 @@ struct AstSearchRule {
     fix: Option<String>,
     message: Option<String>,
     severity: Option<String>,
+    note: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -47971,6 +47973,7 @@ fn parse_ast_grep_rules(source: &str) -> Result<Vec<AstSearchRule>, String> {
             let mut fix: Option<String> = None;
             let mut message: Option<String> = None;
             let mut severity: Option<String> = None;
+            let mut note: Option<String> = None;
             for (k, v) in entries {
                 match k.as_str() {
                     "id" => {
@@ -48002,7 +48005,11 @@ fn parse_ast_grep_rules(source: &str) -> Result<Vec<AstSearchRule>, String> {
                         };
                         severity = Some(s);
                     }
-                    "note" => {}
+                    "note" => match v {
+                        JVal::Str(s) => note = Some(s),
+                        JVal::Null => {}
+                        _ => return Err("invalid note".to_string()),
+                    },
                     _ => return Err(format!("unsupported rule field: {k}")),
                 }
             }
@@ -48019,6 +48026,7 @@ fn parse_ast_grep_rules(source: &str) -> Result<Vec<AstSearchRule>, String> {
                 fix,
                 message,
                 severity,
+                note,
             });
         }
     }
@@ -50758,6 +50766,7 @@ fn cmd_ast_grep(
                 fix: opts.rewrite.clone(),
                 message: None,
                 severity: None,
+                note: None,
             }]
         };
         let includes: Vec<&str> = opts
@@ -50782,8 +50791,9 @@ fn cmd_ast_grep(
                 .map(|p| Some(resolve_posix_path(cwd, p)))
                 .collect()
         };
-        let mut remaining_output = 16 * 1024 * 1024usize;
+        let mut remaining_output = (16 * 1024 * 1024usize).min(budget.limits.max_output_bytes);
         let mut output = |parts: &[&str], remaining: &mut usize| -> Result<(), String> {
+            budget.check_cancelled()?;
             *remaining = remaining
                 .checked_sub(parts.iter().map(|s| s.len()).sum())
                 .ok_or("output byte limit exceeded")?;
@@ -50794,6 +50804,7 @@ fn cmd_ast_grep(
         };
         let mut seen = std::collections::BTreeSet::new();
         let mut count = 0usize;
+        let mut scan_errors = 0usize;
         let mut applied = 0usize;
         if let Some(ref jm) = opts.json
             && jm != "stream"
@@ -50884,6 +50895,11 @@ fn cmd_ast_grep(
                     count += 1;
                     let (row_jval, repl_opt) =
                         ast_json_record(&tree, &m, &file_label, &lines, rule, &opts)?;
+                    if opts.scan && rule.severity.as_deref() == Some("error")
+                        && !(opts.update && maybe_path.is_some() && repl_opt.is_some())
+                    {
+                        scan_errors += 1;
+                    }
                     if let Some(ref jm) = opts.json {
                         let separator = if jm == "stream" || count == 1 {
                             ""
@@ -50905,10 +50921,16 @@ fn cmd_ast_grep(
                         last_end = Some(m.node.range.1);
                     }
                     if opts.json.is_none() && !(opts.update && rule.fix.is_some()) {
-                        let start = m.node.start.0;
-                        let end =
-                            m.node.end.0 - usize::from(m.node.end.1 == 0 && m.node.end.0 > start);
-                        matched_lines.push((start, end));
+                        if opts.scan {
+                            ast_diagnostics::render(&m, rule, &file_label, &lines, &opts, |parts| {
+                                output(parts, &mut remaining_output)
+                            })?;
+                        } else {
+                            let start = m.node.start.0;
+                            let end =
+                                m.node.end.0 - usize::from(m.node.end.1 == 0 && m.node.end.0 > start);
+                            matched_lines.push((start, end));
+                        }
                     }
                     Ok(())
                 })?;
@@ -50965,7 +50987,10 @@ fn cmd_ast_grep(
         if applied > 0 && opts.json.is_none() {
             stderr = format!("Applied {applied} changes\n");
         }
-        Ok(if count > 0 { 0 } else { 1 })
+        if scan_errors > 0 {
+            stderr.push_str(&format!("Error: {scan_errors} error(s) found in code.\nHelp: Scan succeeded and found error level diagnostics in the codebase.\n\n"));
+        }
+        Ok(if opts.scan { i32::from(scan_errors > 0) } else { i32::from(count == 0) })
     };
     match run() {
         Ok(code) => BuiltinOutcome {

@@ -75,9 +75,9 @@ export function evalSyncHtmlq(
         let ancestor = getInternalHtmlNode(node);
         while (ancestor?.parent) ancestor = ancestor.parent;
         if (ancestor !== getInternalHtmlNode(document)) continue;
-        const matches = [...selectHtml(node, removal, invocation)];
-        for (const match of matches) detachHtmlNode(match, invocation);
-        if (matches.includes(node)) continue;
+        const match = selectHtml(node, removal, invocation).next().value;
+        if (match) detachHtmlNode(match, invocation);
+        if (match === node) continue;
       }
       if (base && ["a", "area", "link"].includes(node.name)) {
         const href = node.attributes.find(a => a.namespace === "none" && a.name === "href")?.value;

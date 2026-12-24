@@ -64,7 +64,7 @@ const matrix: readonly [string, string, readonly string[], string][] = [
     "A18",
     '<div id="a"><span>1</span><span>2</span></div><div id="b"><span>3</span></div>',
     ["div", "-r", "span"],
-    '<div id="a"></div>\n<div id="b"></div>\n'
+    '<div id="a"><span>2</span></div>\n<div id="b"></div>\n'
   ],
   [
     "A19",
@@ -76,10 +76,10 @@ const matrix: readonly [string, string, readonly string[], string][] = [
     "A20",
     '<div id="a"><span>1</span><span>2</span></div><div id="b"><span>3</span></div>',
     ["div,span", "-r", "span"],
-    '<div id="a"></div>\n<div id="b"></div>\n'
+    '<div id="a"><span>2</span></div>\n<div id="b"></div>\n'
   ],
   ["A21", "<div><span>X</span></div>", ["div", "-r", "div"], ""],
-  ["A22", "<div><b>B</b><i>I</i></div>", ["div", "-r", "i", "-r", "b"], "<div></div>\n"],
+  ["A22", "<div><b>B</b><i>I</i></div>", ["div", "-r", "i", "-r", "b"], "<div><i>I</i></div>\n"],
   ["A23", "<p>X</p>", ["p", "-r", "["], "<p>X</p>\n"],
   [
     "A24",

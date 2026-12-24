@@ -129,13 +129,9 @@ export async function* projectHtmlq(
         ancestor = ancestor.parent;
       }
       if (ancestor !== getInternalHtmlNode(document)) continue;
-      const matches = [];
-      for (const match of selectHtml(node, removal, invocation)) {
-        budget.charge("retainedBytes", 8);
-        matches.push(match);
-      }
-      for (const match of matches) detachHtmlNode(match, invocation);
-      if (matches.includes(node)) continue;
+      const match = selectHtml(node, removal, invocation).next().value;
+      if (match) detachHtmlNode(match, invocation);
+      if (match === node) continue;
     }
     if (base && ["a", "area", "link"].includes(node.name)) {
       const href = node.attributes.find((a) => a.namespace === "none" && a.name === "href")?.value;

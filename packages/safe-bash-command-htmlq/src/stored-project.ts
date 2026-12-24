@@ -42,7 +42,7 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
     try { selectStoredHtml(document, removal, tree, text, storage, options); }
     catch (error) { if (!(error instanceof HtmlError) || error.code !== "E_SELECTOR") throw error; removal = ""; }
   }
-  const snapshot = new StoredSequence(storage), matches = new StoredSequence(storage);
+  const snapshot = new StoredSequence(storage);
   if (removal) for await (const node of selected) { budget.charge("retainedBytes", 8); await snapshot.push(node); }
   async function* nodes(): AsyncGenerator<number> {
     if (!removal) { yield* selected; return; }
@@ -87,16 +87,14 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
       let ancestor = id;
       for (;;) { const parent = (await tree.read(ancestor)).parent; if (!parent) break; budget.charge("work", 1); ancestor = parent; }
       if (ancestor !== document) continue;
-      await matches.truncate(0);
       let removedRoot = false;
       for await (const match of selectStoredHtml(id, removal, tree, text, storage, options)) {
-        budget.charge("retainedBytes", 8); await matches.push(match); if (match === id) removedRoot = true;
-      }
-      for (let i = 0; i < matches.length; i++) {
-        const match = (await matches.get(i))!, parent = (await tree.read(match)).parent;
+        const parent = (await tree.read(match)).parent;
         const count = parent ? (await tree.read(parent)).childCount : 0;
         budget.charge("work", parent ? count : 1); budget.charge("retainedBytes", count * 8);
         await tree.detach(match);
+        removedRoot = match === id;
+        break;
       }
       if (removedRoot) continue;
     }

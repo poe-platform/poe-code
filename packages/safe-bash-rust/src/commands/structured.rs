@@ -3,6 +3,7 @@ use crate::vfs::fuse::FuseCreateFlag;
 use crate::ExecutionBudget;
 pub(super) use document_converter_rust::html::dom::{HtmlElement, HtmlNode, bounded_html_dom};
 use document_converter_rust::html::dom::{is_void_html_tag, parse_html_dom};
+mod ast_diff;
 mod csvkit_calendar;
 mod csvkit_cell;
 mod csvkit_decimal;
@@ -50875,7 +50876,8 @@ fn cmd_ast_grep(
                     Ok(())
                 })?;
             }
-            if !matched_lines.is_empty() {
+            let preview = !edits.is_empty() && !opts.update && !opts.scan && opts.json.is_none();
+            if !matched_lines.is_empty() && !preview {
                 output(
                     &[&ast_text_output(
                         &source,
@@ -50889,7 +50891,16 @@ fn cmd_ast_grep(
             if !edits.is_empty() && (opts.json.is_none() || opts.update && maybe_path.is_some()) {
                 let edit_count = edits.len();
                 let rewritten = apply_ast_edits(&source, edits, remaining_output)?;
-                if opts.json.is_none() && !opts.update {
+                if preview {
+                    output(&[&file_label, "\n"], &mut remaining_output)?;
+                    ast_diff::render(
+                        &source,
+                        &rewritten,
+                        if opts.before == 0 { 3 } else { opts.before },
+                        budget,
+                        |part| output(&[part], &mut remaining_output),
+                    )?;
+                } else if opts.json.is_none() && !opts.update {
                     output(
                         &[&rewritten, if source.ends_with('\n') { "" } else { "\n" }],
                         &mut remaining_output,
@@ -56706,6 +56717,121 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 .collect::<String>(),
             "935b5ce1373d8a1c5e67505e5b3118680ea6604dd706438f94867fad1964cf70"
         );
+    }
+
+    #[test]
+    fn ast_grep_rewrite_previews_match_recorded_native_output() {
+        // Recorded ast-grep 0.45.3 output; no reference process runs in tests.
+        let corpus: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../safe-bash-command-ast-grep/fixtures/native-output.json"
+        ))
+        .unwrap();
+        for case in corpus["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            if !matches!(
+                name,
+                "rewrite preview"
+                    | "rewrite multiple hunks"
+                    | "rewrite multiline"
+                    | "rewrite unchanged"
+            ) {
+                continue;
+            }
+            let fs = MemoryVfs::new().fuse();
+            let source = case["source"].as_str().unwrap();
+            write_operand(
+                &fs,
+                &ExecutionBudget::default(),
+                "/input.ts",
+                source.as_bytes(),
+                FuseCreateFlag::Write,
+            )
+            .unwrap();
+            let mut args: Vec<String> = case["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|arg| arg.as_str().unwrap().to_string())
+                .collect();
+            args.push("input.ts".into());
+            let r = try_run_structured_command(
+                "ast-grep",
+                &args,
+                "",
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+            .unwrap();
+            assert_eq!(r.exit_code, 0, "{name}: {}", r.stderr);
+            assert_eq!(r.stderr, "", "{name}");
+            assert_eq!(r.stdout, case["stdout"].as_str().unwrap(), "{name}");
+            assert_eq!(
+                collect_operand(&fs, &ExecutionBudget::default(), "/input.ts").unwrap(),
+                source.as_bytes(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn ast_grep_preview_preserves_crlf_and_aligns_changed_hunks() {
+        // Recorded ast-grep 0.45.3 Linux output, including retained CR bytes.
+        for (source, replacement, context, expected) in [
+            (
+                "// é😀\r\nf(a);\r\n// after\r\n",
+                "g($X)",
+                "0",
+                "input.ts\n@@ -0,3 +0,3 @@\n1 1│ // é😀\r\n2  │-f(a);\r\n  2│+g(a);\r\n3 3│ // after\r\n",
+            ),
+            (
+                "f(a);\n// 1\n// 2\nf(b);\n",
+                "g($X)",
+                "1",
+                "input.ts\n@@ -0,4 +0,4 @@\n1  │-f(a);\n  1│+g(a);\n2 2│ // 1\n3 3│ // 2\n4  │-f(b);\n  4│+g(b);\n",
+            ),
+            (
+                "f(a);\n// 1\n// 2\n// 3\n// 4\nf(b);\n",
+                "g($X);\nh($X)",
+                "1",
+                "input.ts\n@@ -0,2 +0,3 @@\n1  │-f(a);\n  1│+g(a);\n  2│+h(a);\n2 3│ // 1\n@@ -4,2 +5,3 @@\n5 6│ // 4\n6  │-f(b);\n  7│+g(b);\n  8│+h(b);\n",
+            ),
+            (
+                "f(a);\n",
+                "before();\nf($X);\nafter()",
+                "0",
+                "input.ts\n@@ -0,1 +0,3 @@\n  1│+before();\n1 2│ f(a);\n  3│+after();\n",
+            ),
+        ] {
+            let fs = MemoryVfs::new().fuse();
+            let budget = ExecutionBudget::default();
+            write_operand(
+                &fs,
+                &budget,
+                "/input.ts",
+                source.as_bytes(),
+                FuseCreateFlag::Write,
+            )
+            .unwrap();
+            let result = try_run_structured_command(
+                "sg",
+                &args(&["-p", "f($X)", "-r", replacement, "-B", context, "input.ts"]),
+                "",
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(result.stderr, "");
+            assert_eq!(result.stdout, expected);
+            assert_eq!(
+                collect_operand(&fs, &budget, "/input.ts").unwrap(),
+                source.as_bytes()
+            );
+        }
     }
 
     #[test]

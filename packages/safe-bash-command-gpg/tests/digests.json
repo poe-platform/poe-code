@@ -1,0 +1,404 @@
+[
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "MD5"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "90 01 50 98 3C D2 4F B0  D6 96 3F 7D 28 E1 7F 72\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "sha1"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "A999 3E36 4706 816A BA3E  2571 7850 C26C 9CD0 D89D\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "RIPEMD160"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "8EB2 08F7 E05D 987A 9B04  4A8E 98C6 B087 F15A 0BFC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "SHA224"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "23097D22 3405D822 8642A477 BDA255B3 2AADBCE4 BDA0B3F7 E36C9DA7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "SHA256"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "BA7816BF 8F01CFEA 414140DE 5DAE2223 B00361A3 96177A9C B410FF61 F20015AD\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "SHA384"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "CB00753F 45A35E8B B5A03D69 9AC65007 272C32AB 0EDED163 1A8B605A 43FF5BED\n8086072B A1E7CC23 58BAECA1 34C825A7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "SHA512"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "DDAF35A1 93617ABA CC417349 AE204131 12E6FA4E 89A97EA2 0A9EEEE6 4B55D39A\n2192992A 274FC1A8 36BA3C23 A3FEEBBD 454D4423 643CE80E 2A9AC94F A54CA49F\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "1"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '1'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "2"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '2'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "3"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '3'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "8"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '8'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "9"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '9'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "10"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '10'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "11"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm '11'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "H8"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm 'H8'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "SHA-256"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm 'SHA-256'\n"
+  },
+  {
+    "args": [
+      "--no-options",
+      "--print-md",
+      "unknown"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "gpg: invalid hash algorithm 'unknown'\n"
+  },
+  {
+    "args": [
+      "--print-md"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "usage: gpg [options] --print-md algo [files]\n"
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA256",
+      "data.txt"
+    ],
+    "files": {
+      "data.txt": {
+        "text": "alpha beta\n",
+        "repeat": 10000
+      }
+    },
+    "stdin": "",
+    "exitCode": 0,
+    "stdout": "data.txt: 0958E779 E2E7759E 1CA0C487 69C2172D EC8837EE 4BE3B3B7 4D110E54\n          75CE6791\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "MD5",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "abc"
+    },
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: 90 01 50 98 3C D2 4F B0  D6 96 3F 7D 28 E1 7F\n                                 72\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA1",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "abc"
+    },
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: A999 3E36 4706 816A BA3E  2571 7850 C26C 9CD0\n                                D89D\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA256",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "abc"
+    },
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: BA7816BF 8F01CFEA 414140DE 5DAE2223 B00361A3\n                                  96177A9C B410FF61 F20015AD\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA256",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "abc"
+    },
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: BA7816BF 8F01CFEA 414140DE 5DAE2223 B00361A3\n                                   96177A9C B410FF61 F20015AD\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA512",
+      "xxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxx": "abc"
+    },
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "xxxxxxxx: DDAF35A1 93617ABA CC417349 AE204131 12E6FA4E 89A97EA2 0A9EEEE6\n          4B55D39A 2192992A 274FC1A8 36BA3C23 A3FEEBBD 454D4423 643CE80E\n          2A9AC94F A54CA49F\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA256",
+      "first",
+      "missing",
+      "second"
+    ],
+    "files": {
+      "first": "abc",
+      "second": ""
+    },
+    "stdin": "abc",
+    "exitCode": 2,
+    "stdout": "first: BA7816BF 8F01CFEA 414140DE 5DAE2223 B00361A3 96177A9C B410FF61 F20015AD\nsecond: E3B0C442 98FC1C14 9AFBF4C8 996FB924 27AE41E4 649B934C A495991B 7852B855\n",
+    "stderr": "gpg: missing: No such file or directory\n"
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA256",
+      "-"
+    ],
+    "files": {
+      "-": "abc"
+    },
+    "stdin": "unused",
+    "exitCode": 0,
+    "stdout": "-: BA7816BF 8F01CFEA 414140DE 5DAE2223 B00361A3 96177A9C B410FF61 F20015AD\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA256",
+      "data.txt"
+    ],
+    "files": {
+      "data.txt": "abc"
+    },
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": "data.txt:8:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA512"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":10:DDAF35A193617ABACC417349AE20413112E6FA4E89A97EA20A9EEEE64B55D39A2192992A274FC1A836BA3C23A3FEEBBD454D4423643CE80E2A9AC94FA54CA49F:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA256",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "abc"
+    },
+    "stdin": "",
+    "exitCode": 0,
+    "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: \nBA7816BF 8F01CFEA 414140DE 5DAE2223 B00361A3 96177A9C B410FF61 F20015AD\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--print-md",
+      "SHA1",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "files": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxx": "abc"
+    },
+    "stdin": "",
+    "exitCode": 0,
+    "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxx: A999 3E36 4706 816A BA3E  2571 7850 C26C 9CD0 D89D\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA256",
+      "\u00e9 :%.txt"
+    ],
+    "files": {
+      "\u00e9 :%.txt": "abc"
+    },
+    "stdin": "",
+    "exitCode": 0,
+    "stdout": "%C3%A9%20%3A%25.txt:8:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD:\n",
+    "stderr": ""
+  }
+]

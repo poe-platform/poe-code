@@ -23,6 +23,7 @@ import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
+import { printDigests } from "./digests.js";
 
 export interface GpgLimits {
   readonly maxBufferedBytes: number;
@@ -439,6 +440,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
       );
 
       let version = false;
+      let printMd = false;
       let help = false;
       let detachSign = false;
       let inlineSign = false;
@@ -472,6 +474,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         const a = args[i]!;
         if (a === "--") { positionals.push(...args.slice(i + 1)); break; }
         else if (a === "--version") version = true;
+        else if (a === "--print-md") printMd = true;
         else if (a === "--help" || a === "-h") help = true;
         else if (a === "--detach-sign" || a === "-b" || a === "-bsa") { detachSign = true; if (a === "-bsa") armor = true; }
         else if (a === "-s" || a === "--sign") inlineSign = true;
@@ -522,7 +525,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         else if (a.startsWith("--output=")) outFile = a.slice("--output=".length);
         else if (a === "--yes") overwrite = true;
         else if (a === "--batch" || a === "--no-batch") batch = a === "--batch";
-        else if (a === "--no-tty") continue;
+        else if (a === "--no-tty" || a === "--no-options") continue;
         else if (a !== "-" && a.startsWith("-")) {
           await writeText(context.stderr, `gpg: unknown option: ${a}\n`);
           return { exitCode: 2 };
@@ -544,6 +547,7 @@ Commands:
   --encrypt --recipient USER-ID   Encrypt for one or more recipients
   --symmetric                     Encrypt using the PGPSYM1 envelope
   --decrypt                       Decrypt a supported message
+  --print-md ALGORITHM [FILES]    Print digests without accessing a keyring
 
 Options:
   --armor                         Write text armor
@@ -556,6 +560,7 @@ Options:
   --pinentry-mode loopback        Use supplied passphrases without a prompt
   --status-fd 1|2                 Write machine status to stdout or stderr
   --with-colons                   Write machine-readable key listings
+  --no-options                    Do not load configuration (always enforced)
   --help, -h                      Show this help
   --version                       Show version information
 
@@ -574,6 +579,10 @@ Identity trust is not computed; a good signature does not establish trust.
       const keyringPath = pathPosix.resolve(pathPosix.resolve(context.cwd,
         homeDir ?? (context.env.GNUPGHOME || `${context.env.HOME || "/home/user"}/.gnupg`)), "keyring.json");
       try {
+        if (printMd) {
+          if (quickGenKey || listKeys || importKeys || exportKeys || detachSign || inlineSign || clearSign || verify || encrypt || symmetric || decrypt) throw new PublicDiagnostic("conflicting commands");
+          return await printDigests(context, positionals, withColons, maxBytes);
+        }
         if ((clearSign && (detachSign || inlineSign)) || ((detachSign || inlineSign || clearSign) && (symmetric || decrypt || verify))) throw new PublicDiagnostic("conflicting commands");
         let usedStdin = false;
         const signedData = async (paths: string[]) => {

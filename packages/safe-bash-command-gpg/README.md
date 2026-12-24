@@ -21,6 +21,7 @@ flowchart LR
 | Verify a signature | `gpg --verify /report.txt.sig /report.txt` |
 | Encrypt a file     | `gpg -e -r Alice /report.txt`              |
 | Decrypt a message  | `gpg -d /report.txt.gpg`                   |
+| Print a digest    | `gpg --no-options --print-md SHA256 /report.txt` |
 
 ## Use it in Safe Bash
 
@@ -35,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`--print-md ALGORITHM [FILES]` streams digests using MD5, SHA1, RIPEMD160, SHA224, SHA256, SHA384, or SHA512 (case-insensitive). It reads stdin when no filenames are supplied; a listed `-` is a literal filename, as in GnuPG. Numeric algorithm spellings are rejected. Output uses GnuPG's uppercase grouping and filename indentation; `--with-colons` selects escaped filenames, algorithm numbers, and ungrouped hex. Missing files report exit code 2 while remaining files are processed. Digest mode never reads or creates a keyring. `--no-options` is accepted; configuration files are never loaded.
 
 `--quick-generate-key USER-ID [ed25519 [sign [never|0]]]` creates an unencrypted Ed25519 signing key without expiry. The virtual keyring stores the private seed unencrypted in `keyring.json` under `--homedir DIR`, `GNUPGHOME`, or `HOME/.gnupg`, in that order (default home: `/home/user`). All paths stay in the virtual filesystem. Other algorithms, usages, expirations, nonempty passphrases, and passphrase file/descriptor inputs are rejected before creating a key. Interactive and batch `--gen-key` / `--full-generate-key`, key editing/deletion, secret-key export, and ownertrust management are unsupported.
 

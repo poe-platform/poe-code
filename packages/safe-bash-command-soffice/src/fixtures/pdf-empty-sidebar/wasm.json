@@ -1,0 +1,221 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "profileSHA256": "35f4e6acf1c881bf5dd4033b7e8e4f389816abb2951c0297934b6c0e1b70d01a"
+  },
+  "cases": [
+    {
+      "document": "headings",
+      "option": "plain",
+      "convertFormat": "pdf",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "9bbfe5fcae81dcef3673900d768c0fbe2549beca2f4a533f4f64920d49dec68b",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "pageLayout": null
+    },
+    {
+      "document": "headings",
+      "option": "empty",
+      "convertFormat": "pdf:writer_pdf_Export:{}",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "43244c18d02f3d3e08db0fdff2bb84f96a448e9052c81386980f58f45440fe81",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "pageLayout": null
+    },
+    {
+      "document": "headings",
+      "option": "view0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "6edd8a2a8a91a49497efe9fa32d761afa52690ccb0b7cbf5083ce8531fb2e647",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "pageLayout": null
+    },
+    {
+      "document": "headings",
+      "option": "view1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "c6de79e8dbfd09283519c10063a90bd68a426bbacc96528a9d9476da04ad6769",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "pageLayout": null
+    },
+    {
+      "document": "headings",
+      "option": "view2",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"2\"}}",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "72f49fe685c4e562968d62580121fa428b85193db43c0bbf66ae99a31eb70fdc",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseThumbs",
+      "pageLayout": null
+    },
+    {
+      "document": "headings",
+      "option": "layout0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"PageLayout\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "321bd5fc38a905b46ba96cf657835ca0a3f6852aa673fb882286f0ad30d3370d",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "pageLayout": null
+    },
+    {
+      "document": "headings",
+      "option": "empty-again",
+      "convertFormat": "pdf:writer_pdf_Export:{}",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "d5f062634dba582ab80002fd440e4a83ee96c2f69507726b982e381a3a7bb84d",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "plain",
+      "convertFormat": "pdf",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "3a36d4044122f87e32cfbcc02e1ea89f5a97b5f874b0d59084c18e4161290869",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "empty",
+      "convertFormat": "pdf:writer_pdf_Export:{}",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "bcb1d36e6d86e0f996911b58f7a535d6495a9bf6841dc3a2abfe802c6068ba9c",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "view0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "633889aa463b8d1ebe026c3093a6211e23d24e236785397e321eb871800daf8e",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "view1",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"1\"}}",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "a3803491fb1e63d791f690a3ecc1ded0c73f0f791ab853d645312c4d4bc33d17",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "view2",
+      "convertFormat": "pdf:writer_pdf_Export:{\"InitialView\":{\"type\":\"long\",\"value\":\"2\"}}",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "5bea0d1928ed9779cc413ad2e963cb4f80f33d3042d55532475bd53d091184fc",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseThumbs",
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "layout0",
+      "convertFormat": "pdf:writer_pdf_Export:{\"PageLayout\":{\"type\":\"long\",\"value\":\"0\"}}",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "a765b54e0d0d87f7411392aa8d6fd850124919b5dc56d80f9b0f0dcf630d4338",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": null,
+      "pageLayout": null
+    },
+    {
+      "document": "body",
+      "option": "empty-again",
+      "convertFormat": "pdf:writer_pdf_Export:{}",
+      "inputSHA256": "42d0c496b1a00bbe8aecf2dbee9911ea7027f03cd9922b3aecc338ef23850bc4",
+      "outputSHA256": "75e799964e68ff46932a5b3f7a2814945a76f01830d4f589946dd27f1c595a4e",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "pageMode": "/UseOutlines",
+      "pageLayout": null
+    }
+  ]
+}

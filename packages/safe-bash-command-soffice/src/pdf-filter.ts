@@ -56,6 +56,8 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     let parsedFilter: Record<string, unknown>;
     try {
       parsedFilter = JSON.parse(filterOptions) as Record<string, unknown>;
+      // Empty FilterData reads Matbee's profile, whose InitialView default is 1.
+      if (Object.keys(parsedFilter).length === 0) parsedFilter.InitialView = 1;
     } catch {
       // Ignore invalid JSON FilterData per LibreOffice fallback profile.
       parsedFilter = {};

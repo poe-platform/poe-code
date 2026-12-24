@@ -815,6 +815,8 @@ export class RetainedPdf {
     let filter: Record<string, unknown> | undefined;
     try {
       filter = JSON.parse(filterOptions) as Record<string, unknown>;
+      // Empty FilterData reads Matbee's profile, whose InitialView default is 1.
+      if (Object.keys(filter).length === 0) filter.InitialView = 1;
     } catch { /* Preserve LibreOffice's invalid JSON FilterData fallback. */ }
     if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };

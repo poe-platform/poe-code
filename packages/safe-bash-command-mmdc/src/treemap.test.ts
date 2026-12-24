@@ -3,7 +3,11 @@ import { test } from 'node:test';
 import reference from './treemap-mermaid-13.json' with { type: 'json' };
 import { parseMermaid, parseMermaidSteps } from './parser.js';
 import { layoutMermaid, layoutMermaidSteps } from './layout.js';
-import { serializeSceneToSvg } from './svg.js';
+import { escapeXml, serializeSceneToSvg } from './svg.js';
+import { renderMermaidSvg, renderMermaidSvgAsync, runMmdc } from './command.js';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { createCommandArguments } from 'safe-bash-contracts/command';
 import { admitMermaidLimits, MermaidBudget } from './contracts.js';
 
 const source = reference.cases[0]!.source;
@@ -28,10 +32,8 @@ test('recorded Mermaid 13 acceptance and rendered content', () => {
       assert.throws(() => parseMermaid(item.source), { code: 'E_SYNTAX' }, item.id);
       continue;
     }
-    const scene = layoutMermaid(parseMermaid(item.source));
-    const texts = scene.nodes.flatMap(node => node.lines.map(line => line.text));
-    for (const text of item.texts ?? []) assert.ok(texts.includes(text), `${item.id}: ${text}`);
-    const svg = serializeSceneToSvg(scene);
+    const { svg } = renderMermaidSvg(item.source);
+    for (const text of item.texts ?? []) assert.ok(svg.includes(`>${escapeXml(text)}</text>`), `${item.id}: ${text}`);
     assert.ok(!svg.includes('NaN') && !svg.includes('Infinity'));
   }
 });
@@ -69,4 +71,22 @@ test('nested sections retain containment, duplicate labels, and direct layout bu
   assert.ok(other.x >= group.x + group.width || other.y >= group.y + group.height);
   assert.throws(() => layoutMermaid(document, { limits: { maxMemoryBytes: 1 } }), { code: 'E_LIMIT' });
   assert.throws(() => layoutMermaid(document, { signal: AbortSignal.abort() }), { code: 'E_CANCELLED' });
+});
+
+test('public async SDK and command publish treemaps while failures preserve output', async () => {
+  const expected = renderMermaidSvg(source).svg;
+  assert.equal((await renderMermaidSvgAsync(source)).svg, expected);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/in.mmd', new TextEncoder().encode(source));
+  const carrier = createCommandArguments(['-i', '/in.mmd', '-o', '/out.svg', '-q']);
+  const context = {
+    command: 'mmdc', args: carrier.args, argumentValues: carrier, cwd: '/', env: {},
+    signal: new AbortController().signal, fs,
+    stdin: (async function* () {})(),
+    stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
+  };
+  assert.equal((await runMmdc(context)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out.svg')), expected);
+  assert.equal((await runMmdc(context, { limits: { maxNodes: 2 } })).exitCode, 1);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out.svg')), expected);
 });

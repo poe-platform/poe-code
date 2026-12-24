@@ -327,11 +327,11 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   const nodeById = new Map(scene.nodes.map((n) => [n.id, n]));
   const groupById = new Map(scene.groups.map((g) => [g.id, g]));
 
-  const chart = scene.family === "xy" || scene.family === "quadrant" || scene.family === "radar";
+  const chart = scene.family === "xy" || scene.family === "quadrant" || scene.family === "radar" || scene.family === "treemap";
   // Gantt rows have configurable gaps and packet fields share borders; graph siblings retain 24px clearance.
   const minimumClearance = scene.family === "gantt" || scene.family === "packet" ? 0 : 24;
 
-  // Charts deliberately overlay data, grid lines, and labels.
+  // Charts deliberately overlay data, grid lines, and labels; treemaps nest rectangles.
   // 1. Zero node-to-node overlap & minimum sibling clearance
   for (let i = 0; !chart && i < scene.nodes.length; i++) {
     const a = scene.nodes[i]!;

@@ -3,14 +3,14 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand} from "./index.js";
+import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./html-pre-spacing-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Only the closing
 // PRE paragraph gets the default 14.15pt lower gap; internal lines stay tight.
-// Explicit lower margins override that default, including zero.
-for (const sample of cases) test(`HTML pre closing spacing matches recorded Writer output: ${sample.name}`, async () => {
+// Explicit lower margins apply after every line paragraph, including zero.
+for (const sample of cases) test(`HTML pre lower spacing matches recorded Writer output: ${sample.name}`, async () => {
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.html", input);
@@ -35,4 +35,37 @@ for (const sample of cases) test(`HTML pre closing spacing matches recorded Writ
       assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
     }
   } finally {await fs.destroy();}
+});
+
+for (const [name, content, betaShift, afterShift] of [
+  ["blank and terminal lines", "Alpha\n\n<b>Beta</b>\n\n", 28, 56],
+  ["soft wraps and inline size", `<i>${"Long ".repeat(30)}</i>\n<span style="font-size:14pt">Beta</span>`, 14, 28]
+] as const) test(`HTML pre lower margins preserve ${name} and reset at the next block`, () => {
+  const outputs = [0, 14].map(margin => {
+    const input = new TextEncoder().encode(`<p>Before</p><pre style="margin-bottom:${margin}pt">${content}</pre>` +
+      "<p>After</p><pre>Gamma\nDelta</pre>");
+    const files = new Map([["/input.html", input]]);
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.html"), input);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.pageCount, 1);
+    const lines = new Map<number, {text: string; fonts: string[]; sizes: number[]}>();
+    for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
+      if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, {text: "", fonts: [], sizes: []});
+      const line = lines.get(glyph.baselineY)!;
+      line.text += glyph.unicode;
+      line.fonts.push(glyph.fontName);
+      line.sizes.push(glyph.fontSize);
+    }
+    return [...lines].map(([baseline, line]) => ({baseline, ...line}));
+  });
+  assert.ok(outputs[0]!.length >= 6);
+  assert.equal(outputs[1]!.length, outputs[0]!.length);
+  for (const [index, {baseline, ...line}] of outputs[0]!.entries()) {
+    const {baseline: shifted, ...actual} = outputs[1]![index]!;
+    assert.deepEqual(actual, line);
+    const delta = line.text === "Beta" ? betaShift : ["After", "Gamma", "Delta"].includes(line.text) ? afterShift : 0;
+    assert.ok(Math.abs(baseline - shifted - delta) < 0.01, `${line.text}: lower margin displacement`);
+  }
 });

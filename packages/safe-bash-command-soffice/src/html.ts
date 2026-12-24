@@ -90,6 +90,7 @@ export interface DocBlock {
   doNotExpandShiftReturn?: boolean;
   justifyLinesWithShrinking?: boolean;
   preformatted?: boolean;
+  preformattedLineSpaceAfter?: number;
   styles?: { rtfCharacterStyle?: import("./rtf-styles.js").RtfStyle | undefined; characterBoldReset?: boolean | undefined; boldReset?: boolean | undefined; trackedChange?: import("./rtf-revisions.js").RtfRevision | undefined; revision?: boolean | undefined; htmlNote?: {kind: "footnote" | "endnote"; number: number; paragraphs: string[]}; noteId?: number | undefined; noteKind?: "footnote" | "endnote" | undefined; checkbox?: boolean | undefined; legacyDropdown?: {selection: number; choices: string[]} | undefined; hidden?: boolean | undefined; characterStyle?: number | undefined; sourceFontFamily?: string | undefined; word97Insertion?: {author: string; date: number} | undefined; documentField?: import("./docx-body-fields.js").DocxDocumentField | undefined; markerAdvance?: number | undefined; htmlListMarker?: "ordered" | "bullet"; autoKerning?: boolean | undefined; rtfNoLigatures?: boolean | undefined; spaceExpansion?: number; preserveSpace?: boolean; hardBreak?: boolean; start: number; end: number; bold: boolean; italic: boolean; rotation?: boolean | 270 | undefined; outline?: boolean | undefined; border?: DocxRunBorder | undefined; borderNone?: boolean | undefined; caps?: boolean | undefined; smallCaps?: boolean | undefined; turkishCase?: boolean | undefined; language?: string | undefined; languageAsian?: string | undefined; languageCs?: string | undefined; imprint?: boolean | undefined; shadow?: boolean | undefined; emboss?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strikeWords?: boolean | undefined; strike?: boolean | "double" | "bold" | "/" | "X"; fontStrike?: boolean; overline?: boolean | "wave" | "bold" | "double" | undefined; overlineColor?: string | undefined; underline?: number | undefined; underlineTab?: boolean; underlineOffset?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | string | undefined; shading?: string | false | undefined; tabShading?: string | undefined; fontFamilyCs?: string | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; sizeCs?: number | undefined; size?: number | undefined; emphasis?: number | undefined; ruby?: import("./docx-ruby.js").DocxRuby | undefined; combineBrackets?: string | undefined; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; htmlEscapement?: {size: number; percent: 33 | -8}; baselineRise?: number | undefined; baselineReset?: boolean | undefined; position?: number | undefined; citationSize?: number | undefined; footnoteReference?: boolean | undefined; noteLabel?: boolean | undefined; escapementSize?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; pageFieldFormat?: string | undefined; math?: DocxMathBox | undefined; image?: {textFrame?: {x: number; y: number}; bytes: Uint8Array; frameShadow?: RetainedImage["frameShadow"]; drawShadow?: RetainedImage["drawShadow"]; drawGlow?: RetainedImage["drawGlow"]; frameBorders?: RetainedImage["frameBorders"]; framePadding?: RetainedImage["framePadding"]; opacity?: number | undefined; width: number; height: number; flipHorizontal?: boolean | undefined; rotation?: number; crop?: RetainedImage["crop"]; margins?: RetainedImage["margins"]} }[];
   hyperlinkRanges?: {start: number; end: number; source: number}[];
   rows?: string[][];
@@ -746,7 +747,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
   let leftMargin = 0;
-  let spacing: ReturnType<typeof paragraphStyle> = {};
+  let spacing: ReturnType<typeof paragraphStyle> & Pick<DocBlock, "preformattedLineSpaceAfter"> = {};
   let paragraphCss = "";
   let paragraphBreakAfter = false, pendingBreakAfter = false;
   let styles: NonNullable<DocBlock["styles"]> = [];
@@ -1200,9 +1201,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       }
     } else if (tag === "pre") {
       flush();
-      // PRE keeps zero internal lower spacing, then restores Text Body's
-      // lower gap at block close unless an authored margin overrides it.
+      // Authored lower margins apply after each PRE line paragraph. Without
+      // one, only block close restores Text Body's default lower gap.
       spacing = exit ? {} : {spaceAfter: paragraph.spaceAfter ?? 283 / 20};
+      if (!exit && paragraph.spaceAfter !== undefined) spacing.preformattedLineSpaceAfter = paragraph.spaceAfter;
       paragraphCss = "";
       leftMargin = margin;
       alignment = style.alignment;

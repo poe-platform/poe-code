@@ -108,5 +108,58 @@
       66.7,
       108.9
     ]
+  },
+  {
+    "name": "bottom0-single",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New;margin-bottom:0pt\">Alpha</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      80.9
+    ]
+  },
+  {
+    "name": "bottom0-multi",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New;margin-bottom:0pt\">Alpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      78.05,
+      92.25
+    ]
+  },
+  {
+    "name": "bottom14-single",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New;margin-bottom:14pt\">Alpha</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      94.9
+    ]
+  },
+  {
+    "name": "bottom14-multi",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New;margin-bottom:14pt\">Alpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      92.05,
+      120.25
+    ]
+  },
+  {
+    "name": "bottom28-multi",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New;margin-bottom:28pt\">Alpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      106.05,
+      148.25
+    ]
   }
 ]

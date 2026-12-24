@@ -1,4 +1,4 @@
-import {htmlLanguagePackage} from "./html-language.js";
+import {htmlEditablePackage} from "./html-editable.js";
 import {htmlOdtScripts} from "./html-odt-script.js";
 import {docxStyleReferences} from "./docx-style-references.js";
 import {resolveDocxLinkSync} from "./retained-docx-link.js";
@@ -7453,7 +7453,7 @@ function* runSofficeSteps(
           return result.bytes;
         })!;
       }
-      if (htmlLanguageBlocks && (targetExt === "docx" || targetExt === "odt")) outBytes = htmlLanguagePackage(outBytes, htmlLanguageBlocks, targetExt, signal);
+      if (htmlLanguageBlocks && (targetExt === "docx" || targetExt === "odt")) outBytes = htmlEditablePackage(outBytes, htmlLanguageBlocks, targetExt, signal);
       if (targetExt === "txt" && filterNameRaw === "Text (encoded)") outBytes = encodedTextEncoder(filterOpts)(outBytes, false);
       if (targetExt === "txt" && filterNameRaw === "Text") {
         const charset = filterOpts?.split(",")[0] ?? "", encoding = textEncodings[charset.toUpperCase()];

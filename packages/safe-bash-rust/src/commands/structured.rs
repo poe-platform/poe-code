@@ -10264,61 +10264,78 @@ fn parse_csv_rows_opts(
     skip_initial_space: bool,
     skip_lines: usize,
 ) -> Vec<Vec<String>> {
+    parse_csv_records(text, delim, quotechar, skip_initial_space, skip_lines)
+        .map(|(_, row)| row)
+        .collect()
+}
+
+fn parse_csv_records(
+    text: &str,
+    delim: char,
+    quotechar: char,
+    skip_initial_space: bool,
+    skip_lines: usize,
+) -> impl Iterator<Item = (usize, Vec<String>)> + '_ {
     let stripped = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut skipped_text = stripped;
     for _ in 0..skip_lines {
         if let Some(pos) = skipped_text.find('\n') {
             skipped_text = &skipped_text[pos + 1..];
         } else {
-            return Vec::new();
+            skipped_text = "";
+            break;
         }
     }
-
-    let mut rows = Vec::new();
-    let mut cur_row = Vec::new();
-    let mut cur_cell = String::new();
-    let mut in_quotes = false;
-    let mut at_field_start = true;
-    let mut chars = skipped_text.chars().peekable();
-
-    while let Some(c) = chars.next() {
-        if in_quotes {
-            if c == quotechar {
-                if chars.peek() == Some(&quotechar) {
-                    cur_cell.push(quotechar);
-                    chars.next();
+    let base = text.len() - skipped_text.len();
+    let mut offset = base;
+    let mut chars = skipped_text.char_indices().peekable();
+    std::iter::from_fn(move || {
+        let mut row_start = offset;
+        let mut row = Vec::new();
+        let mut cell = String::new();
+        let mut in_quotes = false;
+        let mut at_field_start = true;
+        while let Some((index, c)) = chars.next() {
+            if in_quotes {
+                if c == quotechar {
+                    if chars.peek().is_some_and(|(_, next)| *next == quotechar) {
+                        cell.push(quotechar);
+                        chars.next();
+                    } else {
+                        in_quotes = false;
+                    }
                 } else {
-                    in_quotes = false;
+                    cell.push(c);
                 }
+            } else if at_field_start && skip_initial_space && c == ' ' && delim != ' ' {
+                continue;
+            } else if at_field_start && c == quotechar {
+                in_quotes = true;
+                at_field_start = false;
+            } else if c == delim {
+                row.push(std::mem::take(&mut cell));
+                at_field_start = true;
+            } else if c == '\r' {
+                continue;
+            } else if c == '\n' {
+                offset = base + index + 1;
+                if !at_field_start || !row.is_empty() {
+                    row.push(cell);
+                    return Some((row_start, row));
+                }
+                row_start = offset;
             } else {
-                cur_cell.push(c);
+                cell.push(c);
+                at_field_start = false;
             }
-        } else if at_field_start && skip_initial_space && c == ' ' && delim != ' ' {
-            continue;
-        } else if at_field_start && c == quotechar {
-            in_quotes = true;
-            at_field_start = false;
-        } else if c == delim {
-            cur_row.push(std::mem::take(&mut cur_cell));
-            at_field_start = true;
-        } else if c == '\r' {
-            continue;
-        } else if c == '\n' {
-            if !at_field_start || !cur_row.is_empty() {
-                cur_row.push(std::mem::take(&mut cur_cell));
-                rows.push(std::mem::take(&mut cur_row));
-            }
-            at_field_start = true;
-        } else {
-            cur_cell.push(c);
-            at_field_start = false;
         }
-    }
-    if !at_field_start || !cur_row.is_empty() {
-        cur_row.push(cur_cell);
-        rows.push(cur_row);
-    }
-    rows
+        if !at_field_start || !row.is_empty() {
+            row.push(cell);
+            Some((row_start, row))
+        } else {
+            None
+        }
+    })
 }
 
 fn format_csv_row(row: &[String], delim: char) -> String {
@@ -16107,10 +16124,33 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 Err(e) => return err_out(&e, 1),
             };
             let delim = detect_xan_delim(&text, explicit_delim);
-            let rows = parse_csv_rows(&text, delim);
-            if rows.is_empty() {
+            let mut rows = parse_csv_records(&text, delim, '"', false, 0);
+            let Some((header_offset, headers)) = rows.next() else {
                 return ok_out("");
-            }
+            };
+            let width = headers.len();
+            let publish = |mut out: String, stderr: String| {
+                if let Some(of) = out_file.as_deref().filter(|of| *of != "-") {
+                    let full = resolve_posix_path(cwd, of);
+                    if let Err(error) = write_operand(
+                        fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write,
+                    ) {
+                        return err_out(
+                            &format!("xan: cannot write output file '{of}': {error}\n"),
+                            1,
+                        );
+                    }
+                    out.clear();
+                }
+                BuiltinOutcome {
+                    stdout: out,
+                    exit_code: i32::from(!stderr.is_empty()),
+                    stderr,
+                }
+            };
+            let unequal = |number: usize, offset: usize, fields: usize| {
+                format!("xan select: CSV error: record {number} (byte: {offset}): found record with {fields} fields, but the previous record has {width} fields\n")
+            };
             let out_delim = match out_file.as_deref() {
                 Some(of) if of.ends_with(".tsv") => '\t',
                 Some(of) if of.ends_with(".psv") => '|',
@@ -16118,24 +16158,29 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 _ => ',',
             };
             if eval_mode {
-                let headers = &rows[0];
                 let projs = parse_xan_projections(spec);
                 if projs.is_empty() {
                     return err_out("xan select: empty expression\n", 1);
                 }
                 let out_hdrs: Vec<String> = projs.iter().map(|(_, alias)| alias.clone()).collect();
                 let mut out = format_csv_row(&out_hdrs, out_delim);
-                for r in &rows[1..] {
+                for (index, (offset, r)) in rows.enumerate() {
+                    if let Err(error) = budget.tick_loop() {
+                        return err_out(&error, 1);
+                    }
+                    if r.len() != width {
+                        return publish(out, unequal(index + 2, offset, r.len()));
+                    }
                     let mut vals = Vec::with_capacity(projs.len());
                     for (expr, _) in &projs {
-                        let Some(v) = eval_xan_value_expr(expr, headers, r) else {
+                        let Some(v) = eval_xan_value_expr(expr, &headers, &r) else {
                             return err_out("xan select: invalid expression\n", 1);
                         };
                         vals.push(v);
                     }
                     out.push_str(&format_csv_row(&vals, out_delim));
                 }
-                return ok_out(&out);
+                return publish(out, String::new());
             }
             for endpoint in spec
                 .split(',')
@@ -16154,7 +16199,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 if !name.is_empty()
                     && !name.contains('*')
                     && endpoint.parse::<isize>().is_err()
-                    && !rows[0].iter().any(|header| header == name)
+                    && !headers.iter().any(|header| header == name)
                 {
                     return err_out(
                         &format!("xan select: '{name}' does not exist as a named header in the given CSV data.\n"),
@@ -16162,23 +16207,25 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     );
                 }
             }
-            let selected = resolve_xan_select_indices(spec, &rows[0]);
+            let selected = resolve_xan_select_indices(spec, &headers);
             let mut out = String::new();
-            for r in &rows {
+            for (index, (offset, r)) in std::iter::once((header_offset, headers))
+                .chain(rows)
+                .enumerate()
+            {
+                if let Err(error) = budget.tick_loop() {
+                    return err_out(&error, 1);
+                }
+                if r.len() != width {
+                    return publish(out, unequal(index + 1, offset, r.len()));
+                }
                 let projected: Vec<String> = selected
                     .iter()
                     .map(|&idx| r.get(idx).cloned().unwrap_or_default())
                     .collect();
                 out.push_str(&format_csv_row(&projected, out_delim));
             }
-            if let Some(of) = out_file {
-                let full = resolve_posix_path(cwd, &of);
-                if let Err(error) = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write) {
-                    return err_out(&format!("xan: cannot write output file '{of}': {error}\n"), 1);
-                }
-                return ok_out("");
-            }
-            ok_out(&out)
+            publish(out, String::new())
         }
         "slice" => {
             let mut start = 0usize;

@@ -6010,6 +6010,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       rtf && (!b.lineSpacing || b.lineSpacing.rule === "auto") ? `line-height:${(b.lineSpacing?.line ?? 240) / 240 * 100}%` : rtf && b.lineSpacing?.rule === "atLeast" ? `line-height:${b.lineSpacing.line / 20}pt` : "",
       b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`,
       b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`,
+      b.kind === "paragraph" && blocks[blockIndex - 1]?.kind === "pageBreakBefore" ? "page-break-before:always" : "",
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");

@@ -1,0 +1,131 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Target</p><p>After</p></body></html>",
+    "inputSHA256": "2cdd65342460faef058f4c2bb574441256ff559b34adef50b97b0cea87cb15b1",
+    "referencePDFSHA256": "c93fdfc8f27cc6a9ee293fcd0b504fcea418e0b64e3872058023a1fdab4b46d7",
+    "breakBefore": [],
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "before",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"page-break-before:always\">Target</p><p>After</p></body></html>",
+    "inputSHA256": "6b5685539ca1ad67289b6484c198b7013d4dac0a30906c6418e37b7b33cc0d39",
+    "referencePDFSHA256": "e27d4da1cfd9147c500d27aa08017e13328cf5dc37254e302c0c45414cd06657",
+    "breakBefore": [
+      1
+    ],
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "auto",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"page-break-before:auto\">Target</p><p>After</p></body></html>",
+    "inputSHA256": "c352efed628168b2ddec94da7cde28068f4714eb3c7bba92e7ae8cd9e4aeacc6",
+    "referencePDFSHA256": "b16921f4788867f1f30228669b403802e4a27701db8dac81382cb495a23465f2",
+    "breakBefore": [],
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"page-break-before:always;page-break-before:auto\">Target</p><p>After</p></body></html>",
+    "inputSHA256": "94e099a4ef69dc6d3b2521596499930de05dfd38b3044583e67527be266eae70",
+    "referencePDFSHA256": "d6718aa31a52521f52feb3d4ac2a9587e01d7b4d51a9d841b5f6e6226ba85c2f",
+    "breakBefore": [],
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "initial",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"page-break-before:always\">Before</p><p>Target</p><p>After</p></body></html>",
+    "inputSHA256": "7117f311f54a2e914f5d38770a05706f6b225a7d97d8a9dea7245b3eda02574e",
+    "referencePDFSHA256": "691ac6e2686c0e5ad9a9400c0bb2bd8abcdce2a645b6f310743d1397e79a0d0a",
+    "breakBefore": [
+      0
+    ],
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "consecutive",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"page-break-before:always\">Target</p><p style=\"page-break-before:always\">After</p></body></html>",
+    "inputSHA256": "29af42b3427b890235689469f5d604453c941829102eb3f0ad1c585e2fc9a077",
+    "referencePDFSHA256": "a5b1d563c7533c9d8ba8115ff509d18fe3a3b06077e77a8b32206d116093e449",
+    "breakBefore": [
+      1,
+      2
+    ],
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target"
+      ],
+      [
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "inline-only",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p><span style=\"page-break-before:always\">Target</span></p><p>After</p></body></html>",
+    "inputSHA256": "abd73d5995434453413aaa59b0838c2cc3006a5c9bd417a8b5542ca419acd6b0",
+    "referencePDFSHA256": "3c1425d92f4642970ba6a19b26864aaeef5003519869a342d6e6947075fd774b",
+    "breakBefore": [],
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "last",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Target</p><p style=\"page-break-before:always\">After</p></body></html>",
+    "inputSHA256": "eddc220fa2892352e896318c7f8f8091c574b66903af6d7b8a88d796f6b39cd1",
+    "referencePDFSHA256": "0986d72285bca44a391b812fd96f764bd36ee79dd9d781be3351d2858a2ceb12",
+    "breakBefore": [
+      2
+    ],
+    "pages": [
+      [
+        "Before",
+        "Target"
+      ],
+      [
+        "After"
+      ]
+    ]
+  }
+]

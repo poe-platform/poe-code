@@ -47,7 +47,7 @@ for (const sample of cases) it(`retains recorded HTML destinations and link owne
   const html = decode(files.get("/output/input.html"));
   assert.deepEqual(inspect(html), {text: sample.text, targets: sample.targets, links: sample.links});
   const blocks = parseHtmlBlocks(html);
-  assert.deepEqual(blocks.flatMap((block, paragraph) => (block.bookmarks ?? []).filter(mark => mark.start).map(mark => ({name: mark.name, paragraph, text: block.text}))), sample.targets);
+  assert.deepEqual(blocks.filter(block => block.kind !== "pageBreakBefore").flatMap((block, paragraph) => (block.bookmarks ?? []).filter(mark => mark.start).map(mark => ({name: mark.name, paragraph, text: block.text}))), sample.targets);
   for (const block of blocks) for (const mark of block.bookmarks ?? []) assert.equal(mark.offset, 0);
 
   // Destinations must be the only difference from converting the unmarked input.

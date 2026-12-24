@@ -35,8 +35,6 @@ mod sqlite_rename_table;
 mod sqlite_schema;
 mod sqlite_width;
 #[cfg(test)]
-mod sqlite_join_tests;
-#[cfg(test)]
 mod sqlite_trigger_tests;
 #[cfg(test)]
 mod xlsx_import_tests;

@@ -193,9 +193,12 @@ export async function* toFormat(args: Arguments, header: RecordRow | undefined, 
         const number = decimalNumber(value, budget), type = types[column];
         return [[names[column]!, !value ? options.has('nulls') ? null : '' : number !== undefined && (type === 'float' || type === 'integer' && Number.isSafeInteger(number) && !value.includes('.') && !value.includes('e') && !value.includes('E')) ? number : value]];
       });
-      yield* emitted(await writer.text((format === 'json' && i ? ',' : '') + JSON.stringify(Object.fromEntries(entries)) + (format === 'json' ? '' : '\n')), budget);
+      const object = Object.fromEntries(entries);
+      yield* emitted(await writer.text(format === 'json'
+        ? (i ? ',\n  ' : '\n  ') + JSON.stringify(object, null, 2).replaceAll('\n', '\n  ')
+        : JSON.stringify(object) + '\n'), budget);
     }
-    if (format === 'json') yield* emitted(await writer.text(']\n'), budget);
+    if (format === 'json') yield* emitted(await writer.text(rows.length ? '\n]\n' : ']\n'), budget);
     return;
   }
   if (format === 'html') {

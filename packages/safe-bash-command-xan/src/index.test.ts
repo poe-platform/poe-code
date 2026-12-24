@@ -168,7 +168,7 @@ for (const [args, expected] of [
  [['agg', 'sum(score) as total, count() as n'], 'total,n\n14,3\n'],
  [['groupby', 'score', 'count() as n'], 'score,n\n2,2\n10,1\n'],
  [['cat', 'rows', '-', '/right.csv'], 'name,score\nbob,2\nalice,10\ncarol,2\nalice,Paris\nbob,Rome\nbob,Oslo\n'],
- [['to', 'json'], '[{"name":"bob","score":2},{"name":"alice","score":10},{"name":"carol","score":2}]\n'],
+ [['to', 'json'], '[\n  {\n    "name": "bob",\n    "score": 2\n  },\n  {\n    "name": "alice",\n    "score": 10\n  },\n  {\n    "name": "carol",\n    "score": 2\n  }\n]\n'],
 ] as [string[], string][]) test(`extended xan ${args.join(' ')}`, async () => {
  assert.deepEqual(await run(args), { exitCode: 0, stdout: expected, stderr: '' });
 });

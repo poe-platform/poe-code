@@ -17806,8 +17806,8 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     }
                     continue;
                 }
-                if fmt == "json" && ri > 0 {
-                    out.push(',');
+                if fmt == "json" {
+                    out.push_str(if ri > 0 { ",\n  " } else { "\n  " });
                 }
                 let mut entries: Vec<(String, JVal)> = Vec::new();
                 for (ci, h) in headers.iter().enumerate() {
@@ -17829,12 +17829,15 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                         entries.push((h.clone(), JVal::Str(cell.to_string())));
                     }
                 }
-                out.push_str(&JVal::Object(entries).to_json_string(true, false, 0));
+                out.push_str(&JVal::Object(entries).to_json_string(fmt != "json", false, 1));
                 if fmt != "json" {
                     out.push('\n');
                 }
             }
             if fmt == "json" {
+                if !data_rows.is_empty() {
+                    out.push('\n');
+                }
                 out.push_str("]\n");
             }
             if let Some(of) = out_file {

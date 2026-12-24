@@ -34,6 +34,29 @@ async function output(args: string[], input: string | Uint8Array, expected: stri
   assert.equal(result.stdout, expected);
 }
 
+// Recorded from xan 0.62.0-rc.2 (402b12355c991033e2bc275ac08564e4f57b8963).
+test('JSON arrays use two-space indentation while JSON Lines stays compact', async () => {
+  const input = 'name,n,g\nbob,2,a\nalice,4,b\ncarol,3,a\n';
+  const expected = '[\n  {\n    "name": "bob",\n    "n": 2,\n    "g": "a"\n  },\n  {\n    "name": "alice",\n    "n": 4,\n    "g": "b"\n  },\n  {\n    "name": "carol",\n    "n": 3,\n    "g": "a"\n  }\n]\n';
+  await output(['to', 'json'], input, expected);
+  const file = await run(['to', 'json', '-o', '/rows.json'], input);
+  assert.equal(file.exitCode, 0, file.stderr);
+  assert.equal(file.stdout, '');
+  assert.equal(new TextDecoder().decode(await readFuseFile(file.fs, '/rows.json')), expected);
+  await output(['to', 'json'], 'name,n,g\n', '[]\n');
+  await output(['to', 'json', '--omit'], 'a,b\n,\n', '[\n  {}\n]\n');
+  for (const format of ['jsonl', 'ndjson']) {
+    await output(['to', format], input, '{"name":"bob","n":2,"g":"a"}\n{"name":"alice","n":4,"g":"b"}\n{"name":"carol","n":3,"g":"a"}\n');
+  }
+  const size = encoder.encode(expected).length;
+  const exact = await run(['to', 'json'], input, {}, { maxOutputBytes: size });
+  assert.equal(exact.exitCode, 0, exact.stderr);
+  assert.equal(exact.stdout, expected);
+  const limited = await run(['to', 'json'], input, {}, { maxOutputBytes: size - 1 });
+  assert.equal(limited.exitCode, 1);
+  assert.ok(limited.bytes.length <= size - 1);
+});
+
 // Contracts documented by medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
 test('compressed CSV retains delimiter inference and ordinary CSV behavior', async () => {
   await output(['select', 'name', '/data.tsv.gz'], '', 'name\nAda\n', { '/data.tsv.gz': gzipSync(encoder.encode('name\tn\nAda\t2\n')) });
@@ -61,7 +84,7 @@ test('JSON root, nested model, sampling and map column names', async () => {
   await output(['from', '-f', 'json', '--sample-size', '1'], '[{"a":1},{"b":2}]', 'a\n1\n""\n');
   await output(['from', '-f', 'json', '--sample-size', '-1'], '[{"a":1},{"b":2}]', 'a,b\n1,\n,2\n');
   await output(['from', '-f', 'json', '--key-column', 'name', '--value-column', 'n'], '{"a":1}', 'name,n\na,1\n');
-  await output(['to', 'json', '--strings', 'id'], 'id,n\n001,2\n', '[{"id":"001","n":2}]\n');
+  await output(['to', 'json', '--strings', 'id'], 'id,n\n001,2\n', '[\n  {\n    "id": "001",\n    "n": 2\n  }\n]\n');
 });
 
 test('TOML, Markdown and text inputs use their documented options', async () => {
@@ -180,8 +203,8 @@ test('discarded format metadata shares the invocation input budget across files'
 });
 
 test('JSON sampling preserves late text, big integers, and nested extraction', async () => {
-  await output(['to', 'json', '--sample-size', '1'], 'n\n2\ntext\n', '[{"n":2},{"n":"text"}]\n');
-  await output(['to', 'json'], 'id\n9007199254740993\n', '[{"id":"9007199254740993"}]\n');
+  await output(['to', 'json', '--sample-size', '1'], 'n\n2\ntext\n', '[\n  {\n    "n": 2\n  },\n  {\n    "n": "text"\n  }\n]\n');
+  await output(['to', 'json'], 'id\n9007199254740993\n', '[\n  {\n    "id": "9007199254740993"\n  }\n]\n');
   await output(['from', '-f', 'ndjson', '--root', '["data"]', '--sort-keys'], '{"data":{"b":2,"nested":{"a":1}}}\n', 'b,nested.a\n2,1\n');
 });
 

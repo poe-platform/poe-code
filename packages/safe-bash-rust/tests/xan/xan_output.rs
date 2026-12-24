@@ -119,6 +119,24 @@ fn xan_select_propagates_output_errors_and_preserves_successful_writes() {
 }
 
 #[test]
+fn xan_to_json_pretty_prints_arrays_and_keeps_json_lines_compact() {
+    // Recorded from xan 0.62.0-rc.2 (402b12355c991033e2bc275ac08564e4f57b8963).
+    let input = "name,n,g\nbob,2,a\nalice,4,b\ncarol,3,a\n";
+    let expected = "[\n  {\n    \"name\": \"bob\",\n    \"n\": 2,\n    \"g\": \"a\"\n  },\n  {\n    \"name\": \"alice\",\n    \"n\": 4,\n    \"g\": \"b\"\n  },\n  {\n    \"name\": \"carol\",\n    \"n\": 3,\n    \"g\": \"a\"\n  }\n]\n";
+    check_output("to json", &[(input, expected), ("name,n,g\n", "[]\n")]);
+    check_output("to json --omit", &[("a,b\n,\n", "[\n  {}\n]\n")]);
+    for format in ["jsonl", "ndjson"] {
+        check_output(
+            &format!("to {format}"),
+            &[(
+                input,
+                "{\"name\":\"bob\",\"n\":2,\"g\":\"a\"}\n{\"name\":\"alice\",\"n\":4,\"g\":\"b\"}\n{\"name\":\"carol\",\"n\":3,\"g\":\"a\"}\n",
+            )],
+        );
+    }
+}
+
+#[test]
 fn xan_to_propagates_output_errors_and_preserves_successful_writes() {
     check_output(
         "to jsonl",

@@ -55,7 +55,7 @@ test('registration and CSV operations defer conversion libraries until first con
         exitCode: 0, stdout: 'a,b\n1,2\n', stderr: ''
       });
       assert.deepEqual(await run(['to', 'json']), {
-        exitCode: 0, stdout: '[{"a":1,"b":2},{"a":3,"b":4}]\n', stderr: ''
+        exitCode: 0, stdout: '[\n  {\n    "a": 1,\n    "b": 2\n  },\n  {\n    "a": 3,\n    "b": 4\n  }\n]\n', stderr: ''
       });
       assert.deepEqual(Object.fromEntries(loads), Object.fromEntries(libraries.map(name => [name, 1])));
     }

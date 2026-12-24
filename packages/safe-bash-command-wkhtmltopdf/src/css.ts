@@ -132,8 +132,24 @@ function points(node: CssNode): number {
   return unsupported(generate(node));
 }
 
+function* matchesMedia(list: CssNode, mediaType: "screen" | "print", signal: AbortSignal): Generator<void, boolean> {
+  if (list.type !== "MediaQueryList" || list.children.isEmpty) unsupported(generate(list));
+  let matches = false;
+  for (const query of list.children) {
+    yield;
+    signal.throwIfAborted();
+    if (query.type !== "MediaQuery" || !query.mediaType || query.condition) unsupported(generate(query));
+    const type = ident.decode(query.mediaType).toLowerCase();
+    const modifier = query.modifier?.toLowerCase();
+    if (modifier && modifier !== "only" && modifier !== "not") unsupported(generate(query));
+    const selected = type === "all" || type === mediaType;
+    matches ||= modifier === "not" ? !selected : selected;
+  }
+  return matches;
+}
+
 /** Parse declarations and selectors once; retain the cascade's winning longhands. */
-export function* collectCss(document: Node, signal: AbortSignal): Generator<void, {
+export function* collectCss(document: Node, signal: AbortSignal, mediaType: "screen" | "print"): Generator<void, {
   page: CssPage;
   resolve: (element: Element) => Generator<void, CssStyle | undefined>;
 }> {
@@ -150,15 +166,25 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
     }
     if (node.nodeName === "style" && "childNodes" in node) {
       if ("tagName" in node) {
-        const media = attribute(node, "media").trim().toLowerCase();
-        if (media && media !== "all" && media !== "print") unsupported(`style media=${media}`);
+        const media = attribute(node, "media").trim();
+        if (media && !(yield* matchesMedia(parse(media, { context: "mediaQueryList" }), mediaType, signal))) continue;
       }
       const css = node.childNodes.map(child => "value" in child ? child.value : "").join("");
       const ast = parse(css);
       if (ast.type !== "StyleSheet") continue;
-      for (const rule of ast.children) {
+      const pendingRules = [ast.children[Symbol.iterator]()];
+      while (pendingRules.length) {
         yield;
+        signal.throwIfAborted();
+        const next = pendingRules.at(-1)!.next();
+        if (next.done) { pendingRules.pop(); continue; }
+        const rule = next.value;
         if (rule.type === "Atrule") {
+          if (ident.decode(rule.name).toLowerCase() === "media") {
+            if (rule.prelude?.type !== "AtrulePrelude" || !rule.block || rule.prelude.children.size !== 1) unsupported(generate(rule));
+            if (yield* matchesMedia(rule.prelude.children.first!, mediaType, signal)) pendingRules.push(rule.block.children[Symbol.iterator]());
+            continue;
+          }
           if (ident.decode(rule.name).toLowerCase() !== "page" || rule.prelude || !rule.block) unsupported(generate(rule));
           for (const declaration of rule.block.children) {
             signal.throwIfAborted();

@@ -62,7 +62,7 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
 
 const unsupportedRendererOptions = new Set([
   "--zoom", "--minimum-font-size", "--disable-smart-shrinking", "--enable-smart-shrinking",
-  "--viewport-size", "--print-media-type", "--no-print-media-type",
+  "--viewport-size", "--no-print-media-type",
   "--image-dpi", "--no-pdf-compression", "--enable-forms",
 ]);
 
@@ -327,7 +327,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     pending.push(...children(node).slice().reverse());
   }
   const blocks: HtmlBlock[] = [];
-  const { resolve: resolveCss, page } = yield* collectCss(parser.document, signal);
+  const { resolve: resolveCss, page } = yield* collectCss(parser.document, signal, settings.load.printMediaType ? "print" : "screen");
   const styles = new WeakMap<HtmlElement, CssStyle>();
   const textStyles = new WeakMap<HtmlNode, CssTextStyle>();
   const defaultTextStyle: CssTextStyle = {};

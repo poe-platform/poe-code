@@ -109,7 +109,6 @@ for (const css of [
   "@page{size:0}", "@page{size:-1pt 200pt}", "@page{size:100%}", "@page{margin:10%}",
   "@page{margin:auto}", "@page{background:red}", "@page{size:100pt;margin:60pt}",
   "@page{margin:-1pt}", "@page{size:portrait portrait}", "@page{margin:1pt 2pt 3pt 4pt 5pt}",
-  "@media print{@page{size:A4}}",
 ]) {
   test(`unsupported or unusable page CSS preserves output: ${css}`, async () => {
     const { result, errors } = await render([`<style>${css}</style><p>MARKER</p>`]);

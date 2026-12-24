@@ -92,7 +92,7 @@ function parseRealtext(bytes: Uint8Array, options?: ParseMediaOptions): MediaDoc
   const duration = samples.reduce((last, sample) => Math.max(last, sample.pts + sample.duration), 0);
   return { containerFormat: "realtext", timescale: 100, duration, durationSeconds: duration / 100,
     tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale: 100, duration,
-      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "text" }], samples }],
+      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: raw ? "realtext" : "text" }], samples }],
     metadata: {}, byteLength: bytes.length };
 }
 

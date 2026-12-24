@@ -17,6 +17,9 @@ for (const [header, payloads, timing, captions] of [
     const bytes = new TextEncoder().encode(header + payloads.join(""));
     const plugin = realtextAst();
     const probe = plugin.probe(bytes, { showPackets: true });
+    assert.equal(probe.streams[0]!.codec_name, "realtext");
+    assert.equal(plugin.parse(bytes, { decodeSubtitles: false }).tracks[0]!.codecDescriptions[0]!.codecName, "realtext");
+    assert.equal(plugin.parse(bytes).tracks[0]!.codecDescriptions[0]!.codecName, "text");
     assert.deepEqual(probe.packets!.map(packet => [packet.pts, packet.duration]), timing);
     assert.deepEqual(probe.packets!.map(packet => Number(packet.size)),
       payloads.map(payload => new TextEncoder().encode(payload).length));

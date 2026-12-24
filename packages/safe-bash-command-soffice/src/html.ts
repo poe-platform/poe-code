@@ -1200,7 +1200,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       }
     } else if (tag === "pre") {
       flush();
-      spacing = {};
+      // PRE keeps zero internal lower spacing, then restores Text Body's
+      // lower gap at block close unless an authored margin overrides it.
+      spacing = exit ? {} : {spaceAfter: paragraph.spaceAfter ?? 283 / 20};
       paragraphCss = "";
       leftMargin = margin;
       alignment = style.alignment;

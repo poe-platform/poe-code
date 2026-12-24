@@ -1,0 +1,112 @@
+[
+  {
+    "name": "basic",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha  Beta    Gamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha  Beta    Gamma\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      95.05
+    ]
+  },
+  {
+    "name": "lines",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\n\nBeta\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\n\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      89.4,
+      100.75,
+      129.1
+    ]
+  },
+  {
+    "name": "normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Alpha  Beta    Gamma</p><p>After</p></body></html>",
+    "text": "Before\nAlpha Beta Gamma\nAfter\n",
+    "baselines": [
+      39.55,
+      69.55,
+      99.55
+    ]
+  },
+  {
+    "name": "inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha <b>Bold</b>  <i>Italic</i>\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha Bold  Italic\nBeta\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      78.05,
+      106.4
+    ]
+  },
+  {
+    "name": "mono10-plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New\">Alpha  Beta\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      78.05,
+      106.4
+    ]
+  },
+  {
+    "name": "size14",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:14pt\">Alpha  Beta\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "baselines": [
+      39.55,
+      70.0,
+      85.85,
+      115.4
+    ]
+  },
+  {
+    "name": "trailing2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\nBeta\n\n</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\n\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      78.05,
+      117.75
+    ]
+  },
+  {
+    "name": "pre-to-pre",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\nBeta</pre><pre>Gamma\nDelta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nDelta\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      78.05,
+      103.55,
+      114.9,
+      143.25
+    ]
+  },
+  {
+    "name": "margin0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;margin-bottom:0pt\">Alpha\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      78.05,
+      92.25
+    ]
+  },
+  {
+    "name": "bottom28-single",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New;margin-bottom:28pt\">Alpha</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha\nAfter\n",
+    "baselines": [
+      39.55,
+      66.7,
+      108.9
+    ]
+  }
+]

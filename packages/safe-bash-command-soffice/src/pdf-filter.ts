@@ -49,7 +49,7 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writerPageGeometry = false): Uint8Array {
   let pdfDoc = PdfDocument.load(bytes), changed = false;
   const title = pdfDoc.getMetadata().title;
-  let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown;
+  let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown, hideViewerWindowControls: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
@@ -138,6 +138,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     displayDocumentTitle = unwrap("DisplayPDFDocumentTitle");
     hideViewerToolbar = unwrap("HideViewerToolbar");
     hideViewerMenubar = unwrap("HideViewerMenubar");
+    hideViewerWindowControls = unwrap("HideViewerWindowControls");
     initialPage = unwrap("InitialPage");
     magnification = unwrap("Magnification");
     zoom = unwrap("Zoom");
@@ -181,7 +182,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     dictDelete(preferences, "DisplayDocTitle");
     changed = true;
   }
-  for (const [key, value] of [["HideToolbar", hideViewerToolbar], ["HideMenubar", hideViewerMenubar]] as const) {
+  for (const [key, value] of [["HideToolbar", hideViewerToolbar], ["HideMenubar", hideViewerMenubar], ["HideWindowUI", hideViewerWindowControls]] as const) {
     if (value === true || value === "true") {
       dictSet(preferences, key, {kind: "boolean", value: true});
       dictSet(catalog, "ViewerPreferences", preferences);

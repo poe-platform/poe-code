@@ -80,13 +80,13 @@ it("updates buffered menubar preferences without changing other preferences, met
   doc.addPage();
   doc.setTitle("Authored title");
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "ViewerPreferences", cosDict({
-    HideMenubar: { kind: "boolean", value: true }, HideWindowUI: { kind: "boolean", value: true }
+    HideMenubar: { kind: "boolean", value: true }, CenterWindow: { kind: "boolean", value: true }
   }));
   const input = doc.save();
   for (const value of [undefined, true, false, "true", "false"]) {
     const pdf = PdfDocument.load(applyPdfFilter(input, value === undefined ? undefined : JSON.stringify({ HideViewerMenubar: value })));
     assert.deepEqual(preference(pdf, "HideMenubar"), value === true || value === "true" ? true : undefined);
-    assert.deepEqual(preference(pdf, "HideWindowUI"), true);
+    assert.deepEqual(preference(pdf, "CenterWindow"), true);
     assert.deepEqual(pdf.getMetadata(), doc.getMetadata());
     assert.deepEqual(pages(pdf), pages(doc));
   }

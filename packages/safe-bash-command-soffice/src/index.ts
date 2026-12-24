@@ -6609,14 +6609,17 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     let uri: string | undefined;
     for (const style of styles) {
       if ((!style.uri && typeof style.highlight !== "string" && style.fontFamily === undefined && style.color === undefined && style.size === undefined && !style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
-      const target = style.uri && !style.uri.startsWith("#") ? style.uri : undefined;
+      const target = style.uri;
       if (uri && (uri !== target || style.start > offset)) {runs += "</w:hyperlink>"; uri = undefined;}
       if (style.start > offset) runs += `${plainOpening}${textContent(text.slice(offset, style.start), offset, plainOpening)}</w:t></w:r>`;
       if (target && !uri) {
         uri = target;
-        const id = `link${++linkCount}`;
-        relationships += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${esc(uri).replaceAll('"', "&quot;")}"/>`;
-        runs += `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}">`;
+        if (uri.startsWith("#")) runs += `<w:hyperlink w:anchor="${escapeHtmlText(uri.slice(1)).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}">`;
+        else {
+          const id = `link${++linkCount}`;
+          relationships += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${esc(uri).replaceAll('"', "&quot;")}"/>`;
+          runs += `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}">`;
+        }
       }
       const font = editableFontFamily(style.fontFamily);
       // HTML keeps 80% script height; DOCX stores size and displacement in whole half-points.

@@ -15,8 +15,9 @@ for (const [args, expected, errors = "", exitCode = 0] of [
   [["+/last", "a", "b"], "::::::::::::::\na\n::::::::::::::\nskip\nmatch\ntail::::::::::::::\nb\n::::::::::::::\nlast\n", "more: Pattern not found\n", 1],
   [["empty", "b"], "::::::::::::::\nempty\n::::::::::::::\n::::::::::::::\nb\n::::::::::::::\nfirst\nmatch\nlast\n"],
   [["-N", "empty", "b"], "::::::::::::::\nempty\n::::::::::::::\n::::::::::::::\nb\n::::::::::::::\n     1  first\n     2  match\n     3  last\n"],
-  [["a"], "skip\nmatch\ntail"],
-  [["+/match", "b"], "match\nlast\n"],
+  [["a"], "::::::::::::::\na\n::::::::::::::\nskip\nmatch\ntail"],
+  [["+/match", "b"], "::::::::::::::\nb\n::::::::::::::\nmatch\nlast\n"],
+  [["empty"], "::::::::::::::\nempty\n::::::::::::::\n"],
 ] satisfies [string[], string, string?, number?][]) {
   test(`more preserves file boundaries: ${args.join(" ")}`, async t => {
     const fs = createMemoryFuseFileSystem();

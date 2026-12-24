@@ -152,7 +152,7 @@ test("more admits filename banners before construction and releases them on sink
   const f = fixture(t, "more");
   const reason = new Error("banner sink failure");
   await assert.rejects(async () => createPagerCommand("more", {}, async function* () {}).execute({
-    ...f.context, args: ["one", "two"],
+    ...f.context, args: ["one"],
     stdout: { async write() {
       assert.ok(f.live > 0);
       throw reason;

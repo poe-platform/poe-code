@@ -1,0 +1,9 @@
+[
+  {"args":["data.txt"],"stdout":"::::::::::::::\ndata.txt\n::::::::::::::\nalpha\nbeta\n"},
+  {"args":["data.txt","second.txt"],"stdout":"::::::::::::::\ndata.txt\n::::::::::::::\nalpha\nbeta\n::::::::::::::\nsecond.txt\n::::::::::::::\ngamma\n"},
+  {"args":[],"stdout":"alpha\nbeta\n"},
+  {"args":["-"],"stdout":"alpha\nbeta\n"},
+  {"args":["empty.txt"],"stdout":"::::::::::::::\nempty.txt\n::::::::::::::\n"},
+  {"args":["+2","data.txt"],"stdout":"::::::::::::::\ndata.txt\n::::::::::::::\nbeta\n"},
+  {"args":["-N","data.txt","second.txt"],"stdout":"::::::::::::::\ndata.txt\n::::::::::::::\n     1  alpha\n     2  beta\n::::::::::::::\nsecond.txt\n::::::::::::::\n     1  gamma\n"}
+]

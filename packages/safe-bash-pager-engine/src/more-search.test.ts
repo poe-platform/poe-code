@@ -26,7 +26,9 @@ for (const [name, pattern, input, stdout, stderr = "", exitCode = 0] of [
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { errors += new TextDecoder().decode(chunk); } },
     });
-    assert.deepEqual({ stdout: output, stderr: errors, exitCode: result.exitCode }, { stdout, stderr, exitCode });
+    assert.deepEqual({ stdout: output, stderr: errors, exitCode: result.exitCode }, {
+      stdout: (name === "more" ? "::::::::::::::\n/input\n::::::::::::::\n" : "") + stdout, stderr, exitCode,
+    });
     assert.deepEqual(await readFuseFile(fs, "/input"), bytes);
   });
 }

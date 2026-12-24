@@ -133,7 +133,9 @@ for (const file of [false, true]) {
       const result = await run(t, ["-s", "+/Café"], env, input, file, "more");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
-      assert.deepEqual(result.stdout, Buffer.from("Café\n\nÿ\0", "latin1"));
+      assert.deepEqual(result.stdout, Buffer.concat([
+        Buffer.from(file ? "::::::::::::::\n/input\n::::::::::::::\n" : ""), Buffer.from("Café\n\nÿ\0", "latin1"),
+      ]));
     });
   }
   for (const args of [["+2"], ["-s"], ["+/ÿ"]]) {
@@ -142,8 +144,10 @@ for (const file of [false, true]) {
       const result = await run(t, args, { LC_ALL: "C" }, input, file, "more");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
-      assert.deepEqual(result.stdout, args[0] === "-s"
-        ? Buffer.from("skip\nÿ\n\né\0", "latin1") : input.subarray(5));
+      assert.deepEqual(result.stdout, Buffer.concat([
+        Buffer.from(file ? "::::::::::::::\n/input\n::::::::::::::\n" : ""),
+        args[0] === "-s" ? Buffer.from("skip\nÿ\n\né\0", "latin1") : input.subarray(5),
+      ]));
     });
   }
 }

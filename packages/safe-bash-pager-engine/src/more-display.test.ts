@@ -26,7 +26,7 @@ for (const [name, args, expected] of [
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
-    assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: "" });
+    assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: (name === "more" && args.includes("file.txt") ? "::::::::::::::\nfile.txt\n::::::::::::::\n" : "") + expected, stderr: "" });
     assert.deepEqual(await readFuseFile(fs, "/file.txt"), input);
   });
 }

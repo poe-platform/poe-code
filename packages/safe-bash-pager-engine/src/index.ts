@@ -302,7 +302,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           checkpoint();
           const file = files[fileIndex]!;
           fileError = false;
-          let banner = name === "more" && files.length > 1;
+          let banner = name === "more" && (file !== "-" || files.length > 1);
           const source = file === "-" && !readInput ? stdin : fileChunks(file);
           if (file === "-" && !readInput) stdin = toByteSource("");
           if (passThrough) {

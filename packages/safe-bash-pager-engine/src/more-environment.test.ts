@@ -52,7 +52,10 @@ for (const file of [false, true]) {
     const result = await run(t, [], { MORE: "-s", LESS: "-N" }, input, file, "more");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
-    assert.deepEqual(result.stdout, Buffer.from([0xe9, 10, 10, 0xff, 0]));
+    assert.deepEqual(result.stdout, Buffer.concat([
+      Buffer.from(file ? "::::::::::::::\n/input\n::::::::::::::\n" : ""),
+      Buffer.from([0xe9, 10, 10, 0xff, 0]),
+    ]));
   });
 }
 

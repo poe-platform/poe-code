@@ -46,6 +46,7 @@ for (const name of ["less", "more"] as const) {
       const execution = assert.rejects(async () => createPagerCommand(name).execute({
         ...f.context, command: name, stdout: pipe.writable,
       }), { code: "EPIPE" });
+      if (name === "more") assert.equal(Buffer.from((await reader.next()).value!).toString(), "::::::::::::::\n/input\n::::::::::::::\n");
       const first = await reader.next();
       assert.equal(Buffer.from(first.value!).subarray(0, 11).toString(), "first line\n");
       await reader.return!();

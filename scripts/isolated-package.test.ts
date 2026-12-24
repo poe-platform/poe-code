@@ -49,12 +49,12 @@ describe("isolated package installation", () => {
     expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1", ...overrides });
     expect(prepared.manifest.overrides).toEqual(overrides);
   });
-  it("resolves root overrides before excluding their referenced internal dependencies", () => {
+  it("removes root overrides for excluded internal dependencies", () => {
     const prepared = isolatedPackage({ ...root,
       dependencies: { ...root.dependencies, "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1" },
       overrides: { "safe-bash-byte-codec-engine": "$safe-bash-byte-codec-engine", "safe-bash-byte-engine": "0.0.1", esbuild: "0.28.1" }
     }, packages, "safe-bash-byte-engine", { tasks: {} });
-    expect(prepared.root.overrides).toEqual({ "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1", esbuild: "0.28.1" });
+    expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1" });
   });
   it("does not override the selected workspace with its published root pin", () => {
     const prepared = isolatedPackage({ ...root,
@@ -136,6 +136,22 @@ describe("isolated package installation", () => {
     expect(Object.keys(isolated.packages).sort()).toEqual(["", "node_modules/typescript", selected]);
     expect(isolated.packages["node_modules/typescript"]).toEqual(records["node_modules/typescript"]);
     expect(records[selected + "/node_modules/safe-bash-contracts"]).toHaveProperty("version", "0.0.2");
+  });
+
+  it("removes an excluded root npm pin before resolving a scoped transitive alias", () => {
+    const selected = "packages/safe-js";
+    const manifest = { name: "@poe-code/safe-js", dependencies: { "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.1" } };
+    const records = {
+      "": { dependencies: { "tiny-stdio-mcp-server": "https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.35.tgz", typescript: "5.9.3" } },
+      [selected]: manifest,
+      "node_modules/tiny-stdio-mcp-server": { version: "0.1.35" },
+      "node_modules/tiny-stdio-mcp-server/node_modules/toolcraft-schema": { version: "0.0.969" },
+      "node_modules/typescript": { version: "5.9.3", integrity: "sha512-locked" }
+    };
+    const isolated = isolatedLockfile({ lockfileVersion: 3, packages: records },
+      { workspaces: [selected], dependencies: { typescript: "5.9.3" } }, "safe-js", manifest);
+    expect(Object.keys(isolated.packages).sort()).toEqual(["", "node_modules/typescript", selected]);
+    expect(isolated.packages["node_modules/typescript"]).toEqual(records["node_modules/typescript"]);
   });
 
   it.each([false, true])("refreshes registry closure only when workspace pruning breaks it: complete=%s", complete => {

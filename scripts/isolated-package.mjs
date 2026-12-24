@@ -42,21 +42,8 @@ export function isolatedPackage(root, packages, directory, configuration) {
   delete installation.peerDependenciesMeta;
   const internalNames = new Set([...packages.values()].flatMap(pkg => [pkg.manifest.name,
     pkg.manifest.name.startsWith("@poe-platform/") ? pkg.manifest.name : "@poe-platform/" + pkg.directory]));
-  // Preserve references used by transitive packages after removing root dependencies.
-  for (const [name, version] of Object.entries(installation.overrides ?? {})) {
-    if (name === manifest.name) {
-      delete installation.overrides[name];
-      continue;
-    }
-    if (typeof version !== "string" || !version.startsWith("$") || !internalNames.has(version.slice(1))) {
-      if (internalNames.has(name)) delete installation.overrides[name];
-      continue;
-    }
-    const referenced = version.slice(1);
-    const pin = root.dependencies?.[referenced] ?? root.devDependencies?.[referenced] ?? root.optionalDependencies?.[referenced];
-    assert.ok(pin, "Missing root override dependency: " + referenced);
-    installation.overrides[name] = pin;
-  }
+  if (installation.overrides) installation.overrides = Object.fromEntries(
+    Object.entries(installation.overrides).filter(([name]) => !internalNames.has(name)));
   // npm only honors overrides from the installation root, not its workspace.
   if (manifest.overrides) installation.overrides = { ...installation.overrides, ...manifest.overrides };
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
@@ -87,8 +74,12 @@ export function isolatedLockfile(lock, root, directory, manifest) {
   // A monorepo lock can place identical runtime versions in separate subtrees.
   // Resolve published packages afresh so their class identities are shared in
   // the selected installation, while keeping external build tools locked.
+  const originalRoot = lock.packages[""] ?? {};
+  const retainedPins = { ...root.dependencies, ...root.devDependencies, ...root.optionalDependencies };
+  const excludedRoots = new Set(Object.keys({ ...originalRoot.dependencies, ...originalRoot.devDependencies, ...originalRoot.optionalDependencies })
+    .filter(name => !Object.hasOwn(retainedPins, name)).map(name => "node_modules/" + name));
   const published = Object.entries(lock.packages).filter(([location, entry]) =>
-    !entry.link && (entry.name?.startsWith("@poe-platform/")
+    !entry.link && (excludedRoots.has(location) || entry.name?.startsWith("@poe-platform/")
       || location.split("node_modules/").at(-1).startsWith("@poe-platform/")))
     .map(([location]) => location);
   for (const [location, entry] of Object.entries(isolated.packages)) {

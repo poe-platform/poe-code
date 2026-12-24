@@ -42,8 +42,17 @@ export function isolatedPackage(root, packages, directory, configuration) {
   delete installation.peerDependenciesMeta;
   const internalNames = new Set([...packages.values()].flatMap(pkg => [pkg.manifest.name,
     pkg.manifest.name.startsWith("@poe-platform/") ? pkg.manifest.name : "@poe-platform/" + pkg.directory]));
-  if (installation.overrides) installation.overrides = Object.fromEntries(
-    Object.entries(installation.overrides).filter(([name]) => !internalNames.has(name)));
+  // Preserve references used by transitive packages after removing root dependencies.
+  for (const [name, version] of Object.entries(installation.overrides ?? {})) {
+    if (typeof version !== "string" || !version.startsWith("$") || !internalNames.has(version.slice(1))) {
+      if (internalNames.has(name)) delete installation.overrides[name];
+      continue;
+    }
+    const referenced = version.slice(1);
+    const pin = root.dependencies?.[referenced] ?? root.devDependencies?.[referenced] ?? root.optionalDependencies?.[referenced];
+    assert.ok(pin, "Missing root override dependency: " + referenced);
+    installation.overrides[name] = pin;
+  }
   // npm only honors overrides from the installation root, not its workspace.
   if (manifest.overrides) installation.overrides = { ...installation.overrides, ...manifest.overrides };
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {

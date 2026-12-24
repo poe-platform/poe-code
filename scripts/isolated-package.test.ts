@@ -49,12 +49,12 @@ describe("isolated package installation", () => {
     expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1", ...overrides });
     expect(prepared.manifest.overrides).toEqual(overrides);
   });
-  it("removes root overrides that reference excluded internal dependencies", () => {
+  it("resolves root overrides before excluding their referenced internal dependencies", () => {
     const prepared = isolatedPackage({ ...root,
       dependencies: { ...root.dependencies, "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1" },
-      overrides: { "safe-bash-byte-codec-engine": "$safe-bash-byte-codec-engine", esbuild: "0.28.1" }
+      overrides: { "safe-bash-byte-codec-engine": "$safe-bash-byte-codec-engine", "safe-bash-byte-engine": "0.0.1", esbuild: "0.28.1" }
     }, packages, "safe-bash-byte-engine", { tasks: {} });
-    expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1" });
+    expect(prepared.root.overrides).toEqual({ "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1", esbuild: "0.28.1" });
   });
   it("removes canonical published root runtimes without changing the selected package's older filesystem", () => {
     const catalogue = structuredClone(packages);

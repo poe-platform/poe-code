@@ -84,13 +84,13 @@ it("sets or removes buffered window fitting preferences without changing unrelat
   const doc = PdfDocument.create();
   doc.addPage();
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "ViewerPreferences", cosDict({
-    FitWindow: { kind: "boolean", value: true }, CenterWindow: { kind: "boolean", value: true }
+    FitWindow: { kind: "boolean", value: true }, PickTrayByPDFSize: { kind: "boolean", value: true }
   }));
   const input = doc.save();
   for (const value of [undefined, true, false, "true", "false"]) {
     const pdf = PdfDocument.load(applyPdfFilter(input, value === undefined ? undefined : JSON.stringify({ ResizeWindowToInitialPage: value })));
     assert.deepEqual(preference(pdf, "FitWindow"), value === true || value === "true" ? true : undefined);
-    assert.deepEqual(preference(pdf, "CenterWindow"), true);
+    assert.deepEqual(preference(pdf, "PickTrayByPDFSize"), true);
     assert.deepEqual(pages(pdf), pages(doc));
   }
   for (const sample of reference.cases.filter(sample => sample.variant.startsWith("combined"))) {

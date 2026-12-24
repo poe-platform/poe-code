@@ -805,7 +805,7 @@ export class RetainedPdf {
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
-  let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown, hideViewerWindowControls: unknown, resizeWindowToInitialPage: unknown;
+  let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown, hideViewerWindowControls: unknown, resizeWindowToInitialPage: unknown, centerWindow: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   let pdfViewSelection: unknown;
   let convertDocumentTargets = false, exportRelativeFileLinks = false;
@@ -822,6 +822,7 @@ export class RetainedPdf {
       hideViewerMenubar = unwrap("HideViewerMenubar");
       hideViewerWindowControls = unwrap("HideViewerWindowControls");
       resizeWindowToInitialPage = unwrap("ResizeWindowToInitialPage");
+      centerWindow = unwrap("CenterWindow");
       initialPage = unwrap("InitialPage");
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
@@ -1193,7 +1194,8 @@ export class RetainedPdf {
       ...(hideViewerToolbar === true || hideViewerToolbar === "true" ? {HideToolbar: {kind: "boolean", value: true}} : {}),
       ...(hideViewerMenubar === true || hideViewerMenubar === "true" ? {HideMenubar: {kind: "boolean", value: true}} : {}),
       ...(hideViewerWindowControls === true || hideViewerWindowControls === "true" ? {HideWindowUI: {kind: "boolean", value: true}} : {}),
-      ...(resizeWindowToInitialPage === true || resizeWindowToInitialPage === "true" ? {FitWindow: {kind: "boolean", value: true}} : {})
+      ...(resizeWindowToInitialPage === true || resizeWindowToInitialPage === "true" ? {FitWindow: {kind: "boolean", value: true}} : {}),
+      ...(centerWindow === true || centerWindow === "true" ? {CenterWindow: {kind: "boolean", value: true}} : {})
     });
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(preferences.entries.length ? {ViewerPreferences: preferences} : {}),

@@ -5991,7 +5991,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 
-function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false, footnotesHtml = ""): Uint8Array {
+function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false, footnotesHtml = "", htmlInput = false): Uint8Array {
   const noteCounters = {footnote: 0, endnote: 0};
   const spacedBefore = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceBefore);
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
@@ -6027,7 +6027,9 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
           at = end;
         }
       }
-      return (text + escapeHtmlText(value.slice(offset))).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t");
+      // HTML source whitespace is already collapsed; ordinary block newlines are authored BRs.
+      const breaks = htmlInput && !b.preformatted && (b.kind === "paragraph" || b.kind === "heading");
+      return (text + escapeHtmlText(value.slice(offset))).replaceAll("\n", (breaks || rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t");
     };
     const styledText = (value: string, styles: DocBlock["styles"], row?: number, column?: number): string => {
       const paragraphs = row === undefined || column === undefined ? undefined : b.cellParagraphs?.[row]?.[column];
@@ -7428,7 +7430,7 @@ function* runSofficeSteps(
           outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml, addParaTableSpacing: isHtml});
         }
         else if (targetExt === "doc") outBytes = writeWord97(blocks, signal);
-        else if (targetExt === "odt") outBytes = odtHtml?.html ?? renderBlocksToHtml(blocks, stem);
+        else if (targetExt === "odt") outBytes = odtHtml?.html ?? renderBlocksToHtml(blocks, stem, false, false, "", isHtml);
         else if (targetExt === "docx") {
           const notesXml = {footnote: "", endnote: ""};
           for (const [id, {kind, blocks}] of htmlNotes ?? []) {

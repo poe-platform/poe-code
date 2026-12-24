@@ -1,0 +1,234 @@
+[
+  {
+    "name": "default",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "750732e0cdd32f087820bd62340c32c67d8d1232c7ac9ac497b1fa075838fe6c",
+    "runs": [
+      {
+        "text": "Before1.Alpha2.Beta3.GammaAfter",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ol-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"color:#cc0000\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "af1646579bbcc37bf6ea01626b5b5e529bf5576f810a76aaa5ef131437f26fc0",
+    "runs": [
+      {
+        "text": "Before",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "1.Alpha2.Beta3.Gamma",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "After",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "li-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li style=\"color:#cc0000\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "cea85140dc07a058cd9d92f4936ef50fb7e74768ed5c565c46d52d80d30b589a",
+    "runs": [
+      {
+        "text": "Before",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "1.Alpha",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "span-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li style=\"\"><span style=\"color:#cc0000\">Alpha</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "ab45115fd46ae1cb225d0a297309d494856cadda561190f297c15771a3052876",
+    "runs": [
+      {
+        "text": "Before",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "1.Alpha",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "first-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li><span style=\"color:#cc0000\">Alpha</span> Bravo</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "a8dd479761602a31bb5eb58e710d4f2a628bc19e424f8ac867d712234224d984",
+    "runs": [
+      {
+        "text": "Before1.",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "Alpha",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "Bravo2.Beta3.GammaAfter",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "last-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li>Alpha <span style=\"color:#cc0000\">Bravo</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "989833abf45820d2ff53baddd8dc255ccd89d98f409653819c8304cd44a19706",
+    "runs": [
+      {
+        "text": "Before1.Alpha",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "Bravo",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "split-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li><span style=\"color:#cc0000\">Alpha</span><span style=\"color:#cc0000\">Bravo</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "816c9412664e00f0454be6bd21c889f917671b977457ad3ce88cdf7a3bca7949",
+    "runs": [
+      {
+        "text": "Before1.",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "AlphaBravo",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "reset-red",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"color:#cc0000\"><li><span style=\"color:#000000\">Alpha Bravo</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "3bc7384f3b0c5d3411d855774e0b00c69f3b358db01cec03754423febcdecf3f",
+    "runs": [
+      {
+        "text": "Before1.AlphaBravo",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "2.Beta3.Gamma",
+        "color": [
+          204,
+          0,
+          0
+        ]
+      },
+      {
+        "text": "After",
+        "color": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+]

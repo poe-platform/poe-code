@@ -5985,17 +5985,17 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   let footnotes = "";
-  let listItems: NonNullable<DocBlock["orderedListItems"]> = [];
+  let listItems: NonNullable<DocBlock["htmlListItems"]> = [];
   for (const [blockIndex, b] of blocks.entries()) {
-    const nextItems = b.orderedListItems ?? [];
+    const nextItems = b.htmlListItems ?? [];
     let shared = 0;
     while (shared < listItems.length && shared < nextItems.length && listItems[shared]!.id === nextItems[shared]!.id && listItems[shared]!.item === nextItems[shared]!.item) shared++;
     const sibling = listItems[shared] && nextItems[shared] && listItems[shared]!.id === nextItems[shared]!.id;
-    for (let level = listItems.length - 1; level >= shared; level--) html += level === shared && sibling ? "</li>" : "</li></ol>";
+    for (let level = listItems.length - 1; level >= shared; level--) html += level === shared && sibling ? "</li>" : `</li></${listItems[level]!.format === "bullet" ? "ul" : "ol"}>`;
     for (let level = shared; level < nextItems.length; level++) {
       const item = nextItems[level]!;
       const type = item.format === "upperLetter" ? "A" : item.format === "lowerLetter" ? "a" : item.format === "upperRoman" ? "I" : item.format === "lowerRoman" ? "i" : "1";
-      html += level === shared && sibling ? "<li>" : `<ol start="${item.start}" type="${type}"><li>`;
+      html += level === shared && sibling ? "<li>" : item.format === "bullet" ? "<ul><li>" : `<ol start="${item.start}" type="${type}"><li>`;
     }
     listItems = nextItems;
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
@@ -6166,7 +6166,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       html += "</table>\n";
     }
   }
-  html += "</li></ol>".repeat(listItems.length);
+  for (let level = listItems.length - 1; level >= 0; level--) html += `</li></${listItems[level]!.format === "bullet" ? "ul" : "ol"}>`;
   if (footnotesHtml) html += rtf ? footnotesHtml : `<section role="doc-endnotes"><ol>${footnotesHtml}</ol></section>`;
   html += footnotes + "</body></html>\n";
   return new TextEncoder().encode(html);

@@ -34,7 +34,7 @@ export interface DocBlock {
   bookmarks?: {offset: number; name: string; start: boolean}[];
   list?: import("./rtf-lists.js").RtfList | undefined;
   /** ODT HTML bridge: ancestry includes uncounted paragraphs in the same item. */
-  orderedListItems?: {id: number; item: number; start: number; format: string}[];
+  htmlListItems?: {id: number; item: number; start: number; format: string}[];
   textFrame?: import("./docx-text-frame.js").DocxTextFrame & {first: boolean; position?: {x: number; y: number}};
   comments?: {offset: number; contents: string; author: string; date: string}[];
   word97Deletions?: {start: number; end: number; author: string; date: number}[];
@@ -714,10 +714,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   };
   const flush = (emptyItem = false) => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
-    if (value || bookmarks.length || emptyItem && (numberedItem || editableNumbering === "odt" && lists.some(list => list.next !== undefined && list.pending))) {
+    if (value || bookmarks.length || emptyItem && (numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (editableNumbering === "odt") {
-        block.orderedListItems = lists.filter(list => list.next !== undefined && list.item).map(({id, item, start, format}) => ({id, item, start, format}));
+        block.htmlListItems = lists.filter(list => list.item).map(({id, item, start, format}) => ({id, item, start, format}));
         for (const list of lists) list.pending = false;
       }
       if (numberedItem) {
@@ -1032,7 +1032,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         else {
           const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
           const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;
-          const format = type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
+          const format = tag === "ul" ? "bullet" : type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
           lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
             start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
         }
@@ -1048,10 +1048,12 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         }
         numberedItem = undefined;
         if (list) {list.item = exit ? 0 : ++itemId; list.pending = !exit;}
-        if (!exit && list?.next !== undefined && editableNumbering === "odt") {
+        if (!exit && list && editableNumbering === "odt") {
           if (lists.length > 64) throw new Error("HTML ODT numbering exceeds 64 levels");
-          if (!Number.isSafeInteger(list.next) || list.next < 0 || list.next > 2147483647) throw new Error("Invalid HTML ODT list number");
-          list.next++;
+          if (list.next !== undefined) {
+            if (!Number.isSafeInteger(list.next) || list.next < 0 || list.next > 2147483647) throw new Error("Invalid HTML ODT list number");
+            list.next++;
+          }
           marker = "";
         } else if (!exit && list && editableNumbering === true) {
           if (lists.length > 9) throw new Error("HTML DOCX numbering exceeds nine levels");

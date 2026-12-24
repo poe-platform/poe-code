@@ -16,7 +16,7 @@ import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline, docxDoubleOverline } from "./docx-font-height.js";
 import { docxLiteralPdfFont, docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
 import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
-import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfContentNode } from "@poe-code/pdf-ast";
+import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfCosNode, type PdfContentNode } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { renderSlideShadow } from "./retained-slide-shadow.js";
@@ -805,7 +805,7 @@ export class RetainedPdf {
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
-  let magnification: unknown, zoom: unknown;
+  let initialPage: unknown, magnification: unknown, zoom: unknown;
   let pdfViewSelection: unknown;
   let convertDocumentTargets = false, exportRelativeFileLinks = false;
   let outputPages = pageCount, version = "1.7";
@@ -816,6 +816,7 @@ export class RetainedPdf {
     } catch { /* Preserve LibreOffice's invalid JSON FilterData fallback. */ }
     if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
+      initialPage = unwrap("InitialPage");
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
       pdfViewSelection = unwrap("PDFViewSelection");
@@ -1146,8 +1147,12 @@ export class RetainedPdf {
     }
     yield encoder.encode(xml.slice(at));
   }
-  const openingHeight = (await pageGeometry(selectedPages?.[0] ?? 0)).height;
-  const openingDestination = outputPages ? pdfOpeningDestination(magnification, zoom, cosRef(6), options.writerPageGeometry ? Math.trunc(openingHeight * 1000) / 1000 : openingHeight) : undefined;
+  const openingIndex = Number(initialPage ?? 1) - 1;
+  let openingDestination: PdfCosNode | undefined;
+  if (Number.isInteger(openingIndex) && openingIndex >= 0 && openingIndex < outputPages) {
+    const openingHeight = (await pageGeometry(selectedPages?.[openingIndex] ?? openingIndex)).height;
+    openingDestination = pdfOpeningDestination(magnification, zoom, cosRef(6 + openingIndex * 2), options.writerPageGeometry ? Math.trunc(openingHeight * 1000) / 1000 : openingHeight);
+  }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* widgetBorders(page: number) {
     const first = Number(await pageWidgets.get(BigInt(page * 2))), end = Number(await pageWidgets.get(BigInt(page * 2 + 1)));

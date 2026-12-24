@@ -1,0 +1,149 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+  "cases": [
+    {
+      "variant": "default",
+      "options": {},
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "openAction": [
+        "array",
+        "[1 0 R/XYZ null null 0]"
+      ],
+      "openingPage": 1
+    },
+    {
+      "variant": "initial1",
+      "options": {
+        "InitialPage": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "openAction": [
+        "array",
+        "[1 0 R/XYZ null null 0]"
+      ],
+      "openingPage": 1
+    },
+    {
+      "variant": "initial2",
+      "options": {
+        "InitialPage": {
+          "type": "long",
+          "value": "2"
+        }
+      },
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "openAction": [
+        "array",
+        "[4 0 R/XYZ null null 0]"
+      ],
+      "openingPage": 2
+    },
+    {
+      "variant": "initial3",
+      "options": {
+        "InitialPage": {
+          "type": "long",
+          "value": "3"
+        }
+      },
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "openAction": [
+        "array",
+        "[7 0 R/XYZ null null 0]"
+      ],
+      "openingPage": 3
+    },
+    {
+      "variant": "initial0",
+      "options": {
+        "InitialPage": {
+          "type": "long",
+          "value": "0"
+        }
+      },
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "openAction": [
+        "null",
+        "null"
+      ],
+      "openingPage": null
+    },
+    {
+      "variant": "initial4",
+      "options": {
+        "InitialPage": {
+          "type": "long",
+          "value": "4"
+        }
+      },
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "openAction": [
+        "null",
+        "null"
+      ],
+      "openingPage": null
+    },
+    {
+      "variant": "range-initial2",
+      "options": {
+        "InitialPage": {
+          "type": "long",
+          "value": "2"
+        },
+        "PageRange": {
+          "type": "string",
+          "value": "3,1"
+        }
+      },
+      "pages": 2,
+      "texts": [
+        "Page 3 heading\nPage 3 body text\n",
+        "Page 1 heading\nPage 1 body text\n"
+      ],
+      "openAction": [
+        "array",
+        "[4 0 R/XYZ null null 0]"
+      ],
+      "openingPage": 2
+    }
+  ]
+}

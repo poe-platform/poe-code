@@ -35,13 +35,14 @@ for (const route of ['sync', 'command'] as const) {
   for (const range of [undefined, '2,1,2']) for (const [mode, zoom, kind] of [
     [0, 150, '/XYZ'], [1, 100, '/Fit'], [2, 100, '/FitH'], [3, 100, '/FitBH'], [4, 75, '/XYZ'], [4, 150, '/XYZ']
   ] as const) it(`PDF opening mode ${mode}, zoom ${zoom}, range ${range} (${route})`, async () => {
-    const selection = range ? {PageRange: range} : {};
+    // Keep tagging constant when comparing page content across viewer settings.
+    const selection = {UseTaggedPDF: false, ...(range ? {PageRange: range} : {})};
     const baseline = await convert(selection);
     const pdf = await convert({...selection, Magnification: {type: 'long', value: mode}, Zoom: {type: 'long', value: zoom}});
     const dest = pdf.catalog.lookup(PDFName.of('OpenAction'), PDFArray);
     assert.equal(dest.get(0).toString(), pdf.getPage(0).ref.toString());
     assert.equal(dest.get(1).toString(), kind);
-    assert.deepEqual(dest.asArray().slice(2).map(value => value.toString()), mode === 1 ? [] : mode === 2 || mode === 3 ? [String(pdf.getPage(0).getHeight())] : ['null', 'null', String(mode === 0 ? 0 : zoom / 100)]);
+    assert.deepEqual(dest.asArray().slice(2).map(value => value.toString()), mode === 1 ? [] : mode === 2 || mode === 3 ? [String(Math.trunc(pdf.getPage(0).getHeight() * 1000) / 1000)] : ['null', 'null', String(mode === 0 ? 0 : zoom / 100)]);
     assert.equal(pdf.getPageCount(), baseline.getPageCount());
     for (const [index, page] of pdf.getPages().entries()) {
       assert.deepEqual(page.getSize(), baseline.getPage(index).getSize());

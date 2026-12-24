@@ -38,7 +38,7 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
   if (mode === 1 || mode === "1") return cosArray([page, cosName("Fit")]);
   if (mode === 2 || mode === "2") return cosArray([page, cosName("FitH"), cosNumber(height)]);
   if (mode === 3 || mode === "3") return cosArray([page, cosName("FitBH"), cosNumber(height)]);
-  if (mode === 0 || mode === "0" || mode === 4 || mode === "4") {
+  if (mode === undefined || mode === 0 || mode === "0" || mode === 4 || mode === "4") {
     const percentage = typeof zoom === "number" ? zoom : typeof zoom === "string" && zoom.trim() ? Number(zoom) : 100;
     const scale = (mode === 4 || mode === "4") && Number.isFinite(percentage) && percentage > 0 ? percentage / 100 : 0;
     return cosArray([page, cosName("XYZ"), {kind: "null"}, {kind: "null"}, cosNumber(scale)]);
@@ -48,6 +48,7 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
 
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writerPageGeometry = false): Uint8Array {
   let pdfDoc = PdfDocument.load(bytes), changed = false;
+  let initialPage: unknown, magnification: unknown, zoom: unknown;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
     try {
@@ -132,11 +133,9 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     else if (initialView === 0 || initialView === "0") dictDelete(catalog, "PageMode");
     const layout = pdfPageLayout(unwrap("PageLayout"));
     if (layout) dictSet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "PageLayout", cosName(layout));
-    if (pdfDoc.pageCount) {
-      const page = pdfDoc.getPage(0);
-      const destination = pdfOpeningDestination(unwrap("Magnification"), unwrap("Zoom"), page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);
-      if (destination) dictSet(catalog, "OpenAction", destination);
-    }
+    initialPage = unwrap("InitialPage");
+    magnification = unwrap("Magnification");
+    zoom = unwrap("Zoom");
     const watermark = PdfWatermark.fromFilter(parsedFilter);
     if (watermark) {
       const font = embedTrueTypeFontInCos(pdfDoc.cos, watermark.font, watermark.glyphs);
@@ -166,6 +165,13 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     if (archival) writePdfa(pdfDoc, archival);
     changed = true;
   }
+  const openingIndex = Number(initialPage ?? 1) - 1;
+  const catalog = pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!;
+  if (Number.isInteger(openingIndex) && openingIndex >= 0 && openingIndex < pdfDoc.pageCount) {
+    const page = pdfDoc.getPage(openingIndex);
+    const destination = pdfOpeningDestination(magnification, zoom, page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);
+    if (destination) {dictSet(catalog, "OpenAction", destination); changed = true;}
+  } else {dictDelete(catalog, "OpenAction"); changed = true;}
   if (!pdfaPart(filterOptions)) {
     for (const object of [...pdfDoc.cos.objects.values()]) {
       if (object.value.kind !== "dict" || dictGet(object.value, "FontDescriptor")) continue;

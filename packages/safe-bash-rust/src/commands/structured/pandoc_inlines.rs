@@ -746,3 +746,54 @@ fn math_ranges(s: &str, atoms: &MdqAtoms<'_>) -> BTreeMap<usize, (usize, bool)> 
     }
     math
 }
+
+/// Collapse reader Space runs without changing code, breaks or heading identities.
+pub(super) fn normalize_spaces(blocks: &mut [PandocBlock]) {
+    fn inlines(nodes: &mut Vec<PandocInline>) {
+        nodes.dedup_by(|a, b| matches!((a, b), (PandocInline::Space, PandocInline::Space)));
+        for node in nodes {
+            match node {
+                PandocInline::Strong(children)
+                | PandocInline::Emph(children)
+                | PandocInline::Strikeout(children)
+                | PandocInline::Subscript(children)
+                | PandocInline::Superscript(children)
+                | PandocInline::SmallCaps(children)
+                | PandocInline::Quoted(_, children)
+                | PandocInline::Span(_, children)
+                | PandocInline::Link(_, children, _, _)
+                | PandocInline::Image(_, children, _, _) => inlines(children),
+                PandocInline::Note(blocks) => normalize_spaces(blocks),
+                _ => {}
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            PandocBlock::Header(_, _, nodes)
+            | PandocBlock::Para(nodes)
+            | PandocBlock::Plain(nodes) => inlines(nodes),
+            PandocBlock::Figure(_, short, caption, children) => {
+                if let Some(short) = short {
+                    inlines(short);
+                }
+                normalize_spaces(caption);
+                normalize_spaces(children);
+            }
+            PandocBlock::BlockQuote(blocks) | PandocBlock::Div(_, blocks) => {
+                normalize_spaces(blocks)
+            }
+            PandocBlock::List(_, items) => {
+                for blocks in items {
+                    normalize_spaces(blocks);
+                }
+            }
+            PandocBlock::Table(table) => {
+                for cell in table.head.iter_mut().chain(&mut table.body).flatten() {
+                    normalize_spaces(&mut cell.blocks);
+                }
+            }
+            _ => {}
+        }
+    }
+}

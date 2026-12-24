@@ -43641,6 +43641,7 @@ fn parse_pandoc_markdown(
         .blocks(&mut blocks, depth)?;
     }
     pandoc_headings::assign(&mut blocks, &defs);
+    pandoc_inlines::normalize_spaces(&mut blocks);
     Some(blocks)
 }
 

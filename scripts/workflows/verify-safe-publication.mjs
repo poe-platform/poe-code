@@ -261,25 +261,28 @@ assert.deepEqual([...raw.bytes(1)], [254]);
 assert.throws(() => contracts.getCommandArguments({ args: [...raw.args], argumentValues: raw }), safeBash.CommandArgumentIdentityError);
 // Standalone releases must preserve ordinary removal even with trash installed.
 const removalFs = safeFs.createMemoryFuseFileSystem();
-const removalShell = new safeBash.Shell({ fs: removalFs });
+// Opaque restores cannot target the root that projects reserved device paths.
+await safeFs.mkdirFusePath(removalFs, "/work");
+const removalDirectory = await safeFs.resolveFusePath(removalFs, "/work");
+const removalShell = new safeBash.Shell({ fs: removalFs, cwd: "/work" });
 try {
   const trashCalls = [];
   removalFs.trashPut = async (parent, name) => {
-    assert.equal(parent, removalFs.root);
+    assert.equal(parent, removalDirectory.ino);
     assert.equal(new TextDecoder().decode(name), "trash-file");
     trashCalls.push("put");
-    await safeFs.renameFusePath(removalFs, "/trash-file", "/trashed-file");
+    await safeFs.renameFusePath(removalFs, "/work/trash-file", "/work/trashed-file");
   };
   removalFs.trashList = async directory => {
-    assert.equal(directory, removalFs.root);
+    assert.equal(directory, removalDirectory.ino);
     trashCalls.push("list");
-    return [{ item: "trashed-file", path: "/trash-file", deletionDate: "2026-12-01" }];
+    return [{ item: "trashed-file", path: "/work/trash-file", deletionDate: "2026-12-01" }];
   };
   removalFs.trashRestore = async (directory, item) => {
-    assert.equal(directory, removalFs.root);
+    assert.equal(directory, removalDirectory.ino);
     assert.equal(item, "trashed-file");
     trashCalls.push("restore");
-    await safeFs.renameFusePath(removalFs, "/trashed-file", "/trash-file");
+    await safeFs.renameFusePath(removalFs, "/work/trashed-file", "/work/trash-file");
   };
   try {
     removalShell.use(baseAgentCommands()).use(trashCommands({ replace: true }));
@@ -298,25 +301,26 @@ try {
       await assert.rejects(safeFs.readFuseFile(removalFs, filename),
         error => error instanceof safeFs.FsError && error.code === "ENOENT", "Ordinary rm must remove " + filename);
     }
-    await safeFs.writeFuseFile(removalFs, "/trash-file", new TextEncoder().encode("restore me"));
-    const trashed = await removalShell.exec("trash-put /trash-file");
+    await safeFs.writeFuseFile(removalFs, "/work/trash-file", new TextEncoder().encode("restore me"));
+    const trashed = await removalShell.exec("trash-put /work/trash-file");
     assert.equal(trashed.exitCode, 0, trashed.stderr);
     assert.deepEqual(trashCalls, ["put"], "Explicit trash must invoke filesystem trash");
-    await assert.rejects(safeFs.readFuseFile(removalFs, "/trash-file"),
+    await assert.rejects(safeFs.readFuseFile(removalFs, "/work/trash-file"),
       error => error instanceof safeFs.FsError && error.code === "ENOENT");
-    assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/trashed-file")), "restore me");
+    assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/work/trashed-file")), "restore me");
     const listed = await removalShell.exec("trash-list");
     assert.equal(listed.exitCode, 0, listed.stderr);
-    assert.equal(listed.stdout, "trashed-file\\t2026-12-01\\t/trash-file\\n");
+    assert.equal(listed.stdout, "2026-12-01 /work/trash-file\\n");
     const restored = await removalShell.exec("trash-restore trashed-file");
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.deepEqual(trashCalls, ["put", "list", "restore"]);
   } finally {
     await removalShell.dispose();
   }
-  assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/trash-file")), "restore me",
+  assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/work/trash-file")), "restore me",
     "Shell disposal must preserve the caller's filesystem and restored contents");
 } finally {
+  await removalDirectory.forget();
   await removalFs.destroy();
 }
 `;

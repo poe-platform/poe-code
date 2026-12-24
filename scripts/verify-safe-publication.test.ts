@@ -535,7 +535,7 @@ describe("public safe-package verification", () => {
     ["valid", ""],
     ["rm /remove-file", "Ordinary rm must remove"],
     ["rm -rf /remove-directory", "Ordinary rm must remove"],
-    ["trash-put /trash-file", "Explicit trash must invoke"],
+    ["trash-put /work/trash-file", "Explicit trash must invoke"],
     ["rm invokes trash", "Ordinary rm must not invoke trash"]
   ])("checks standalone shell removal semantics: %s", async (defect, message) => {
     const context = fixture();

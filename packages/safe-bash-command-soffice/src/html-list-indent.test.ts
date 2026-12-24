@@ -7,7 +7,8 @@ import {createSofficeCommand, runSofficeCli, runSofficeCliSync} from "./index.js
 
 // Recorded LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
 // Resolved ODT list properties: 709 twips per level, -283 twips first line.
-// Compare relative horizontal positions; line spacing and label fonts are separate.
+// Bare items inherit 115% Text Body leading and zero intermediate lower margins.
+// Compare relative positions; outer list gaps and label fonts are separate.
 const words = Array.from({length: 80}, (_, i) => `W${String(i + 1).padStart(2, "0")}`).join(" ");
 const items = "<li>Alpha</li><li>Beta</li><li>Gamma</li>";
 const cases = [
@@ -61,9 +62,28 @@ for (const route of ["sync", "async", "command"] as const) for (const sample of 
         for (let i = 1; i < lines.length; i++) assert.ok(Math.abs(lines[i - 1]![0]!.baselineY - lines[i]![0]!.baselineY - 30) < 0.01);
       if (sample.name === "paragraph line height")
         assert.deepEqual(lines.slice(1).map((line, i) => Math.round((lines[i]![0]!.baselineY - line[0]!.baselineY) * 100) / 100), [40.2, 24, 24, 13.8]);
+      if (["decimal", "bullets", "wrapped", "br", "nested", "successive", "courier", "counter values"].includes(sample.name)) {
+        const pitch = sample.name === "courier" ? 15.6 : 15.85;
+        for (let i = 2; i < lines.length - 1; i++) {
+          if (text[i] === "1. NextOne") continue; // The gap between independent lists is separate.
+          const advance = lines[i - 1]![0]!.baselineY - lines[i]![0]!.baselineY;
+          assert.ok(Math.abs(advance - pitch) < 0.01, `${text[i]}: baseline advance ${advance}, expected ${pitch}`);
+        }
+      }
     } finally {await fs.destroy();}
   });
 }
+
+test("HTML lists inside definitions retain Standard line metrics", () => {
+  const files = new Map([["/input.html", new TextEncoder().encode("<dl><dt>Term</dt><dd><ol><li>Alpha<br>Second</li><li>Beta</li></ol></dd></dl><ol><li>Gamma</li><li>Delta</li></ol>")]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+  const lines = [...new Set(glyphs.map(g => g.baselineY))];
+  assert.equal(lines.length, 6);
+  for (const [index, pitch] of [[2, 13.8], [3, 13.8], [5, 15.85]] as const)
+    assert.ok(Math.abs(lines[index - 1]! - lines[index]! - pitch) < 0.01, `line ${index}: ${lines}`);
+});
 
 for (const tag of ["ol", "ul"]) for (const align of ["left", "center", "right"] as const) for (const scope of ["container", "first", "second", "paragraph", "nested"]) {
   test(`HTML PDF restores ${tag} ${align} alignment at ${scope} scope`, () => {

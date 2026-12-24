@@ -84,7 +84,7 @@ test("HTML underline boundaries survive normalized whitespace, entities, breaks 
   const [block] = parseHtmlBlocks('<ol><li> Plain <u> A&amp;B <span> C </span><br> D </u> End </li></ol>');
   assert.equal(block!.text, "1. Plain A&B C\nD End");
   assert.deepEqual(block!.styles?.map(style => [block!.text!.slice(style.start, style.end), style.underline ?? 0]),
-    [["Plain ", 0], ["A&B C\nD ", 1], ["End", 0]]);
+    [["1. ", 0], ["Plain ", 0], ["A&B C\nD ", 1], ["End", 0]]);
   const [pre] = parseHtmlBlocks('<pre>A<u> B </u>C</pre>');
   assert.equal(pre!.styles?.length, 1);
   assert.equal(pre!.text!.slice(pre!.styles![0]!.start, pre!.styles![0]!.end), " B ");

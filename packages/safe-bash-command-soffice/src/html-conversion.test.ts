@@ -33,7 +33,7 @@ for (const mode of ["sync", "async", "filesystem"]) {
       text = result.stdout;
       bytes = files.get(`/lists.${target}`);
     }
-    if (target !== "cat") text = target === "pdf" ? PdfDocument.load(bytes!).extractText() : new TextDecoder().decode(bytes);
+    if (target !== "cat") text = target === "pdf" ? PdfDocument.load(bytes!).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("") : new TextDecoder().decode(bytes);
     for (const line of ["• Apple", "• Berry", "1. First", "2. Second"]) assert.ok(text.includes(line), text);
   });
 }

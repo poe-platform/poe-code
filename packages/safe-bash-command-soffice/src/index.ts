@@ -3067,6 +3067,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             portionLayoutWidth += layoutWidth;
           }
           covered = Math.max(covered, style.end);
+          // HTML numbering labels retain their paint font but the item text
+          // supplies line metrics, including Courier's shorter font box.
+          if (style.htmlListMarker && end > style.end) continue;
           // Writer excludes ordinary blank text portions from the first line's
           // font box, after accounting for their width and source coverage.
           // Keep empty/all-blank lines and non-text portions on their own paths.

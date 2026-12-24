@@ -2043,6 +2043,29 @@ fn parse_sort_key(specification: &str) -> Result<SortKey, String> {
     })
 }
 
+fn legacy_sort_position(argument: &str) -> Option<(usize, usize, &str)> {
+    let bytes = argument.as_bytes();
+    let mut offset = 1;
+    let position = |offset: &mut usize| {
+        let begin = *offset;
+        let mut value = 0usize;
+        while let Some(byte) = bytes.get(*offset).filter(|byte| byte.is_ascii_digit()) {
+            value = value.saturating_mul(10).saturating_add(usize::from(byte - b'0'));
+            *offset += 1;
+        }
+        (*offset > begin).then_some(value)
+    };
+    let field = position(&mut offset)?;
+    let character = if bytes.get(offset) == Some(&b'.') {
+        offset += 1;
+        position(&mut offset)?
+    } else {
+        0
+    };
+    let flags = &argument[offset..];
+    flags.bytes().all(|byte| b"bdfghiMnrV".contains(&byte)).then_some((field, character, flags))
+}
+
 struct SortInput<'a, 'dir> {
     file: Option<crate::vfs::ChunkReader<'a>>,
     fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
@@ -2132,6 +2155,27 @@ fn cmd_sort<'fs>(
 
     while i < args.len() {
         let a = &args[i];
+        if !opts_done && env.get("_POSIX2_VERSION").is_some_and(|version| version == "199209")
+            && a.starts_with('+')
+            && let Some((field, character, modifiers)) = legacy_sort_position(a)
+        {
+            let mut key = format!("{}.{}{modifiers}", field.saturating_add(1), character.saturating_add(1));
+            if let Some((field, character, end_modifiers)) = args.get(i + 1)
+                .filter(|argument| argument.starts_with('-'))
+                .and_then(|argument| legacy_sort_position(argument))
+            {
+                i += 1;
+                // Legacy end positions exclude the character; -k includes it.
+                if character > 0 {
+                    key.push_str(&format!(",{}.{character}{end_modifiers}", field.saturating_add(1)));
+                } else {
+                    key.push_str(&format!(",{}{end_modifiers}", field.max(1)));
+                }
+            }
+            key_specs.push(key);
+            i += 1;
+            continue;
+        }
         if !opts_done && a == "--" {
             opts_done = true;
             i += 1;

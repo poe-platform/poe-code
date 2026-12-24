@@ -1,0 +1,397 @@
+[
+  {
+    "name": "blocks-bare",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote>Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "fafa09b655aafda7da536474109a355633936322bed2866efb4d3aab0dcd8073",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "blocks-paragraph-control",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Alpha<br>Beta</p><p>After</p></body></html>",
+    "inputSha256": "b3332762f1f88ed6093d2a2fa4b0469bf37f462331cddbbf7828b8450720ad56",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "blocks-paragraphs",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote><p>Alpha</p><p>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "20ae690f8e82d6f204987ed68e9ead340f6dcfdcf291c4381e891ac797bba94f",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "blocks-nested",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote>Alpha<blockquote>Child</blockquote>Tail</blockquote><p>After</p></body></html>",
+    "inputSha256": "4be66bb1b80b4d5a2115f19016a052e24a67cd976e4449abce0ab8c938a8ec13",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Child",
+      "Tail",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      56.7,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "blocks-cite",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote cite=\"https://example.org/reference\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "a9bd11215bbf3e711054c7f735986e4bc5867fa321755311907982cc1074dd42",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "blocks-left0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"margin-left:0pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "d469c51e139b3cb5ea1a629b677fd661e9d3ad6c22525ada73df1765c4a98e58",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "blocks-left24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"margin-left:24pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "3c014cde01692fb694c45e2f01bafb1dea4079963ece924dfc12714f093814cc",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      52.35,
+      52.35,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-left12",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;margin-left:12pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "cf6c39ecc2093996a5e2aec2dde3faad94a5431f290bbfb59dc4927a21db817c",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      40.35,
+      40.35,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-left0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;margin-left:0pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "48f9d3b37980a94f78b4a7b57b2830181c0a0209c4703919a81f73fc25eeb516",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-left-unitless0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;margin-left:0\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "e3ab0b43618ab9e9acb4dec7c1dc2535221be5a7ed0006142c7a2bb4a8821065",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-left-negative12",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;margin-left:-12pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "b5ebbc5ed675f7a0dca1ab6aa4ad1833be516f5c3385ea0dfce94f3208ac62f2",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-inner-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;\"><p style=\"\">Alpha<br>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "f93cc96b92c51a9ede9ed5c85741684b10260d44927457ce28f1a8360e1769e1",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-inner-p100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;\"><p style=\"line-height:100%\">Alpha<br>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "cfa406667fca816f3765951a30fab480faac92251dd78536d2e84e5f373eb5f5",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-inner-p150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;\"><p style=\"line-height:150%\">Alpha<br>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "8909c6f5e0522f22c8b232679a51e40ce035eb57bc9644392c20b7fbf7b20b5b",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-p-control",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-family:Courier New;font-size:12pt;\">Alpha<br>Beta</p><p>After</p></body></html>",
+    "inputSha256": "78423ef3772ff2532a0ee72bb6fefa024f8e3a8d8cf0c25b70de6782618bf582",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-two-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;\"><p>Alpha</p><p>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "23e8fb9f53830548f050dd4e0b75ae3c00524ad5c668433a9c60a8a375f687a1",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "controls-nested-left0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"font-family:Courier New;font-size:12pt;\">Alpha<blockquote style=\"margin-left:0pt\">Child</blockquote>Tail</blockquote><p>After</p></body></html>",
+    "inputSha256": "e03bc9a91082d010b15820e955ab3a227a30f4e36d7acffdbc421209f2b77382",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Child",
+      "Tail",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      56.7,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "reduced-plain-inner-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote><p>Alpha<br>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "2dc845f5bc92fd898d60bf2c89722da23a0245c97b9cbd85d6ced55ab022a448",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "reduced-plain-inner-p100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote><p style=\"line-height:100%\">Alpha<br>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "66c1dc41d9db4daccf923db9e87f95eae9ce1966c1f7366adb84a4cae6eb5156",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "reduced-plain-inner-p150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote><p style=\"line-height:150%\">Alpha<br>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "4aaae0ad0d790c60e74d7c75a537ab4570acb8a6b0ae73f56ee7b488ba893ad0",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      28.35,
+      28.35,
+      0.0
+    ]
+  },
+  {
+    "name": "reduced-quote-left0-second",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"margin-left:0pt\"><p>Alpha</p><p>Beta</p></blockquote><p>After</p></body></html>",
+    "inputSha256": "7ad01210493045eb521a39d21ee71952f141b0bbc38b11f9085be0f899ffbcd5",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "reduced-quote-bottom0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"margin-bottom:0pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "a568bd6277cee0db91ddf0be38bcfa6066e91a1ecb6e16109f689f312a97e626",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "name": "reduced-quote-bottom24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><blockquote style=\"margin-bottom:24pt\">Alpha<br>Beta</blockquote><p>After</p></body></html>",
+    "inputSha256": "4b8842321a70d8acdaf6af83dad0ce0bb33b95356e902c29ba424b34c42d68c0",
+    "texts": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  }
+]

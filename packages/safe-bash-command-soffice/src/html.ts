@@ -312,7 +312,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean; quotationMargins?: {left?: number; right?: number}} {
   const heading = headings.get(tag);
   let bottomPadding = 1.4, topPadding = 1.4, leftPadding = 1.4, rightPadding = 1.4;
   let boxChanged = false;
@@ -472,6 +472,15 @@ function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []
       return;
     }
     if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right"].includes(property)) return;
+    if (tag === "blockquote") {
+      const values = declaration.value.children.toArray().map(value => cssLength(value));
+      if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
+      if (property === "margin" || property === "margin-left")
+        (result.quotationMargins ??= {}).left = property === "margin" ? values[3] ?? values[1] ?? values[0]! : values[0]!;
+      if (property === "margin" || property === "margin-right")
+        (result.quotationMargins ??= {}).right = property === "margin" ? values[1] ?? values[0]! : values[0]!;
+      return;
+    }
     const values = declaration.value.children.toArray().map(value => {
       const length = value.type === "Number" ? undefined : cssLength(value);
       return length !== undefined && length >= 0 ? length : undefined;
@@ -746,6 +755,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
   let leftMargin = 0;
+  const quotations: {left: number; right: number; firstBlock: number; firstLeft?: number; authoredLeft?: number}[] = [];
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let preformattedLineSpaceAfter: number | undefined;
   let paragraphCss = "";
@@ -1069,13 +1079,13 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
     // Writer looks up the complete class attribute, rather than splitting class tokens.
     const className = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "class")?.value ?? "" : "";
-    const {pageBreakBefore, pageBreakAfter, ...paragraph} = !exit && boundaries.has(tag) ? {
+    const {pageBreakBefore, pageBreakAfter, quotationMargins, ...paragraph} = !exit && boundaries.has(tag) ? {
       ...(tag === "p" ? sheet.paragraphBoxes.get(`p.${className}`) ?? sheet.paragraphBoxes.get(`.${className}`) ?? sheet.paragraphBoxes.get("p") : undefined),
       ...paragraphStyle(attribute ?? "", tag, tag === "p" && "attrs" in node ? sheet.idBorders.get(node.attrs.find(attr => attr.name === "id")?.value ?? "") : undefined)
     } : {};
     // A nested DL already inside a DD inherits that step. Elsewhere it adds
     // the step itself so its terms align with the parent level's definitions.
-    const margin = left + (paragraph.indent?.left ?? 0)
+    let margin = left + (paragraph.indent?.left ?? 0)
       + (!exit && tag === "dl" && definitionDepth && !inDefinition ? 567 / 20 : 0);
     let style = inherited;
     if (!exit && tag === "caption") style = { ...style, alignment: "center" };
@@ -1249,6 +1259,24 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       // final counted paragraph. Editable lists retain their item boundaries.
       flush(editableNumbering ? tag === "li" && exit || (tag === "ol" || tag === "ul") && !exit
         : (tag === "ol" || tag === "ul") && exit);
+      if (tag === "blockquote") {
+        if (exit) quotations.pop();
+        else {
+          // Quotations adds 1cm to the enclosing context. CSS hard attributes
+          // can replace the first paragraph when that context still matches
+          // the style; nested or positive margins require an explicit indent.
+          margin = Math.max(0, left + (quotationMargins?.left ?? 0)) + 567 / 20;
+          const right = Math.max(0, (quotations.at(-1)?.right ?? 0) + (quotationMargins?.right ?? 0)) + 567 / 20;
+          const hard = margin === 567 / 20 && right === 567 / 20;
+          quotations.push({left: margin, right, firstBlock: blocks.length,
+            ...(hard && attribute?.trim() ? {firstLeft: 0} : {}),
+            ...(hard && quotationMargins?.left !== undefined ? {authoredLeft: Math.max(0, quotationMargins.left)} : {})});
+        }
+      } else if (!exit && attribute?.trim()) {
+        // A paragraph's own CSS resolves against the retained quote context.
+        const quotation = quotations.at(-1);
+        if (quotation) delete quotation.firstLeft;
+      }
       paragraphFamily = style.fontFamily;
       paragraphSize = style.size;
       paragraphBold = style.bold;
@@ -1293,6 +1321,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       // Bare list paragraphs inherit the current block scope, restored on exit.
       if (!editableNumbering && lists.length) spacing.lineSpacing ??= style.lineSpacing;
       leftMargin = margin;
+      const quotation = quotations.at(-1);
+      if (quotation && margin === quotation.left && (exit || tag === "blockquote" || !attribute?.trim()))
+        leftMargin = (blocks.length === quotation.firstBlock ? quotation.firstLeft : undefined) ?? quotation.authoredLeft ?? margin;
       // Writer's PageAfter replaces PageBefore, but left/right page styles keep
       // their before boundary independently of the paragraph's after-break.
       if ((tag === "p" || headings.has(tag)) && (pageBreakBefore === "left" || pageBreakBefore === "right" || pageBreakBefore === "always" && !pageBreakAfter)) blocks.push({kind: "pageBreakBefore"});

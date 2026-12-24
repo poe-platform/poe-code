@@ -402,8 +402,43 @@ separate bounded match failed its ceiling before any command effect. All file
 bindings were released. Tarball integrity matched metadata; temporary consumer,
 credentials, cache and test log were removed.
 
-Next priority: parameter defaults, with continued snapshot, scope and resource
-audits. Keep the package isolated from existing Safe Bash consumers.
+Lazy parameter defaults and alternatives now use nested AST frames with explicit
+enter/expand/finish phases and saved word paths. Supports -, :-, + and :+;
+unselected words run no substitutions. parameter-enter precedes selection;
+parameter-leave retains the expanded result before parent incorporation. Partial
+fields preserve quoting and positional vectors without flattening/re-splitting.
+Substitutions nested inside defaults retain their root command's prefix assignments
+and last substitution status. Format 15 validates parameter paths, parent phases,
+cursors and inherited expansion modes; syntax ceilings traverse nested words.
+
+Ten new tests cover lazy effects, quoting matrices, empty positional vectors,
+assignments, patterns, loops, redirects, signals, live cancellation, malformed
+checkpoints, twenty nested defaults and cumulative command/output budgets.
+Recorded Bash comparisons exposed nested quote escape rules and the zero-argument
+${@:+word} case. Regressions also caught process substitutions hidden in fallback
+words and eagerly joining an unused positional value; both are fixed. Unsupported
+assignment/error forms, dollar quoting and process substitutions still reject.
+All 207 tests, lint/typechecks and build pass. Delivered as 6166b002da, verified
+on remote main. Owning CI/publication 51546914105 and root CI 51546914129 passed.
+Published 0.0.24 passed fresh installation and 90 checkpoint restores through ten
+effects and nine parameter entries, including local scopes, entry signals,
+prefix assignments, lazy skipped substitutions, patterns and retained-file cleanup.
+A separate output-limit check failed as expected. Tarball integrity matched
+metadata; temporary consumer, credentials and cache were removed.
+
+Next priority: assignment and error parameter forms, with continued snapshot,
+scope and resource audits. Keep the package isolated from existing consumers.
+Manual Bash investigation for the next slice (no implementation yet): := expands
+its fallback as a scalar, assigns that exact text, then expands the resulting
+scalar using the outer parameter's quoting. Thus unquoted pre${x:="a b"}post
+produces [prea, bpost], storing x="a b". Unlike :-, inner fallback quotes do not
+prevent that final splitting. Both "${x:=$@}" and "${x:="$@"}" join arguments into
+one scalar, including one empty value for no arguments. Preserve leading/repeated
+spaces in the stored value. Special parameters cannot be assigned when their
+fallback is selected; the resulting error must use shell-scope unwind/EXIT cleanup.
+Current frames can expand assignment fallbacks with scalar mode and apply the
+assignment plus outer expansion after parameter-leave. Error forms need resumable
+scope termination from for/case/redirection words as well as simple commands.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

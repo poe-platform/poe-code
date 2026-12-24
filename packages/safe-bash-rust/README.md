@@ -43,6 +43,8 @@ fn main() -> Result<(), String> {
 
 Native `qrencode -t XPM -m 1 'HELLO 123'` writes XPM pixels to stdout; `-o code.xpm` writes to the supplied filesystem. Module size, margins, RGB colors, Micro QR, and numbered structured output follow libqrencode 4.1.1, including its row terminators and ignored alpha values. Scaled output respects memory and output-byte limits before writing files.
 
+Native `qrencode -t SVG --svg-path 'https://example.org'` draws the QR modules in a single stroked path. Without `--svg-path`, SVG uses individual rectangles. Both preserve libqrencode 4.1.1 colors, transparency, quiet zones, and physical size from module size and DPI; stdout and file output respect memory and output-byte limits.
+
 Native `xmllint --relaxng schema.rng --noout input.xml` validates Relax NG schemas, including grammar definitions, datatypes, and relative schema references, through the supplied filesystem. It returns 0 for valid XML, 3 for invalid XML, and 5 for schema errors. The native libxml2 validator shares execution, memory, input, and output limits and cannot read host files or access the network.
 
 Native `xmllint --xinclude` expands local UTF-8 XML and text through the supplied filesystem before XPath, formatting, or `--noout` validation. Relative includes use the document location (the working directory for stdin) and `xml:base`; nested includes and missing-resource fallbacks share execution and input budgets. Cycles fail. Network and `file:` URLs, XPointer selection, and other text encodings are unsupported.

@@ -4350,6 +4350,7 @@ fn qr_render(
     dpi: u32,
     fg: [u8; 4],
     bg: [u8; 4],
+    svg_path: bool,
 ) -> Vec<u8> {
     let n = modules.len();
     let width = n + 2 * margin;
@@ -4393,22 +4394,45 @@ fn qr_render(
             }
         }
     } else if rtype == "SVG" {
-        let color = |c: [u8; 4]| format!("rgb({},{},{})", c[0], c[1], c[2]);
+        let color = |c: [u8; 4]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+        let opacity = |c: [u8; 4]| format!("{:.6}", c[3] as f32 / 255.0);
+        // libqrencode rounds both the resolution and physical length to float.
+        let length = pixels as f32 / (dpi as f64 * (100.0 / 2.54) / 100.0) as f32;
+        let background_opacity = if bg[3] == 255 {
+            String::new()
+        } else {
+            format!(" fill-opacity=\"{}\"", opacity(bg))
+        };
         text.push_str(&format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{pixels}\" height=\"{pixels}\" viewBox=\"0 0 {width} {width}\" shape-rendering=\"crispEdges\">\n<rect width=\"{width}\" height=\"{width}\" fill=\"{}\" fill-opacity=\"{}\"/>\n<path fill=\"{}\" fill-opacity=\"{}\" d=\"",
-            color(bg),
-            qr_fmt_ratio(bg[3]),
-            color(fg),
-            qr_fmt_ratio(fg[3])
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<!-- Created with qrencode 4.1.1 (https://fukuchi.org/works/qrencode/index.html) -->\n<svg width=\"{length:.2}cm\" height=\"{length:.2}cm\" viewBox=\"0 0 {width} {width}\" preserveAspectRatio=\"none\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n\t<g id=\"QRcode\">\n\t\t<rect x=\"0\" y=\"0\" width=\"{width}\" height=\"{width}\" fill=\"{}\"{background_opacity}/>\n",
+            color(bg)
         ));
+        let foreground = color(fg);
+        let foreground_opacity = if fg[3] == 255 {
+            String::new()
+        } else if svg_path {
+            format!(";stroke-opacity:{}", opacity(fg))
+        } else {
+            format!(" fill-opacity=\"{}\"", opacity(fg))
+        };
+        if svg_path {
+            text.push_str(&format!("\t\t<path style=\"stroke:{foreground}{foreground_opacity}\" transform=\"translate({margin},{margin}.5)\" d=\""));
+        } else {
+            text.push_str(&format!("\t\t<g id=\"Pattern\" transform=\"translate({margin},{margin})\">\n"));
+        }
         for y in 0..n {
             for x in 0..n {
                 if modules[y][x] {
-                    text.push_str(&format!("M{} {}h1v1h-1z", x + margin, y + margin));
+                    if svg_path {
+                        text.push_str(&format!("M{x},{y}h1"));
+                    } else {
+                        text.push_str(&format!("\t\t\t<rect x=\"{x}\" y=\"{y}\" width=\"1\" height=\"1\" fill=\"{foreground}\"{foreground_opacity}/>\n"));
+                    }
                 }
             }
         }
-        text.push_str("\"/>\n</svg>\n");
+        text.push_str(if svg_path { "\"/>\n" } else { "\t\t</g>\n" });
+        text.push_str("\t</g>\n</svg>\n");
     } else if rtype == "EPS" {
         let rgb = |c: [u8; 4]| {
             format!(
@@ -18501,7 +18525,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
 }
 
 fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
-    const QR_HELP: &str = "Usage: qrencode [OPTION]... [STRING]\nGenerate QR codes from a string, stdin, or a virtual file.\n  -o, --output FILE       Virtual output file (- for stdout)\n  -r, --read-from FILE    Read input from a virtual file\n  -t, --type TYPE         PNG, PNG32, SVG, EPS, XPM, ASCII, ASCIIi,\n                         UTF8, UTF8i, ANSI, ANSI256, ANSIUTF8, ANSIUTF8i, ANSI256UTF8\n  -s, --size N            Module pixel size (default 3)\n  -m, --margin N          Quiet zone (default 4, Micro QR 2)\n  -l, --level L|M|Q|H     Error correction (default L)\n  -v, --symversion N      Minimum version (0 auto, QR 1..40, Micro 1..4)\n  -d, --dpi N            PNG resolution (default 72)\n  -8, --8bit             Encode raw bytes\n  -k, --kanji            Interpret Shift-JIS pairs as Kanji\n  -i, --ignorecase       Fold ASCII lowercase to uppercase\n  -S, --structured       Structured append (requires -v and -o)\n  -M, --micro            Generate Micro QR\n      --strict-version   Fail instead of increasing version\n      --foreground=RRGGBB[AA]  Foreground color\n      --background=RRGGBB[AA]  Background color\n  -h, --help             Show help\n";
+    const QR_HELP: &str = "Usage: qrencode [OPTION]... [STRING]\nGenerate QR codes from a string, stdin, or a virtual file.\n  -o, --output FILE       Virtual output file (- for stdout)\n  -r, --read-from FILE    Read input from a virtual file\n  -t, --type TYPE         PNG, PNG32, SVG, EPS, XPM, ASCII, ASCIIi,\n                         UTF8, UTF8i, ANSI, ANSI256, ANSIUTF8, ANSIUTF8i, ANSI256UTF8\n  -s, --size N            Module pixel size (default 3)\n  -m, --margin N          Quiet zone (default 4, Micro QR 2)\n  -l, --level L|M|Q|H     Error correction (default L)\n  -v, --symversion N      Minimum version (0 auto, QR 1..40, Micro 1..4)\n  -d, --dpi N            PNG resolution (default 72)\n  -8, --8bit             Encode raw bytes\n  -k, --kanji            Interpret Shift-JIS pairs as Kanji\n  -i, --ignorecase       Fold ASCII lowercase to uppercase\n  -S, --structured       Structured append (requires -v and -o)\n  -M, --micro            Generate Micro QR\n      --strict-version   Fail instead of increasing version\n      --svg-path         Draw SVG modules in a single path\n      --foreground=RRGGBB[AA]  Foreground color\n      --background=RRGGBB[AA]  Background color\n  -h, --help             Show help\n";
     if args.is_empty() {
         return err_out(QR_HELP, 1);
     }
@@ -18547,6 +18571,7 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     let mut structured = false;
     let mut micro = false;
     let mut strict = false;
+    let mut svg_path = false;
     let mut fg = [0u8, 0, 0, 255];
     let mut bg = [255u8, 255, 255, 255];
     let mut short_offset = 1usize;
@@ -18603,6 +18628,9 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             "o" | "r" | "t" | "s" | "m" | "d" | "l" | "v" | "foreground" | "background"
         ) {
             if is_long && attached.is_some() {
+                if key == "svg-path" {
+                    return err_out("qrencode: option '--svg-path' doesn't allow an argument\nTry \"qrencode --help\" for more information.\n", 1);
+                }
                 return err_out(&format!("qrencode: Unexpected option value: {arg}\n"), 1);
             }
             match key {
@@ -18619,6 +18647,7 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 "S" => structured = true,
                 "M" => micro = true,
                 "strict-version" => strict = true,
+                "svg-path" => svg_path = true,
                 _ if !is_long => {
                     let bytes = crate::vfs::stream_string_to_bytes(arg);
                     let ch =
@@ -18811,7 +18840,7 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     };
     let margin = margin_opt.unwrap_or(if micro { 2 } else { 4 });
     let mut stdout_bytes = Vec::new();
-    let xpm_memory = budget.alloc_guard.scope();
+    let output_memory = budget.alloc_guard.scope();
     for (idx, sym) in syms.iter().enumerate() {
         let n = sym.len();
         let width = n.saturating_add(margin.saturating_mul(2));
@@ -18839,8 +18868,8 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         if (raster || vector || rtype == "XPM") && pixels > 0x7fff_ffff || estimate > max_mem {
             return err_out("qrencode: QR output exceeds memory budget\n", 1);
         }
-        let _xpm_reservation = if rtype == "XPM" {
-            match xpm_memory.reserve_temporary(estimate) {
+        let _output_reservation = if matches!(rtype.as_str(), "XPM" | "SVG") {
+            match output_memory.reserve_temporary(estimate) {
                 Ok(reservation) => Some(reservation),
                 Err(_) => return err_out("qrencode: QR output exceeds memory budget\n", 1),
             }
@@ -18850,8 +18879,8 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         if rtype == "XPM" && pixels.saturating_add(3).saturating_mul(pixels) > budget.remaining_output_bytes() {
             return err_out("qrencode: QR output exceeds byte limit\n", 1);
         }
-        let rendered = qr_render(sym, &rtype, size, margin, dpi, fg, bg);
-        if rtype == "XPM" && rendered.len() > budget.remaining_output_bytes() {
+        let rendered = qr_render(sym, &rtype, size, margin, dpi, fg, bg, svg_path);
+        if matches!(rtype.as_str(), "XPM" | "SVG") && rendered.len() > budget.remaining_output_bytes() {
             return err_out("qrencode: QR output exceeds byte limit\n", 1);
         }
         if let Some(ref out_p) = output_opt

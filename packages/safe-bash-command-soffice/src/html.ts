@@ -294,7 +294,8 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
         // Writer imports absolute CSS lengths as minimum, not exact, heights.
         const line = Math.round(length * 20);
         if (!Number.isSafeInteger(line) || line > 2147483647) return;
-        result.lineSpacing = {line, rule: "atLeast"};
+        // Writer clamps absolute heights to 2.5mm, rounded to 142 twips.
+        result.lineSpacing = {line: Math.max(line, 142), rule: "atLeast"};
       }
     } else if (property === "text-indent") {
       // Writer ignores unitless numbers and percentages, including zero.

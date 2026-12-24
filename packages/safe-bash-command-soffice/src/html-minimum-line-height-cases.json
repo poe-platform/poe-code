@@ -1,0 +1,187 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 (LibreOffice WASM 24.8)",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "libreOfficeSourceCommit": "d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+  "cases": [
+    {
+      "name": "font4-linenormal",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:normal;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        62.05,
+        67.3,
+        72.55
+      ]
+    },
+    {
+      "name": "font4-line1pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:1pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        64.55,
+        71.65,
+        78.75
+      ]
+    },
+    {
+      "name": "font4-line6pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:6pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        64.55,
+        71.65,
+        78.75
+      ]
+    },
+    {
+      "name": "font4-line8pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:8pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        65.45,
+        73.45,
+        81.45
+      ]
+    },
+    {
+      "name": "font4-line12pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:12pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        69.45,
+        81.45,
+        93.45
+      ]
+    },
+    {
+      "name": "font8-linenormal",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:8pt;line-height:normal;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 8,
+      "baselines": [
+        65.85,
+        76.4,
+        86.95
+      ]
+    },
+    {
+      "name": "font8-line1pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:8pt;line-height:1pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 8,
+      "baselines": [
+        65.85,
+        75.05,
+        84.25
+      ]
+    },
+    {
+      "name": "font8-line6pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:8pt;line-height:6pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 8,
+      "baselines": [
+        65.85,
+        75.05,
+        84.25
+      ]
+    },
+    {
+      "name": "font8-line8pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:8pt;line-height:8pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 8,
+      "baselines": [
+        65.85,
+        75.05,
+        84.25
+      ]
+    },
+    {
+      "name": "font8-line12pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:8pt;line-height:12pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 8,
+      "baselines": [
+        68.65,
+        80.65,
+        92.65
+      ]
+    },
+    {
+      "name": "font12-linenormal",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:12pt;line-height:normal;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 12,
+      "baselines": [
+        69.55,
+        85.4,
+        101.25
+      ]
+    },
+    {
+      "name": "font12-line1pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:12pt;line-height:1pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 12,
+      "baselines": [
+        69.55,
+        83.35,
+        97.15
+      ]
+    },
+    {
+      "name": "font12-line6pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:12pt;line-height:6pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 12,
+      "baselines": [
+        69.55,
+        83.35,
+        97.15
+      ]
+    },
+    {
+      "name": "font12-line8pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:12pt;line-height:8pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 12,
+      "baselines": [
+        69.55,
+        83.35,
+        97.15
+      ]
+    },
+    {
+      "name": "font12-line12pt",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:12pt;line-height:12pt;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 12,
+      "baselines": [
+        69.55,
+        83.35,
+        97.15
+      ]
+    },
+    {
+      "name": "font4-line1px",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:1px;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        64.55,
+        71.65,
+        78.75
+      ]
+    },
+    {
+      "name": "font4-line8px",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:8px;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        64.55,
+        71.65,
+        78.75
+      ]
+    },
+    {
+      "name": "font4-line12px",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-size:4pt;line-height:12px;margin:0\">Alpha<br>Beta<br>Gamma</p><p>After</p></body></html>",
+      "fontSize": 4,
+      "baselines": [
+        66.45,
+        75.45,
+        84.45
+      ]
+    }
+  ]
+}

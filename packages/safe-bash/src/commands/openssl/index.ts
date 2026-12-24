@@ -119,18 +119,9 @@ export function evalSyncOpenssl(
         else if (a === "-out" && i + 1 < rest.length) outFile = rest[++i];
         else return undefined;
       }
+      if (decode) return undefined;
       const input = inFile !== undefined ? readFileSync?.(inFile) : inBytes;
       if (!input || input.byteLength > 65536) return undefined;
-      if (decode) {
-        const out = base64ToBytes(syncOpensslDecoder.decode(input));
-        if (outFile !== undefined) {
-        if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;
-          if (!writeFileSync || !writeFileSync(outFile, out)) return undefined;
-          return "";
-        }
-        if (out.includes(0)) return undefined;
-        return syncOpensslUtf8Decoder.decode(out);
-      }
       const b64Str = noNewlines ? encodeBase64(input) : `${encodeBase64(input, 64)}\n`;
       if (outFile !== undefined) {
         if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;
@@ -251,6 +242,7 @@ export function evalSyncOpenssl(
         else if (a === "-out" && i + 1 < rest.length) outFile = rest[++i];
         else return undefined;
       }
+      if (decrypt && useBase64) return undefined;
       password = passPassword ?? password;
       if (!aes256 || !usePbkdf2 || password === undefined) return undefined;
       const passwordBytes = syncOpensslEncoder.encode(password);
@@ -278,10 +270,9 @@ export function evalSyncOpenssl(
           }
           return `${encodeBase64(payload, 64)}\n`;
         } else {
-          const decoded = useBase64 ? base64ToBytes(syncOpensslDecoder.decode(rawInput)) : rawInput;
-          if (decoded.byteLength < 16 || syncOpensslDecoder.decode(decoded.slice(0, 8)) !== "Salted__") return undefined;
-          const salt = decoded.slice(8, 16);
-          const cipherBytes = decoded.slice(16);
+          if (rawInput.byteLength < 16 || syncOpensslDecoder.decode(rawInput.slice(0, 8)) !== "Salted__") return undefined;
+          const salt = rawInput.slice(8, 16);
+          const cipherBytes = rawInput.slice(16);
           derived = RustHash.pbkdf2("sha256", passwordBytes, salt, iterations, 48);
           aes = new RustAes(derived.subarray(0, 32));
           const plain = aes.decryptCbc(cipherBytes, derived.subarray(32, 48));

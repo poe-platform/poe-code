@@ -1203,7 +1203,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       flush();
       // Authored lower margins apply after each PRE line paragraph. Without
       // one, only block close restores Text Body's default lower gap.
-      spacing = exit ? {} : {spaceBefore: paragraph.spaceBefore ?? 0, spaceAfter: paragraph.spaceAfter ?? 283 / 20};
+      spacing = exit ? {} : {spaceBefore: paragraph.spaceBefore ?? 0, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing};
       if (!exit && paragraph.spaceAfter !== undefined) spacing.preformattedLineSpaceAfter = paragraph.spaceAfter;
       paragraphCss = "";
       leftMargin = margin;

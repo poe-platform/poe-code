@@ -221,5 +221,89 @@
       110.4,
       121.75
     ]
+  },
+  {
+    "name": "line100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;line-height:100%\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "baselines": [
+      36.7,
+      49.75,
+      61.1,
+      72.45,
+      83.8
+    ]
+  },
+  {
+    "name": "line150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;line-height:150%\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "baselines": [
+      36.7,
+      49.75,
+      66.75,
+      83.75,
+      100.75
+    ]
+  },
+  {
+    "name": "line200",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;line-height:200%\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "baselines": [
+      36.7,
+      49.75,
+      72.45,
+      95.15,
+      117.85
+    ]
+  },
+  {
+    "name": "large100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;margin:0pt;font-size:30pt;line-height:100%\">Alpha\nBeta\nGamma</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      36.7,
+      66.4,
+      100.4,
+      134.4,
+      151.75
+    ]
+  },
+  {
+    "name": "small150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;margin:0pt;font-size:10pt;line-height:150%\">Alpha\nBeta\nGamma</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      36.7,
+      49.75,
+      66.75,
+      83.75,
+      100.75
+    ]
+  },
+  {
+    "name": "large150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;margin:0pt;font-size:20pt;line-height:150%\">Alpha\nBeta\nGamma</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      36.7,
+      58.05,
+      92.0,
+      125.95,
+      151.6
+    ]
+  },
+  {
+    "name": "small1-5",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;margin:0pt;font-size:10pt;line-height:1.5\">Alpha\nBeta\nGamma</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      36.7,
+      49.75,
+      66.75,
+      83.75,
+      100.75
+    ]
   }
 ]

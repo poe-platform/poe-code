@@ -10,6 +10,7 @@ import cases from "./html-pre-spacing-cases.json" with {type: "json"};
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Only the closing
 // PRE paragraph gets the default 14.15pt lower gap; internal lines stay tight.
 // Authored top and bottom margins apply to every source-line paragraph.
+// Percentage and unitless line heights scale the current font's natural pitch.
 for (const sample of cases) test(`HTML pre spacing matches recorded Writer output: ${sample.name}`, async () => {
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();
   try {

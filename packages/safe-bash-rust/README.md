@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `colrm 2 4` removes inclusive display columns from stdin, turning `abcdef` into `aef`. Tabs, backspaces, and wide or combining characters use the portable Unicode width profile regardless of locale. With no operands, `colrm` passes arbitrary bytes through unchanged; column removal rejects malformed UTF-8 after preserving valid preceding output. Input, output, work, and cancellation limits apply.
+
 Native `zless` and `zmore` read gzip-compressed or plain files and stdin without a TypeScript companion. They preserve binary bytes in noninteractive output and share the shell's input and decoded-memory budgets. `zless` accepts the native `less` options; `zmore` treats operands literally, searches `.gz`, `.z`, and `.Z` suffixes for missing filenames, and prints headings for multiple files. Damaged gzip trailers retain decoded output and the pager's status, with diagnostics on stderr for `zless` and in the output for `zmore`.
 
 Native `sox input.wav -t raw output.raw` writes headerless little-endian PCM, preserving the input precision, encoding, channel count, and sample rate unless overridden with `-b`, `-e`, `-c`, or `-r`. Use `-t raw -` for binary stdout. Output and working-memory limits and cancellation apply before publishing the raw bytes.

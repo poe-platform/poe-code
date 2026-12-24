@@ -428,6 +428,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "timeout",
     "stdbuf",
     "col",
+    "colrm",
     "disown",
     "kill",
     "csvcut",

@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod codecs;
 mod col;
+mod colrm;
 pub mod coreutils;
 mod creation_fs;
 #[path = "../document/mod.rs"]
@@ -1480,6 +1481,14 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
+            write,
+        )));
+    }
+    if cmd == "colrm" {
+        return Ok(Some(colrm::run(
+            args,
+            CommandInput { text: stdin, file },
             budget,
             write,
         )));

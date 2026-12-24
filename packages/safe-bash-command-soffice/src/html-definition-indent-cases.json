@@ -1,0 +1,355 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; pinned assets/fonts",
+  "cases": [
+    {
+      "name": "basic",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "paragraph-control",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>TermAlpha</p><p>DefinitionAlpha</p><p>TermBeta</p><p>DefinitionBeta</p><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 56.8,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "nested",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>DefinitionAlpha<dl><dt>ChildTerm</dt><dd>ChildDefinition</dd></dl>TailDefinition</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "ChildTerm"
+        },
+        {
+          "x": 113.5,
+          "text": "ChildDefinition"
+        },
+        {
+          "x": 85.15,
+          "text": "TailDefinition"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nChildTerm\nChildDefinition\nTailDefinition\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "paragraphs",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt><p>TermAlpha</p></dt><dd><p>DefinitionAlpha</p><p>Continuation</p></dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "Continuation"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nContinuation\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "break",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>DefinitionAlpha<br>Continuation</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "Continuation"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nContinuation\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "inline-style",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt><b>TermAlpha</b></dt><dd><i>DefinitionAlpha</i></dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "ordered-child",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>DefinitionAlpha<ol><li>ChildOne</li><li>ChildTwo</li></ol>TailDefinition</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 106.45,
+          "text": "1.ChildOne"
+        },
+        {
+          "x": 106.45,
+          "text": "2.ChildTwo"
+        },
+        {
+          "x": 85.15,
+          "text": "TailDefinition"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\n    1. ChildOne\n    2. ChildTwo\nTailDefinition\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "leading-empty",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt></dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "trailing-empty",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>DefinitionAlpha</dd><dt></dt><dd></dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nAfter\n"
+    },
+    {
+      "name": "wrapped-bare",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before"
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha"
+        },
+        {
+          "x": 85.15,
+          "text": "Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13"
+        },
+        {
+          "x": 85.15,
+          "text": "Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24"
+        },
+        {
+          "x": 85.15,
+          "text": "Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35"
+        },
+        {
+          "x": 85.15,
+          "text": "Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46"
+        },
+        {
+          "x": 85.15,
+          "text": "Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57"
+        },
+        {
+          "x": 85.15,
+          "text": "Word58 Word59 Word60"
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta"
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta"
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n"
+    }
+  ]
+}

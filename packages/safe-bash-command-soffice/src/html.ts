@@ -321,6 +321,8 @@ function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []
   const borders = new Map(["top", "right", "bottom", "left"].map(side => [side, {width: 0, color: "000000", style: "none"}]));
   const changedSides = new Set<string>();
   const result: ReturnType<typeof paragraphStyle> = { ...(["ol", "ul", "li"].includes(tag) ? {} : {spaceBefore: heading?.before ?? 0}), ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
+  // Writer's List Contents style adds 1cm; an authored left margin replaces it.
+  if (tag === "dd") result.indent = {left: 567 / 20, firstLine: 0};
   const declarations = typeof style === "string" ? parseCss(style, { context: "declarationList" }) : style;
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList" && declarations.type !== "Block") return result;
@@ -963,9 +965,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     appendRun(value.slice(start), locale ? {...style, [channel]: locale} : style);
     script = channel;
   };
-  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number; familyScope?: {block: number; fontFamily: DocxFontFamily}; sizeScope?: {block: number; size: number}; boldScope?: {block: number; bold: boolean}; italicScope?: {block: number; italic: boolean}; colorScope?: {block: number; color: string}; strikeScope?: {block: number; strike: NonNullable<InlineStyle["strike"]>} }[] = [{ node: document, style: {}, left: 0 }];
+  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number; inDefinition?: boolean; familyScope?: {block: number; fontFamily: DocxFontFamily}; sizeScope?: {block: number; size: number}; boldScope?: {block: number; bold: boolean}; italicScope?: {block: number; italic: boolean}; colorScope?: {block: number; color: string}; strikeScope?: {block: number; strike: NonNullable<InlineStyle["strike"]>} }[] = [{ node: document, style: {}, left: 0 }];
   while (stack.length) {
-    const { node, exit, style: inherited, left, familyScope, sizeScope, boldScope, italicScope, colorScope, strikeScope } = stack.pop()!;
+    const { node, exit, style: inherited, left, inDefinition = false, familyScope, sizeScope, boldScope, italicScope, colorScope, strikeScope } = stack.pop()!;
     // A single HTML attribute spanning the paragraph supplies its marker font.
     // Keep its source scope before equal painted runs merge. On equal ranges,
     // the inner attribute closes first and retains precedence over its parent.
@@ -1013,7 +1015,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       ...(tag === "p" ? sheet.paragraphBoxes.get(`p.${className}`) ?? sheet.paragraphBoxes.get(`.${className}`) ?? sheet.paragraphBoxes.get("p") : undefined),
       ...paragraphStyle(attribute ?? "", tag, tag === "p" && "attrs" in node ? sheet.idBorders.get(node.attrs.find(attr => attr.name === "id")?.value ?? "") : undefined)
     } : {};
-    const margin = left + (paragraph.indent?.left ?? 0);
+    // A nested DL already inside a DD inherits that step. Elsewhere it adds
+    // the step itself so its terms align with the parent level's definitions.
+    const margin = left + (paragraph.indent?.left ?? 0)
+      + (!exit && tag === "dl" && definitionDepth && !inDefinition ? 567 / 20 : 0);
     let style = inherited;
     if (!exit && tag === "caption") style = { ...style, alignment: "center" };
     // Resolve Writer's HTML heading size while the tag still carries its level.
@@ -1294,7 +1299,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       for (const target of new Set([id, name])) if (target) bookmarks.push({name: target, offset: text.length, start: true});
     }
     if (!exit && "childNodes" in node) {
-      stack.push({ node, exit: true, style: inherited, left,
+      stack.push({ node, exit: true, style: inherited, left, inDefinition,
         ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.fontFamily && style.fontFamily !== inherited.fontFamily && !text.trim()
           ? {familyScope: {block: blocks.length, fontFamily: style.fontFamily}} : {}),
         ...(!boundaries.has(tag) && marker && style.size !== undefined && style.size !== inherited.size && !text.trim()
@@ -1307,7 +1312,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           ? {colorScope: {block: blocks.length, color: style.color}} : {}),
         ...(!boundaries.has(tag) && marker && style.strike !== undefined && style.strike !== inherited.strike && !text.trim()
           ? {strikeScope: {block: blocks.length, strike: style.strike}} : {}) });
-      for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });
+      for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin,
+        inDefinition: tag === "dd" || tag !== "dl" && tag !== "ol" && tag !== "ul" && inDefinition });
     }
   }
   flush();

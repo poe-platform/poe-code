@@ -6049,6 +6049,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.kind === "paragraph" && b.bottomBorder ? `border-bottom:${b.bottomBorder.width}pt solid #${b.bottomBorder.color.toLowerCase()};padding-bottom:${b.bottomBorder.space}pt` : "",
       b.kind === "paragraph" && b.paragraphBox?.borders.top && b.paragraphBox.borders.top.style === undefined ? `border-top:${b.paragraphBox.borders.top.width}pt solid #${b.paragraphBox.borders.top.color.toLowerCase()};padding-top:${b.paragraphBox.padding.top ?? 0}pt` : "",
       b.kind === "paragraph" && b.paragraphBox?.borders.left && b.paragraphBox.borders.left.style === undefined ? `border-left:${b.paragraphBox.borders.left.width}pt solid #${b.paragraphBox.borders.left.color.toLowerCase()};padding-left:${b.paragraphBox.padding.left ?? 0}pt` : "",
+      b.kind === "paragraph" && b.paragraphBox?.borders.right && b.paragraphBox.borders.right.style === undefined ? `border-right:${b.paragraphBox.borders.right.width}pt solid #${b.paragraphBox.borders.right.color.toLowerCase()};padding-right:${b.paragraphBox.padding.right ?? 0}pt` : "",
       rtf && (!b.lineSpacing || b.lineSpacing.rule === "auto") ? `line-height:${(b.lineSpacing?.line ?? 240) / 240 * 100}%` : rtf && b.lineSpacing?.rule === "atLeast" ? `line-height:${b.lineSpacing.line / 20}pt` : "",
       b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`,
       b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`,

@@ -2,17 +2,17 @@ import {encodeXML} from "entities";
 import {readNumericUnit} from "./numeric-unit.js";
 import type {AdapterContext} from "./types.js";
 
-/** Resolved solid top, bottom and left edges from the HTML paragraph/Div handoff.
+/** Resolved solid paragraph edges from the HTML paragraph/Div handoff.
  * Keep each declaration bounded even when the retained AST streams a large attribute. */
 export async function odtParagraphStyle(source: Iterable<string> | AsyncIterable<string>, context: AdapterContext, parent: string): Promise<{name: string; properties: string; parent: string} | undefined> {
   let declaration = "", oversized = false, quote = "", escaped = false, depth = 0;
-  const borders: Partial<Record<"bottom" | "top" | "left", string>> = {}, padding = {bottom: 1.4, top: 1.4, left: 1.4};
+  const borders: Partial<Record<"bottom" | "top" | "left" | "right", string>> = {}, padding = {bottom: 1.4, top: 1.4, left: 1.4, right: 1.4};
   const finish = async () => {
     const colon = declaration.indexOf(":");
     if (!oversized && colon >= 0) {
       const property = declaration.slice(0, colon).trim().toLowerCase(), value = declaration.slice(colon + 1).trim().toLowerCase();
       const side = property.slice(property.lastIndexOf("-") + 1);
-      if (side !== "bottom" && side !== "top" && side !== "left") {declaration = ""; return;}
+      if (side !== "bottom" && side !== "top" && side !== "left" && side !== "right") {declaration = ""; return;}
       if (property === `border-${side}`) {
         if (value === "none") borders[side] = "none";
         else {
@@ -45,7 +45,7 @@ export async function odtParagraphStyle(source: Iterable<string> | AsyncIterable
   }
   if (!quote && !depth && !escaped) await finish();
   const names: string[] = [], properties: string[] = [];
-  for (const side of ["bottom", "top", "left"] as const) {
+  for (const side of ["bottom", "top", "left", "right"] as const) {
     const border = borders[side];
     if (border === undefined) continue;
     if (border === "none") padding[side] = 0;

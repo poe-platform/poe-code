@@ -27,7 +27,15 @@ for (const retained of [false, true]) {
       {t: "Para", c: [{t: "Str", c: "Second"}, {t: "Space"}, {t: "Str", c: "paragraph."}]}
     ]);
     expect(await render(text, "markdown", "html")).toContain('class="footnote-ref"');
-    expect(await render(text, "markdown", "html")).toContain('class="footnotes"');
+    expect(await render(text, "markdown", "html")).toContain('class="footnotes footnotes-end-of-document"');
+  });
+  it(`matches the recorded Pandoc 3.15 default HTML footnote section (retained=${retained})`, async () => {
+    // Upstream wraps the opening tag before role; attribute wrapping is not significant.
+    const section = '<section id="footnotes" class="footnotes footnotes-end-of-document"\nrole="doc-endnotes">\n<hr />\n<ol>\n';
+    const output = await render("Text[^n].\n\n[^n]: Note with *emphasis*.\n", "markdown", "html");
+    expect(output).toContain(section.replace("\nrole=", " role="));
+    expect(output).toContain('<li id="fn1"><p>Note with <em>emphasis</em>.<a href="#fnref1" class="footnote-back" role="doc-backlink">↩</a></p></li>\n</ol>\n</section>\n');
+    expect(await render("Text.\n", "markdown", "html")).toBe("<p>Text.</p>\n");
   });
   it(`preserves undefined, escaped and code references and handles cycles (retained=${retained})`, async () => {
     const result = await render("Missing[^x] `[^n]` \\[^n] real[^n].\n\n[^n]: Self[^n].\n");

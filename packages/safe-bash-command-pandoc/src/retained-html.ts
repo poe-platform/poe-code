@@ -677,7 +677,7 @@ class HtmlTape {
     if (this.options.toc && this.options.standalone) await this.contents();
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block")); await this.run();
     if (this.noteCount) {
-      await this.add('<section class="footnotes" role="doc-endnotes">\n<ol>\n');
+      await this.add('<section id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">\n<hr />\n<ol>\n');
       for (let i = 1; i <= this.noteCount; i++) {
         const note = await this.read<Note>(Number(await this.notes.get(BigInt(i))));
         await this.add("<li"); await this.attribute("id", note.id); await this.add(">");

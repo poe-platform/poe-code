@@ -409,7 +409,7 @@ class HtmlWriter {
     if (this.context.toc && this.context.standalone) await this.contents();
     await this.blocks(document.blocks, "$.blocks");
     if(this.notes.length) {
-      this.add('<section class="footnotes" role="doc-endnotes">\n<ol>\n');
+      this.add('<section id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">\n<hr />\n<ol>\n');
       for(let i = 0; i < this.notes.length; i++) {
         const note = this.notes[i]!, last = note.blocks.at(-1);
         this.add("<li"); this.attribute("id", note.id); this.add(">");

@@ -75,7 +75,8 @@ it(`18pt positioned text retains wrapped glyphs and full backgrounds (${route}, 
   const geometry = (display: typeof page) => display.glyphs.map(g => [g.unicode, g.fontName, g.fontSize,
     g.matrix.map(value => Number(value.toFixed(9))), Number(g.advanceWidth.toFixed(9))]);
   assert.deepEqual(geometry(page), geometry(plain), "background does not move or resize glyphs");
-  assert.ok(new Set(page.glyphs.map(g => g.baselineY)).size > 1);
+  const baselines = [...new Set(page.glyphs.filter(g => g.unicode === "H").map(g => +g.baselineY.toFixed(6)))].sort((a, b) => a - b);
+  assert.deepEqual(baselines, position < 0 ? [75.8, 100, 124.2] : [79.3, 103.5, 127.7], "recorded native positioned line baselines");
   const rects = page.paths.filter(p => p.fillColor?.r === 1 && p.fillColor.g === 1 && p.fillColor.b === 0).flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : []));
   assert.ok(rects.length);
   // Arial 18: 20.7pt original portion + 3.5pt explicit displacement,

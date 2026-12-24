@@ -524,8 +524,8 @@ export class DocxStoryLines<Image = never> {
   }
   endParagraph(signal: AbortSignal, paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily">): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
-    // Western control portions use the ordinary line builder's pair kerning.
-    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !text.includes("\u00ad") && !text.includes("\u200b") && !text.includes("\u2060") && !text.includes("\ufeff"), this.roundFootnotePortions);
+    // Western controls and positioned portions retain the ordinary line builder's metrics.
+    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !styles.some(style => style.position !== undefined) && !text.includes("\u00ad") && !text.includes("\u200b") && !text.includes("\u2060") && !text.includes("\ufeff"), this.roundFootnotePortions);
     if (bidi && this.paragraphImages.size) throw new Error("Unsupported DOCX picture in a shaped note paragraph");
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined; this.paragraphPortionStart = false;
     if (!bidi) {

@@ -392,9 +392,15 @@ unsupported. maxPatternSteps defaults to 1,000,000 and counts input size, compil
 scanning and backtracking cumulatively. Format 14 validates case frame ownership
 and counters, and restore cannot raise the saved ceiling. Thirteen new tests
 cover semantic matrices, lazy expansion, fallthrough, scopes, statuses, entry
-signals, live pauses, malformed snapshots and budgets. All 197 tests and lint/
-typechecks pass. Finish build, delivery, CI/publication and installed-artifact
-verification before the next implementation slice.
+signals, live pauses, malformed snapshots and budgets. All 197 tests, lint/
+typechecks and build pass. Delivered as `3147c1a416`, verified on remote main.
+Owning CI/publication `51543989811` and root CI `51543989871` passed. Published
+`0.0.23` passed fresh installation and 75 checkpoint restores through seven
+effects, nested sourced returns, entry signals, skipped patterns, fallthrough,
+retesting and retained redirections. Matching work remained at 94 units; a
+separate bounded match failed its ceiling before any command effect. All file
+bindings were released. Tarball integrity matched metadata; temporary consumer,
+credentials, cache and test log were removed.
 
 Next priority: parameter defaults, with continued snapshot, scope and resource
 audits. Keep the package isolated from existing Safe Bash consumers.

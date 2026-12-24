@@ -2,6 +2,8 @@
 mod vp9;
 #[path = "h264.rs"]
 pub(super) mod h264;
+#[path = "vp8.rs"]
+mod vp8;
 #[path = "mpegts_input.rs"]
 pub(super) mod mpegts_input;
 #[path = "flv_input.rs"]
@@ -2165,6 +2167,7 @@ pub(super) fn render_video(
 struct VideoDecoder<'a> {
     track: &'a Track<'a>,
     state: Option<(u32, h264::Pcm)>,
+    vp8: Option<(u32, vp8::Decoder)>,
     vp9: Option<(u32, vp9::Decoder)>,
     next: usize,
     remaining: usize,
@@ -2175,6 +2178,7 @@ impl<'a> VideoDecoder<'a> {
         Self {
             track,
             state: None,
+            vp8: None,
             vp9: None,
             next: 0,
             remaining: limit.saturating_mul(32),
@@ -2214,6 +2218,23 @@ impl<'a> VideoDecoder<'a> {
         if tag == b"png " {
             return super::png_pixels::Raster::decode(data, limit).map(Into::into);
         }
+        if tag == b"vp08" {
+            self.state = None;
+            if self.next > index + 1 {
+                self.next = 0;
+                self.vp8 = None;
+            }
+            while self.next <= index {
+                let (desc, data) = packet(self.next);
+                if self.vp8.as_ref().is_none_or(|(id, _)| *id != desc) {
+                    self.vp8 = Some((desc, vp8::Decoder::new(self.limit.min(limit))?));
+                }
+                self.vp8.as_mut().unwrap().1.decode(data, &mut self.remaining)?;
+                self.next += 1;
+            }
+            return self.vp8.as_ref().ok_or("VP8 stream needs a keyframe")?.1.frame();
+        }
+        self.vp8 = None;
         let (w, h) = (self.track.width as usize, self.track.height as usize);
         let picture = self.picture(index, packet, promote)?;
         if raster { picture.image((w, h), false, limit).map(Into::into) } else { picture.planes(limit) }

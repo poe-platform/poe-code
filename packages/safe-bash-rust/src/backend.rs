@@ -1,6 +1,10 @@
 use crate::commands::integrations::IntegrationStates;
 mod session;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod ruby;
+#[cfg(not(target_arch = "wasm32"))]
+mod wasi;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod python;
 #[cfg(not(target_arch = "wasm32"))]
 mod typescript_bridge;

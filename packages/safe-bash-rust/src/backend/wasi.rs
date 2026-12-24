@@ -27,6 +27,8 @@ pub(super) struct Host<'a> {
     fs: &'a dyn FuseFileSystem,
     budget: &'a ExecutionBudget,
     pub(super) allocations: Arc<AllocationScope>,
+    admitted_memory: usize,
+    admitted_table: usize,
     descriptors: BTreeMap<u32, Descriptor<'a>>,
     args: Vec<Vec<u8>>,
     pub env: Vec<Vec<u8>>,
@@ -53,30 +55,42 @@ impl ResourceLimiter for Host<'_> {
     }
     fn memory_growing(
         &mut self,
-        current: usize,
+        _current: usize,
         desired: usize,
         maximum: Option<usize>,
     ) -> Result<bool, LimiterError> {
+        let additional = desired.saturating_sub(self.admitted_memory);
         if desired > 256 * 1024 * 1024
             || maximum.is_some_and(|limit| desired > limit)
-            || self.allocations.reserve(desired - current).is_err()
+            || additional > self.allocations.remaining_bytes()
         {
-            return Err(LimiterError::ResourceLimiterDeniedAllocation);
+            // Ruby probes large reservations and retries smaller ones when
+            // memory.grow returns -1. A trap would abort valid bounded startup.
+            return Ok(false);
         }
+        self.allocations
+            .reserve(additional)
+            .map_err(|_| LimiterError::ResourceLimiterDeniedAllocation)?;
+        // Wasmi can retry admission after a resumable fuel interruption.
+        self.admitted_memory = self.admitted_memory.max(desired);
         Ok(true)
     }
     fn table_growing(
         &mut self,
-        current: usize,
+        _current: usize,
         desired: usize,
         maximum: Option<usize>,
     ) -> Result<bool, LimiterError> {
         if desired > 100_000
             || maximum.is_some_and(|limit| desired > limit)
-            || self.allocations.reserve((desired - current) * 16).is_err()
+            || self
+                .allocations
+                .reserve(desired.saturating_sub(self.admitted_table) * 16)
+                .is_err()
         {
             return Err(LimiterError::ResourceLimiterDeniedAllocation);
         }
+        self.admitted_table = self.admitted_table.max(desired);
         Ok(true)
     }
 }
@@ -90,7 +104,7 @@ impl<'a> Host<'a> {
     ) -> Result<Self, String> {
         let input = crate::vfs::stream_string_to_bytes(input);
         if input.len() > budget.limits.max_input_bytes {
-            return Err("Python input byte limit exceeded".into());
+            return Err("WASI input byte limit exceeded".into());
         }
         let allocations = budget.alloc_guard.scope();
         allocations
@@ -101,6 +115,8 @@ impl<'a> Host<'a> {
             fs,
             budget,
             allocations,
+            admitted_memory: 0,
+            admitted_table: 0,
             descriptors: [(3, Descriptor::Directory { path, handle })].into(),
             args: args.into_iter().map(String::into_bytes).collect(),
             env: Vec::new(),
@@ -225,7 +241,7 @@ impl<'a> Host<'a> {
             }
             "proc_exit" => {
                 self.exit = Some(a(0) as i32);
-                return Err("Python exited".into());
+                return Err("WASI exited".into());
             }
             "sched_yield" => {
                 self.budget.tick_loop()?;
@@ -233,9 +249,12 @@ impl<'a> Host<'a> {
             "random_get" => {
                 let range = range(memory, a(0), a(1) as usize)?;
                 getrandom::fill(&mut memory[range])
-                    .map_err(|error| format!("Python randomness failed: {error}"))?;
+                    .map_err(|error| format!("WASI randomness failed: {error}"))?;
             }
             "clock_res_get" | "clock_time_get" => {
+                if name == "clock_res_get" && a(0) == u32::MAX && a(1) == 0 {
+                    return Ok(());
+                }
                 let nanos = if name == "clock_res_get" {
                     1
                 } else if a(0) == 0 {
@@ -285,7 +304,7 @@ impl<'a> Host<'a> {
                 while start.elapsed() < wait {
                     self.budget.check_cancelled()?;
                     if self.started.elapsed().as_secs() >= 30 {
-                        return Err("Python execution limit exceeded (30 seconds)".into());
+                        return Err("WASI execution limit exceeded (30 seconds)".into());
                     }
                     std::thread::sleep(
                         wait.saturating_sub(start.elapsed())
@@ -366,7 +385,7 @@ impl<'a> Host<'a> {
             "path_open" => {
                 let slot = (4..256)
                     .find(|fd| !self.descriptors.contains_key(fd))
-                    .ok_or("EMFILE: Python open file limit")?;
+                    .ok_or("EMFILE: WASI open file limit")?;
                 let path = get(memory, a(2), a(3) as usize)?;
                 let options = self.resolution(a(0), path, a(1) & 1 != 0)?;
                 let oflags = a(4);
@@ -467,130 +486,145 @@ impl<'a> Host<'a> {
                 if a(2) > 1024 {
                     return Err("EINVAL: too many iovecs".into());
                 }
-                for index in 0..a(2) {
-                    self.budget.check_cancelled()?;
+                'vectors: for index in 0..a(2) {
                     let vector = a(1).checked_add(index * 8).ok_or("EFAULT: iovec")?;
-                    let pointer = u32::from_le_bytes(get(memory, vector, 4)?.try_into().unwrap());
-                    let length =
-                        (u32::from_le_bytes(get(memory, vector + 4, 4)?.try_into().unwrap())
-                            as usize)
-                            .min(TRANSFER);
-                    let n = if writing {
-                        let bytes = get(memory, pointer, length)?;
-                        if a(0) == 1 || a(0) == 2 {
-                            self.output = self
-                                .output
-                                .checked_add(bytes.len())
-                                .ok_or("Python output byte limit exceeded")?;
-                            if self.output > self.budget.remaining_output_bytes().min(1024 * 1024) {
-                                return Err("Python output byte limit exceeded".into());
-                            }
-                            self.allocations.reserve(bytes.len())?;
-                            if a(0) == 1 {
-                                self.stdout.extend_from_slice(bytes);
+                    let start = u32::from_le_bytes(get(memory, vector, 4)?.try_into().unwrap());
+                    let requested =
+                        u32::from_le_bytes(get(memory, vector + 4, 4)?.try_into().unwrap())
+                            as usize;
+                    range(memory, start, requested)?;
+                    let mut transferred = 0;
+                    while transferred < requested {
+                        self.budget.check_cancelled()?;
+                        let pointer = start
+                            .checked_add(transferred as u32)
+                            .ok_or("EFAULT: iovec")?;
+                        let length = (requested - transferred).min(TRANSFER);
+                        let n = if writing {
+                            let bytes = get(memory, pointer, length)?;
+                            if a(0) == 1 || a(0) == 2 {
+                                self.output = self
+                                    .output
+                                    .checked_add(bytes.len())
+                                    .ok_or("WASI output byte limit exceeded")?;
+                                if self.output
+                                    > self.budget.remaining_output_bytes().min(1024 * 1024)
+                                {
+                                    return Err("WASI output byte limit exceeded".into());
+                                }
+                                self.allocations.reserve(bytes.len())?;
+                                if a(0) == 1 {
+                                    self.stdout.extend_from_slice(bytes);
+                                } else {
+                                    self.stderr.extend_from_slice(bytes);
+                                }
+                                length
                             } else {
-                                self.stderr.extend_from_slice(bytes);
-                            }
-                            length
-                        } else {
-                            self.written += length as u64;
-                            if self.written > FILE_BYTES {
-                                return Err("Python file byte limit exceeded".into());
-                            }
-                            self.budget.add_output_bytes(length)?;
-                            let Some(Descriptor::File {
-                                file,
-                                position: offset,
-                                append,
-                            }) = self.descriptors.get_mut(&a(0))
-                            else {
-                                return Err("EBADF: output descriptor".into());
-                            };
-                            let at = if *append && !positioned {
-                                self.fs
-                                    .getattr(
+                                self.written += length as u64;
+                                if self.written > FILE_BYTES {
+                                    return Err("WASI file byte limit exceeded".into());
+                                }
+                                self.budget.add_output_bytes(length)?;
+                                let Some(Descriptor::File {
+                                    file,
+                                    position: offset,
+                                    append,
+                                }) = self.descriptors.get_mut(&a(0))
+                                else {
+                                    return Err("EBADF: output descriptor".into());
+                                };
+                                let at = if *append && !positioned {
+                                    self.fs
+                                        .getattr(
+                                            file.path.entry.ino,
+                                            Some(file.fh),
+                                            &Default::default(),
+                                        )?
+                                        .metadata
+                                        .size
+                                } else if positioned {
+                                    position
+                                } else {
+                                    *offset
+                                };
+                                if at
+                                    .checked_add(length as u64)
+                                    .is_none_or(|end| end > FILE_BYTES)
+                                {
+                                    return Err("WASI file byte limit exceeded".into());
+                                }
+                                let options = FuseMutationOptions {
+                                    operation: controls.clone(),
+                                    ..Default::default()
+                                };
+                                let n = if *append && !positioned {
+                                    let result = self.fs.append(
                                         file.path.entry.ino,
-                                        Some(file.fh),
-                                        &Default::default(),
+                                        file.fh,
+                                        bytes,
+                                        &options,
+                                    )?;
+                                    *offset = result.position.unwrap_or(at + result.count as u64);
+                                    result.count
+                                } else {
+                                    self.fs.write(
+                                        file.path.entry.ino,
+                                        file.fh,
+                                        at,
+                                        bytes,
+                                        &options,
                                     )?
-                                    .metadata
-                                    .size
-                            } else if positioned {
-                                position
-                            } else {
-                                *offset
-                            };
-                            if at
-                                .checked_add(length as u64)
-                                .is_none_or(|end| end > FILE_BYTES)
-                            {
-                                return Err("Python file byte limit exceeded".into());
+                                };
+                                if !positioned && !*append {
+                                    *offset = at + n as u64;
+                                }
+                                n
                             }
-                            let options = FuseMutationOptions {
-                                operation: controls.clone(),
-                                ..Default::default()
-                            };
-                            let n = if *append && !positioned {
-                                let result = self.fs.append(
+                        } else {
+                            let bytes = if a(0) == 0 {
+                                let end = self
+                                    .input_position
+                                    .saturating_add(length)
+                                    .min(self.input.len());
+                                let bytes = self.input[self.input_position..end].to_vec();
+                                self.input_position = end;
+                                bytes
+                            } else {
+                                let Some(Descriptor::File {
+                                    file,
+                                    position: offset,
+                                    ..
+                                }) = self.descriptors.get_mut(&a(0))
+                                else {
+                                    return Err("EBADF: input descriptor".into());
+                                };
+                                let bytes = self.fs.read(
                                     file.path.entry.ino,
                                     file.fh,
-                                    bytes,
-                                    &options,
+                                    if positioned { position } else { *offset },
+                                    length,
+                                    &controls,
                                 )?;
-                                *offset = result.position.unwrap_or(at + result.count as u64);
-                                result.count
-                            } else {
-                                self.fs
-                                    .write(file.path.entry.ino, file.fh, at, bytes, &options)?
+                                if !positioned {
+                                    *offset += bytes.len() as u64;
+                                }
+                                bytes
                             };
-                            if !positioned && !*append {
-                                *offset = at + n as u64;
+                            self.read_bytes += bytes.len();
+                            if self.read_bytes
+                                > self.budget.limits.max_input_bytes.min(FILE_BYTES as usize)
+                            {
+                                return Err("WASI input byte limit exceeded".into());
                             }
-                            n
-                        }
-                    } else {
-                        let bytes = if a(0) == 0 {
-                            let end = self
-                                .input_position
-                                .saturating_add(length)
-                                .min(self.input.len());
-                            let bytes = self.input[self.input_position..end].to_vec();
-                            self.input_position = end;
-                            bytes
-                        } else {
-                            let Some(Descriptor::File {
-                                file,
-                                position: offset,
-                                ..
-                            }) = self.descriptors.get_mut(&a(0))
-                            else {
-                                return Err("EBADF: input descriptor".into());
-                            };
-                            let bytes = self.fs.read(
-                                file.path.entry.ino,
-                                file.fh,
-                                if positioned { position } else { *offset },
-                                length,
-                                &controls,
-                            )?;
-                            if !positioned {
-                                *offset += bytes.len() as u64;
-                            }
-                            bytes
+                            put(memory, pointer, &bytes)?;
+                            bytes.len()
                         };
-                        self.read_bytes += bytes.len();
-                        if self.read_bytes
-                            > self.budget.limits.max_input_bytes.min(FILE_BYTES as usize)
-                        {
-                            return Err("Python input byte limit exceeded".into());
+                        total += n;
+                        transferred += n;
+                        position += n as u64;
+                        if n < length {
+                            break 'vectors;
                         }
-                        put(memory, pointer, &bytes)?;
-                        bytes.len()
-                    };
-                    total += n;
-                    position += n as u64;
-                    if n < length || length == TRANSFER {
-                        break;
                     }
                 }
                 put(
@@ -630,12 +664,12 @@ impl<'a> Host<'a> {
                 let size = if name == "fd_allocate" {
                     wide(1)
                         .checked_add(wide(2))
-                        .ok_or("Python file byte limit exceeded")?
+                        .ok_or("WASI file byte limit exceeded")?
                 } else {
                     wide(1)
                 };
                 if size > FILE_BYTES {
-                    return Err("Python file byte limit exceeded".into());
+                    return Err("WASI file byte limit exceeded".into());
                 }
                 self.budget.tick_fs_op()?;
                 let Some(Descriptor::File { file, .. }) = self.descriptors.get(&a(0)) else {
@@ -652,7 +686,7 @@ impl<'a> Host<'a> {
                 let growth = size.saturating_sub(old);
                 self.written += growth;
                 if self.written > FILE_BYTES {
-                    return Err("Python file byte limit exceeded".into());
+                    return Err("WASI file byte limit exceeded".into());
                 }
                 self.budget.add_output_bytes(growth as usize)?;
                 run_fuse_future(self.fs.setattr(

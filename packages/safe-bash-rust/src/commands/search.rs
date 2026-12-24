@@ -575,7 +575,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
 
 pub fn is_known_command(name: &str) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    if matches!(name, "python" | "python3") {
+    if matches!(name, "python" | "python3" | "ruby") {
         return true;
     }
     KNOWN_COMMAND_NAMES.contains(&name)

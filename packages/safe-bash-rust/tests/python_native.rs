@@ -203,7 +203,7 @@ fn native_python_enforces_output_memory_file_and_execution_limits() {
         (
             "python -c 'a=bytearray(128*1024*1024)'",
             ShellLimits::default(),
-            "limit",
+            "MemoryError",
         ),
         (
             "python -c 'open(\"large\",\"wb\").truncate(64*1024*1024)'",

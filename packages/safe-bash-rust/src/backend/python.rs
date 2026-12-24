@@ -1,6 +1,6 @@
 //! Native host for the same CPython/WASI binary as the Python command package.
 //! All guest paths resolve through Fuse. No host filesystem or process is exposed.
-mod wasi;
+use super::wasi;
 
 use crate::budget::ExecutionBudget;
 use crate::shell::builtins::BuiltinOutcome;

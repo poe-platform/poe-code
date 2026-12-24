@@ -6720,6 +6720,13 @@ impl<'a> EvalState<'a> {
             ).map_err(EvalError::Budget);
         }
 
+        #[cfg(not(target_arch = "wasm32"))]
+        if effective_cmd == "ruby" {
+            return crate::backend::ruby::execute(
+                effective_cmd, args, stdin, self.cwd, self.env, self.fs.clone(), self.budget,
+            ).map_err(EvalError::Budget);
+        }
+
         // Keep the host bridge at the individual command boundary.
         let bridge_only = matches!(effective_cmd, "python" | "python3");
         if bridge_only

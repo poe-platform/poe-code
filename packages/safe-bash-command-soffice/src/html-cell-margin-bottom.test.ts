@@ -47,7 +47,7 @@ async function convert(body: string, route: "command" | "file") {
     const png = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nO3NMQEAAAgDILV/5xljDxRgMx1XesVisVgsFosLHjCnASdq4S4eAAAAAElFTkSuQmCC";
     const content = image ? `A<img width="40" height="40" src="data:image/png;base64,${png}">B` : "AB";
     let first: number | undefined;
-    for (const [style, bottom] of [["margin-bottom:0pt", 0], ["margin-bottom:8pt", 8], ["margin-bottom:20pt", 20], ["", 14.15], ["margin:0", 0]] as const) {
+    for (const [style, bottom] of [["margin-bottom:0pt", 0], ["margin-bottom:8pt", 8], ["margin-bottom:20pt", 20], ["", 14.15], ["margin:0", 14.15]] as const) {
       const display = await convert(`<div style="font-family:Arial;font-size:12pt"><table border="0" cellpadding="0"><tr><td><p style="${style}">${content}</p></td></tr></table><p style="margin:0pt">C</p></div>`, "command");
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "ABC");
       const [a, b, c] = display.glyphs;
@@ -129,7 +129,7 @@ async function convert(body: string, route: "command" | "file") {
   });
 
   test(`HTML cell bottom margins follow CSS precedence without inheritance (command)`, async () => {
-    for (const style of ["margin:0!important;margin-bottom:20pt", "margin-bottom:0!important;margin:20pt", "margin:0;margin-bottom:invalid"]) {
+    for (const style of ["margin:0pt!important;margin-bottom:20pt", "margin-bottom:0pt!important;margin:20pt", "margin:0pt;margin-bottom:invalid"]) {
       const {glyphs} = await convert(`<table style="margin-bottom:99pt"><tr><td><p style="${style}">A<span style="margin-bottom:99pt">B</span></p><p>C</p><p>D</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
       near(glyphs[0]!.baselineY - glyphs[2]!.baselineY, 13.8);

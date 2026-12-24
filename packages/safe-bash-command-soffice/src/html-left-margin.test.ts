@@ -40,5 +40,6 @@ test("HTML left margins parse physical units, shorthand and declaration priority
     "margin-left:0;margin-left:36pt", "margin-left:36pt;margin-left:invalid"]) {
     assert.equal(parseHtmlBlocks(`<p style="${style}">A</p>`)[0]!.indent?.left, 36, style);
   }
-  assert.equal(parseHtmlBlocks('<p style="margin-left:36pt;margin-left:0">A</p>')[0]!.indent?.left ?? 0, 0);
+  assert.equal(parseHtmlBlocks('<p style="margin-left:36pt;margin-left:0">A</p>')[0]!.indent?.left, 36);
+  assert.equal(parseHtmlBlocks('<p style="margin-left:36pt;margin-left:0pt">A</p>')[0]!.indent?.left, 0);
 });

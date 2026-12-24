@@ -10,7 +10,8 @@ import {parseHtmlBlocks} from "./html.js";
 for (const [name, html, separation] of [
   ["ordinary paragraphs", "<p>First paragraph</p><p>Second paragraph</p>", 30],
   ["hard break", "<p>First paragraph<br>Second paragraph</p>", 15.85],
-  ["zero margins", '<p style="margin:0">First paragraph</p><p style="margin:0">Second paragraph</p>', 15.85],
+  ["unitless zero margins", '<p style="margin:0">First paragraph</p><p style="margin:0">Second paragraph</p>', 30],
+  ["explicit zero margins", '<p style="margin:0pt">First paragraph</p><p style="margin:0pt">Second paragraph</p>', 15.85],
   ["explicit bottom", '<p style="margin-bottom:20pt">First paragraph</p><p>Second paragraph</p>', 35.85],
   ["additive margins", '<p style="margin:0 0 8pt">First paragraph</p><p style="margin-top:20pt">Second paragraph</p>', 43.85],
   ["larger font", '<body style="font-size:24pt"><p>First paragraph</p><p>Second paragraph</p></body>', 45.9],
@@ -36,7 +37,7 @@ for (const [name, html, separation] of [
 });
 
 test("paragraph margins retain CSS precedence, units and inline text order without inheritance", () => {
-  for (const style of ["margin:0!important;margin-bottom:20pt", "margin-bottom:0!important;margin:20pt", "margin:0;margin-bottom:invalid"]) {
+  for (const style of ["margin:0pt!important;margin-bottom:20pt", "margin-bottom:0pt!important;margin:20pt", "margin:0pt;margin-bottom:invalid"]) {
     assert.equal(parseHtmlBlocks(`<p style="${style}">A</p>`)[0]!.spaceAfter, 0, style);
   }
   for (const value of ["1in", "72pt", "96px", "2.54cm", "25.4mm"]) {

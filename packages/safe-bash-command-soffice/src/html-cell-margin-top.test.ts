@@ -62,7 +62,7 @@ async function convert(html: string, route: "command" | "file") {
 
   test(`HTML cell top margins add to bottom spacing and leave line pitch intact (command)`, async () => {
     for (const bottom of [0, 8, 30]) {
-      const glyphs = await convert(`<table valign="top"><tr><td style="font-family:Arial;font-size:12pt"><p style="margin:0 0 ${bottom}pt">A<br>B</p><p style="margin:20pt 0 0">C<br>D</p><p style="margin:0">E</p></td><td style="font-family:Arial;font-size:12pt"><p style="margin:0">X</p><p style="margin:0">Y</p></td></tr></table>`, "command");
+      const glyphs = await convert(`<table valign="top"><tr><td style="font-family:Arial;font-size:12pt"><p style="margin:0pt 0pt ${bottom}pt">A<br>B</p><p style="margin:20pt 0pt 0pt">C<br>D</p><p style="margin:0pt">E</p></td><td style="font-family:Arial;font-size:12pt"><p style="margin:0pt">X</p><p style="margin:0pt">Y</p></td></tr></table>`, "command");
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCDEXY");
       const y = glyphs.map(glyph => glyph.baselineY);
       for (const [left, right, pitch] of [[0, 1, 13.8], [1, 2, 13.8 + bottom + 20], [2, 3, 13.8], [3, 4, 13.8], [5, 6, 13.8]]) {
@@ -76,14 +76,15 @@ async function convert(html: string, route: "command" | "file") {
 test("HTML cell margins preserve CSS precedence, zero, defaults and paragraph scope", () => {
   for (const [style, before] of [
     ["margin-top:20pt", 20],
-    ["margin-top:20pt;margin-top:0", 0],
-    ["margin-top:0!important;margin:20pt", 0],
+    ["margin-top:20pt;margin-top:0", 20],
+    ["margin-top:20pt;margin-top:0pt", 0],
+    ["margin-top:0pt!important;margin:20pt", 0],
     ["margin:20pt!important;margin-top:0", 20],
     ["margin-top:20pt;margin-top:invalid", 20],
     ["margin-top:26.666666666666668px", 20],
     ["", 0],
   ] as const) {
-    const [table, body] = parseHtmlBlocks(`<table><tr><td style="margin-top:90pt"><p style="${style};margin-bottom:0">A<span style="margin-top:90pt">B</span></p><p style="margin:0">C</p></td><td><p>D</p></td></tr></table><p style="margin-top:20pt;margin-bottom:8pt">Body</p>`);
+    const [table, body] = parseHtmlBlocks(`<table><tr><td style="margin-top:90pt"><p style="${style};margin-bottom:0pt">A<span style="margin-top:90pt">B</span></p><p style="margin:0pt">C</p></td><td><p>D</p></td></tr></table><p style="margin-top:20pt;margin-bottom:8pt">Body</p>`);
     const cells = table!.cellParagraphs![0]!;
     assert.equal(cells[0]![0]!.before, before, style);
     assert.equal(cells[0]![1]!.before, cells[0]![0]!.after, style);

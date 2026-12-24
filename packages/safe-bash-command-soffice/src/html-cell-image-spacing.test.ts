@@ -86,7 +86,7 @@ async function convert(body: string, route: "command" | "file") {
       }
     });
 
-  for (const [shape, bottom] of [["bare", 0], ["default", 14.15], ["zero", 0], ["eight", 8], ["twenty", 20], ["shorthand", 0]] as const)
+  for (const [shape, bottom] of [["bare", 0], ["default", 14.15], ["zero", 0], ["eight", 8], ["twenty", 20], ["shorthand", 14.15]] as const)
     for (const inner of [false, true])
       test(`HTML single-image paragraph lower spacing: ${shape}, inner=${inner} (command)`, async () => {
         const style = shape === "default" ? "" : shape === "shorthand" ? "margin:0" : `margin-bottom:${bottom}pt`;

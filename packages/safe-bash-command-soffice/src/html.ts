@@ -334,17 +334,20 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
     }
     if (!["margin", "margin-top", "margin-bottom", "margin-left", "margin-right"].includes(property)) return;
     const values = declaration.value.children.toArray().map(value => {
-      const length = (tag === "img" || heading) && value.type === "Number" ? undefined : cssLength(value);
+      const length = value.type === "Number" ? undefined : cssLength(value);
       return length !== undefined && length >= 0 ? length : undefined;
     });
-    if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
-    if ((property === "margin" || property === "margin-left") && (!important.has("margin-left") || declaration.important)) {
-      const left = property === "margin" ? values[3] ?? values[1] ?? values[0]! : values[0]!;
+    if (!values.length || values.length > (property === "margin" ? 4 : 1) ||
+      (tag === "img" || heading) && values.some(value => value === undefined)) return;
+    // Writer skips numeric margin components. Recognized shorthand values set
+    // fallback sides before later recognized components override them.
+    const left = property === "margin" ? values[3] ?? values[1] ?? values[0] : values[0];
+    if (left !== undefined && (property === "margin" || property === "margin-left") && (!important.has("margin-left") || declaration.important)) {
       result.indent = {...result.indent, left, firstLine: 0};
       if (declaration.important) important.add("margin-left");
     }
-    if ((property === "margin" || property === "margin-right") && (!important.has("margin-right") || declaration.important)) {
-      const right = property === "margin" ? values[1] ?? values[0]! : values[0]!;
+    const right = property === "margin" ? values[1] ?? values[0] : values[0];
+    if (right !== undefined && (property === "margin" || property === "margin-right") && (!important.has("margin-right") || declaration.important)) {
       result.indent = {left: 0, firstLine: 0, ...result.indent, right};
       if (declaration.important) important.add("margin-right");
     }
@@ -352,8 +355,8 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       ["margin-top", "spaceBefore", values[0]],
       ["margin-bottom", "spaceAfter", property === "margin" ? values[2] ?? values[0] : values[0]],
     ] as const) {
-      if (property !== "margin" && property !== name || important.has(name) && !declaration.important) continue;
-      result[field] = value!;
+      if (value === undefined || property !== "margin" && property !== name || important.has(name) && !declaration.important) continue;
+      result[field] = value;
       if (declaration.important) important.add(name);
     }
   });

@@ -1,0 +1,16 @@
+[
+  {"name": "base","css": "","margins": [2,96,6,8],"inputSHA256": "00e1b4a528ea45f3966debd62317b5e68d131974337114de23db9f68f384dc55","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "shorthand-zero","css": "margin:0","margins": [2,96,6,8],"inputSHA256": "1b87ac67e5f3769ae86a69077d5576664e8983c7d4ee66c6a6bf64786991eff4","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "top-zero","css": "margin-top:0","margins": [2,96,6,8],"inputSHA256": "92423c9392d2cdefcf5485d18de45c9581a302c3d6de5f3378c58d6dbffdbc6b","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "bottom-zero","css": "margin-bottom:0","margins": [2,96,6,8],"inputSHA256": "7a95316b7efdd8793c750bac05b8f7ab4b5198b0611182753a2f31f456c2dcff","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "left-zero","css": "margin-left:0","margins": [2,96,6,8],"inputSHA256": "44ee6895be8df10e52bdd98d77148e8e2affac9a16d375b996f828c0b27bf393","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "right-zero","css": "margin-right:0","margins": [2,96,6,8],"inputSHA256": "487a455b854a852faa92cd7e700105ce019d16dbcd56517589a0c3c56c0a28e8","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "top-zero-pt","css": "margin-top:0pt","margins": [0,96,6,8],"inputSHA256": "f218ba70049fbb1791868add2c8b5d18a5ebd67de8fe95c859b4dbe5b4ffb37e","baselines": [41.55,61.35,75.15,88.95,110.75]},
+  {"name": "bottom-zero-pt","css": "margin-bottom:0pt","margins": [2,96,0,8],"inputSHA256": "f2d3ca9ffad313b21f837bdc74c1357bcf66864fc931663b5d3c6d31e2487ada","baselines": [41.55,63.35,77.15,90.95,106.75]},
+  {"name": "left-zero-pt","css": "margin-left:0pt","margins": [2,96,6,0],"inputSHA256": "32305d2564b2354f2dccfd2ee0f4d82576474e7cf8d276751ecedb3921f82b58","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "right-zero-pt","css": "margin-right:0pt","margins": [2,0,6,8],"inputSHA256": "00281797671192b7386601128eb2c148d6f6e5326c920c6d5a940175e783b7de","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "mixed-two","css": "margin:0 12pt","margins": [2,12,6,12],"inputSHA256": "6bd47e6b048d28a1f08c76bc7fd4fbfb451ca51586022ecc76a5f7a855538c4e","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "mixed-three","css": "margin:3pt 0 9pt","margins": [3,3,9,3],"inputSHA256": "1981233bd84f6560ab62c27d7148b6d1ddca7ffe75e396a1e08f38e482deeada","baselines": [41.55,64.35,78.15,91.95,116.75]},
+  {"name": "mixed-four","css": "margin:0 12pt 0 16pt","margins": [2,12,6,16],"inputSHA256": "191c1ff9177edd925d9fb953830e2db69440d4f0bf868c3f6d63ae78ad0d5661","baselines": [41.55,63.35,77.15,90.95,112.75]},
+  {"name": "mixed-four-first-typed","css": "margin:2pt 0 0 16pt","margins": [2,2,2,16],"inputSHA256": "52d500eba5e5f4882c8e285a9d49a3a70f802395f6764b12d7c47f26dfc29546","baselines": [41.55,63.35,77.15,90.95,108.75]}
+]

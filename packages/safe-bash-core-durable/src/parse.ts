@@ -8,7 +8,10 @@ export interface Word {
   assignment: string | null;
   plain: string | null;
 }
-export interface Redirection { fd: number; operator: "<" | ">" | ">>" | "<&" | ">&"; word: Word }
+export type Redirection = { fd: number; word: Word } & (
+  { operator: "<" | ">" | ">>" | "<&" | ">&" } |
+  { operator: "<<" | "<<-"; delimiter: string }
+);
 type CommandBody = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
@@ -51,9 +54,11 @@ export function identifier(value: string): boolean {
 /** Parse the supported subset completely before allowing any command to run. */
 export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[] = []): Script[] {
   let position = 0;
+  let offsets: number[] | undefined;
+  let documents: { redirect: Extract<Redirection, { delimiter: string }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
-  const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${position}`); };
-  const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${position}`); };
+  const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
+  const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${offsets?.[position] ?? position}`); };
   if (source.includes("\0")) syntax("NUL in source");
 
   function whitespace(): void {
@@ -70,7 +75,97 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return source.startsWith(value, position) && (position + value.length === source.length || " \t\r\n;&|<>()".includes(source[position + value.length]!));
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean): Word {
+  function newline(): void {
+    position++;
+    const pending = documents;
+    documents = [];
+    for (const { redirect, quoted, depth } of pending) {
+      let body = "";
+      const bodyOffsets: number[] = [];
+      let closed = false;
+      while (position < source.length) {
+        let line = "";
+        const lineOffsets: number[] = [];
+        while (position < source.length) {
+          const character = source[position]!;
+          if (!quoted && character === "\\" && source[position + 1] === "\n") { position += 2; continue; }
+          lineOffsets.push(offsets?.[position] ?? position);
+          line += character; position++;
+          if (character === "\n") break;
+          if (!quoted && character === "\\" && position < source.length) {
+            lineOffsets.push(offsets?.[position] ?? position);
+            line += source[position++];
+          }
+        }
+        let tabs = 0;
+        if (redirect.operator === "<<-") while (line[tabs] === "\t") tabs++;
+        const end = line.endsWith("\n") ? line.length - 1 : line.length;
+        if (line.slice(tabs, end) === redirect.delimiter) {
+          bodyOffsets.push(lineOffsets[0] ?? offsets?.[position] ?? position);
+          closed = true; break;
+        }
+        body += line.slice(tabs);
+        for (let index = tabs; index < lineOffsets.length; index++) bodyOffsets.push(lineOffsets[index]!);
+      }
+      if (!closed) syntax(`Unclosed here-document ${redirect.delimiter}`);
+      if (quoted) redirect.word = { parts: [{ kind: "text", value: body, quoted: true }], assignment: null, plain: null };
+      else {
+        const saved = { source, position, offsets, documents };
+        source = body; position = 0; offsets = bodyOffsets; documents = [];
+        try {
+          redirect.word = word(depth, false, undefined, true);
+          if (documents.length) syntax("Unclosed here-document");
+        } finally { ({ source, position, offsets, documents } = saved); }
+      }
+    }
+  }
+
+  function delimiter(): { value: string; quoted: boolean } {
+    let value = "";
+    let quoted = false;
+    let quote: "'" | '"' | undefined;
+    const start = position;
+    while (position < source.length) {
+      const character = source[position]!;
+      if (quote === "'") {
+        position++;
+        if (character === "'") quote = undefined;
+        else value += character;
+      } else if (character === '"') { quote = quote === '"' ? undefined : '"'; quoted = true; position++; }
+      else if (quote === undefined && character === "'") { quote = "'"; quoted = true; position++; }
+      else if (character === "\\") {
+        const next = source[position + 1];
+        if (next === undefined) syntax("Trailing delimiter escape");
+        if (quote === '"' && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n") { value += "\\"; position++; }
+        else { position += 2; if (next !== "\n") { value += next; quoted = true; } }
+      } else if (quote === undefined && (character === "`" || character === "$" && (source[position + 1] === "(" || source[position + 1] === "{"))) {
+        const begin = position;
+        const closings = [character === "`" ? "`" : source[position + 1] === "(" ? ")" : "}"];
+        position += character === "`" ? 1 : 2;
+        let nestedQuote: string | undefined;
+        while (position < source.length && closings.length) {
+          const next = source[position++]!;
+          if (next === "\\" && nestedQuote !== "'") { if (position < source.length) position++; continue; }
+          if (nestedQuote !== undefined) { if (next === nestedQuote) nestedQuote = undefined; continue; }
+          if (next === closings.at(-1)) { closings.pop(); continue; }
+          if (next === "'" || next === '"' || next === "`") nestedQuote = next;
+          else if (next === "(") closings.push(")");
+          else if (next === "{") closings.push("}");
+        }
+        if (closings.length) syntax("Unclosed delimiter substitution");
+        value += source.slice(begin, position);
+      } else {
+        if (quote === undefined && " \t\r\n;&|<>()".includes(character)) break;
+        if (quote === undefined && character === "$" && (source[position + 1] === "'" || source[position + 1] === '"')) unsupported("dollar quoting");
+        value += character; position++;
+      }
+    }
+    if (quote !== undefined) syntax("Unclosed delimiter quote");
+    if (position === start) syntax("Expected here-document delimiter");
+    return { value, quoted };
+  }
+
+  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     const start = position;
     const parts: WordPart[] = [];
@@ -91,14 +186,14 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         else text(character, true);
         continue;
       }
-      if (character === '"') {
+      if (!here && character === '"') {
         position++;
         plain = false;
         if (quote === '"') { if (!quotedContent) text("", true); quote = undefined; }
         else { quote = '"'; quotedContent = false; }
         continue;
       }
-      if (quote === undefined && parameterQuote !== true && character === "'") {
+      if (!here && quote === undefined && parameterQuote !== true && character === "'") {
         position++;
         plain = false;
         quote = "'";
@@ -109,7 +204,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         plain = false;
         const next = source[position + 1];
         if (next === undefined) syntax("Trailing escape");
-        if ((quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
+        if (here ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n"
+          : (quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
           text("\\", true); position++; continue;
         }
         position += 2;
@@ -123,14 +219,20 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (source[position] === "(") {
           position++;
           if (source[position] === "(") unsupported("arithmetic expansion");
-          const body = script(depth + 1, [")"]);
+          const pending = documents;
+          documents = [];
+          let body: number;
+          try {
+            body = script(depth + 1, [")"]);
+            if (documents.length) syntax("Unclosed here-document");
+          } finally { documents = pending; }
           if (source[position] !== ")") syntax("Unclosed command substitution");
           position++;
-          parts.push({ kind: "substitution", script: body, quoted: quote !== undefined || parameterQuote === true });
+          parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true });
           if (quote === '"') quotedContent = true;
           continue;
         }
-        if (quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
+        if (!here && quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
         let name = "";
         if (source[position] === "{") {
           position++;
@@ -146,7 +248,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             const operator = source[position];
             if (operator !== "-" && operator !== "+" && operator !== "=" && operator !== "?") return unsupported("parameter expansion");
             position++;
-            const quoted = quote !== undefined || parameterQuote === true;
+            const quoted = here || quote !== undefined || parameterQuote === true;
             const fallback = word(depth + 1, caseWord, operator === "?" ? false : quoted);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
@@ -160,34 +262,35 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           while (position < source.length && identifier(name + source[position])) name += source[position++];
           if (!name) {
             if ("0123456789@*#!-".includes(source[position] ?? "\0")) unsupported("special parameter");
-            text("$", quote !== undefined || parameterQuote === true); continue;
+            text("$", here || quote !== undefined || parameterQuote === true); continue;
           }
         }
-        parts.push({ kind: "variable", value: name, quoted: quote !== undefined || parameterQuote === true });
+        parts.push({ kind: "variable", value: name, quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
       }
-      if (quote === undefined) {
+      if (!here && quote === undefined) {
         if (parameterQuote !== undefined && character === "}") break;
         if (parameterQuote === false && (character === "<" || character === ">") && source[position + 1] === "(") unsupported("process substitution");
         if (parameterQuote === undefined && " \t\r\n;&|<>()".includes(character)) break;
         if (parameterQuote !== true && (caseWord || parameterQuote !== undefined ? "~" : "*?[{}~").includes(character)) unsupported("word expansion");
       }
-      text(character, quote !== undefined || parameterQuote === true);
+      text(character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
     if (quote !== undefined) syntax("Unclosed quote");
-    if (position === start && parameterQuote === undefined) unsupported(`operator ${source[position]}`);
+    if (position === start && parameterQuote === undefined && !here) unsupported(`operator ${source[position]}`);
+    if (here && parts.length === 0) text("", true);
     const spelling = source.slice(start, position);
     const equals = spelling.indexOf("=");
     const name = equals < 0 ? "" : spelling.slice(0, equals);
-    if (!caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
-    return { parts, assignment: !caseWord && parameterQuote === undefined && identifier(name) ? name : null, plain: plain ? spelling : null };
+    if (!here && !caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
+    return { parts, assignment: !here && !caseWord && parameterQuote === undefined && identifier(name) ? name : null, plain: plain ? spelling : null };
   }
 
   function command(depth: number): Command {
     whitespace();
-    const offset = position;
+    const offset = offsets?.[position] ?? position;
     let negate = false;
     const redirects: Redirection[] = [];
     while (source[position] === "!" && (position + 1 === source.length || " \t\n".includes(source[position + 1]!))) {
@@ -203,7 +306,20 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       position = end + 1;
       let operator: Redirection["operator"] = character;
       if (source[position] === character) {
-        if (character === "<") unsupported("here-document");
+        if (character === "<") {
+          position++;
+          if (source[position] === "<") unsupported("here-string");
+          const strip = source[position] === "-";
+          if (strip) position++;
+          whitespace();
+          const target = delimiter();
+          const redirect: Extract<Redirection, { delimiter: string }> = { fd, operator: strip ? "<<-" : "<<", delimiter: target.value,
+            word: { parts: [], assignment: null, plain: null } };
+          redirects.push(redirect);
+          documents.push({ redirect, quoted: target.quoted, depth });
+          whitespace();
+          return true;
+        }
         position++; operator = ">>";
       } else if (source[position] === "&") { position++; operator = character === "<" ? "<&" : ">&"; }
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
@@ -225,7 +341,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (source[position] !== ")") syntax("Expected closing function parenthesis");
         position++; whitespace();
       }
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
       if (source[position] !== "{" || !" \t\n".includes(source[position + 1] ?? "\0")) unsupported("non-brace function body");
       position++;
       const body = script(depth + 1, ["}"]);
@@ -262,7 +378,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       const name = word(depth).plain;
       if (name === null || !identifier(name)) syntax("Invalid for-loop variable");
       whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
       let words: Word[] | null = null;
       if (keyword("in")) {
         position += 2;
@@ -274,10 +390,10 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       }
       if (words !== null || !keyword("do")) {
         if (source[position] !== ";" && source[position] !== "\n") syntax("Expected for-loop separator");
-        position++;
+        if (source[position] === "\n") newline(); else position++;
       }
       whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
       if (!keyword("do")) syntax("Expected do");
       position += 2;
       const body = script(depth + 1, ["done"]);
@@ -291,11 +407,11 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       whitespace();
       const words = [word(depth, true)];
       whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
       if (!keyword("in")) syntax("Expected case in");
       position += 2;
       whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
       const clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] = [];
       while (position < source.length && !keyword("esac")) {
         if (source[position] === "(") { position++; whitespace(); }
@@ -306,7 +422,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           whitespace();
           if (source[position] !== "|") break;
           position++; whitespace();
-          while (source[position] === "\n") { position++; whitespace(); }
+          while (source[position] === "\n") { newline(); whitespace(); }
         }
         if (source[position] !== ")") syntax("Expected case pattern closing parenthesis");
         position++;
@@ -317,7 +433,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (!source.startsWith(ending, position)) syntax("Expected case clause terminator");
         position += ending.length;
         whitespace();
-        while (source[position] === "\n") { position++; whitespace(); }
+        while (source[position] === "\n") { newline(); whitespace(); }
       }
       if (!keyword("esac")) syntax("Expected esac");
       position += 4; whitespace();
@@ -375,7 +491,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       position++;
       if (source[position] === "&") unsupported("stderr pipeline");
       whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
       if (keyword("!")) unsupported("negation after pipe");
       commands.push(command(depth));
     }
@@ -397,14 +513,14 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     const lists: AndOr[] = [];
     scripts.push({ lists });
     whitespace();
-    while (source[position] === "\n") { position++; whitespace(); }
+    while (source[position] === "\n") { newline(); whitespace(); }
     while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : value.startsWith(";") ? source.startsWith(value, position) : keyword(value))) {
       const list: AndOr = { commands: [pipeline(depth)], operators: [] };
       while (source.startsWith("&&", position) || source.startsWith("||", position)) {
         list.operators.push(source.slice(position, position + 2) as "&&" | "||");
         position += 2;
         whitespace();
-        while (source[position] === "\n") { position++; whitespace(); }
+        while (source[position] === "\n") { newline(); whitespace(); }
         list.commands.push(pipeline(depth));
       }
       lists.push(list);
@@ -413,14 +529,14 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       if (terminators.includes(")") && source[position] === ")") break;
       if (list.commands.at(-1)!.kind !== "simple" && terminators.some(keyword)) break;
       if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
-      position++;
+      if (source[position] === "\n") newline(); else position++;
       whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
+      while (source[position] === "\n") { newline(); whitespace(); }
     }
     if (depth > 0 && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
     return id;
   }
-  try { script(0); }
+  try { script(0); if (documents.length) syntax("Unclosed here-document"); }
   catch (reason) { scripts.length = start; throw reason; }
   return scripts;
 }

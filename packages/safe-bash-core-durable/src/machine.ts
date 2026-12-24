@@ -12,12 +12,14 @@ export interface Limits {
   maxCallDepth?: number;
   maxInputBytes?: number;
   maxPipelineBytes?: number;
+  maxHereDocumentBytes?: number;
   maxPatternSteps?: number;
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
 export interface TrapDefinition { source: string; script: number; list: number; command: number }
 export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
+  | { kind: "document"; bytes: number[]; position: number }
   | { kind: "pipe"; bytes: number[]; position: number; mode: "r" | "w" }
   | { kind: "file"; mode: "r" | "w" | "a"; position: string | null };
 export interface ExecutionOptions {
@@ -42,7 +44,7 @@ export type Frame =
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word" } & WordFrame)
   | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" } & WordFrame)
-  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
+  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; resources: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "pipeline"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "leave"; index: number; status: number; input: string | null; output: string | null; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
@@ -54,7 +56,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 16;
+  version: 17;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -98,6 +100,7 @@ type FrameBoundary =
   | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: Signal | "EXIT" }
   | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" }
   | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
+  | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: string }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: string }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
@@ -138,13 +141,13 @@ export class DurableExecution {
     this.#options = options;
     this.#eventSource = source;
     this.files = options.files ?? new Map();
-    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000 };
+    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000 };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 16, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 17, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -395,7 +398,7 @@ export class DurableExecution {
           const command = list.commands[index]!;
           if (command.redirects.length) {
             state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: index,
-              phase: "targets", index: 0, target: null, admitted: false, files: [], saved: state.fds });
+              phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds });
             state.fds = { ...state.fds };
           }
           state.frames.push(command.kind === "simple"
@@ -631,15 +634,28 @@ export class DurableExecution {
         if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && frame.phase === "expand")) {
           if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
           if (wrapper.phase === "targets") {
+            const redirect = command.redirects[wrapper.index]!;
+            const here = redirect.operator === "<<" || redirect.operator === "<<-";
             state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-              word: wrapper.index, part: 0, prefix: false, mode: "fields", redirect: true, fields: [], value: "", present: false });
+              word: wrapper.index, part: 0, prefix: false, mode: here ? "scalar" : "fields", redirect: true, fields: [], value: "", present: false });
+            if (here) return { kind: "before-here-document", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, delimiter: redirect.delimiter };
             continue;
           }
           const redirect = command.redirects[wrapper.index]!;
           const target = wrapper.target!;
           this.#admitCommand();
           try {
-            if (redirect.operator === ">&" || redirect.operator === "<&") {
+            if (redirect.operator === "<<" || redirect.operator === "<<-") {
+              const bytes = new TextEncoder().encode(target);
+              const buffered = Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0);
+              if (buffered + bytes.length > state.limits.maxHereDocumentBytes!) {
+                const reason = new Error("Here-document byte limit exceeded"); this.#failure = { reason }; throw reason;
+              }
+              const id = crypto.randomUUID();
+              state.descriptions[id] = { kind: "document", bytes: Array.from(bytes), position: 0 };
+              wrapper.resources.push(id);
+              state.fds[String(redirect.fd)] = id;
+            } else if (redirect.operator === ">&" || redirect.operator === "<&") {
               if (target === "-") delete state.fds[String(redirect.fd)];
               else {
                 if (!target.length || ![...target].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
@@ -656,11 +672,12 @@ export class DurableExecution {
               const binding = { fs: this.#options.fs, file };
               this.files.set(id, binding);
               DurableExecution.#owners.set(binding, this.#owner);
-              wrapper.files.push(id);
+              wrapper.resources.push(id);
               state.descriptions[id] = { kind: "file", mode, position: "0" };
               state.fds[String(redirect.fd)] = id;
             }
           } catch (reason) {
+            if (this.#failure) throw this.#failure.reason;
             this.#options.signal?.throwIfAborted();
             await this.#diagnostic(`redirection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
             state.frames.pop();
@@ -1504,7 +1521,7 @@ export class DurableExecution {
   async #diagnostic(message: string): Promise<void> {
     const id = this.#state.fds["2"];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
-    if (!description || description.kind === "empty" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
+    if (!description || description.kind === "empty" || description.kind === "document" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
     await this.#write("stderr", new TextEncoder().encode(message));
   }
 
@@ -1551,12 +1568,14 @@ export class DurableExecution {
     }
     if (frame.phase === "leave") { state.fds = frame.saved; frame.phase = "close"; }
     if (frame.phase === "release") {
-      await this.#release(frame.files.pop()!);
+      const id = frame.resources.pop()!;
+      if (state.descriptions[id]?.kind === "document") delete state.descriptions[id];
+      else await this.#release(id);
       frame.phase = "close";
     }
-    if (frame.files.length) {
+    if (frame.resources.length) {
       frame.phase = "release";
-      return { kind: "before-close", sequence: ++state.sequence, offset, binding: frame.files.at(-1)! };
+      return { kind: "before-close", sequence: ++state.sequence, offset, binding: frame.resources.at(-1)! };
     }
   }
 
@@ -1568,8 +1587,8 @@ export class DurableExecution {
       const id = state.fds["0"];
       const description = id === undefined ? undefined : state.descriptions[id];
       if (description?.kind === "empty") return;
-      if (description?.kind === "pipe") {
-        if (description.mode !== "r") throw new FsError("EBADF");
+      if (description?.kind === "pipe" || description?.kind === "document") {
+        if (description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
         const remaining = state.limits.maxInputBytes === undefined ? Infinity : state.limits.maxInputBytes - state.inputBytes;
         const bytes = Uint8Array.from(description.bytes.slice(description.position, description.position + Math.min(65536, remaining + 1)));
         if (bytes.length > remaining) {
@@ -1622,7 +1641,7 @@ export class DurableExecution {
     state.outputBytes += bytes.length;
     const id = state.fds[stream === "stdout" ? "1" : "2"];
     const description = id === undefined ? undefined : state.descriptions[id];
-    if (!description || description.kind === "empty") throw new FsError("EBADF");
+    if (!description || description.kind === "empty" || description.kind === "document") throw new FsError("EBADF");
     if (description.kind === "file") {
       if (description.mode === "r") throw new FsError("EBADF");
       return this.#enqueue(id!, async () => {

@@ -25,8 +25,9 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
+| Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
-| Limits | Cumulative command/iteration counts, input/output bytes, pattern work, retained pipeline bytes, syntax depth, and active call depth survive restoration |
+| Limits | Cumulative command/iteration counts, input/output bytes, pattern work, retained pipeline/document bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -386,6 +387,34 @@ stage-enter → install child → command boundaries → stage-leave
                          restore parent → buffer becomes next stage's input
 ```
 
+Here-documents read their bodies after the command line, in delimiter order.
+Quoted or escaped delimiters keep their bodies literal. Unquoted bodies expand
+variables, parameter operators and `$(…)` when their command is selected;
+skipped branches run no substitutions. Quotes in the body remain ordinary text,
+and body expansions do not split fields or expand pathnames. `<<-` removes leading
+tabs after joining unquoted backslash-newline continuations. A closing delimiter
+is required; a missing delimiter rejects the script before execution.
+
+`before-here-document` precedes body expansion and includes `fd` and `delimiter`.
+Nested expansion events retain offsets in the original source. The existing
+`before-redirection` event exposes the prepared body in `target` before installing
+it. Installed document bytes and input positions live in the snapshot itself;
+no filesystem binding is needed. Descriptor aliases share a cursor, including
+through child scopes. `before-close` also identifies document buffers before
+their owning redirection scope releases them.
+
+`maxHereDocumentBytes` defaults to 1 MiB across all installed document buffers.
+Consumed bytes remain retained until their scope closes. `maxInputBytes` charges
+each read; substitution output also consumes `maxOutputBytes`. Saved ceilings
+survive restoration. Documents do not use temporary host files.
+
+```text
+before-here-document → expand body → before-redirection → install input buffer
+          ↑                │                │                    │
+          └──────── snapshot / restore ─────┘                    ↓
+                                          saved read cursor → before-close → release
+```
+
 Redirections apply from left to right. `command > /out 2>&1` sends both streams
 to one shared file position; `command 2>&1 > /out` keeps stderr on the original
 stdout. `<` supplies command input, `>` truncates once, and `>>` uses the
@@ -484,20 +513,20 @@ twice creates two independent branches only when it needs no retained file
 bindings; open files transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects backtick substitutions, here-documents,
+This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and other parameter operators such as substring and pattern removal. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
-claim of full Bash compatibility. Pipeline and pattern limits have default ceilings;
+claim of full Bash compatibility. Pipeline, here-document and pattern limits have default ceilings;
 other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 16. It records original and dynamic source,
+The current checkpoint format is version 17. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
 partial words, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
-subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, descriptor positions, and control transfers, and rejects earlier
+subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, document buffers, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

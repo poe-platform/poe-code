@@ -316,8 +316,8 @@ test("descriptor validation rejects damaged snapshots without transferring owner
       snapshot => { snapshot.descriptions[id] = { kind: "file", mode: "w", position: "9223372036854775808" }; },
       snapshot => { snapshot.descriptions[id] = { kind: "file", mode: "w", position: null }; },
       snapshot => { snapshot.descriptions.orphan = { kind: "file", mode: "r", position: "0" }; },
-      snapshot => { const frame = snapshot.frames.find(frame => frame.kind === "redirect")!; frame.files = []; },
-      snapshot => { const frame = snapshot.frames.find(frame => frame.kind === "redirect")!; frame.files.push(id); },
+      snapshot => { const frame = snapshot.frames.find(frame => frame.kind === "redirect")!; frame.resources = []; },
+      snapshot => { const frame = snapshot.frames.find(frame => frame.kind === "redirect")!; frame.resources.push(id); },
       snapshot => { const frame = snapshot.frames.find(frame => frame.kind === "redirect")!; frame.saved["1"] = id; },
       snapshot => { snapshot.inputBytes = -1; },
     ];

@@ -2896,3 +2896,29 @@ fresh-process qualification and scoped delivery.
 Fresh-process qualification now passed all eight function-listing fixtures,
 including raw source bytes, partial streaming output, dynamic definitions and
 nested substitution printing. Scoped commit and publication verification follow.
+
+Function listing delivery: local a8ec581ea4, remote
+48b36f897554965dc472a88b1af7063b176f66aa, package tree
+859736cee0cabe71dad51d1a9496ca109069ae6e. All 680 tests, lint/typechecks and build
+passed in the delivery checkout using remote's updated tsx dependencies.
+Owning CI/publication 51685093283 succeeded; published version 0.0.99 matched
+gitHead and SHA-512. Downloaded archive passed 68 installed tests and 65
+fresh-process recovery fixtures. Integrity:
+sha512-KUG2dOl93kY4p6jR7dr9MhUEqoNTKx8YqJOTr9h2tkBi7No4xg0Wg723DDclKrRI4yIi8wurqSObGMXmvdPadQ==
+Delivery and consumer checkouts purged. Root run 51685093318 still running.
+
+Next increment addresses export listings and per-operand write boundaries.
+Native probes confirm -p with operands still performs exports, -n without
+operands lists exports, and temporary command prefixes do not affect listings.
+Six new tests failed first on unsupported listing/option handling; implementation
+now passes those recovery, streaming, scope and validation tests. Format 75
+adds an export AST frame retaining operand/listing cursors and removal mode.
+
+Export qualification now passes all 689 unit tests, ESLint, both typechecks and
+build. Forty ad hoc native comparisons cover selection, prefixes, scopes, raw
+bytes, options and output; early-pipe cases compare output only because native
+OS pipe capacity can let the producer finish before the reader exits. Dedicated
+unit tests verify this core's bounded-pipe EPIPE/pipefail behavior (0 or 141).
+Live cancellation/restore tests verify completed appends are never repeated and
+forged operand/listing continuations fail closed. Eight fresh-process recovery
+fixtures pass, including partial pipe output, early reader closure and raw source.

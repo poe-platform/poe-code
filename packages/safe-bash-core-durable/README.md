@@ -927,8 +927,15 @@ across snapshots, including names that shell assignment syntax cannot express.
 removes the export attribute while retaining its value. `unset` removes a variable
 or, if no variable exists, a shell function. Use `-v` or `-f` to select one kind.
 Local variables and their export attributes return to their caller's values when
-a function returns; child scope edits stay in that child. Export listings and
-exporting functions are unsupported.
+a function returns; child scope edits stay in that child.
+
+Bare `export`, `export -p` and `export -n` print exported variables in sorted,
+reusable declaration form, including unassigned bindings and arrays. Listings
+read the visible shell bindings and ignore temporary command-prefix values.
+With operands, `-p` still exports those names; `-np` removes their export flags.
+Every operand pauses at `before-declaration`, and every listing entry pauses at
+`before-declaration-list`. Completed writes and partial streaming output survive
+restore. Exporting functions is not implemented yet.
 
 `cd` checks that its destination is a directory and that the supplied filesystem
 allows traversal before changing shell state. Its default logical mode keeps
@@ -1324,7 +1331,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 74. It includes typed variable/function listing entries and selected function output modes,
+The current checkpoint format is version 75. It includes export operand and listing cursors,
+typed variable/function listing entries and selected function output modes,
 implicit global array reconstruction boundaries,
 selected declaration export actions,
 hidden global values and export flags in each shell environment,

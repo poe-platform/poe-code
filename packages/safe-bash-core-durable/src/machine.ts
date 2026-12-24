@@ -67,6 +67,8 @@ export type Frame =
   | { kind: 'unset'; script: number; list: number; command: number; phase: 'next' | 'subscript' | 'evaluate' | 'remove' | 'error' | 'finish';
       args: Value[]; index: number; mode: 'v' | 'f' | null; options: boolean; assignments: Variables; status: number;
       reference: number | null; name: string | null; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
+  | { kind: 'export'; script: number; list: number; command: number; phase: 'apply' | 'listing' | 'finish';
+      args: Value[]; index: number; remove: boolean; names: string[] | null; assignments: Variables; status: number }
   | { kind: 'declaration'; script: number; list: number; command: number; phase: 'next' | 'apply' | 'array' | 'error' | 'listing' | 'finish';
       args: Value[]; arrays: { argument: number; word: number; key: Value; value: Value }[]; index: number; word: number; arrayKind: 'indexed' | 'associative' | null;
       local: boolean; global: boolean; exportSet: boolean; exportUnset: boolean; options: boolean; listing: boolean; functionMode: 'body' | 'names' | null; names: { name: Value; format: 'declaration' | 'assignment' | 'function' | 'function-name' | 'function-declaration' }[] | null; assignments: Variables; pending: Variables; status: number }
@@ -111,7 +113,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value; value: Value }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 74;
+  version: 75;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -266,7 +268,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 74, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 75, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -935,6 +937,41 @@ export class DurableExecution {
             state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic' }); continue;
           }
           throw new Error('Invalid unset continuation');
+        }
+        if (frame.kind === 'export') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          if (frame.phase === 'listing') {
+            const name = frame.names![frame.index]!;
+            if (Object.hasOwn(state.variables, name) && state.exported.includes(name)) {
+              const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount));
+              const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount));
+              try { await this.#write('stdout', valueBytes(output)); }
+              catch (reason) {
+                if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+                await this.#diagnostic('export: write error: bad file descriptor\n'); frame.status = 1;
+              }
+            }
+          } else {
+            const argument = frame.args[frame.index]!, equals = indexValue(argument, '='), append = equals > 0 && sliceValue(argument, equals - 1, equals) === '+';
+            const name = equals === -1 ? argument : sliceValue(argument, 0, append ? equals - 1 : equals);
+            if (typeof name !== 'string' || !identifier(name)) {
+              await this.#diagnostic(joinValues(['export: ', name, ': not a valid identifier\n'])); frame.status = 1;
+            } else {
+              const temporary = Object.hasOwn(frame.assignments, name);
+              if (equals !== -1 || temporary && !frame.remove) writeVariable(state.variables, name,
+                equals !== -1 ? joinValues([append && (!temporary || frame.remove) ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]) : frame.assignments[name]!,
+                amount => this.#patternWork(amount));
+              if (!frame.remove && !Object.hasOwn(state.variables, name)) writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
+              if (frame.remove) {
+                if (!temporary) state.exported = state.exported.filter(key => key !== name);
+              } else if (!state.exported.includes(name)) state.exported.push(name);
+            }
+          }
+          frame.index++;
+          if (frame.index < (frame.names ?? frame.args).length) return { kind: frame.names ? 'before-declaration-list' : 'before-declaration',
+            sequence: ++this.#state.sequence, offset: command.offset, name: 'export', argument: (frame.names ?? frame.args)[frame.index]! };
+          state.status = command.negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
+          return this.#completed(frame);
         }
         if (frame.kind === 'declaration') {
           const builtin = valueString(frame.args[0]!);
@@ -2689,7 +2726,33 @@ export class DurableExecution {
             local: frame.args[0] === 'local' || state.frames.some(entry => entry.kind === 'call'), global: false, exportSet: false, exportUnset: false, options: true, listing: false, functionMode: null, names: null, assignments: frame.assignments, pending: {}, status: 0 };
           continue;
         }
-        else if (frame.args[0] === "export") exitCode = await this.#export(frame.args.slice(1), frame.assignments);
+        else if (frame.args[0] === 'export') {
+          let index = 1, remove = false;
+          for (; index < frame.args.length; index++) {
+            const option = frame.args[index]!;
+            if (option === '--') { index++; break; }
+            if (indexValue(option, '-') !== 0 || option === '-') break;
+            for (const letter of sliceValue(option, 1)) {
+              if (letter === 'f') throw new SyntaxError('Unsupported exported functions');
+              if (letter === 'n') remove = true;
+              else if (letter !== 'p') {
+                await this.#diagnostic(joinValues(['export: ', option, ': invalid option\n'])); exitCode = 2; break;
+              }
+            }
+            if (exitCode) break;
+          }
+          if (!exitCode) {
+            const names = index === frame.args.length ? Object.keys(state.variables).filter(name => {
+              this.#patternWork(name.length + 1); return identifier(name) && state.exported.includes(name);
+            }).sort((left, right) => { this.#patternWork(Math.min(left.length, right.length) + 1); return left < right ? -1 : left > right ? 1 : 0; }) : null;
+            if (names === null || names.length) {
+              if (names) index = 0;
+              state.frames[state.frames.length - 1] = { kind: 'export', script: frame.script, list: frame.list, command: frame.command,
+                phase: names ? 'listing' : 'apply', args: frame.args, index, remove, names, assignments: frame.assignments, status: 0 };
+              return { kind: names ? 'before-declaration-list' : 'before-declaration', sequence: ++this.#state.sequence, offset: command.offset, name: 'export', argument: (names ?? frame.args)[index]! };
+            }
+          }
+        }
         else if (frame.args[0] === 'unset') {
           state.frames[state.frames.length - 1] = { kind: 'unset', script: frame.script, list: frame.list, command: frame.command, phase: 'next',
             args: frame.args.slice(1), index: 0, mode: null, options: true, assignments: frame.assignments, status: 0,
@@ -3223,42 +3286,6 @@ export class DurableExecution {
       state.exported = state.exported.filter(key => key !== name);
       if (exported) state.exported.push(name);
     }
-  }
-
-  async #export(args: Value[], assignments: Variables): Promise<number> {
-    let remove = false;
-    let index = 0;
-    for (; index < args.length && indexValue(args[index]!, "-") === 0; index++) {
-      const option = args[index]!;
-      if (option === "--") { index++; break; }
-      if (option === "-p" || option === "-f") throw new SyntaxError("Unsupported export listing or functions");
-      if (option !== "-n") {
-        await this.#diagnostic(joinValues(['export: ', option, ': invalid option\n']));
-        return 2;
-      }
-      remove = true;
-    }
-    if (index === args.length) throw new SyntaxError("Unsupported export listing");
-    const state = this.#task;
-    let status = 0;
-    for (const argument of args.slice(index)) {
-      const equals = indexValue(argument, "=");
-      const append = equals > 0 && sliceValue(argument, equals - 1, equals) === '+';
-      const name = equals === -1 ? argument : sliceValue(argument, 0, append ? equals - 1 : equals);
-      if (typeof name !== 'string' || !identifier(name)) {
-        await this.#diagnostic(joinValues(['export: ', name, ': not a valid identifier\n']));
-        status = 1; continue;
-      }
-      const temporary = Object.hasOwn(assignments, name);
-      if (equals !== -1 || temporary && !remove) writeVariable(state.variables, name,
-        equals !== -1 ? joinValues([append && (!temporary || remove) ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]) : assignments[name]!,
-        amount => this.#patternWork(amount));
-      if (!remove && !Object.hasOwn(state.variables, name)) writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
-      if (remove) {
-        if (!temporary) state.exported = state.exported.filter(key => key !== name);
-      } else if (!state.exported.includes(name)) state.exported.push(name);
-    }
-    return status;
   }
 
   async #unset(args: Value[], assignments: Variables): Promise<number> {

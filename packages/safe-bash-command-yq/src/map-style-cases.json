@@ -1,0 +1,112 @@
+[
+  {
+    "name": "flow sequence",
+    "args": [
+      "map(. + 1)"
+    ],
+    "input": "[1, 2, 3]\n",
+    "exitCode": 0,
+    "stdout": "[2, 3, 4]\n",
+    "stderr": ""
+  },
+  {
+    "name": "block sequence",
+    "args": [
+      "map(. + 1)"
+    ],
+    "input": "- 1\n- 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "- 2\n- 3\n- 4\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow selected before map",
+    "args": [
+      "(. style = \"flow\") | map(. + 1)"
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "name": "block selected before map",
+    "args": [
+      "(. style = \"\") | map(. + 1)"
+    ],
+    "input": "[1, 2]\n",
+    "exitCode": 0,
+    "stdout": "- 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "block selected after map",
+    "args": [
+      "map(. + 1) | . style = \"\""
+    ],
+    "input": "[1, 2]\n",
+    "exitCode": 0,
+    "stdout": "- 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow selected after map",
+    "args": [
+      "map(. + 1) | . style = \"flow\""
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "name": "filtered flow sequence",
+    "args": [
+      "map(select(. > 1))"
+    ],
+    "input": "[1, 2, 3]\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "name": "nested flow sequence",
+    "args": [
+      ".items | map(. + 1)"
+    ],
+    "input": "items: [1, 2]\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "name": "generated sequence",
+    "args": [
+      "[.[] | . + 1]"
+    ],
+    "input": "[1, 2]\n",
+    "exitCode": 0,
+    "stdout": "- 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow mapping",
+    "args": [
+      "map(. + 1)"
+    ],
+    "input": "{a: 1, b: 2}\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "name": "nested styles",
+    "args": [
+      "map(.)"
+    ],
+    "input": "- [1, 2]\n- [3, 4]\n",
+    "exitCode": 0,
+    "stdout": "- [1, 2]\n- [3, 4]\n",
+    "stderr": ""
+  }
+]

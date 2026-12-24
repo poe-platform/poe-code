@@ -1860,6 +1860,7 @@ export class Evaluator {
       if (name === "map") {
         const members = await next({ kind: "iterate" }, [input], false);
         const node = new yaml.YAMLSeq(); this.work.node();
+        if (yaml.isCollection(base.node) && base.node.flow) node.flow = true;
         for (const member of members) for (const result of await next(expression.args[0]!, [member], false)) node.items.push(await cloneNode(result.node, yaml, this.work));
         const result = this.child(node, input);
         delete result.ancestry;

@@ -807,8 +807,18 @@ Indexed and associative arrays retain sparse elements, empty values and raw-byte
 keys across checkpoints. Use `a=(one two)`, `a[7]=seven`, `a+=(last)`, or
 `declare -A a=([key]=value)`. `declare -a`, `declare -A`, `typeset`, and local array
 declarations preserve the surrounding function and child-shell scopes. `-g`
-selects a global declaration. Declaration listings and other attributes are not
-implemented yet.
+selects a global declaration. `declare -p`, `typeset -p` and `local -p` print
+reusable declarations with byte-aware quoting, array kinds and export flags.
+Requested names retain their argument order; listings without names sort by name.
+`local` listings select declarations in the current function scope. Missing names
+return status 1 while remaining requested names still print. `declare -a` and
+`declare -A` without operands list arrays of that kind. Bare `declare` listings
+and other declaration attributes are not implemented yet.
+
+Declared-but-unassigned scalars and arrays stay distinct from assigned empty
+values, including across local scopes and checkpoints. For example, `declare -a a`
+prints without `=()`, while `a=()` prints with it. Under `set -u`, arithmetic reads
+of the former fail as unbound; initialized empty arrays evaluate to zero.
 
 `${a[index]}`, `${a[@]}`, `${a[*]}`, `${!a[@]}` and `${#a[@]}` read elements,
 vectors, keys and counts. Indexed vectors use numeric index order; associative
@@ -821,7 +831,8 @@ before removing the element. Arrays remain absent from host command environments
 Array values and subscript expansions are saved separately. Completed
 substitutions and arithmetic writes are not repeated after restore.
 `before-array-assignment` precedes array clearing or an element write;
-`before-declaration` precedes each declaration operand, and
+`before-declaration` precedes each declaration operand;
+`before-declaration-list` precedes each declaration read and output;
 `before-unset-element` precedes removal. Bash's associative hash-table iteration
 order remains part of the ongoing array implementation.
 
@@ -1230,7 +1241,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 65. It includes array variables, partial
+The current checkpoint format is version 66. It includes unassigned bindings, declaration listing cursors, local declaration markers, array variables, partial
 array assignments, selected subscripts, declarations, unset continuations, and
 array-read clearing and element-write progress, arithmetic lvalue identities,
 subscript expansion frames, pending nonfatal subscript diagnostics, ordered read

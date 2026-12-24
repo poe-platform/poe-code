@@ -2373,3 +2373,87 @@ matches, and six separate-process read recovery cases pass, including pipeline
 tasks, temporary variables, byte-valued keys and fatal error cleanup. This read
 increment is not yet delivered. Scripts: out/durable-read-subscript-audit.mjs and
 out/durable-read-subscript-recovery.mjs.
+
+Read-subscript increment delivered: local 8080454268d was pushed as
+d06f3895260fe84b904b76340087ae0d30ee7aca. Remote main ancestry and package tree
+e9a7fd63e567c9e0bf796fd2fd6cc4f3e46f641d were verified. All 624 tests, lint,
+both typechecks and build were rerun successfully with the delivery checkout's
+exact current-main dependencies, including the upstream tsx security update.
+The delivery checkout is purged. Publication monitoring remains in progress.
+Verifier for the exact archive is stored as verifyReadSubscripts.
+
+Next failing-first fixtures are src/declaration-list.test.ts: two tests currently
+fail on unsupported declare/local -p. No declaration production edits yet. Native
+Bash confirms double-quoted printable values, ANSI-C raw-byte values, requested
+name order, exported/array flags, local-only selection and missing-name status.
+Declared-but-unassigned variables must be distinct from explicitly assigned empty
+values: declare -a a prints `declare -a a`, while a=() prints `declare -a a=()`.
+Current storage loses this distinction, so it needs explicit state before listing
+implementation. Existing local scopes save prior values, exports and absent
+bindings; preserve those semantics when introducing unassigned declarations.
+These two intentional failures are not part of the delivered 624-test baseline.
+
+Read owning CI/publication 51667240204 completed successfully; exact archive
+verification is now running. Its root CI is 51667240322.
+Additional native declaration checks: removing a nonexistent element from a
+never-assigned declared array preserves the unassigned state; removing the last
+assigned element yields an assigned empty array. An empty append initializes an
+unassigned scalar or array. Under nounset, arithmetic reads of declared-but-unset
+scalar/indexed/associative variables fail, whereas explicitly initialized empty
+arrays read as zero. Preserve this distinction rather than only changing listing
+formatting. No declaration production edits have been made.
+
+Read-subscript publication verified as 0.0.90. The exact archive passed 32
+installed implementation tests and twelve fresh-process recovery checks.
+Integrity: sha512-l9pHmtn+8x4Mf02ClJVOxmTfFINiuPMVWu5WyxyuQ4lokkTxULTWvY1U0z9rDWZq0G4ix7VgBmKXLjzW4tXK7w==
+Consumer checkout is purged. Owning run 51667240204 succeeded; root CI
+51667240322 remains running and must still be monitored. The older arithmetic
+root run 51664760370 and smoke-fix root run 51663690064 succeeded.
+
+The declaration-list.test.ts file now contains three failing-first tests, including
+unassigned array arithmetic under nounset. No declaration production edits have
+been made; retain the distinction between this working state and the published
+624-test baseline. Continue implementing/testing within the original 96-hour
+window; do not mark the goal complete.
+
+Delivery note: the local source checkout's dev manifests still predate upstream
+1fb555bccd1 (tsx security update); remote runtime/test source matches the delivered
+changes. Use a clean delivery clone and retain remote manifests. Install with an
+explicit temporary mode-0600 npm userconfig containing GitHub Packages scope/auth,
+remove it in finally, and never print the token. Merely setting NODE_AUTH_TOKEN
+is insufficient when the checked-in npm config lacks an auth interpolation.
+
+Declaration implementation now retains unassigned scalar bindings and arrays,
+including empty append initialization, element removal, local scope restoration,
+export state, arithmetic nounset and variable-name enumeration. Format 66 adds
+listing names/cursors and distinguishes actual local declarations from temporary
+function/eval bindings. declare/typeset/local -p use the published quoting engine;
+listing events precede each declaration read/output. Existing pipe writes carry
+partial output through bounded queues. Named requests preserve order and missing
+names return status 1; all-name listings sort and local listings select only the
+current scope. Bare declare listing and remaining attributes are still pending.
+
+Failing-first tests exposed local-array redeclarations losing type, failed local
+array declarations installing globals, mutation of inherited local markers,
+unset locals losing declaration identity, stale export flags after scalar element
+removal, and unassigned names leaking into prefix enumeration. These now have
+regression coverage. Malformed list names/cursors, flags, phases, unset bindings,
+array initialization markers, local markers and old versions reject before
+output. Three-byte pipes, closed descriptors and retained redirected files are
+covered with restore at every boundary. Fresh full qualification is running.
+
+Ad-hoc native audit out/durable-declaration-audit.mjs: 102 cases, six remaining
+mismatches after the declaration scope fixes. These identify the next array work:
+associative alternating-key/value compound assignment (three cases), associative
+iteration order (two cases), and nonfatal empty-key compound assignment (one).
+Do not count those cases as passes or claim complete Bash compatibility. Read
+release root CI 51667240322 has now succeeded.
+
+Declaration qualification: all 633 tests pass, ESLint/both typechecks and build
+pass, and six fresh-process declaration recovery checks pass against the built
+package. Recovery covers a saved second listing operand (no repeated first
+output), unassigned locals, byte-valued associative data, partially queued pipe
+output, nounset EXIT cleanup, and temporary eval declarations. The recovery
+script is out/durable-declaration-recovery.mjs. The broad native audit remains
+96/102 matching, with its six explicit array gaps recorded above. This increment
+is ready for isolated delivery; publication has not happened yet.

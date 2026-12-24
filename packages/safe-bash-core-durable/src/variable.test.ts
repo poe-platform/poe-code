@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readVariable, writeVariable, readElement, writeElement, type Variables } from './variable.js';
+import { isArrayVariable, readVariable, writeVariable, readElement, writeElement, type Variables } from './variable.js';
 
 test('array element updates preserve sparse keys and leave saved scope values unchanged', () => {
   const variables: Variables = { a: 'old' }, work = () => {};
@@ -10,7 +10,7 @@ test('array element updates preserve sparse keys and leave saved scope values un
   assert.equal(readVariable(variables, 'a', work), 'new');
   assert.equal(readVariable(saved, 'a', work), 'old');
   const array = variables.a;
-  assert.ok(array && typeof array === 'object' && !Array.isArray(array));
+  assert.ok(isArrayVariable(array));
   assert.equal(readElement(array, '7', work), 'seven');
   assert.deepEqual(array.elements.map(([key]) => key), ['0', '7']);
   assert.deepEqual(JSON.parse(JSON.stringify(variables)), variables);
@@ -22,7 +22,7 @@ test('associative array keys keep raw byte identity and cannot collide with obje
     writeElement(variables, '__proto__', typeof key === 'string' ? key : [...key], typeof value === 'string' ? value : [...value], 'associative', work);
   }
   const array = variables.__proto__;
-  assert.ok(array && typeof array === 'object' && !Array.isArray(array));
+  assert.ok(isArrayVariable(array));
   assert.deepEqual(readElement(array, [255], work), [254]);
   assert.equal(readElement(array, '\ufffd', work), 'unicode');
   assert.equal(readElement(array, '__proto__', work), 'own');

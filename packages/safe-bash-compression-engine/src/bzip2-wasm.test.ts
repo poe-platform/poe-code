@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { boundedCodec } from "./bounded-codec.js";
+import { CodecReader } from "./codec.js";
 import factory from "./native/bz2.js";
 import type { RawCodecModule } from "./native/types.js";
 
@@ -11,11 +13,14 @@ function create(decode = false, level = 9, small = false): RawCodecModule {
   return module;
 }
 
-function convert(module: RawCodecModule, input: Uint8Array, capacity: number): Buffer {
+function convert(module: RawCodecModule, input: Uint8Array, capacity: number, sizes = [65536]): Buffer {
   let offset = 0;
+  let end = 0;
+  let part = 0;
   const chunks: Uint8Array[] = [];
   for (let steps = 0; steps < 100000; steps++) {
-    const chunk = input.subarray(offset, offset + 65536);
+    if (offset === end) end = Math.min(input.length, offset + sizes[part++ % sizes.length]!);
+    const chunk = input.subarray(offset, end);
     new Uint8Array(module.memory.buffer, module.bridge_input(), chunk.length).set(chunk);
     const status = module.bridge_step(module.bridge_input(), chunk.length, module.bridge_output(), capacity, Number(offset + chunk.length === input.length));
     offset += module.bridge_consumed();
@@ -26,16 +31,16 @@ function convert(module: RawCodecModule, input: Uint8Array, capacity: number): B
   assert.fail("codec failed to finish");
 }
 
-// Captured from the production C bridge, which flushes every 64 KiB.
+// Recorded from Python libbz2 at level 9, without transport-driven flushes.
 for (const [size, digest] of [
   [0, "d3dda84eb03b9738d118eb2be78e246106900493c0ae07819ad60815134a8058"],
   [255, "40106bf65f4803c43dc0952e3c8839d0ed4bbd54be2eda3eb56f11a6df5388b0"],
   [65535, "d75912e1df9b7d0c8f49ba0c062ede131fcb31832566709f88ccef17caea91f7"],
   [65536, "0fc05184921003e4744b6bb8579a6350e3e66cbd43ecb56b4097fca4e69a8878"],
-  [65537, "b953fc67219dcf5618d150c31b9783a898b94f24a113ea8906cdb5774c922206"],
-  [131073, "baee32753685918cb375d6bf0ca862ddd213a0394a8ae90672452ed5ce3beb54"],
+  [65537, "74108741aa40a6714ccf6a4060427f28b7d5d3deb0920e98e58ff1495a3ffabf"],
+  [131073, "6fd81cba63bb53efb5e3e51ba4faff6ebc3b714170317543a69a8a13eb2758ef"],
 ] as const) {
-  test(`bzip2 preserves production block bytes for ${size} bytes`, () => {
+  test(`bzip2 matches reference block bytes for ${size} bytes`, () => {
     const input = Uint8Array.from({ length: size }, (_, i) => (i * 31 + (i >>> 8)) % 251);
     const encoder = create();
     let encoded: Buffer;
@@ -50,6 +55,67 @@ for (const [size, digest] of [
       finally { decoder.bridge_destroy(); }
       assert.equal(decoder.bridge_used(), 0);
     }
+  });
+}
+
+test("bzip2 level 9 preserves reference compression across regular and irregular input chunks", () => {
+  const input = Buffer.from("0123456789 alpha beta gamma delta\n".repeat(8192)).subarray(0, 262144);
+  // Recorded from Python bz2.compress(input, compresslevel=9): one block, 153 bytes.
+  const expected = Buffer.from("425a68393141592653593b36f25c005a5a5980001040007fe036c64400300110028d190346991a09aaa20c8681ea6428d190346991a6d0550da0aa1948948b382a869d01543a82a8680aa1ca0aa1ac1543b41543bc1543c41543682a8710550c41543782a8670550f70550fd0550ca82a8620aa1882a8670550e20aa1882a86f0550d60aa19c15438a0aa1ca0aa1fc5dc914e14240ecdbc970", "hex");
+  for (const [sizes, capacity] of [[[65536], 65536], [[1, 731, 32749, 65536], 7]] as const) {
+    const encoder = create();
+    try {
+      assert.deepEqual(convert(encoder, input, capacity, [...sizes]), expected);
+    } finally { encoder.bridge_destroy(); }
+    assert.equal(encoder.bridge_used(), 0);
+  }
+  const decoder = create(true);
+  try { assert.deepEqual(convert(decoder, expected, 4096, [1, 13, 71]), input); }
+  finally { decoder.bridge_destroy(); }
+});
+
+for (const cancel of [false, true]) {
+  test(`bzip2 streams full blocks with bounded memory and ${cancel ? "cancels before output" : "finishes at EOF"}`, async () => {
+    const controller = new AbortController();
+    const reason = { stop: "between bzip2 windows" };
+    const pattern = Buffer.from("0123456789 alpha beta gamma delta\n");
+    const input = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => pattern[i % pattern.length]!);
+    let pulls = 0, live = 0, peak = 0;
+    let abort: ReturnType<typeof setImmediate> | undefined;
+    const reader = new CodecReader((async function* () {
+      for (let offset = 0; offset < input.length; offset += 65536) {
+        pulls++;
+        if (cancel && pulls === 1) abort = setImmediate(() => controller.abort(reason));
+        yield input.subarray(offset, offset + 65536);
+      }
+    })(), controller.signal);
+    const output = boundedCodec(reader, {
+      format: "bzip2", decompress: false, level: 9,
+      memoryBudget: { reserve(bytes) {
+        live += bytes;
+        peak = Math.max(peak, live);
+        assert.ok(peak < 10 * 1024 * 1024, "level-9 storage remains bounded across blocks");
+        return () => { live -= bytes; };
+      } },
+    }, controller.signal);
+    try {
+      if (cancel) {
+        await assert.rejects(output.next(), error => error === reason);
+        assert.ok(pulls < 14, "no-output work cooperates before filling a level-9 block");
+      } else {
+        const first = await output.next();
+        assert.equal(first.done, false);
+        assert.ok(pulls < 16, "a full block is published before EOF");
+        const chunks = [first.value!];
+        for await (const chunk of output) chunks.push(chunk);
+        // Recorded from Python libbz2: two blocks totaling 299 bytes.
+        assert.equal(createHash("sha256").update(Buffer.concat(chunks)).digest("hex"), "daf3caba4aac5f7a159b8ef7bda7f08623be65f16a03374c3d994a9fd7cc8d2e");
+      }
+    } finally {
+      clearImmediate(abort);
+      await output.return(undefined);
+    }
+    assert.equal(live, 0);
   });
 }
 

@@ -10,9 +10,6 @@ static mut OUTPUT: [u8; CHUNK] = [0; CHUNK];
 #[derive(Default)]
 struct Bridge {
     stream: Option<Stream>,
-    decode: bool,
-    buffered: usize,
-    flush_remaining: Option<usize>,
     taken: usize,
     made: usize,
     peak: usize,
@@ -45,13 +42,12 @@ pub extern "C" fn bridge_create(
             return -1;
         }
         *bridge = Bridge::default();
-        bridge.decode = decode != 0;
         let limit = if limit == 0 {
             usize::MAX
         } else {
             usize::try_from(limit).unwrap_or(usize::MAX)
         };
-        match Stream::new(bridge.decode, level as u8, limit, small != 0, verbosity as u8) {
+        match Stream::new(decode != 0, level as u8, limit, small != 0, verbosity as u8) {
             Ok(stream) => {
                 bridge.stream = Some(stream);
                 0
@@ -104,45 +100,22 @@ pub extern "C" fn bridge_step(
         {
             return -1;
         }
-        let mut offered = inlen;
-        let mut action = if finish != 0 { BZ_FINISH } else { BZ_RUN };
-        if !bridge.decode {
-            if let Some(remaining) = bridge.flush_remaining {
-                if remaining > inlen {
-                    return -1;
-                }
-                offered = remaining;
-                action = BZ_FLUSH;
-            } else {
-                offered = offered.min(CHUNK - bridge.buffered);
-                if bridge.buffered + offered >= CHUNK && (finish == 0 || offered < inlen) {
-                    action = BZ_FLUSH;
-                }
-            }
-        }
+        // Transport windows must not force compression block boundaries. BZ_RUN
+        // retains only the encoder's level-sized block, not the entire input.
+        let action = if finish != 0 { BZ_FINISH } else { BZ_RUN };
         // Only the fixed, disjoint I/O buffers above are admitted.
         let (taken, made, status) = stream.step(
-            unsafe { std::slice::from_raw_parts(input, offered) },
+            unsafe { std::slice::from_raw_parts(input, inlen) },
             unsafe { std::slice::from_raw_parts_mut(output, outlen) },
             action,
         );
         bridge.taken = taken;
         bridge.made = made;
-        if !bridge.decode {
-            bridge.buffered += taken;
-            if action == BZ_FLUSH {
-                bridge.flush_remaining = Some(offered - taken);
-                if status == BZ_RUN_OK {
-                    bridge.buffered = 0;
-                    bridge.flush_remaining = None;
-                }
-            }
-        }
         match status {
             BZ_DATA_ERROR => -6,
             BZ_DATA_ERROR_MAGIC => -7,
             BZ_STREAM_END => 1,
-            BZ_OK | BZ_RUN_OK | BZ_FINISH_OK | BZ_FLUSH_OK => {
+            BZ_OK | BZ_RUN_OK | BZ_FINISH_OK => {
                 if taken == 0 && made == 0 && finish != 0 {
                     -4
                 } else if made == outlen {

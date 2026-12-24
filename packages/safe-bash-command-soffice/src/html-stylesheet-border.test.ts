@@ -36,7 +36,8 @@ for (const sample of recorded.cases) test(`HTML stylesheet paragraph borders mat
           && Math.abs(path.strokeWidth - expected.width) < 0.001
           && path.strokeColor && [path.strokeColor.r, path.strokeColor.g, path.strokeColor.b]
             .every((value, channel) => Math.abs(value - expected.color[channel]!) < 0.001)
-          && !path.dashArray?.length && (path.lineCap ?? 0) === 0;
+          && JSON.stringify(path.dashArray ?? []) === JSON.stringify("dash" in expected ? expected.dash : [])
+          && (path.lineCap ?? 0) === 0;
       }), JSON.stringify(expected));
     }
     assert.equal(page.glyphs.map(glyph => glyph.unicode).join(""), sample.lines.map(line => line.text).join(""));
@@ -115,13 +116,41 @@ test("plain paragraph boxes preserve selector scope, rule order and inline reset
   }
 });
 
+test("ID border components preserve selector scope, rule boundaries and per-paragraph state", () => {
+  const blocks = parseHtmlBlocks(String.raw`<style>
+    @import "https://example.com/borders.css";
+    #t\61 rget {border:2pt solid #cc0000 !important;border:3pt solid #0000cc}
+    #target {border-left:4pt solid #cc0000}
+    #target {color:green;margin-left:20pt;font-size:30pt}
+    #target:hover {border:none} p#target {border:none} #target span {border:none}
+    #target, #other {border:none} @media all {#target {border:none}}
+    #clear {border:2pt solid red} #clear {border-color:blue}
+    #reset {border:2pt solid red} #reset {border:none}
+    </style>
+    <p id="target" style="border-color:#008000">Changed<span style="border:none"> span</span></p>
+    <p id="target">Original</p><p id="TARGET">Other case</p><p>No ID</p>
+    <h1 id="target">Heading</h1><div id="target">Div</div>
+    <p id="clear">Clear</p><p id="reset">Reset</p>`);
+  assert.deepEqual(blocks[0]!.bottomBorder, {width: 3, color: "008000", space: 1.4});
+  assert.deepEqual(blocks[0]!.paragraphBox!.borders.left, {width: 4, color: "008000"});
+  assert.deepEqual(blocks[1]!.bottomBorder, {width: 3, color: "0000cc", space: 1.4});
+  assert.deepEqual(blocks[1]!.paragraphBox!.borders.left, {width: 4, color: "cc0000"});
+  assert.equal(blocks[1]!.indent, undefined);
+  assert.equal(blocks[1]!.styles?.[0]?.color, undefined);
+  assert.equal(blocks[1]!.styles?.[0]?.size, 12);
+  for (const block of blocks.slice(2)) {
+    assert.equal(block.paragraphBox, undefined);
+    assert.equal(block.bottomBorder, undefined);
+  }
+});
+
 test("stylesheet border output limits preserve files and release scratch handles", async () => {
   const fs = createMemoryFuseFileSystem(), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof fs.release>) {handles.delete(args[1]); return fs.release(...args);}
   };
-  const input = new TextEncoder().encode(recorded.cases.find(sample => sample.name === "tag")!.html);
+  const input = new TextEncoder().encode(recorded.cases.find(sample => sample.name === "id-side")!.html);
   const previous = new TextEncoder().encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.html", input);

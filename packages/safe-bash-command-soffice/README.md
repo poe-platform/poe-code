@@ -85,6 +85,8 @@ complete class attribute. Class boxes override the plain paragraph box, with `p.
 precedence; repeated rules use the last box update, including after `!important`.
 Inline border or supported padding updates replace the stylesheet
 box: a full `border-left` leaves only that edge, while component-only updates can clear it.
+Standalone `#target` rules also set paragraph borders. Inline color, width, style, padding,
+and individual-side updates retain the other ID border components; `border:none` clears them.
 Inline margins and text colors keep the stylesheet box, as does unsupported unitless `padding:0`.
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a
 new PDF page; `auto` clears the break, and an initial break adds no blank page.

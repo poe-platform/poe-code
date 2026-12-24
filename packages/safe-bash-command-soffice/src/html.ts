@@ -292,18 +292,19 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   let bottomPadding = 1.4, topPadding = 1.4, leftPadding = 1.4, rightPadding = 1.4;
   let boxChanged = false;
   // A component-only style has no visible width until a width or full border
   // declaration supplies one. Only the full shorthand defaults to medium.
   const borders = new Map(["top", "right", "bottom", "left"].map(side => [side, {width: 0, color: "000000", style: "none"}]));
+  const changedSides = new Set<string>();
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = typeof style === "string" ? parseCss(style, { context: "declarationList" }) : style;
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList" && declarations.type !== "Block") return result;
-  declarations.children.forEach(declaration => {
+  const applyDeclaration = (declaration: CssNode) => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
     if ((property === "padding" || property === "padding-bottom" || property === "padding-top" || property === "padding-left" || property === "padding-right") && tag === "p") {
@@ -336,6 +337,7 @@ function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "space
       const right = widths[1] ?? top, bottom = widths[2] ?? top, left = widths[3] ?? right;
       for (const [side, width] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
         if (property !== "border-width" && property !== `border-${side}-width`) continue;
+        changedSides.add(side);
         borders.get(side)!.width = property === "border-width" ? width : top;
       }
       return;
@@ -350,6 +352,7 @@ function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "space
       const top = colors[0] ?? borders.get("bottom")!.color;
       const right = colors[1] ?? top, bottom = colors[2] ?? top, left = colors[3] ?? right;
       for (const [side, color] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
+        changedSides.add(side);
         borders.get(side)!.color = color;
       }
       return;
@@ -365,6 +368,7 @@ function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "space
       const top = styles[0] ?? borders.get("bottom")!.style;
       const right = styles[1] ?? top, bottom = styles[2] ?? top, left = styles[3] ?? right;
       for (const [side, style] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
+        changedSides.add(side);
         borders.get(side)!.style = style;
       }
       return;
@@ -388,6 +392,7 @@ function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "space
       boxChanged = true;
       for (const side of ["top", "right", "bottom", "left"] as const) {
         if (property !== "border" && property !== `border-${side}`) continue;
+        changedSides.add(side);
         const border = borders.get(side)!;
         if (color !== undefined) border.color = color;
         if (style === "none" || width === 0 && style === undefined) {
@@ -469,10 +474,20 @@ function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "space
       if (value === undefined || property !== "margin" && property !== name) continue;
       result[field] = value;
     }
-  });
+  };
+  // ID rules retain temporary side components. Separate rules replace only
+  // their touched sides; inline declarations then update those components
+  // before the single box resolution. Class/tag boxes are already resolved.
+  for (const block of idStyles) {
+    const inherited = new Map(borders);
+    for (const side of borders.keys()) borders.set(side, {width: 0, color: "000000", style: "none"});
+    changedSides.clear();
+    block.children.forEach(applyDeclaration);
+    for (const [side, border] of inherited) if (!changedSides.has(side)) borders.set(side, border);
+  }
+  declarations.children.forEach(applyDeclaration);
   if (!boxChanged) return result;
-  // Each rule/inline declaration list materializes its own Writer box. An
-  // accepted box update replaces both inherited fields, even with no edges.
+  // An accepted box update replaces both inherited fields, even with no edges.
   // Keep absent fields for unrelated CSS and unsupported numeric padding.
   result.paragraphBox = undefined;
   result.bottomBorder = undefined;
@@ -505,6 +520,7 @@ function paragraphStyle(style: string | Block, tag = "p"): Pick<DocBlock, "space
 function htmlStyles(document: Node) {
   const classes = new Map<string, InlineStyle>(), elements = new Map<string, InlineStyle>(), ids = new Map<string, InlineStyle>();
   const paragraphBoxes = new Map<string, Pick<DocBlock, "paragraphBox" | "bottomBorder">>();
+  const idBorders = new Map<string, Block[]>();
   const stack = [document];
   while (stack.length) {
     const node = stack.pop()!;
@@ -542,6 +558,14 @@ function htmlStyles(document: Node) {
         if (!id && !body && tag === undefined && offset > 0 && !" \t\r\n".includes(source[offset - 1]!)) return;
         const styles = id ? ids : body || tag !== undefined ? elements : classes, className = ident.decode(name!.name);
         const key = body ? "body" : tag === undefined ? className : `${tag}.${className}`;
+        if (id) {
+          const children = rule.block.children.filter(declaration => {
+            if (declaration.type !== "Declaration") return false;
+            const property = ident.decode(declaration.property).toLowerCase();
+            return property === "border" || property.startsWith("border-") || property === "padding" || property.startsWith("padding-");
+          });
+          if (children.size) idBorders.set(key, [...idBorders.get(key) ?? [], {...rule.block, children}]);
+        }
         if (!id && !body && (tag === undefined || tag === "p")) {
           const paragraph = paragraphStyle(rule.block);
           if ("paragraphBox" in paragraph) paragraphBoxes.set(`${tag ?? ""}.${className}`, {
@@ -588,7 +612,7 @@ function htmlStyles(document: Node) {
       for (let index = node.childNodes.length - 1; index >= 0; index--) stack.push(node.childNodes[index]!);
     }
   }
-  return {classes, elements, ids, paragraphBoxes};
+  return {classes, elements, ids, paragraphBoxes, idBorders};
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
@@ -782,7 +806,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     const className = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "class")?.value ?? "" : "";
     const {pageBreakBefore, pageBreakAfter, ...paragraph} = !exit && boundaries.has(tag) ? {
       ...(tag === "p" ? sheet.paragraphBoxes.get(`p.${className}`) ?? sheet.paragraphBoxes.get(`.${className}`) ?? sheet.paragraphBoxes.get("p") : undefined),
-      ...paragraphStyle(attribute ?? "", tag)
+      ...paragraphStyle(attribute ?? "", tag, tag === "p" && "attrs" in node ? sheet.idBorders.get(node.attrs.find(attr => attr.name === "id")?.value ?? "") : undefined)
     } : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;

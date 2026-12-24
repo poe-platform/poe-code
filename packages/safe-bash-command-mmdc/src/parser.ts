@@ -1,4 +1,5 @@
 import { parsePacket } from "./parsers/packet.js";
+import { parseKanban } from "./parsers/kanban.js";
 import { parseBlock } from "./parsers/block.js";
 import { parseChart } from "./parsers/charts.js";
 import { parseSankey } from "./parsers/sankey.js";
@@ -64,6 +65,8 @@ export function* parseMermaidSteps(
   if (headWord === "erDiagram") {
     return complete(yield* parseErDiagramSteps(statements, budget));
   }
+
+  if (headWord === "kanban") return complete(yield* parseKanban(statements, budget));
 
   if (headWord === "mindmap") return complete(yield* parseMindmap(statements, budget));
 

@@ -29,6 +29,8 @@ use groups::Group;
 
 #[path = "mermaid/labels.rs"]
 mod labels;
+#[path = "mermaid/kanban.rs"]
+pub mod kanban;
 #[path = "mermaid/mindmap.rs"]
 mod mindmap;
 #[path = "mermaid/xychart.rs"]

@@ -1,0 +1,255 @@
+{
+  "upstream": {
+    "package": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==",
+    "method": "Original ESM distribution in headless Chrome; mermaid.parse followed by mermaid.render. Recorded SVG labels, column/card rectangles and hashes. Tests compare visible data, containment and ordering; exact upstream geometry and other Mermaid versions are not covered."
+  },
+  "cases": [
+    {
+      "name": "reported",
+      "source": "kanban\n todo[Todo]\n  task[Task]",
+      "accepted": true,
+      "texts": [
+        "Todo",
+        "Task"
+      ],
+      "columns": [
+        {
+          "id": "n:todo",
+          "text": "Todo",
+          "bounds": [
+            100.0,
+            -300.0,
+            200.0,
+            71.0
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "id": "n:task",
+          "text": "Task",
+          "bounds": [
+            107.5,
+            -275.0,
+            185.0,
+            36.0
+          ]
+        }
+      ],
+      "svgSha256": "149893e64e3f93f93e0c72469b38ff846e58211ab5d88418237372960181394a"
+    },
+    {
+      "name": "columns",
+      "source": "kanban\n todo[Todo]\n  task[Task]\n  next[Next task]\n done[Done]\n  shipped[Shipped]",
+      "accepted": true,
+      "texts": [
+        "Todo",
+        "Done",
+        "Task",
+        "Next task",
+        "Shipped"
+      ],
+      "columns": [
+        {
+          "id": "n:todo",
+          "text": "Todo",
+          "bounds": [
+            100.0,
+            -300.0,
+            200.0,
+            112.0
+          ]
+        },
+        {
+          "id": "n:done",
+          "text": "Done",
+          "bounds": [
+            305.0,
+            -300.0,
+            200.0,
+            71.0
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "id": "n:task",
+          "text": "Task",
+          "bounds": [
+            107.5,
+            -275.0,
+            185.0,
+            36.0
+          ]
+        },
+        {
+          "id": "n:next",
+          "text": "Next task",
+          "bounds": [
+            107.5,
+            -234.0,
+            185.0,
+            36.0
+          ]
+        },
+        {
+          "id": "n:shipped",
+          "text": "Shipped",
+          "bounds": [
+            312.5,
+            -275.0,
+            185.0,
+            36.0
+          ]
+        }
+      ],
+      "svgSha256": "ab4e868cedd065b43fa954328e21076358c59fa8226fb71deec815995923ffd7"
+    },
+    {
+      "name": "metadata",
+      "source": "kanban\n todo[\"To do\"]\n  task[\"Fix & verify\"]@{ ticket: T-42, assigned: Ada, priority: High }\n done[Done]",
+      "accepted": true,
+      "texts": [
+        "To do",
+        "Done",
+        "Fix & verify",
+        "T-42",
+        "Ada"
+      ],
+      "columns": [
+        {
+          "id": "n:todo",
+          "text": "To do",
+          "bounds": [
+            100.0,
+            -300.0,
+            200.0,
+            79.0
+          ]
+        },
+        {
+          "id": "n:done",
+          "text": "Done",
+          "bounds": [
+            305.0,
+            -300.0,
+            200.0,
+            50.0
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "id": "n:task",
+          "text": "Fix & verifyT-42Ada",
+          "bounds": [
+            107.5,
+            -275.0,
+            185.0,
+            44.0
+          ]
+        }
+      ],
+      "svgSha256": "5c82ab6195c40d05fadb0fb59cb8bd5c8e65b59ee704c14dce229ce956bc854c"
+    },
+    {
+      "name": "bare",
+      "source": "kanban\n Todo\n  Task",
+      "accepted": true,
+      "texts": [
+        "Todo",
+        "Task"
+      ],
+      "columns": [
+        {
+          "id": "n:Todo",
+          "text": "Todo",
+          "bounds": [
+            100.0,
+            -300.0,
+            200.0,
+            71.0
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "id": "n:Task",
+          "text": "Task",
+          "bounds": [
+            107.5,
+            -275.0,
+            185.0,
+            36.0
+          ]
+        }
+      ],
+      "svgSha256": "7fc31338daf7d55eb6e64cd788f9b68a1c3af85eef626cea495b24c0469427b6"
+    },
+    {
+      "name": "indent",
+      "source": "kanban\n todo[Todo]\n  task[Task]\n   nested[Nested]\n done[Done]",
+      "accepted": true,
+      "texts": [
+        "Todo",
+        "Done",
+        "Task",
+        "Nested"
+      ],
+      "columns": [
+        {
+          "id": "n:todo",
+          "text": "Todo",
+          "bounds": [
+            100.0,
+            -300.0,
+            200.0,
+            112.0
+          ]
+        },
+        {
+          "id": "n:done",
+          "text": "Done",
+          "bounds": [
+            305.0,
+            -300.0,
+            200.0,
+            50.0
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "id": "n:task",
+          "text": "Task",
+          "bounds": [
+            107.5,
+            -275.0,
+            185.0,
+            36.0
+          ]
+        },
+        {
+          "id": "n:nested",
+          "text": "Nested",
+          "bounds": [
+            107.5,
+            -234.0,
+            185.0,
+            36.0
+          ]
+        }
+      ],
+      "svgSha256": "23298dad853547d086f56fed50e371ee9c73a927bbe3b1c5e223604508687eb9"
+    },
+    {
+      "name": "empty",
+      "source": "kanban",
+      "error": "MermaidError: Error at line 1, column 7: Expected an item such as `todo` or `id[text]` or a `::icon(\u2026)` or `:::class` line, got the end of the text.\n1 | kanban\n  |       ^\nExpected: an item such as `todo` or `id[text]`, a `::icon(\u2026)` or `:::class` line",
+      "accepted": false
+    }
+  ]
+}

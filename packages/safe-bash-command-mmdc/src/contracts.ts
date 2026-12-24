@@ -1,4 +1,4 @@
-export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "packet";
+export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "kanban" | "packet";
 
 export type FlowDirection = "TB" | "TD" | "BT" | "LR" | "RL";
 

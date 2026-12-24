@@ -12,7 +12,7 @@ const source = createStoredZipArchive({
 });
 
 async function convert(route: string, options: Record<string, unknown>) {
-  const args = ["--headless", "--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(options)}`, "--outdir", "/output", "/input.docx"];
+  const args = ["--headless", "--convert-to", `pdf:writer_pdf_Export:${JSON.stringify({ UseTaggedPDF: false, ...options })}`, "--outdir", "/output", "/input.docx"];
   if (route === "buffered") {
     const files = new Map([["/input.docx", source.slice()]]);
     const result = await runSofficeCli(args, files);

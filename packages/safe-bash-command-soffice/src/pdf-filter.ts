@@ -48,6 +48,8 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
 
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writerPageGeometry = false): Uint8Array {
   let pdfDoc = PdfDocument.load(bytes), changed = false;
+  const title = pdfDoc.getMetadata().title;
+  let displayDocumentTitle: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
@@ -133,6 +135,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     else if (initialView === 0 || initialView === "0") dictDelete(catalog, "PageMode");
     const layout = pdfPageLayout(unwrap("PageLayout"));
     if (layout) dictSet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "PageLayout", cosName(layout));
+    displayDocumentTitle = unwrap("DisplayPDFDocumentTitle");
     initialPage = unwrap("InitialPage");
     magnification = unwrap("Magnification");
     zoom = unwrap("Zoom");
@@ -167,6 +170,15 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
   }
   const openingIndex = Number(initialPage ?? 1) - 1;
   const catalog = pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!;
+  const preferences = pdfDoc.cos.resolveDict(dictGet(catalog, "ViewerPreferences")) ?? cosDict({});
+  if (title && displayDocumentTitle !== false && displayDocumentTitle !== "false") {
+    dictSet(preferences, "DisplayDocTitle", {kind: "boolean", value: true});
+    dictSet(catalog, "ViewerPreferences", preferences);
+    changed = true;
+  } else if (dictGet(preferences, "DisplayDocTitle")) {
+    dictDelete(preferences, "DisplayDocTitle");
+    changed = true;
+  }
   if (Number.isInteger(openingIndex) && openingIndex >= 0 && openingIndex < pdfDoc.pageCount) {
     const page = pdfDoc.getPage(openingIndex);
     const destination = pdfOpeningDestination(magnification, zoom, page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);

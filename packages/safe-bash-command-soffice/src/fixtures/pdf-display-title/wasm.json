@@ -1,0 +1,120 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "pdf-view-preferences-default",
+      "input": "../pdf-initial-page/input.docx",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "title": "Range title",
+      "options": {},
+      "displayDocTitle": true,
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "27a6285af3b54a2f9c23a4296ed2cbf766561a617ee9407cc6484e2a75365bc9"
+    },
+    {
+      "variant": "pdf-view-preferences-title-true",
+      "input": "../pdf-initial-page/input.docx",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "title": "Range title",
+      "options": {
+        "DisplayPDFDocumentTitle": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "displayDocTitle": true,
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "972248b9b1191ad47a4a1ad4fe0923d80f980a4d5a5e51c9c3e0dbdc67d14524"
+    },
+    {
+      "variant": "pdf-view-preferences-title-false",
+      "input": "../pdf-initial-page/input.docx",
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "title": "Range title",
+      "options": {
+        "DisplayPDFDocumentTitle": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "displayDocTitle": null,
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "ff1c84196f386e9cb88b7dbf8e7f652c94c0d90bf0d737ae8743e73b05fe837a"
+    },
+    {
+      "variant": "pdf-view-untitled-default",
+      "input": "untitled.docx",
+      "inputSHA256": "86d26b128ecb4ce1f6a29206829de0cd3b1909731b68294c18cad4f08fadea31",
+      "title": "",
+      "options": {},
+      "displayDocTitle": null,
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "c48e4ea8b6bd731ec7eacf91ac36a01df33522279d3b6ccb99fe3f32860fb5f9"
+    },
+    {
+      "variant": "pdf-view-untitled-title-true",
+      "input": "untitled.docx",
+      "inputSHA256": "86d26b128ecb4ce1f6a29206829de0cd3b1909731b68294c18cad4f08fadea31",
+      "title": "",
+      "options": {
+        "DisplayPDFDocumentTitle": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "displayDocTitle": null,
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "60e1a49ccd8dd50a50ae6c9407bafad0be1724f8b9166e0efe101a2b495dad1d"
+    },
+    {
+      "variant": "pdf-view-untitled-title-false",
+      "input": "untitled.docx",
+      "inputSHA256": "86d26b128ecb4ce1f6a29206829de0cd3b1909731b68294c18cad4f08fadea31",
+      "title": "",
+      "options": {
+        "DisplayPDFDocumentTitle": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "displayDocTitle": null,
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "d413f01866cdc487ea777f08ca4e6229a020e6ef255092450274ea7ebda2815a"
+    }
+  ]
+}

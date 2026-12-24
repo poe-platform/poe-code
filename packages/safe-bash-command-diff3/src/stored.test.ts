@@ -72,6 +72,7 @@ for (const kind of ['alignment', 'output'] as const) test(`${kind} storage inher
   const ctx = context(), work = new StoredWork(ctx, diff3DefaultLimits);
   const opened = t.mock.fn(ctx.fs.createAnonymous!);
   ctx.fs.createAnonymous = opened;
+  const readers = t.mock.method(ctx.fs, 'open');
   const released = t.mock.method(ctx.fs, 'release');
   const output = kind === 'output' ? work.output() : undefined;
   const store = output ?? work.storage;
@@ -94,7 +95,7 @@ for (const kind of ['alignment', 'output'] as const) test(`${kind} storage inher
       assert.equal(length, defaultStorageCacheBytes - 7);
     }
   } finally { await work.close(); }
-  assert.equal(released.mock.callCount(), opened.mock.callCount());
+  assert.equal(released.mock.callCount(), opened.mock.callCount() + readers.mock.callCount());
 });
 
 test('alignment retains equivalences as long as the shared integer table', async t => {

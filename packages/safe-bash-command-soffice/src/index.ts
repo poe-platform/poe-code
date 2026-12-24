@@ -1684,7 +1684,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         }
       }
       flush();
-      if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(pdf ? {paragraphFont} : {})});
+      if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(pdf && (paragraphFont.size !== undefined || !textBoxes.length) ? {paragraphFont} : {})});
       const level = outlineLevel(element);
       if (level) {
         const paragraphs = blocks.slice(firstBlock).filter(block => block.kind === "heading" || block.kind === "paragraph");

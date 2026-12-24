@@ -510,13 +510,17 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             return Ok(Continue(()));
         }
         if let Some(filter) = args
-            && matches!(name, "startswith" | "endswith" | "ltrimstr" | "rtrimstr")
+            && matches!(
+                name,
+                "startswith" | "endswith" | "ltrimstr" | "rtrimstr" | "trimstr"
+            )
         {
             return visit_jq(filter, input, vars, &mut |value| {
                 let (JVal::Str(text), JVal::Str(pattern)) = (input, &value) else {
                     return if matches!(name, "ltrimstr" | "rtrimstr") {
                         emit(input.clone())
                     } else {
+                        let name = if name == "trimstr" { "startswith" } else { name };
                         Err(format!("{name}() requires string inputs").into())
                     };
                 };
@@ -524,6 +528,19 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                     "startswith" => JVal::Bool(text.starts_with(pattern)),
                     "endswith" => JVal::Bool(text.ends_with(pattern)),
                     "ltrimstr" => JVal::Str(text.strip_prefix(pattern).unwrap_or(text).to_owned()),
+                    "trimstr" => {
+                        vars.budget
+                            .check_cancelled()
+                            .map_err(|error| JqFault::Halt(5, error))?;
+                        let remaining = vars
+                            .remaining_loop_iterations
+                            .get()
+                            .checked_sub(1)
+                            .ok_or(JqFault::Limit("maxLoopIterations"))?;
+                        vars.remaining_loop_iterations.set(remaining);
+                        let text = text.strip_prefix(pattern).unwrap_or(text);
+                        JVal::Str(text.strip_suffix(pattern).unwrap_or(text).to_owned())
+                    }
                     _ => JVal::Str(text.strip_suffix(pattern).unwrap_or(text).to_owned()),
                 })
             });

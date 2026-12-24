@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `xmllint --schema schema.xsd --noout document.xml` validates XML Schema with the bundled libxml2 interpreter, returning 0 for valid documents, 3 for invalid documents, and 5 for schema compilation errors. Schema includes and imports read only the supplied filesystem; no host files, network, or TypeScript bridge are used. Validation shares the shell input, output, memory, work, and cancellation budgets, with guest memory capped at 32 MiB.
+
 Native `xmllint --c14n11 document.xml` canonicalizes a complete XML document with comments, sorted namespaces and attributes, and expanded empty elements. C14N 1.1 omits empty `xml:base` attributes while preserving nonempty bases and each element's own `xml:id`. Use `-` for stdin or `-o output.xml` to save into the supplied filesystem. The existing XML input restrictions and execution budgets apply; `--xpath` selects ordinary XPath output rather than canonicalizing a document subset.
 
 Native `ffmpeg -i video.mkv -pix_fmt rgb24 -f rawvideo -` decodes limited-range 8-bit YUV420 AV1 pictures with BT.601 or unspecified color metadata in Rust. Matroska timestamps, frame selection, seeking, and filters use the existing video pipeline. Decoding uses a single thread with bounded picture dimensions and packet storage; malformed or unsupported pictures fail without replacing output. This native decoder does not cover every AV1 profile or the WebAssembly backend.

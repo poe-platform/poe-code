@@ -25,7 +25,8 @@
     "LICENSE.VP9",
     "LICENSE.VP8",
     "LICENSE.H264",
-    "LICENSE.AV1"
+    "LICENSE.AV1",
+    "LICENSE.XML"
   ],
   "exports": {
     ".": {

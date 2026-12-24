@@ -49,6 +49,8 @@ mod jq_index;
 mod jq_input;
 mod jq_json;
 pub(super) mod xml;
+#[cfg(not(target_arch = "wasm32"))]
+mod xml_schema;
 mod xml_entities;
 mod xpath;
 mod yq_case;
@@ -18304,12 +18306,25 @@ pub(super) fn cmd_xmllint(
     let mut recover = false;
     let mut out_file: Option<String> = None;
     let mut encoding: Option<String> = None;
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut schema = false;
     let mut files = Vec::new();
 
     let mut i = 0usize;
     while i < args.len() {
         let a = args[i].as_str();
         match a {
+            #[cfg(not(target_arch = "wasm32"))]
+            "--schema" => {
+                i += 1;
+                if i >= args.len() {
+                    return err_out("xmllint: expected value after --schema\n", 2);
+                }
+                if crate::vfs::stream_utf8(&args[i]).is_err() {
+                    return invalid();
+                }
+                schema = true;
+            }
             "--noout" => noout = true,
             "--noent" => noent = true,
             "--format" => format_xml = true,
@@ -18389,6 +18404,13 @@ pub(super) fn cmd_xmllint(
     let Ok(xpath) = xpath.map(crate::vfs::stream_utf8).transpose() else {
         return invalid();
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    if schema {
+        let stdin = (files.is_empty() || files.iter().any(|file| file == "-")).then_some(stdin);
+        let mut args = args.to_vec();
+        if files.is_empty() { args.push("-".into()); }
+        return xml_schema::execute(&args, stdin, cwd, fs, budget);
+    }
     let xpath = match xpath.as_deref().map(xpath::compile).transpose() {
         Ok(query) => query,
         Err(e) => return err_out(&format!("xmllint: {e}\n"), 10),

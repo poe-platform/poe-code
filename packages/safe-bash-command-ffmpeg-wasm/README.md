@@ -5,8 +5,12 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 
 | Commands | Uses |
 | --- | --- |
-| `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
+| `ffmpeg` | Audio/video conversion, filtering, H.264, AV1 decoding, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
+
+AV1 video uses the bundled dav1d software decoder without a GPU. For example,
+`ffmpeg -i video-av1.mkv -pix_fmt rgb24 -f rawvideo -` streams decoded RGB frames
+through the binary pipe, under the command's memory, work and cancellation limits.
 
 Set `FFMPEG_DATADIR` to a virtual preset directory and use `-apre tinyA` to
 load `tinyA.ffpreset`. For example, `acodec=pcm_s16le` and `ar=16000` on separate

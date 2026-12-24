@@ -126,6 +126,14 @@ run('python3', [meson, 'setup', vmaf, join(root, 'vmaf-3.0.0/libvmaf'), '--cross
   '-Denable_asm=false', '-Denable_avx512=false', '-Denable_tests=false', '-Denable_docs=false', '-Dbuilt_in_models=true']);
 run(env.NINJA, ['-C', vmaf, '-j4', 'src/libvmaf.a']);
 run('python3', [meson, 'install', '-C', vmaf, '--no-rebuild', '--tags', 'devel']);
+// AV1's built-in decoder requires hardware; use dav1d's portable software path.
+const dav1d = join(root, 'dav1d-build');
+run('python3', [meson, 'setup', dav1d, join(root, 'dav1d-1.5.3'), '--cross-file', cross,
+  '--prefix=' + prefix, '--libdir=lib', '--default-library=static', '--buildtype=release',
+  '-Dc_thread_count=0', '-Dcpp_thread_count=0', '-Denable_asm=false', '-Denable_tools=false',
+  '-Denable_tests=false', '-Denable_docs=false']);
+run(env.NINJA, ['-C', dav1d, '-j4']);
+run('python3', [meson, 'install', '-C', dav1d, '--no-rebuild']);
 const assets = join(root, 'assets');
 await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
@@ -340,7 +348,7 @@ run('./configure', ['--cc=emcc', '--cxx=em++', '--ld=em++', '--ar=emar', '--ranl
   '--arch=wasm32', '--target-os=none', '--enable-cross-compile', '--disable-asm', '--disable-x86asm', '--disable-doc',
   '--disable-debug', '--disable-autodetect', '--disable-network', '--disable-indevs', '--enable-indev=lavfi', '--disable-outdevs',
   '--disable-ffplay', '--enable-pthreads', '--pkg-config-flags=--static', '--enable-gpl', '--enable-libx264',
-  '--enable-libsoxr', '--enable-libvmaf', '--enable-libvidstab', '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
+  '--enable-libdav1d', '--enable-libsoxr', '--enable-libvmaf', '--enable-libvidstab', '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
   '--enable-libfreetype', '--enable-libharfbuzz', '--enable-libfribidi', '--enable-libfontconfig', '--enable-libass',
   '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
   '--extra-ldflags=' + link.join(' '), '--progs-suffix=.js', '--disable-stripping'], directory);
@@ -351,7 +359,7 @@ for (const name of ['ffmpeg', 'ffprobe']) {
   await copyFile(join(directory, name + '.js'), join(destination, name + '.cjs'));
   await copyFile(join(directory, name + '.wasm'), join(destination, name + '.wasm'));
 }
-const notices = await Promise.all(['soxr-0.1.3-Source/LICENCE', 'vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
+const notices = await Promise.all(['dav1d-1.5.3/COPYING', 'soxr-0.1.3-Source/LICENCE', 'vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
   'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING', 'libunibreak-6.1/LICENCE']

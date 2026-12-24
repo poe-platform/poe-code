@@ -23,7 +23,7 @@ it("decodes VP9 with a fractional NTSC WebM DefaultDuration", async () => {
   assert.deepEqual(decoded.volume.readFileSync("/out.raw"), pixels);
   const rgb = await run(["-pix_fmt", "rgb24", "-f", "rawvideo", "/out.rgb"], bytes);
   assert.equal(rgb.result.exitCode, 0, rgb.stderr);
-  assert.equal(rgb.volume.readFileSync("/out.rgb").byteLength, 2 * 64 * 48 * 3);
+  assert.equal(rgb.volume.statSync("/out.rgb").size, 2 * 64 * 48 * 3);
 });
 
 async function run(args: string[], bytes = input, limits?: MediaResourceLimits, signal = new AbortController().signal) {

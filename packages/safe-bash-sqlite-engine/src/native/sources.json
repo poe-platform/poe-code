@@ -5,8 +5,8 @@
   "sources": {
     "package.json": "c5796209f1b6581964d82f047e8c2b233fa00fe0752b7762a3ff6f0de78dc857",
     "LICENSE": "547f9e97e461bd369cc64b6fc12d724e8b02764b8db7812691f29f0ec572be79",
-    "dist/wa-sqlite-async.mjs": "5dcfd8d7c9173eaec7f7a0d270a74671feece6d7f3efa5adc430fa3de5d94041",
-    "dist/wa-sqlite-async.wasm": "25be96c12fd1d41d7205d4b98b49019a2149758d925ad6c97eb0d5835326146a",
+    "dist/wa-sqlite-async.mjs": "f2dac57d9ff1540750600342f36f74c4cdcb5171fb7ad4cd1adf2f20ae128979",
+    "dist/wa-sqlite-async.wasm": "6331ab3a14fb0754aa6509f0fba58aaa9fcb649b8c44d2c73e6ff1abd27ed10b",
     "src/FacadeVFS.js": "537a1f34dfda12571c4fa7a0b85346ca9ea16faa953d9ecb190a6dadd0a5acbf",
     "src/VFS.js": "55e7455e2ec0000cc4ba7a8bf7882f414a40f2a0ba6eb4c4ac847f379f54d92f",
     "src/sqlite-constants.js": "f7b570f0c39e4b54c99f2598b6ad42018d4d8bf791861ede20d295628ae49f8f",
@@ -36,16 +36,16 @@
   },
   "tools": {
     "esbuild": "0.28.1",
-    "emscripten": "4.0.9"
+    "emscripten": "4.0.13-git"
   },
   "artifacts": {
     "native.mjs": {
-      "bytes": 111924,
-      "sha256": "95458b3bb4444f751d6066efd39222600c835b6301463d8ef515ef5b91fc1ea9"
+      "bytes": 116834,
+      "sha256": "b080d526c63bc636e08a336c1dc351f9cbae4b0348e36d7e196dfa551f1faf7f"
     },
     "native.wasm": {
-      "bytes": 2302950,
-      "sha256": "980105f7bbeb40e53d551cad419fb7da66d2132da696323179ac21cc63768c14"
+      "bytes": 2317904,
+      "sha256": "7dcb483aabf7170ea509a28b8e27fab8d2e41cf3ba8f41cef904fba4f56bb708"
     },
     "callback.wasm": {
       "bytes": 37,
@@ -60,15 +60,19 @@
       "sha256": "547f9e97e461bd369cc64b6fc12d724e8b02764b8db7812691f29f0ec572be79"
     },
     "node-assets.mjs": {
-      "bytes": 3070827,
-      "sha256": "a7fede69c1d2a2a0e9910663943ac0befbe180394c4c0ba9e1e4962bb5f94573"
+      "bytes": 3090767,
+      "sha256": "503f1409a97d13718b63e84cde4d5337707fb1ac993bf346873d692adaac3143"
     }
   },
   "build": {
     "url": "https://codeload.github.com/powersync-ja/wa-sqlite/tar.gz/2e019fdce601dc801babdde9833c075b7d834e77",
     "sha256": "2903d7e5feb6a8c6ae42bf7a05d81bf6e9997618649b46e7cfc75d782c12bcfb",
-    "command": "make dist/wa-sqlite-async.mjs WASQLITE_EXTRA_DEFINES=-DSQLITE_ENABLE_RTREE",
+    "command": "make dist/wa-sqlite-async.mjs WASQLITE_EXTRA_DEFINES=\"-DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_MATH_FUNCTIONS\"",
     "sqliteSource": "https://www.sqlite.org/src/tarball/version-3.53.0/sqlite.tar.gz",
-    "powersync": "https://github.com/powersync-ja/powersync-sqlite-core/releases/download/v0.5.3/libpowersync-wasm.a"
+    "powersync": "https://github.com/powersync-ja/powersync-sqlite-core/releases/download/v0.5.3/libpowersync-wasm.a",
+    "emscripten": {
+      "url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/32b8ae819674cb42b8ac2191afeb9571e33ad5e2/wasm-binaries.tar.xz",
+      "sha256": "2ad887035e3e5cac78abcaeca3b3881897f03b9919d008cbc0ef41d7641247c9"
+    }
   }
 }

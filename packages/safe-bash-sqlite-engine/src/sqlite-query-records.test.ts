@@ -8,6 +8,22 @@ import {transactSqlite} from './sqlite-transaction.js';
 import {withSqliteQueryRecords} from './sqlite-query-records.js';
 const limits={maxFileBytes:8*1024*1024,maxIndexBytes:1024*1024,maxOpenFiles:16};
 const signal=new AbortController().signal;
+test('upstream math functions match recorded SQLite ENABLE_MATH_FUNCTIONS results',async()=>{
+ const fs=createMemoryFuseFileSystem();
+ await transactSqlite({fs,path:'/main',signal,...limits},s=>s.execute('CREATE TABLE sample(id INTEGER)'));
+ // SQLite 3.45.0 with SQLITE_ENABLE_MATH_FUNCTIONS; no native reference process.
+ for(const [sql,expected]of [
+  ['SELECT sqrt(9),power(2,3),pi()>3',[3,8,1n]],
+  ['SELECT sqrt(-1),power(-2,0.5),acos(2),ln(0),log(-1),sqrt(NULL),sqrt(\'invalid\')',[null,null,null,null,null,null,null]],
+  ["SELECT sqlite_compileoption_used('ENABLE_MATH_FUNCTIONS')",[1n]],
+ ] as const){
+  const actual:unknown[]=[];
+  await withSqliteQueryRecords({fs,path:'/main',directory:'/',signal,...limits,sql},async rows=>{
+   for await(const row of rows)actual.push(row);
+  });
+  assert.deepEqual(actual,[expected]);
+ }
+});
 test('query results stream large mixed fields from caller storage and preserve attached sources',async()=>{
  const fs=createMemoryFuseFileSystem();
  for(const path of ['/main','/other'])await transactSqlite({fs: fs,path,signal,...limits},s=>s.execute("CREATE TABLE sample(id INTEGER,content TEXT); INSERT INTO sample VALUES(7,'original')"));

@@ -23,7 +23,9 @@ const runtime=await initialize({instantiateWasm(imports,ready){
  const instance=new WebAssembly.Instance(native,imports);ready(instance,native);return instance.exports;
 }});
 if(runtime.cwrap('sqlite3_libversion','string',[])()!==manifest.sqlite)throw new Error('Pinned SQLite version differs');
-if(!runtime.cwrap('sqlite3_compileoption_used','number',['string'])('ENABLE_RTREE'))throw new Error('SQLite build must enable SQLITE_ENABLE_RTREE');
+for(const option of ['ENABLE_RTREE','ENABLE_MATH_FUNCTIONS']){
+ if(!runtime.cwrap('sqlite3_compileoption_used','number',['string'])(option))throw new Error('SQLite build must enable SQLITE_'+option);
+}
 const bundle=await build({entryPoints:[join(source,'src/FacadeVFS.js')],bundle:true,write:false,minify:true,format:'esm',platform:'neutral',target:'es2022',metafile:true});
 for(const input of Object.keys(bundle.metafile.inputs))if(!Object.keys(manifest.sources).some(path=>resolve(input)===join(source,path)))throw new Error('Unpinned SQLite source dependency: '+input);
 const artifacts=new Map([

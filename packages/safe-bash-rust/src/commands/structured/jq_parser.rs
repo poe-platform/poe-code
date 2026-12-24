@@ -988,7 +988,7 @@ pub(super) fn fold(source: &str) -> Option<(&str, &str, &str)> {
 
 fn builtin(name: &str, arity: usize) -> bool {
     match name {
-        "abs" | "add" | "arrays" | "ascii_downcase" | "ascii_upcase" | "booleans" | "ceil"
+        "abs" | "arrays" | "ascii_downcase" | "ascii_upcase" | "booleans" | "ceil"
         | "empty" | "env" | "explode" | "fabs" | "floor" | "from_entries" | "fromdate"
         | "fromdateiso8601" | "fromjson" | "gmtime" | "halt" | "implode" | "infinite" | "input"
         | "inputs" | "isfinite" | "isinfinite" | "isnan" | "iterables" | "keys"
@@ -1006,7 +1006,7 @@ fn builtin(name: &str, arity: usize) -> bool {
             (1..=2).contains(&arity)
         }
         "limit" | "skip" | "setpath" | "until" | "while" => arity == 2,
-        "combinations" | "error" | "first" | "flatten" | "halt_error" | "last" | "paths" => {
+        "add" | "combinations" | "error" | "first" | "flatten" | "halt_error" | "last" | "paths" => {
             (0..=1).contains(&arity)
         }
         "range" => (1..=3).contains(&arity),

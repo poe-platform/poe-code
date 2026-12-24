@@ -1893,8 +1893,9 @@ export class Interpreter {
       yield name === "all"; return;
     }
     if (name === "add") {
+      const generator: Ast = args[0] ?? { kind: "iterate", base: { kind: "identity" } };
       let result: Json = null;
-      for await (const [, item] of entries(input, budget)) { { const _p = budget.tickSync(); if (_p) await _p; } result = await binary("+", result, item, budget); budget.value(result); }
+      for await (const item of this.run(generator, input)) { { const _p = budget.tickSync(); if (_p) await _p; } result = await binary("+", result, item, budget); budget.value(result); }
       yield result; return;
     }
     if (name === "reverse" && input === null) { yield []; return; }

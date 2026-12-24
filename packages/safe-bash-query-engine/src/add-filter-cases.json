@@ -1,0 +1,50 @@
+[
+  {
+    "filter": "[add(null), add(range(range(10))), add(empty), add(10,range(10))]",
+    "stdout": "[null,120,null,55]\n"
+  },
+  {
+    "filter": "[[],[1,null,2],[\"a\",\"b\"],[[1],[2]],[{\"a\":1},{\"a\":2,\"b\":3}]] | map(add)",
+    "stdout": "[null,3,\"ab\",[1,2],{\"a\":2,\"b\":3}]\n"
+  },
+  {
+    "filter": "{items:[1,2,3],offset:10} | add(.offset, .items[])",
+    "stdout": "16\n"
+  },
+  {
+    "filter": "[add(\"a\",\"b\"), add([1],[2,3]), add({a:1,nested:{x:1}},{a:2,b:3,nested:{y:2}})]",
+    "stdout": "[\"ab\",[1,2,3],{\"a\":2,\"nested\":{\"y\":2},\"b\":3}]\n"
+  },
+  {
+    "filter": "[add(null,null), add(null,3,null), add(false), add(empty)]",
+    "stdout": "[null,3,false,null]\n"
+  },
+  {
+    "filter": "def total(f): add(f); {a:2,b:3} | total(.[])",
+    "stdout": "5\n"
+  },
+  {
+    "filter": "[try add(1,\"x\",error(\"tail\")) catch .]",
+    "stdout": "[\"number (1) and string (\\\"x\\\") cannot be added\"]\n"
+  },
+  {
+    "filter": "[try add(1,error(\"stream\")) catch .]",
+    "stdout": "[\"stream\"]\n"
+  },
+  {
+    "filter": "[label $out | add(1,break $out,2)]",
+    "stdout": "[]\n"
+  },
+  {
+    "filter": "add(limit(3; range(1000000)))",
+    "stdout": "3\n"
+  },
+  {
+    "filter": "[add(range(3)),add(range(4))]",
+    "stdout": "[3,6]\n"
+  },
+  {
+    "filter": "def add(f): [f]; add(1,2)",
+    "stdout": "[1,2]\n"
+  }
+]

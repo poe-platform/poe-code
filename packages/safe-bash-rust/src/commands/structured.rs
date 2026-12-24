@@ -99,6 +99,7 @@ use std::rc::Rc;
 
 #[derive(Clone)]
 struct JqScope<'a> {
+    budget: &'a ExecutionBudget,
     call_depth: usize,
     stack_origin: usize,
     max_value_bytes: usize,
@@ -1473,6 +1474,7 @@ fn cmd_jq_core(
     )));
     inputs.borrow_mut().publish = publish;
     let mut vars = JqScope {
+        budget,
         call_depth: 0,
         stack_origin: (&raw const inputs).addr(),
         max_value_bytes: budget.limits.max_memory_bytes,
@@ -5842,6 +5844,7 @@ fn cmd_yq(
         };
         let inputs = Rc::new(RefCell::new(JqInputs::default()));
         let mut base_vars = JqScope {
+            budget,
             call_depth: 0,
             stack_origin: (&raw const inputs).addr(),
             max_value_bytes: budget.limits.max_memory_bytes,

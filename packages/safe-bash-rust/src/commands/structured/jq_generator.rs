@@ -804,6 +804,23 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 })
             });
         }
+        if let ("add", Some(filter)) = (name, args) {
+            let mut result = JVal::Null;
+            let _ = visit_jq(filter, input, vars, &mut |value| {
+                vars.budget
+                    .check_cancelled()
+                    .map_err(|error| JqFault::Halt(5, error))?;
+                let iterations = vars
+                    .remaining_loop_iterations
+                    .get()
+                    .checked_sub(1)
+                    .ok_or(JqFault::Limit("maxLoopIterations"))?;
+                vars.remaining_loop_iterations.set(iterations);
+                result = super::apply_jq_arith(&result, &value, "+", vars.max_value_bytes)?;
+                Ok(Continue(()))
+            })?;
+            return emit(result);
+        }
         if let ("select", Some(predicate)) = (name, args) {
             return visit_jq(predicate, input, vars, &mut |v| {
                 if v.is_truthy() {

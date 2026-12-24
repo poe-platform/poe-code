@@ -93,7 +93,7 @@ impl Canvas {
     }
 }
 
-// Thresholds use the leading JavaScript number, even when units follow it.
+// ImageMagick geometry starts with a quantum value; percentages scale to the channel range.
 pub(super) fn threshold_value(raw: &str) -> f64 {
     let text = raw.trim_start();
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
@@ -117,7 +117,7 @@ pub(super) fn threshold_value(raw: &str) -> f64 {
     if raw.ends_with('%') {
         value / 100. * 255.
     } else {
-        value
+        value / 257.
     }
 }
 
@@ -405,6 +405,7 @@ impl super::png_pixels::Raster {
             let level = intensity(p);
             if white && level > value || !white && level <= value {
                 p[..3].fill(if white { 255 } else { 0 });
+                if self.alpha { p[3] = if white { 255 } else { 0 }; }
             }
         }
     }

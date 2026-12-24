@@ -90,7 +90,7 @@ export function isDocxSimpleScript(cp: number): boolean {
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
 export function docxPdfFont(character: string, bold: boolean, italic: boolean, family?: DocxFontFamily, bodyPaint = false): ParsedTrueTypeFont | "standard" | "cjk" {
   const cp = character.codePointAt(0)!;
-  if (family === "OpenSymbol" && (cp === 0xf02a || cp === 0x2022 || cp === 0x20)) return docxNoteSymbolFont();
+  if (family === "OpenSymbol" && (cp === 0xf02a || cp === 0x2022 || cp === 0x20 || cp === 0xe008 || cp === 0xe009 || cp === 0xe00b)) return docxNoteSymbolFont();
   const circle = docxCircleFont(cp);
   if (circle) return circle;
   // Retained table text keeps the same WinAnsi whitespace bytes as the buffered writer.

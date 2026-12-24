@@ -12,8 +12,9 @@ advances and OS/2 metrics come from OpenSymbol 102.12, including the half-em
 suffix space. The Symbol subset was prepared with fonttools 4.60.2 and the
 Wingdings subset with fonttools 4.69.1 using the canonical font bytes below.
 
-The default HTML list bullet retains the canonical U+2022 outline and advance,
-with its space, added to the custom-note subset using fonttools 4.69.1.
+HTML list bullets retain the canonical U+2022, U+E008 (disc), U+E009 (circle)
+and U+E00B (square) outlines and advances, with their space, added to the
+custom-note subset using fonttools 4.69.1.
 
 Canonical source (including the original font and its MPL license):
 https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/extras/source/truetype/symbol

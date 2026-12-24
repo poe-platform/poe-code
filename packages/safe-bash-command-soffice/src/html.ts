@@ -651,7 +651,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
-  const lists: { next: number | undefined; start: number; format: string; id: number; item: number; pending: boolean }[] = [];
+  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean }[] = [];
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
   let lastBareListParagraph: DocBlock | undefined;
@@ -1122,7 +1122,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
           const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;
           const format = tag === "ul" ? "bullet" : type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
+          const bulletType = type?.toLowerCase();
           lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
+            bullet: bulletType === "disc" ? "\ue008" : bulletType === "circle" ? "\ue009" : bulletType === "square" ? "\ue00b" : "•",
             start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
         }
       } else if (tag === "li") {
@@ -1153,7 +1155,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
             follow: 0, alignment: 0, isLegal: false
           }))};
           marker = "";
-        } else marker = exit || !list ? "" : list.next === undefined ? "• " : `${formatCounter(list.next++, list.format)}. `;
+        } else marker = exit || !list ? "" : list.next === undefined ? `${list.bullet} ` : `${formatCounter(list.next++, list.format)}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (tag === "caption" && tables.length) {

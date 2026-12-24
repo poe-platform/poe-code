@@ -10438,6 +10438,11 @@ fn openssl_write_bytes(
         write_operand(fs, budget, &full, data, FuseCreateFlag::Write).map_err(|e| format!("{e}"))?;
         Ok(ok_out(""))
     } else {
+        if data.len() > budget.remaining_output_bytes() {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes", budget.limits.max_output_bytes,
+            )));
+        }
         Ok(ok_out(&crate::vfs::bytes_to_stream_string(data)))
     }
 }
@@ -10868,6 +10873,7 @@ fn cmd_openssl(
         if sub == "enc" {
             let mut ciphers = Vec::new();
             let mut decrypt = false;
+            let mut nopad = false;
             let mut encoded = false;
             let mut no_nl = false;
             let mut nosalt = false;
@@ -10884,12 +10890,13 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-aes-128-cbc" | "-aes-256-cbc" | "-aes-128-ctr" | "-aes-256-ctr" => {
+                    "-aes-128-cbc" | "-aes-256-cbc" | "-aes-128-ctr" | "-aes-256-ctr" | "-aes-128-ecb" => {
                         if !ciphers.contains(&a) {
                             ciphers.push(a);
                         }
                     }
                     "-d" => decrypt = true,
+                    "-nopad" => nopad = true,
                     "-e" | "-salt" => {}
                     "-a" | "-base64" => encoded = true,
                     "-A" => no_nl = true,
@@ -10933,12 +10940,13 @@ fn cmd_openssl(
                 return Err("select one supported AES cipher".to_string());
             }
             let cipher = ciphers[0];
-            let key_len = if matches!(cipher, "-aes-128-cbc" | "-aes-128-ctr") {
+            let key_len = if matches!(cipher, "-aes-128-cbc" | "-aes-128-ctr" | "-aes-128-ecb") {
                 16usize
             } else {
                 32usize
             };
             let is_ctr = matches!(cipher, "-aes-128-ctr" | "-aes-256-ctr");
+            let iv_len = if cipher == "-aes-128-ecb" { 0 } else { 16 };
             let iterations = iter_opt.unwrap_or(10000);
             let password: Option<String> = if let Some(spec) = pass_opt {
                 if let Some(p) = spec.strip_prefix("pass:") {
@@ -11011,9 +11019,9 @@ fn cmd_openssl(
                 let pw =
                     password.ok_or_else(|| "password required: use -k or -pass".to_string())?;
                 let derived = if pbkdf2 || iter_opt.is_some() {
-                    pbkdf2_hmac("sha256", pw.as_bytes(), &salt, iterations, key_len + 16)
+                    pbkdf2_hmac("sha256", pw.as_bytes(), &salt, iterations, key_len + iv_len)
                 } else {
-                    let mut derived = vec![0; key_len + 16];
+                    let mut derived = vec![0; key_len + iv_len];
                     safe_bash_command_openssl::evp_bytes_to_key(pw.as_bytes(), &salt, &mut derived, "sha256")?;
                     derived
                 };
@@ -11021,41 +11029,50 @@ fn cmd_openssl(
                 let v = if let Some(ref hiv) = hex_iv {
                     openssl_hex_decode(hiv)?
                 } else {
-                    derived[key_len..key_len + 16].to_vec()
+                    derived[key_len..].to_vec()
                 };
                 (k, v)
             };
-            if key.len() != key_len || iv.len() != 16 {
-                return Err(format!("key must contain {key_len} bytes and IV 16 bytes"));
+            if key.len() != key_len || iv.len() != iv_len {
+                return Err(format!("key must contain {key_len} bytes and IV {iv_len} bytes"));
             }
-            let aes = Aes::new(&key).unwrap();
-            let mut result = if is_ctr {
-                let mut out = input;
-                aes.xor_ctr(&mut out, &mut iv.as_slice().try_into().unwrap());
-                out
-            } else if !decrypt {
-                let pad_len = 16 - (input.len() % 16);
-                let mut out = input;
-                out.extend(std::iter::repeat_n(pad_len as u8, pad_len));
-                aes.encrypt_cbc(&mut out, &mut iv.as_slice().try_into().unwrap());
-                out
-            } else {
-                if input.is_empty() || input.len() % 16 != 0 {
+            let memory = budget.alloc_guard.scope();
+            memory.reserve(input.len().saturating_add(16))?;
+            let mut result = input;
+            if !is_ctr {
+                if !decrypt && !nopad {
+                    let pad_len = 16 - (result.len() % 16);
+                    result.extend(std::iter::repeat_n(pad_len as u8, pad_len));
+                } else if !result.len().is_multiple_of(16) {
+                    return Err(if nopad { "wrong final block length" } else { "bad decrypt" }.into());
+                }
+                if decrypt && !nopad && result.is_empty() {
                     return Err("bad decrypt".to_string());
                 }
-                let mut out = input;
-                aes.decrypt_cbc(&mut out, &mut iv.as_slice().try_into().unwrap());
-                let pad = *out.last().unwrap_or(&0) as usize;
+            }
+            if is_ctr {
+                let aes = Aes::new(&key).unwrap();
+                aes.xor_ctr(&mut result, &mut iv.as_slice().try_into().unwrap());
+            } else {
+                let mut engine = safe_bash_command_openssl::encryption::Cipher::new(
+                    &cipher[1..], &key, &iv, decrypt,
+                )?;
+                for chunk in result.chunks_mut(4096) {
+                    budget.check_cancelled()?;
+                    engine.transform(chunk)?;
+                }
+            }
+            if !is_ctr && decrypt && !nopad {
+                let pad = *result.last().unwrap_or(&0) as usize;
                 if pad == 0
                     || pad > 16
-                    || out.len() < pad
-                    || !out[out.len() - pad..].iter().all(|&b| b as usize == pad)
+                    || result.len() < pad
+                    || !result[result.len() - pad..].iter().all(|&b| b as usize == pad)
                 {
                     return Err("bad decrypt".to_string());
                 }
-                out.truncate(out.len() - pad);
-                out
-            };
+                result.truncate(result.len() - pad);
+            }
             if !decrypt && salted && hex_salt.is_none() {
                 let mut with_header = Vec::with_capacity(16 + result.len());
                 with_header.extend_from_slice(b"Salted__");

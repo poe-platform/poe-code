@@ -580,11 +580,18 @@ substitution, 13 commands, 29 output bytes and all output bindings released.
 Quoted assignment punctuation retained ordinary command semantics. Tarball SHA-512
 matched metadata; temporary consumer, credentials, caches and test logs removed.
 
-Next priority: continued compound keywords remain a separate parser gap. keyword()
-compares raw source and callers advance by fixed lengths. Add failing tests for
-continued if/then/else/fi, loop headers/terminators and function before changing
-keyword recognition/consumption; retain original source offsets and exact source
-matching. The delivered change addresses word classification only.
+Continued compound keywords now match without rewriting source. keyword() returns
+the consumed source width, skipping backslash-newline, and callers use that width
+to advance. This covers conditional/loop/case/function keywords, brace bodies and
+negation. Matching still requires a token boundary, so continued keyword prefixes
+and quoted words remain ordinary names. Recorded Bash checks confirmed continued
+braces and negation, including negation adjacent to a subshell.
+
+Five new tests include every-boundary restoration with exact command offsets,
+quoted here-document contents, source matching, retained source after filesystem
+mutation, eval, signals and output bindings. Two initial keyword tests and the
+brace test failed before their corresponding fixes. All 345 tests and
+lint/typechecks pass. Snapshot shape stays version 28. Delivery pending.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

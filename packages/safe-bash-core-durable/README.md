@@ -6,6 +6,10 @@ interpreter without repeating commands completed in that checkpoint.
 This experimental package uses explicit AST frames. It is independent of the
 existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 
+Backslash-newline continuations work in names and compound keywords. Checkpoints
+and event offsets retain the original source text, and quoted here-document bodies
+keep their literal contents.
+
 | Available now | Behavior |
 | --- | --- |
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |

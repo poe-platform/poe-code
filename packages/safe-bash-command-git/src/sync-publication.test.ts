@@ -82,3 +82,20 @@ test('sync evaluation declines mutations when publication callbacks are unavaila
   assert.equal(evalSyncGit(undefined, ['reset', '--hard'], '/repo', f.inspect, f.read), undefined);
   assert.equal(f.executions(), 0);
 });
+
+test('sync evaluation accepts Git mode normalization without publication', t => {
+  const f = fixture(t, entries => entries.map(entry => entry.kind === 'file'
+    ? { ...entry, mode: 0o100644 } : entry));
+  f.fs.chmodSync('/repo/a', 0o444);
+  const refuse = () => assert.fail('mode normalization needs no publication');
+  assert.equal(evalSyncGit(undefined, ['hash-object', 'a'], '/repo', f.inspect, f.read, undefined, refuse, refuse, refuse), 'ok\n');
+  assert.equal(f.fs.statSync('/repo/a').mode & 0o777, 0o444);
+});
+
+test('sync evaluation still declines an executable-bit change', t => {
+  const f = fixture(t, entries => entries.map(entry => entry.kind === 'file'
+    ? { ...entry, mode: 0o100755 } : entry));
+  const refuse = () => assert.fail('fallback must precede publication');
+  assert.equal(evalSyncGit(undefined, ['reset', '--hard'], '/repo', f.inspect, f.read, undefined, refuse, refuse, refuse), undefined);
+  assert.equal(f.fs.statSync('/repo/a').mode & 0o111, 0);
+});

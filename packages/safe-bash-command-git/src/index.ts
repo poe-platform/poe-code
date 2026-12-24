@@ -544,6 +544,15 @@ async function snapshot(
   return entries;
 }
 
+function entryUnchanged(before: Entry | undefined, after: Entry): boolean {
+  if (!before || before.kind !== after.kind || before.data !== after.data) return false;
+  // The Git engine normalizes regular files to 100644 or 100755. That
+  // normalization is not a request to rewrite the original permissions.
+  return before.kind === 'file'
+    ? Boolean(before.mode & 0o111) === Boolean(after.mode & 0o111)
+    : (before.mode & 0o777) === (after.mode & 0o777);
+}
+
 async function publish(fs:FuseFileSystem, before:Entry[], after:Entry[], signal:AbortSignal, memory:GitMemory, check: () => void):Promise<void> {
   memory.reserve((before.length + after.length) * 128);
   const prior=new Map(before.map(e=>{ check(); return [e.path,e] as const; }));
@@ -561,7 +570,7 @@ async function publish(fs:FuseFileSystem, before:Entry[], after:Entry[], signal:
   for(const e of after.filter(e=>{ check(); return e.kind!=='directory'; })) {
     check();
     const old=prior.get(e.path);
-    if(old?.data===e.data && old.kind===e.kind && (old.mode & 0o777)===(e.mode & 0o777)) continue;
+    if(entryUnchanged(old, e)) continue;
     const release = memory.reserve(e.data.length * (e.kind === 'symlink' ? 2 : 0.5));
     try {
     if(e.kind==='symlink') {
@@ -876,7 +885,7 @@ function entriesUnchanged(before: readonly Entry[], after: readonly Entry[] | nu
   for (let i = 0; i < after.length; i++) {
     const a = after[i]!;
     const b = byPath.get(a.path);
-    if (!b || b.kind !== a.kind || (b.mode & 0o777) !== (a.mode & 0o777) || b.data !== a.data) {
+    if (!entryUnchanged(b, a)) {
       return false;
     }
   }

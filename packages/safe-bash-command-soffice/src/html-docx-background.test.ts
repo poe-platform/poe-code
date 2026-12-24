@@ -43,7 +43,7 @@ for (const sample of cases) it(`preserves recorded HTML DOCX background ${sample
   const result = runSofficeCliSync(["--headless", "--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   check(files.get("/input.docx")!, sample);
-  if (sample.name === "plain" || sample.name === "transparent") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), sample.name === "plain" ? "3e080ec1b0da8cb30aa7d53a673bc1a4b32bac4977f19d71e7cbf0beee4f9ddc" : "d77c86490a9db87d329d4efdfd3576260e265f6308e56299beb026d4d24fc5ea", "unshaded document XML with resolved line spacing");
+  if (sample.name === "plain" || sample.name === "transparent") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), sample.name === "plain" ? "2c5e539b7a7e7d7c661c0232eb22187c6551a8a79de70a6de2fdb943d5aa6494" : "897997a3c58465fb9f89a64b16929c23f05d1f8e93990af7d90eebd2907bdd7e", "unshaded document XML with resolved paragraph spacing");
   assert.deepEqual(input, original);
 });
 

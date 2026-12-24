@@ -43,7 +43,7 @@ for (const sample of cases) it(`preserves recorded HTML DOCX underline ${sample.
   const result = runSofficeCliSync(["--headless", "--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   check(files.get("/input.docx")!, sample);
-  if (sample.name === "plain") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "3e080ec1b0da8cb30aa7d53a673bc1a4b32bac4977f19d71e7cbf0beee4f9ddc", "plain document XML with resolved 12pt Times New Roman and line spacing");
+  if (sample.name === "plain") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "2c5e539b7a7e7d7c661c0232eb22187c6551a8a79de70a6de2fdb943d5aa6494", "plain document XML with resolved 12pt Times New Roman and paragraph spacing");
   assert.deepEqual(input, original);
 });
 

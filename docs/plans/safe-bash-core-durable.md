@@ -2041,3 +2041,32 @@ range check. Raw working directories also need compatible Contracts cwd byte
 authority; its pinned CommandContext.cwd and pathOf API currently accept only
 strings. Full conditional commands, arrays, jobs and other remaining shell
 features still need implementation. Goal remains active for the full 96 hours.
+
+Trap-operand delivery: final local verification passed all 554 tests and lint/type
+checks. Local `fc3b443a8f5` was delivered as
+`2fa1a65b3d957c4d1468fcbc524294826f98acf6`; remote ancestry and package
+tree `941d1e1677a207c1afb729e1716abd6dc1a4cd34` matched. Owning workflow
+`51647564368` succeeded and published `0.0.83`. Exact installed trap/EXIT/signal
+tests and six fresh-process recovery checks passed at format 60. Integrity:
+`sha512-ZsBoEDe8OlEVLVCVKlwDkqg/QTasMFwD0n5HuoAtcmMsQahxHKQVn3Y5UBFNc3Sa9fe/ECoHmGtETHERnZhBRQ==`.
+Verifier is stored as `verifyTrapOperands`; delivery and consumer checkouts were
+purged. Successful scratch logs from the four completed releases can be purged.
+
+Conditional commands are the active next feature. Three uncommitted TDD tests in
+`src/conditional.test.ts` fail at the existing [[ parser rejection: string/pattern
+quoting, lazy boolean branches and substitutions; recursive arithmetic side
+effects; and filesystem predicates. Native Bash independently confirmed the
+string/boolean fixture. The current release's 554 tests pass; these new tests
+are intentionally failing and must not be described as passing or published.
+No conditional production implementation is present yet.
+
+Use an explicit conditional AST and serialized evaluation frames. Selected
+branches, operand expansion cursors, completed arithmetic mutations and selected
+filesystem results must survive every boundary without replay. Reuse the
+existing word/arithmetic/pattern machinery and borrowed filesystem authority.
+Parser changes must cover boolean operators/grouping, conditional words and the
+special regex RHS grammar. Quoted regex pieces need regex escaping, not blanket
+glob escaping. Regex captures require BASH_REMATCH array support; do not silently
+omit them. Snapshot validation must cover new AST/frame ownership, budgets,
+nounset/errexit and pipeline task isolation. Do not retrofit recursive async
+control flow. Keep the 96-hour goal active through 2026-12-28 04:51:24 UTC.

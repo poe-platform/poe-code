@@ -15103,6 +15103,31 @@ fn parse_xan_projections(spec: &str) -> Vec<(String, String)> {
     out
 }
 
+fn validate_xan_cond(expr: &str, headers: &[String], depth: usize) -> Result<(), &'static str> {
+    if depth > 32 {
+        return Err("expression nesting limit exceeded");
+    }
+    let s = expr.trim();
+    for op in ["||", "&&"] {
+        if let Some((lhs, rhs)) = split_top_level_sql_cmp(s, op) {
+            validate_xan_cond(lhs, headers, depth + 1)?;
+            return validate_xan_cond(rhs, headers, depth + 1);
+        }
+    }
+    if let Some(rest) = s.strip_prefix("not ").or_else(|| s.strip_prefix('!')) {
+        return validate_xan_cond(rest, headers, depth + 1);
+    }
+    for op in ["==", "!=", ">=", "<=", ">", "<"] {
+        if let Some((lhs, rhs)) = split_top_level_sql_cmp(s, op) {
+            xan_transform::Expression::parse(lhs, headers, depth + 1)?;
+            xan_transform::Expression::parse(rhs, headers, depth + 1)?;
+            return Ok(());
+        }
+    }
+    xan_transform::Expression::parse(s, headers, depth)?;
+    Ok(())
+}
+
 fn eval_xan_cond(expr: &str, headers: &[String], row: &[String]) -> bool {
     let s = expr.trim();
     if let Some((a, b)) = s.split_once("||") {
@@ -16653,6 +16678,19 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             let headers = &rows[0];
             let mut out = format_csv_row(headers, ',');
+            // Validate both boolean branches before evaluating any rows, including
+            // header-only input and branches that would otherwise short-circuit.
+            let expression_memory = budget.alloc_guard.scope();
+            if let Err(error) = expression_memory
+                .reserve(expr.len().saturating_mul(64))
+                .and_then(|()| validate_xan_cond(expr, headers, 0).map_err(str::to_owned))
+            {
+                return BuiltinOutcome {
+                    stdout: out,
+                    stderr: format!("xan filter: {error}\n"),
+                    exit_code: 1,
+                };
+            }
             let mut count = 0usize;
             for r in &rows[1..] {
                 let mut m = eval_xan_cond(expr, headers, r);

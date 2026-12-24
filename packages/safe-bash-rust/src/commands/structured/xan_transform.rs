@@ -6,7 +6,7 @@ Expressions: upper/lower/trim/len, literals, columns, arithmetic (+ - * / %).\n\
 Options: -n/--no-headers, -d/--delimiter BYTE, -o/--output PATH, -h/--help.\n";
 
 // Compile once, before reading data rows, so bad expressions also fail on header-only input.
-enum Expression<'a> {
+pub(super) enum Expression<'a> {
     Cell(usize),
     Current,
     Literal(&'a str),
@@ -16,7 +16,7 @@ enum Expression<'a> {
 }
 
 impl<'a> Expression<'a> {
-    fn parse(source: &'a str, headers: &[String], depth: usize) -> Result<Self, &'static str> {
+    pub(super) fn parse(source: &'a str, headers: &[String], depth: usize) -> Result<Self, &'static str> {
         if depth > 32 {
             return Err("expression nesting limit exceeded");
         }

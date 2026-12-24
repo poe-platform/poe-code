@@ -91,6 +91,143 @@ fn table(
     })
 }
 
+// A recursive term reading only its current row can keep its SELECT setup.
+// Expressions still use the ordinary evaluator; queries that can read other
+// rows or change result cardinality keep the full SELECT path.
+struct RowStep<'a> {
+    columns: Vec<String>,
+    expressions: Vec<(&'a str, Option<usize>)>,
+    predicate: Option<&'a str>,
+}
+
+impl<'a> RowStep<'a> {
+    fn prepare(query: &'a str, name: &str, columns: &[String]) -> Option<Self> {
+        let tokens = sql_identifier_tokens(query);
+        let (start, end, _) = tokens.first()?;
+        if *start != 0 || !query[*start..*end].eq_ignore_ascii_case("SELECT") {
+            return None;
+        }
+        // Do not cache subqueries, window/aggregate projections, set operations,
+        // or CAST's SELECT-specific numeric-column handling.
+        for (start, end, _) in tokens.iter().skip(1) {
+            if [
+                "SELECT",
+                "WITH",
+                "VALUES",
+                "UNION",
+                "INTERSECT",
+                "EXCEPT",
+                "GROUP",
+                "HAVING",
+                "ORDER",
+                "LIMIT",
+                "WINDOW",
+                "OVER",
+                "DISTINCT",
+                "ALL",
+                "CAST",
+            ]
+            .iter()
+            .any(|keyword| query[*start..*end].eq_ignore_ascii_case(keyword))
+            {
+                return None;
+            }
+        }
+        let (from, from_end) = sql_from_clause(query)?;
+        let select = query[*end..from].trim();
+        if has_top_level_aggregate(select) || select.to_ascii_uppercase().contains(" OVER") {
+            return None;
+        }
+        let mut depth = 0;
+        let mut predicate = None;
+        let mut table_end = query.len();
+        for (start, end, _) in &tokens {
+            match &query[*start..*end] {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                word if depth == 0 && word.eq_ignore_ascii_case("WHERE") => {
+                    table_end = *start;
+                    predicate = Some(query[*end..].trim());
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let (source, tail) = sql_identifier(query[from_end..table_end].trim())?;
+        if !source.eq_ignore_ascii_case(name) {
+            return None;
+        }
+        let qualifier = if tail.trim().is_empty() {
+            source
+        } else {
+            let (alias, tail) = sql_identifier(tail)?;
+            let (alias, tail) = if alias.eq_ignore_ascii_case("AS") {
+                sql_identifier(tail)?
+            } else {
+                (alias, tail)
+            };
+            if !tail.trim().is_empty() {
+                return None;
+            }
+            alias
+        };
+        let expressions: Vec<_> = split_sql_projection(select)
+            .into_iter()
+            .map(|item| {
+                split_sql_projection_alias(item.trim())
+                    .map_or(item.trim(), |(expression, _)| expression)
+            })
+            .collect();
+        if expressions.iter().any(|expr| expr.ends_with('*')) {
+            return None;
+        }
+        let columns: Vec<_> = columns
+            .iter()
+            .map(|column| format!("{qualifier}.{column}"))
+            .collect();
+        let expressions = expressions
+            .into_iter()
+            .map(|expression| {
+                let column = if !expression.contains(['(', '|', '+', '-', '*', '/', '%'])
+                    && !expression.starts_with(['\'', '@', ':', '$', '?'])
+                {
+                    find_sql_col(&columns, expression)
+                } else {
+                    None
+                };
+                (expression, column)
+            })
+            .collect();
+        Some(Self {
+            columns,
+            expressions,
+            predicate,
+        })
+    }
+
+    fn evaluate(
+        &self,
+        row: &[String],
+        metadata: &[SqlColumnMetadata],
+        tables: &SqlDatabase,
+    ) -> Result<Vec<Vec<String>>, String> {
+        if let Some(predicate) = self.predicate
+            && !eval_sql_where(predicate, &self.columns, metadata, row, tables)?
+        {
+            return Ok(Vec::new());
+        }
+        let values = self
+            .expressions
+            .iter()
+            .map(|(expression, column)| match column {
+                Some(index) => Ok(row.get(*index).cloned().unwrap_or_default()),
+                None => eval_sql_row_value(expression, &self.columns, metadata, row, tables),
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(vec![values])
+    }
+}
+
 pub(super) fn resolve(
     name: &str,
     tables: &SqlDatabase,
@@ -215,6 +352,7 @@ pub(super) fn resolve(
                 }
             }
             scoped.preparing = tables.preparing;
+            let row_step = RowStep::prepare(recursive_query, name, &result.columns);
             let mut next = std::mem::take(&mut result.rows);
             let mut queue: VecDeque<Vec<String>> = VecDeque::new();
             let mut seen = BTreeSet::new();
@@ -269,20 +407,25 @@ pub(super) fn resolve(
                 let Some(row) = queue.pop_front() else {
                     break;
                 };
-                result.rows.push(row.clone());
+                result.rows.push(row);
                 if result.rows.len() >= allowance {
                     break;
                 }
-                scoped.cte_scopes[level].insert(
-                    key.clone(),
-                    Binding::Rows(Box::new(SqlTable {
-                        columns: result.columns.clone(),
-                        metadata: result.metadata.clone(),
-                        rows: vec![row],
-                        ..SqlTable::default()
-                    })),
-                );
-                next = table(recursive_query, &scoped, views)?.rows;
+                let row = result.rows.last().unwrap();
+                next = if let Some(step) = &row_step {
+                    step.evaluate(row, &result.metadata, &scoped)?
+                } else {
+                    scoped.cte_scopes[level].insert(
+                        key.clone(),
+                        Binding::Rows(Box::new(SqlTable {
+                            columns: result.columns.clone(),
+                            metadata: result.metadata.clone(),
+                            rows: vec![row.clone()],
+                            ..SqlTable::default()
+                        })),
+                    );
+                    table(recursive_query, &scoped, views)?.rows
+                };
             }
             result.rows = result.rows.into_iter().skip(offset).take(limit).collect();
             result

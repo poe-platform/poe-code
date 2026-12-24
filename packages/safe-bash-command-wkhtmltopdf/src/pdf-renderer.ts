@@ -19,6 +19,9 @@ import {
   cosName,
   cosNumber,
   cosString,
+  cosStream,
+  encodeJpegSteps,
+  type PdfImageHandle,
   decodePng,
   decodeWinAnsiByte,
   encodeWinAnsiChar,
@@ -59,7 +62,7 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
 
 const unsupportedRendererOptions = new Set([
   "--zoom", "--minimum-font-size", "--disable-smart-shrinking", "--enable-smart-shrinking",
-  "--viewport-size", "--print-media-type", "--no-print-media-type", "--image-quality",
+  "--viewport-size", "--print-media-type", "--no-print-media-type",
   "--image-dpi", "--no-pdf-compression", "--enable-forms",
 ]);
 
@@ -547,7 +550,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
   return { title, base, blocks, page };
 }
 
-type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean) => Generator<void> | void;
+type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean, embedImage: (pngBytes: Uint8Array) => Generator<void, PdfImageHandle>) => Generator<void> | void;
 
 interface LaidOutPageSpec {
   readonly actions: DrawAction[];
@@ -947,7 +950,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const fontSize = cell.textStyle.fontSize ?? 9.5;
                     const lineHeight = fontSize * 13 / 9.5;
                     memoryBudget?.reserve(256);
-                    currentActions.push(function* (page, doc, grayscale) {
+                    currentActions.push(function* (page, _doc, grayscale, embedImage) {
                         page.drawRect({
                             x: cellX,
                             y: rowBottom,
@@ -973,7 +976,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                               contentY -= lineHeight;
                             }
                           } else {
-                            page.drawImage(doc.embedPng(part.pngBytes), {
+                            page.drawImage(yield* embedImage(part.pngBytes), {
                               x: cellX + 5, y: contentY - part.displayHeight,
                               width: part.displayWidth, height: part.displayHeight,
                             });
@@ -1012,8 +1015,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const drawY = cursorY - h;
             const pngBytes = block.pngBytes;
             memoryBudget?.reserve(256);
-            currentActions.push((page, doc) => {
-                const imgRef = doc.embedPng(pngBytes);
+            currentActions.push(function* (page, _doc, _grayscale, embedImage) {
+                const imgRef = yield* embedImage(pngBytes);
                 page.drawImage(imgRef, {
                     x: contentLeft,
                     y: drawY,
@@ -1149,6 +1152,55 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         creator: "wkhtmltopdf (pdf-ast-static)",
         producer: "@poe-code/pdf-ast",
     });
+    let imageWork = 0;
+    function* embedImage(pngBytes: Uint8Array): Generator<void, PdfImageHandle> {
+        if (!job.requestedOptions.includes("--image-quality")) return doc.embedPng(pngBytes);
+        signal.throwIfAborted();
+        // PNG decoding/scratch was admitted while parsing the image. JPEG's
+        // fixed tables and buffered entropy need an additional arena: allow
+        // 4 KiB per RGB 8x8 block for worst-case stuffed entropy, twice for
+        // chunk assembly, plus encoder scratch. Reserve before encoding.
+        const bitmap = decodePng(pngBytes);
+        const { width, height, data } = bitmap;
+        imageWork += width * height;
+        const encodingBytes = 131072 + Math.ceil(width / 8) * Math.ceil(height / 8) * 8192;
+        if (width > 65535 || height > 65535 || imageWork > limits.resources.maxWork
+            || encodingBytes > limits.resources.maxRetainedBytes) {
+            throw new WkhtmltopdfError("LIMIT_EXCEEDED", "Image encoding limit exceeded");
+        }
+        memoryBudget?.reserve(encodingBytes);
+        signal.throwIfAborted();
+        const steps = encodeJpegSteps(bitmap, job.global.imageQuality);
+        let next = steps.next();
+        while (!next.done) {
+            yield;
+            signal.throwIfAborted();
+            next = steps.next();
+        }
+        const handle = doc.embedJpeg(next.value);
+        let transparent = false;
+        for (let i = 3; i < data.length; i += 4) {
+            if (i % 16384 === 3) { yield; signal.throwIfAborted(); }
+            if (data[i] !== 255) transparent = true;
+        }
+        if (transparent) {
+            const alpha = new Uint8Array(width * height);
+            for (let i = 0; i < alpha.length; i++) {
+                if (i % 4096 === 0) { yield; signal.throwIfAborted(); }
+                alpha[i] = data[i * 4 + 3]!;
+            }
+            const mask = doc.cos.allocateObject(cosStream(alpha, {
+                memory: doc.cos.memory,
+                dict: cosDict({ Type: cosName("XObject"), Subtype: cosName("Image"),
+                    Width: cosNumber(width), Height: cosNumber(height),
+                    ColorSpace: cosName("DeviceGray"), BitsPerComponent: cosNumber(8) }),
+                compress: true,
+            }));
+            const stream = doc.cos.resolve(handle.xobjectRef);
+            if (stream?.kind === "stream") dictSet(stream.dict, "SMask", mask);
+        }
+        return handle;
+    }
     const outputPages: ReturnType<PdfDocument["addPage"]>[] = [];
     const destinations = new Map<string, { ref: ReturnType<PdfDocument["addPage"]>["ref"]; x: number; y: number }>();
     // One local instant for the entire document, including repeated copies.
@@ -1237,7 +1289,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         for (const action of spec.actions) {
             if (++cooperativeWork % 64 === 0)
                 yield;
-            const steps = action(page, doc, grayscale);
+            const steps = action(page, doc, grayscale, embedImage);
             if (steps) yield* steps;
         }
     }

@@ -37,7 +37,8 @@
     "inputSha256": "fd8b0386afad345e8cb6f71e62c17612714c8d55c6e2970ffab420b0d25c3835",
     "line": "480",
     "rule": "auto",
-    "advance": 27.2
+    "advance": 27.2,
+    "odtLineHeight": "200%"
   },
   {
     "name": "multiple150",
@@ -45,7 +46,8 @@
     "inputSha256": "3b4c556b236d33ed9d6306bccbb04b3fe28681375844dc94f62f6ed439e67a6a",
     "line": "360",
     "rule": "auto",
-    "advance": 20.4
+    "advance": 20.4,
+    "odtLineHeight": "150%"
   },
   {
     "name": "percent150",
@@ -53,6 +55,7 @@
     "inputSha256": "e661f8f86daa4eca78a6e6dfe8c5fab5ee9a66ef91388b311105bc5d91dacabf",
     "line": "360",
     "rule": "auto",
-    "advance": 20.4
+    "advance": 20.4,
+    "odtLineHeight": "150%"
   }
 ]

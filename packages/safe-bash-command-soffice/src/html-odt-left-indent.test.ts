@@ -104,9 +104,11 @@ test("HTML ODT adds indentation without replacing existing styles or page geomet
   for (const index of [1, 2]) {
     const paragraph = updated.filter(node => node.name === "text:p")[index]!;
     const style = updated.find(node => node.name === "style:style" && attr(node, "style:name") === attr(paragraph, "text:style-name"))!;
-    assert.equal(attr(style, "style:parent-style-name"), attr(original.filter(node => node.name === "text:p")[index]!, "text:style-name"));
+    const originalName = attr(original.filter(node => node.name === "text:p")[index]!, "text:style-name");
+    const originalStyle = original.find(node => node.name === "style:style" && attr(node, "style:name") === originalName);
+    assert.equal(attr(style, "style:parent-style-name"), originalName?.startsWith("HtmlParagraph") ? attr(originalStyle!, "style:parent-style-name") : originalName);
   }
-  for (const node of original.filter(node => node.name === "style:style")) {
+  for (const node of original.filter(node => node.name === "style:style" && !attr(node, "style:name")?.startsWith("HtmlParagraph"))) {
     assert.deepEqual(updated.find(candidate => candidate.name === "style:style" && attr(candidate, "style:name") === attr(node, "style:name")), node);
   }
   plain!.delete("content.xml"); indented!.delete("content.xml");

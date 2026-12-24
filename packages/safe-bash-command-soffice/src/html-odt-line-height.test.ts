@@ -13,6 +13,7 @@ import samples from "./fixtures/html-docx-line-height.json" with {type: "json"};
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0 and pinned fonts.
 // ODT minimum heights 14/24/32pt serialize as .1945/.3335/.4445in;
 // 32px equals 24pt. Actual reference ODT rereads advance by 14/24/32pt.
+// Unitless 1.5 and 150% both serialize as fo:line-height="150%"; 200% stays "200%".
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.name === name)?.value;
@@ -35,8 +36,8 @@ const text = "Alpha " + Array.from({length: 60}, (_, i) => `W${String(i + 1).pad
 const style = "font-family:Courier New;font-size:12pt;margin-top:0pt;margin-bottom:0pt;";
 
 for (const route of ["command", "async", "file"] as const)
-for (const sample of samples.filter(sample => sample.rule === "atLeast" && (route === "command" || sample.name === "minimum32")))
-test(`HTML ODT retains recorded minimum line height: ${sample.name} (${route})`, async () => {
+for (const sample of samples.filter(sample => route === "command" || sample.name === "minimum32" || sample.name === "percent200"))
+test(`HTML ODT retains recorded paragraph line height: ${sample.name} (${route})`, async () => {
   const input = encode('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' +
     `<p style="${style}line-height:14pt">Before</p><p style="${style}line-height:${sample.height}">${text}</p>` +
     `<p style="${style}line-height:14pt">After</p></body></html>`);
@@ -55,13 +56,16 @@ test(`HTML ODT retains recorded minimum line height: ${sample.name} (${route})`,
     const {paragraphs, property} = inspect(output);
     assert.deepEqual(paragraphs.map(p => {
       const minimum = property(p, "style:line-height-at-least");
-      assert.ok(minimum, "paragraph must retain its resolved minimum line height");
-      return odtLength(minimum);
-    }), [14, sample.advance, 14]);
-    assert.ok(paragraphs.every(p => [undefined, "normal"].includes(property(p, "fo:line-height"))), "minimum must not become fixed or proportional spacing");
+      return minimum === undefined ? undefined : odtLength(minimum);
+    }), [14, sample.rule === "atLeast" ? sample.advance : undefined, 14]);
+    assert.deepEqual(paragraphs.map(p => property(p, "fo:line-height") ?? "normal"),
+      ["normal", sample.odtLineHeight ?? "normal", "normal"]);
+    const paragraphText = (node: XmlElement): string => node.name === "text:s" ? " ".repeat(Number(attr(node, "text:c") ?? 1))
+      : node.content.map(part => part.kind === "element" ? paragraphText(part) : part.kind === "text" ? part.text : "").join("");
+    assert.deepEqual(paragraphs.map(paragraphText), ["Before", text, "After"]);
     assert.deepEqual(input, original);
     assert.deepEqual(await readFuseFile(fs, "/input.html"), original);
-    if (route !== "command") return;
+    if (route !== "command" || sample.rule !== "atLeast") return;
     const reread = new Map([["/input.odt", output]]);
     const rendered = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], reread);
     assert.equal(rendered.exitCode, 0, rendered.stderr);
@@ -93,4 +97,25 @@ test("HTML ODT minimum line height keeps inherited styles, indentation, alignmen
   const changed = decode(outputs[1]!.get("content.xml"));
   outputs[1]!.set("content.xml", encode(changed.replaceAll('style:line-height-at-least="32pt"', 'style:line-height-at-least="14pt"')));
   assert.deepEqual(outputs[1], outputs[0]);
+});
+
+test("HTML ODT proportional spacing preserves inheritance, overrides and sibling properties", async () => {
+  const outputs = [];
+  for (const height of ["150%", "200%"]) {
+    const files = new Map([["/input.html", encode(`<div style="line-height:${height}"><h2 lang="fr-FR" style="text-align:center;margin-left:24pt;text-indent:12pt">` +
+      '<b>Bold</b> <i>italic</i></h2><p style="line-height:24pt">Minimum</p><p>Inherited</p>' +
+      '<p style="line-height:1">Override</p></div><p>After</p>')]]);
+    const result = await runSofficeCli(["--convert-to", "odt", "/input.html"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const output = inspect(files.get("/input.odt")!);
+    assert.deepEqual(output.paragraphs.map(p => output.property(p, "fo:line-height") ?? "normal"), [height, "normal", height, "100%", "115%"]);
+    assert.deepEqual(output.paragraphs.map(p => output.property(p, "style:line-height-at-least")), [undefined, "24pt", undefined, undefined, undefined]);
+    for (const [name, value] of [["fo:margin-left", "24pt"], ["fo:text-indent", "12pt"], ["fo:text-align", "center"]]) {
+      assert.equal(output.property(output.paragraphs[0]!, name!), value);
+    }
+    outputs.push(output.parts);
+  }
+  const changed = decode(outputs[1]!.get("content.xml"));
+  outputs[1]!.set("content.xml", encode(changed.replaceAll('fo:line-height="200%"', 'fo:line-height="150%"')));
+  assert.deepEqual(outputs[1], outputs[0], "only proportional line height changes");
 });

@@ -27,8 +27,8 @@ here-document delimiter remains literal and never runs a command.
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
-| Tilde prefixes | `~`, `~+`, `~-` and zero directory-stack references expand from the shell environment, preserving quoting and assignment positions |
-| Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar substrings and prefix/suffix removal retain nested progress |
+| Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
+| Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar/positional slices, variable names and prefix/suffix removal retain nested progress |
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
@@ -511,6 +511,17 @@ normal parent status handling still applies. Neither `!` nor `||` rescues an
 expansion error within its failing scope. An explicit exit from an EXIT handler
 may override the status; an expansion error inside that handler stops it while
 preserving its original status.
+
+`${!prefix@}` lists variable names beginning with `prefix` in sorted order.
+Quoted `@` keeps separate arguments; `*` joins names with the first `IFS`
+character, including when unquoted with empty `IFS`. Names include visible local,
+exported and temporary assignment bindings. Functions and invalid imported names
+are excluded. With no matches, quoted `@` produces no fields and quoted `*`
+produces one empty field, including under nounset.
+
+`parameter-enter` precedes enumeration; `parameter-leave` retains the selected
+names before continuing the word. A signal after selection cannot change that
+list. Enumeration and sorting consume the cumulative `maxPatternSteps` budget.
 
 `${#name}` and `${#1}` return the value's length in Unicode code points;
 `${#@}` and `${#*}` return the number of positional arguments. `${##}` measures
@@ -1030,7 +1041,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 51. It retains the zeroth shell argument and selected positional slice operands. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 52. It retains the zeroth shell argument, selected positional slice operands and selected variable names. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

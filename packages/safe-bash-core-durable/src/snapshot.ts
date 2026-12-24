@@ -77,7 +77,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 51 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 52 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -306,10 +306,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
           const substring = parameter.operator === ':';
           const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
+          const names = parameter.operator === '@' || parameter.operator === '*';
           const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
           const mode = (removal || substring || replacement) && frame.phase !== "enter" && frame.phase !== "unbound" ? substring ? 'scalar' : replacement && frame.search !== undefined ? 'replacement' : "pattern"
             : selected && parameter.operator === "=" ? "scalar" : selected && parameter.operator === "?" ? "message" : parent.mode;
-          if (removal || substring || replacement) {
+          if (names) {
+            if (frame.part !== 0 || frame.phase !== 'enter' && frame.phase !== 'removed' ||
+              (frame.phase === 'enter' ? frame.operands !== undefined : !strings(frame.operands) || !frame.operands.every((name, index, all) =>
+                identifier(name) && name.startsWith(parameter.name) && (index === 0 || all[index - 1]! < name)))) return invalid();
+          } else if (removal || substring || replacement) {
             if (!(substring ? ['enter', 'expand', 'slice', 'error', 'removed', 'unbound'] : ["enter", "expand", "match", "removed", "unbound"]).includes(String(frame.phase))) return invalid();
             if (frame.phase === "enter" || frame.phase === "unbound") {
               if (frame.operands !== undefined || frame.part !== 0 || frame.phase === "unbound" && ["?", "#", "@", "*"].includes(parameter.name)) return invalid();

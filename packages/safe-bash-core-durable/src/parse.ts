@@ -1,7 +1,7 @@
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message" | "replacement";
 export interface Word {
@@ -406,6 +406,17 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         let length = false;
         if (source[position] === "{") {
           position = advance(position + 1);
+          if (source[position] === '!') {
+            position = advance(position + 1);
+            while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
+            const operator = source[position];
+            if (!identifier(name) || operator !== '@' && operator !== '*' || source[advance(position + 1)] !== '}') return unsupported('indirect parameter expansion');
+            position = advance(position + 1) + 1;
+            parts.push({ kind: 'parameter', name, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+              word: { parts: [], assignment: null, plain: null } });
+            if (quote === '"') quotedContent = true;
+            continue;
+          }
           const next = advance(position + 1), afterNext = advance(next + 1);
           if (source[position] === "#" && source[afterNext] === "}" && "-+=%".includes(source[next] ?? "\0")) unsupported("parameter length operand");
           if (source[position] === "#" && (identifier(source[next] ?? "") || "@*0123456789".includes(source[next] ?? "\0") ||

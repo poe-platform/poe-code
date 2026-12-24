@@ -85,7 +85,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 51;
+  version: 52;
   argv0: string;
   source: string;
   sources: { source: string; script: number }[];
@@ -224,7 +224,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 51, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 52, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -865,7 +865,11 @@ export class DurableExecution {
               return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
             if (frame.phase === "removed") {
-              expand(parameter.name === "@" || parameter.name === "*"
+              expand(parameter.operator === '*'
+                ? { kind: 'value', value: frame.operands!.join([...(variables.IFS ?? ' \t\n')][0] ?? ''), quoted: parameter.quoted }
+                : parameter.operator === '@'
+                  ? { kind: 'vector', value: '@', values: frame.operands!, quoted: parameter.quoted }
+                : parameter.name === "@" || parameter.name === "*"
                 ? { kind: "vector", value: parameter.name, values: frame.operands!, quoted: parameter.quoted }
                 : { kind: "value", value: frame.operands![0]!, quoted: parameter.quoted },
               variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
@@ -904,6 +908,19 @@ export class DurableExecution {
             }
             if (frame.phase === "enter") {
               const { name } = parameter;
+              if (parameter.operator === '@' || parameter.operator === '*') {
+                const names: string[] = [];
+                for (const name of Object.keys(variables)) {
+                  this.#patternWork(name.length + parameter.name.length + 1);
+                  if (identifier(name) && name.startsWith(parameter.name)) names.push(name);
+                }
+                names.sort((left, right) => {
+                  this.#patternWork(Math.min(left.length, right.length) + 1);
+                  return left < right ? -1 : left > right ? 1 : 0;
+                });
+                frame.operands = names; frame.phase = 'removed';
+                return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
+              }
               const set = name === "@" || name === "*" ? state.positional.length > 0
                 : name === "?" || name === "#" ? true
                   : identifier(name) ? Object.hasOwn(variables, name) : Number(name) <= state.positional.length;

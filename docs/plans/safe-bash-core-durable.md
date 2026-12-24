@@ -1671,3 +1671,29 @@ failing regression captured this, and the corrected comparison has zero
 differences. All 488 tests, lint, both typechecks, build and separate-process
 root/streaming recovery pass with format 51. Delivery is pending. The package
 remains standalone; the 96-hour goal remains active through 2026-12-28 04:51:24 UTC.
+
+Positional-slice commit `e34880c81ed2bf9255baec51aa6e1f174e7dfdbc` is verified on
+remote main. Owning CI `51627806484` succeeded. Publication `0.0.73` passed all
+seven installed tests and root/streaming separate-process recovery. Integrity:
+`sha512-l4ilsIMZNVc+CndmSmog4zViykXAE7mTuo5UT+S9faPjGXsoNTOnUdZw7ZLuNifbhDT42wpdEJUJPygjQlF5uw==`.
+Verifier is stored as `verifyPositionalSlice`.
+
+Variable-name expansion now supports `${!prefix@}` and `${!prefix*}` through the
+existing parameter frame, retaining the sorted selected names in format 52.
+Four failing-first tests cover IFS/quoting, locals and prefix bindings, signals,
+validation and cumulative work limits. A 126-case native comparison revealed the
+unquoted star/empty-IFS join distinction; its failing regression now passes and
+the comparison has zero differences. All 492 package tests, lint, both typechecks,
+build and separate-process root/streaming recovery pass. Delivery is pending.
+
+Scalar indirection is still pending. Native probes showed that indirect targets
+`@`/`*` have additional quoting distinctions for substring/removal versus direct
+positional expansions, so do not blindly substitute a target name and claim full
+compatibility. Direct `${!ref}` can also address positional and special parameters;
+missing reference and missing target have different diagnostics/nounset behavior.
+The full-language and 96-hour goals remain active.
+
+Latest autostash `16ea49a909` conflicted in the dot manifest and aggregate JSON.
+Structured merge retained independent local changes and newer upstream dot pins
+and query-engine `0.0.57` entries/closure over local `0.0.54`. Conflicts are resolved;
+other staged source changes remain untouched. Do not drop other workers' stashes.

@@ -4,7 +4,7 @@ import { rgbToCmyk } from "./colorspace-cmyk.js";
 import createIccRuntime from "./icc/runtime.js";
 
 // One bounded LittleCMS instance per transform; retained images reuse it across chunks.
-export function createIccConversion(source: Uint8Array | undefined, destination: Uint8Array | undefined, intent?: string, blackPointCompensation = false) {
+export function createIccConversion(source: Uint8Array | undefined, destination: Uint8Array | undefined, intent?: string, blackPointCompensation = false, inheritedIntent?: string) {
     if (!source || !destination || source.length === destination.length && source.every((byte, index) => byte === destination[index])) return;
     const runtime = createIccRuntime();
     let sourceProfile = 0, destinationProfile = 0, transform = 0, input = 0, output = 0;
@@ -47,7 +47,9 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
         const channels = new Map([[0x52474220, 3], [0x434d594b, 4], [0x47524159, 1], [0x4c616220, 3], [0x58595a20, 3]]);
         const sourceChannels = channels.get(sourceSpace), destinationChannels = channels.get(destinationSpace);
         if (!sourceChannels || !destinationChannels) throw new Error("unsupported ICC colorspace");
-        const renderingIntent = ["perceptual", "relative", "saturation", "absolute"].indexOf(intent?.toLowerCase() ?? "perceptual");
+        // Stored intent controls the transform, but only an explicit -intent
+        // overrides the metadata default when conversion changes colorspace.
+        const renderingIntent = ["perceptual", "relative", "saturation", "absolute"].indexOf((intent ?? inheritedIntent)?.toLowerCase() ?? "perceptual");
         transform = runtime._cmsCreateTransform(sourceProfile, runtime._cmsFormatterForColorspaceOfProfile(sourceProfile, 0, 1),
             destinationProfile, runtime._cmsFormatterForColorspaceOfProfile(destinationProfile, 0, 1), Math.max(0, renderingIntent),
             0x0400 | (blackPointCompensation ? 0x2000 : 0)); // HIGHRESPRECALC | BLACKPOINTCOMPENSATION

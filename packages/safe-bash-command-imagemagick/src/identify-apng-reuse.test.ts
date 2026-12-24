@@ -168,7 +168,7 @@ it("checks options on reused frames and discards metadata between commands", asy
         .toEqual({ exitCode: 0, stdout: "0 2 1;1 2 2;", stderr: "" });
 });
 
-it.each([16383, 32768 + 45])("admits metadata to bounded storage and releases its %i-byte budget", async maximum => {
+it.each([16383, 32768 + 45 + 128])("admits metadata to bounded storage and releases its %i-byte budget", async maximum => {
     const bytes = animation(300), fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
     onTestFinished(() => fs.destroy());
     let live = 0, peak = 0;

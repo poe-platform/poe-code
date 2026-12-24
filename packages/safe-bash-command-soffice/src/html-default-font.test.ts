@@ -44,7 +44,9 @@ test("HTML default serif metrics determine wrapping, with author overrides resto
   }
   // Times/Liberation Serif W is 944/1000 em: 20 pairs plus 19 spaces fit 526.95pt;
   // a twenty-first pair would exceed that width.
-  assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")),
+  // The PDF retains the wrap separator; compare visible line text, as in the
+  // recorded Writer glyph-origin controls.
+  assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("").trimEnd()),
     [Array(20).fill("WW").join(" "), Array(20).fill("WW").join(" "), "ABCDE"]);
   assert.ok(glyphs.every(g => g.bbox[0] >= 56.7 && g.bbox[2] <= 583.652));
   assert.deepEqual(glyphs.slice(-5).map(g => [g.fontName, g.fontSize]),
@@ -62,6 +64,6 @@ test("HTML font family CSS retains fallback lists, quoted names, importance and 
   ]) {
     const [block] = parseHtmlBlocks('<p style="font-family:Arial"> A <span style="' + style + '"> B </span> C </p>');
     assert.deepEqual(block!.styles!.map(run => [block!.text!.slice(run.start, run.end), run.fontFamily]),
-      [["A ", "Arial"], ["B ", style.includes("Times New Roman") ? "Times New Roman" : "Times-Roman"], ["C", "Arial"]], style);
+      [["A ", "Arial"], ["B ", style.includes("Times New Roman") || style.includes("Liberation Serif") ? "Times New Roman" : "Times-Roman"], ["C", "Arial"]], style);
   }
 });

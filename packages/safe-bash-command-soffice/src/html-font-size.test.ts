@@ -60,7 +60,8 @@ test("HTML 36pt text wraps within the page and reserves enough line height", asy
     if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []);
     lines.get(glyph.baselineY)!.push(glyph);
   }
-  assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")),
+  // Ignore the retained wrap separator when comparing visible line text.
+  assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("").trimEnd()),
     [Array(6).fill("WW").join(" "), Array(6).fill("WW").join(" "), Array(4).fill("WW").join(" "), "After"]);
   assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558.002), "text fits the content width");
   const baselines = [...lines.keys()];

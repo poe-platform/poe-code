@@ -3957,7 +3957,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
               const rise = textRise(active) + (active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise);
               const paintFamily = odtFonts && bodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
-                ? "Times New Roman" : active?.fontFamily;
+                ? "Times New Roman" : active?.fontFamily ?? (block.preformatted ? "Courier" : undefined);
               font = runFont(paintFamily, active?.bold ?? heading, active?.italic, "", bodyPaint);
               const leader = docxTabLeader(tabStops, x - left(), next - left(), character => layoutTabs || character === "·"
                 ? docxFitWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily) : font.widthOfTextAtSize(character, paintSize));
@@ -4025,7 +4025,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.style, active)) finishJoinedUnderline();
               const paintFamily = odtFonts && bodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
-                ? "Times New Roman" : active?.fontFamily;
+                ? "Times New Roman" : active?.fontFamily ?? (block.preformatted ? "Courier" : undefined);
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = preciseTracking && !active?.verticalAlign && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
                 || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && (!active.autoKerning || rtf)
@@ -4232,7 +4232,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.style, active)) finishJoinedUnderline();
               const paintFamily = odtFonts && bodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
-                ? "Times New Roman" : active?.fontFamily;
+                ? "Times New Roman" : active?.fontFamily ?? (block.preformatted ? "Courier" : undefined);
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
                 || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && (!active.autoKerning || rtf)

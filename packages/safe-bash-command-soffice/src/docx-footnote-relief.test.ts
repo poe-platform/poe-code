@@ -96,16 +96,12 @@ it(`preserves mixed footnote fonts, tracking and decoration geometry (${route}, 
     close(glyph.matrix[4] - foreground.matrix[4], offset, "relief x offset");
     close(glyph.baselineY - foreground.baselineY, -offset, "relief y offset");
   }
-  // As in the recorded cell/underline cases, ordinary underlines use the
-  // 0.1pt device origin and twip endpoints; relief retains layout coordinates.
-  for (const path of plain.paths) {
-    const deviceUnderline = path.segments.every(segment => (segment.kind === "move" || segment.kind === "line") && segment.y < notes[0]!.baselineY);
-    assert.ok(display.paths.some(candidate => candidate.segments.length === path.segments.length
+  // Relief adds an offset underline, but all original decoration bounds remain.
+  for (const path of plain.paths) assert.ok(display.paths.some(candidate => candidate.segments.length === path.segments.length
     && path.segments.every((segment, i) => Object.entries(segment).every(([key, value]) => {
       const actual = (candidate.segments[i]! as unknown as Record<string, unknown>)[key];
-      return typeof value === "number" ? typeof actual === "number" && Math.abs(actual + (deviceUnderline && key === "x" ? 0.1 : 0) - value) < (deviceUnderline && key === "x" && segment.kind === "line" ? 0.025 : 0.0001) : actual === value;
+      return typeof value === "number" ? typeof actual === "number" && Math.abs(actual - value) < 0.0001 : actual === value;
     }))), "preserve decoration geometry");
-  }
 });
 
 for (const failure of ["none", "storage failure", "cancel publication", "output limit"] as const)

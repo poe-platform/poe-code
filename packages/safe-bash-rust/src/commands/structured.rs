@@ -63,6 +63,7 @@ mod xinclude;
 mod xml_schema;
 mod xml_entities;
 mod xpath;
+mod xan_eval;
 mod yq_case;
 mod yq_references;
 mod yq_regex;
@@ -15027,8 +15028,11 @@ fn eval_xan_value_expr(expr: &str, headers: &[String], row: &[String]) -> Option
     if let Some(pos) = headers.iter().position(|h| h == s) {
         return Some(row.get(pos).cloned().unwrap_or_default());
     }
-    if (s.starts_with('"') && s.ends_with('"')) || (s.starts_with('\'') && s.ends_with('\'')) {
-        return Some(s[1..s.len() - 1].to_string());
+    if let Some(quote) = s.chars().next().filter(|ch| matches!(ch, '\'' | '"')) {
+        return s.strip_prefix(quote)?
+            .strip_suffix(quote)
+            .filter(|value| !value.contains(quote))
+            .map(str::to_owned);
     }
     let lower_s = s.to_ascii_lowercase();
     if lower_s.starts_with("upper(") && s.ends_with(')') {
@@ -15726,6 +15730,9 @@ fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget
 }
 
 fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    if args.first().is_some_and(|arg| arg == "eval") {
+        return xan_eval::run(&args[1..], budget);
+    }
     if args.first().is_some_and(|arg| arg == "shuffle") {
         return xan_shuffle::run(&args[1..], stdin, cwd, fs, budget)
             .unwrap_or_else(|error| err_out(&format!("xan shuffle: {error}\n"), 1));
@@ -15760,7 +15767,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             return err_out(&format!("xan {sub}: unexpected argument after help\n"), 1);
         }
         return ok_out(
-            "xan: CSV tools for virtual files and byte streams\nCommands: headers (h), count, select, slice, sample, head, tail, sort, search,\n          filter, reverse, shuffle, rename, drop, stats, freq (frequency), join,\n          dedup, enum, transpose, agg, groupby, to, from, cat, split, table (view), top, map, fill\npivot (pivot-wider): [COLUMNS EXPRESSION]; -g/--groupby COLUMNS, --column-sep TEXT.\nCommon: -h --help, -d --delimiter BYTE, -o --output PATH\nheaders: -j --just-names, --csv, -s --start N, --color auto|never\ncount/select/slice: -n --no-headers\ncount: -H/--human-readable, -c/--check-alignment, -a/--approx, -p/--parallel, -t/--threads N\nselect: literal selection or -e/--evaluate EXPRESSIONS, -f/--evaluate-file PATH;\nslice: -s/--start, --skip, -e/--end, -l/--len, -i/--index, -I/--indices, -L/--last\nslice bytes: -B/--byte-offset N, --end-byte N, --raw\nslice conditions: -S/--start-condition EXPR, -E/--end-condition EXPR\nConditions: named column metadata with string/number literals.\nhead/tail: -l/--limit N (default 10)\nsort: -s/--select COLUMNS, -N/--numeric, -R/--reverse, -u/--uniq\nsearch: PATTERN; -s/--select, -e/--exact, -i/--ignore-case, -v/--invert-match\nfilter: COLUMN comparison LITERAL; -v/--invert-match\nrename: NAMES; -s/--select COLUMNS; drop: SELECTION\nstats/freq: -s/--select COLUMNS; freq: -l/--limit N, -A/--all, -N/--no-extra\njoin: COLUMNS LEFT [RIGHT_COLUMNS] RIGHT; --left/--right/--full/--semi/--anti/--cross\n      --drop-key none|left|right|both, --nulls, -i/--ignore-case\nSearch uses literal substrings; filter supports the metadata above.\nagg/groupby: aggregate calls (count, sum, mean, min, max, first, last) with optional AS names.\nto: json, jsonl, ndjson, txt; from: -f json, jsonl, ndjson, txt, raw.\ncat: rows or cols [--pad]; split: -S SIZE, -O DIRECTORY, -f TEMPLATE.\nselect -e: arithmetic (+ - * / %), parentheses, literals, columns and AS aliases.\nmap: EXPRESSION COLUMN; append one computed column.\nimplode: COLUMNS; --sep TEXT, --cmp COLUMNS, -r NAMES, -P pluralize.\ntop: COLUMNS; -l/--limit N (default 10), -R/--reverse (smallest first).\ntable/view: aligned text; -s/--select COLUMNS, -n/--no-headers.\nfill: -s/--select COLUMNS, -v/--value VALUE; forward-fill empty cells by default.\nOther expressions, formats and forced color are unsupported.\nexplode: COLUMNS; --sep TEXT, --pad, --keep, --rename CSV_NAMES, --drop-empty.\nCount execution options use exact sequential counting.\n",
+            "xan: CSV tools for virtual files and byte streams\nCommands: headers (h), count, select, slice, sample, head, tail, sort, search,\n          filter, reverse, shuffle, rename, drop, stats, freq (frequency), join,\n          dedup, enum, transpose, agg, groupby, to, from, cat, split, table (view), top, map, fill\npivot (pivot-wider): [COLUMNS EXPRESSION]; -g/--groupby COLUMNS, --column-sep TEXT., eval\nCommon: -h --help, -d --delimiter BYTE, -o --output PATH\nheaders: -j --just-names, --csv, -s --start N, --color auto|never\ncount/select/slice: -n --no-headers\ncount: -H/--human-readable, -c/--check-alignment, -a/--approx, -p/--parallel, -t/--threads N\nselect: literal selection or -e/--evaluate EXPRESSIONS, -f/--evaluate-file PATH;\nslice: -s/--start, --skip, -e/--end, -l/--len, -i/--index, -I/--indices, -L/--last\nslice bytes: -B/--byte-offset N, --end-byte N, --raw\nslice conditions: -S/--start-condition EXPR, -E/--end-condition EXPR\nConditions: named column metadata with string/number literals.\nhead/tail: -l/--limit N (default 10)\nsort: -s/--select COLUMNS, -N/--numeric, -R/--reverse, -u/--uniq\nsearch: PATTERN; -s/--select, -e/--exact, -i/--ignore-case, -v/--invert-match\nfilter: COLUMN comparison LITERAL; -v/--invert-match\nrename: NAMES; -s/--select COLUMNS; drop: SELECTION\nstats/freq: -s/--select COLUMNS; freq: -l/--limit N, -A/--all, -N/--no-extra\njoin: COLUMNS LEFT [RIGHT_COLUMNS] RIGHT; --left/--right/--full/--semi/--anti/--cross\n      --drop-key none|left|right|both, --nulls, -i/--ignore-case\nSearch uses literal substrings; filter supports the metadata above.\nagg/groupby: aggregate calls (count, sum, mean, min, max, first, last) with optional AS names.\nto: json, jsonl, ndjson, txt; from: -f json, jsonl, ndjson, txt, raw.\ncat: rows or cols [--pad]; split: -S SIZE, -O DIRECTORY, -f TEMPLATE.\nselect -e: arithmetic (+ - * / %), parentheses, literals, columns and AS aliases.\nmap: EXPRESSION COLUMN; append one computed column.\nimplode: COLUMNS; --sep TEXT, --cmp COLUMNS, -r NAMES, -P pluralize.\ntop: COLUMNS; -l/--limit N (default 10), -R/--reverse (smallest first).\ntable/view: aligned text; -s/--select COLUMNS, -n/--no-headers.\nfill: -s/--select COLUMNS, -v/--value VALUE; forward-fill empty cells by default.\nOther expressions, formats and forced color are unsupported.\nexplode: COLUMNS; --sep TEXT, --pad, --keep, --rename CSV_NAMES, --drop-empty.\nCount execution options use exact sequential counting.\n",
         );
     }
     match sub {

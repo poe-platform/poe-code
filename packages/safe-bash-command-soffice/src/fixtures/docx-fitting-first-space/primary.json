@@ -1454,7 +1454,10 @@
     "qualifiedLineBoxOutputSHA256": {
       "command": "e59b624cb22c1d14e6c92479774c98af2b8f59023bcce03d4a83926545ddd24e",
       "sync": "10e7479ecd663f572260ae1da227d30d8e345a6a3d8583b910a4ec905fa6527a"
-    }
+    },
+    "commandPagePaintSha256": [
+      "675f51358239be2193634ea71bc68a5f81d2ecf9db9bbe6f211524df3f5a900c"
+    ]
   },
   {
     "id": "width385-scale100-tracking0-valid-opc-kern0-untagged",
@@ -1873,7 +1876,10 @@
     "qualifiedLineBoxOutputSHA256": {
       "command": "886f67bc5ca1f8ff06e6d980610e085e77358094946e10fc23cdad5bfaa1f7c6",
       "sync": "00a940ed95287007ce36a897668cdf79509985c954b328ff11ca191db8185c0e"
-    }
+    },
+    "commandPagePaintSha256": [
+      "cdc238735c9e16ab1badeef6812d6df47cadd6ce0d76b1b1a2c5ee0b296e3011"
+    ]
   },
   {
     "id": "split-colors-unlinked",

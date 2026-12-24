@@ -607,7 +607,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "e4266c736364ff0042196e9cbc8481cc19a2491e116d6517970ac8d1dd9649e0"
+    ]
   },
   {
     "id": "one-link-five-interior-empty",
@@ -1703,7 +1706,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "700f5881efe8108dda6ca9ea552e09958109d834511b59c9928bbf02f6d0ceda"
+    ]
   },
   {
     "id": "unlinked-blank-line",
@@ -2286,7 +2292,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "42808ddd705a46bb0b14bce899842536c2b8b70dfcd81eb623c726c693e98475"
+    ]
   },
   {
     "id": "blank-paragraph-boundary",
@@ -2869,7 +2878,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "42808ddd705a46bb0b14bce899842536c2b8b70dfcd81eb623c726c693e98475"
+    ]
   },
   {
     "id": "page-boundary",
@@ -3473,7 +3485,11 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "91fde98fc51702810ce880fc5a7fed4ba5f3c18dbe9cd55991800549e81a18f0",
+      "b5eba1ccfff9ec704cb3846e01958202872dec3c0fc0438ef060b7d27cfaee2d"
+    ]
   },
   {
     "id": "same-paragraph-changed-uri",
@@ -4056,7 +4072,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "95540e06c092fc06865cd437d6ec109a21e9c9967ba1a6e64bbe64da922b0b55"
+    ]
   },
   {
     "id": "same-paragraph-split-same-uri",
@@ -4639,7 +4658,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "a112d2547a5df656a5283593090bb13e035a3ea3dbc5bd502501e852d0697b83"
+    ]
   },
   {
     "id": "two-interior-empty",
@@ -5249,7 +5271,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "b2545913cf6c49a461b22d7c3ad037fec4fd43b031972508636a43cd9a125ab7"
+    ]
   },
   {
     "id": "leading-empty-owned",
@@ -5589,7 +5614,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "55138d9fb739fcef78b30d9e7c0dd43f794a72b8f3940805929883cae5ae7380"
+    ]
   },
   {
     "id": "trailing-empty-owned",
@@ -5902,7 +5930,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "91fde98fc51702810ce880fc5a7fed4ba5f3c18dbe9cd55991800549e81a18f0"
+    ]
   },
   {
     "id": "split-same-uri-empty-owned",
@@ -6512,7 +6543,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "e4266c736364ff0042196e9cbc8481cc19a2491e116d6517970ac8d1dd9649e0"
+    ]
   },
   {
     "id": "wide-column-linked-empty",
@@ -7122,7 +7156,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "e9de474b18e32d0204e1486243f0bcdb6b176342eb8b5434d8d742ba59f2eaaa"
+    ]
   },
   {
     "id": "linked-blank-line-tagged",
@@ -12968,7 +13005,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "8300a7f499fd5e4e6cd3b7b7c9e2694881c221e935d4636bb96048c8c6954019"
+    ]
   },
   {
     "id": "unlinked-empty-break-12pt",
@@ -13551,7 +13591,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "42808ddd705a46bb0b14bce899842536c2b8b70dfcd81eb623c726c693e98475"
+    ]
   },
   {
     "id": "unlinked-empty-break-18pt",
@@ -14134,7 +14177,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "635b0104780d81456f3cf9eb75ff6f7fed4324a5bd7ed893a3e2e0cd2cebf4fb"
+    ]
   },
   {
     "id": "visible12-default9",
@@ -14717,7 +14763,10 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "8300a7f499fd5e4e6cd3b7b7c9e2694881c221e935d4636bb96048c8c6954019"
+    ]
   },
   {
     "id": "first18-single-default12",
@@ -15138,6 +15187,9 @@
           }
         ]
       }
-    }
+    },
+    "commandPagePaintSha256": [
+      "18e794e7a28dbc117b36f9343767e74e030fbe90d6c4706e9f8037605ddec000"
+    ]
   }
 ]

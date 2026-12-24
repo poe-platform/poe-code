@@ -491,7 +491,10 @@
         "tags": []
       }
     ],
-    "authoredBlankFits": false
+    "authoredBlankFits": false,
+    "commandPagePaintSha256": [
+      "7a0f3074bb666621dae6d79829831bae5a7bf47cab768eb3c556812de2937cbd"
+    ]
   },
   {
     "id": "width227-scale100-tracking40-valid-opc-untagged",

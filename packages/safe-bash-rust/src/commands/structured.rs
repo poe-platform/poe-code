@@ -38668,12 +38668,14 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
     enum Diagram<'a> {
         XyChart(mermaid::xychart::XyChart),
         Quadrant(mermaid::quadrant::Quadrant),
+        Sankey(mermaid::sankey::Sankey),
         Pie(mermaid::pie::Pie),
         Gantt(mermaid::gantt::Gantt),
         Sequence(mermaid::sequence::Sequence),
         Graph(mermaid::Graph<'a>),
     }
     let diagram = match first_word {
+        "sankey" | "sankey-beta" => mermaid::sankey::Sankey::parse(&scanned, limit, &mut || budget.check_cancelled()).map(Diagram::Sankey),
         "xychart" | "xychart-beta" => budget.check_cancelled()
             .and_then(|()| mermaid::xychart::XyChart::parse(&scanned, limit))
             .map(Diagram::XyChart),
@@ -38730,6 +38732,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Err(error) => return err_out(&error, 2),
     };
     let scene = match diagram {
+        Diagram::Sankey(chart) => chart.layout(&theme, padding, acc_title.as_deref(), limit, &mut || budget.check_cancelled()),
         Diagram::XyChart(mut chart) => {
             chart.title = chart.title.or(acc_title);
             acc_title = chart.title.clone();

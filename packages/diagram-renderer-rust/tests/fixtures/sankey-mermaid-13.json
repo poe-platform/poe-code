@@ -1,0 +1,271 @@
+{
+  "upstream": {
+    "name": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+  },
+  "method": "Original npm JavaScript mermaid.parse and mermaid.render in Chromium; recorded visible text, node heights and link stroke widths. Native geometry is independent; no pixel parity claim.",
+  "cases": [
+    {
+      "name": "reported",
+      "source": "sankey-beta\n A,B,5\n B,C,3",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A 5",
+        "B 5",
+        "C 3"
+      ],
+      "nodes": [
+        {
+          "height": 400
+        },
+        {
+          "height": 400
+        },
+        {
+          "height": 240
+        }
+      ],
+      "links": [
+        {
+          "width": 400
+        },
+        {
+          "width": 240
+        }
+      ]
+    },
+    {
+      "name": "branch-and-merge",
+      "source": "sankey-beta\nSource,Left,8\nSource,Right,2\nLeft,Sink,8\nRight,Sink,2",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "Source 10",
+        "Left 8",
+        "Right 2",
+        "Sink 10"
+      ],
+      "nodes": [
+        {
+          "height": 373
+        },
+        {
+          "height": 298.4
+        },
+        {
+          "height": 74.6
+        },
+        {
+          "height": 373
+        }
+      ],
+      "links": [
+        {
+          "width": 298.4
+        },
+        {
+          "width": 74.6
+        },
+        {
+          "width": 298.4
+        },
+        {
+          "width": 74.6
+        }
+      ]
+    },
+    {
+      "name": "quoted-csv",
+      "source": "sankey-beta\n\"A, one\",\"B \"\"two\"\"\",2.5\n\"B \"\"two\"\"\",C,1.25",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A, one 2.5",
+        "B \"two\" 2.5",
+        "C 1.25"
+      ],
+      "nodes": [
+        {
+          "height": 400
+        },
+        {
+          "height": 400
+        },
+        {
+          "height": 200
+        }
+      ],
+      "links": [
+        {
+          "width": 400
+        },
+        {
+          "width": 200
+        }
+      ]
+    },
+    {
+      "name": "punctuation",
+      "source": "sankey-beta\nA; [] |,B,2\nB,C,1",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A; [] | 2",
+        "B 2",
+        "C 1"
+      ],
+      "nodes": [
+        {
+          "height": 400
+        },
+        {
+          "height": 400
+        },
+        {
+          "height": 200
+        }
+      ],
+      "links": [
+        {
+          "width": 400
+        },
+        {
+          "width": 200
+        }
+      ]
+    },
+    {
+      "name": "duplicate-links",
+      "source": "sankey-beta\nA,B,2\nA,B,3",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A 5",
+        "B 5"
+      ],
+      "nodes": [
+        {
+          "height": 400
+        },
+        {
+          "height": 400
+        }
+      ],
+      "links": [
+        {
+          "width": 160
+        },
+        {
+          "width": 240
+        }
+      ]
+    },
+    {
+      "name": "zero-link",
+      "source": "sankey-beta\nA,B,0\nA,C,2",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A 2",
+        "B 0",
+        "C 2"
+      ],
+      "nodes": [
+        {
+          "height": 373
+        },
+        {
+          "height": 0
+        },
+        {
+          "height": 373
+        }
+      ],
+      "links": [
+        {
+          "width": 1
+        },
+        {
+          "width": 373
+        }
+      ]
+    },
+    {
+      "name": "exponent",
+      "source": "sankey-beta\nA,B,1e2",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A 100",
+        "B 100"
+      ],
+      "nodes": [
+        {
+          "height": 400
+        },
+        {
+          "height": 400
+        }
+      ],
+      "links": [
+        {
+          "width": 400
+        }
+      ]
+    },
+    {
+      "name": "missing-value",
+      "source": "sankey-beta\nA,B",
+      "accepted": false,
+      "rendered": false,
+      "error": "MermaidError: Error at line 2, column 4: Expected a comma, got the end of the text; a row has three fields: source, target and value."
+    },
+    {
+      "name": "extra-field",
+      "source": "sankey-beta\nA,B,2,3",
+      "accepted": false,
+      "rendered": false,
+      "error": "MermaidError: Error at line 2, column 6: Expected a line break, got `,`; a row has three fields: source, target and value."
+    },
+    {
+      "name": "cycle",
+      "source": "sankey-beta\nA,B,1\nB,A,1",
+      "accepted": false,
+      "rendered": false,
+      "error": "MermaidError: Error at line 2, column 1: Sankey diagrams cannot have circular links, and \"A\" is part of one."
+    },
+    {
+      "name": "empty",
+      "source": "sankey-beta",
+      "accepted": false,
+      "rendered": false,
+      "error": "MermaidError: Error at line 1, column 12: Expected a line break, got the end of the text; rows such as `Coal,Electricity,12.5` follow `sankey`, one per line."
+    },
+    {
+      "name": "alias",
+      "source": "sankey\nA,B,2",
+      "accepted": true,
+      "rendered": true,
+      "text": [
+        "A 2",
+        "B 2"
+      ],
+      "nodes": [
+        {
+          "height": 400
+        },
+        {
+          "height": 400
+        }
+      ],
+      "links": [
+        {
+          "width": 400
+        }
+      ]
+    }
+  ]
+}

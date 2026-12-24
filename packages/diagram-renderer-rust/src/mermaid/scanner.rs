@@ -46,6 +46,8 @@ pub fn scan(
     let mut start = (1, 1);
     let mut text = String::new();
     let mut quote = None;
+    let mut csv = false;
+    let mut first_statement = true;
 
     let mut depth = 0usize;
     let mut pipe = false;
@@ -66,7 +68,7 @@ pub fn scan(
     };
     while i < source.len() {
         let rest = &source[i..];
-        if quote.is_none() && rest.starts_with("%%") {
+        if quote.is_none() && (!csv || text.is_empty()) && rest.starts_with("%%") {
             if let Some(body) = rest.strip_prefix("%%{") {
                 let Some((directive, _)) = body.split_once("}%%") else {
                     return Err(format!(
@@ -110,7 +112,7 @@ pub fn scan(
         }
         if let Some(q) = quote {
             text.push(c);
-            if c == '\\'
+            if !csv && c == '\\'
                 && let Some(next) = source[i..].chars().next()
             {
                 text.push(next);
@@ -121,6 +123,17 @@ pub fn scan(
             }
             continue;
         }
+        if csv {
+            match c {
+                '"' => quote = Some('"'),
+                '\n' => { flush(&mut text, start); continue; }
+                _ => {}
+            }
+            if !text.is_empty() || !matches!(c, ' ' | '\t') {
+                text.push(c);
+            }
+            continue;
+        }
         match c {
             '\'' if text.chars().last().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.')) => {},
             '\'' | '"' => quote = Some(c),
@@ -128,6 +141,10 @@ pub fn scan(
             '[' | '(' | '{' if !pipe => depth += 1,
             ']' | ')' | '}' if !pipe => depth = depth.saturating_sub(1),
             '\n' | ';' if c == '\n' || (depth == 0 && !pipe) => {
+                if first_statement && !text.trim().is_empty() {
+                    csv = matches!(text.trim(), "sankey" | "sankey-beta");
+                    first_statement = false;
+                }
                 flush(&mut text, start);
                 depth = 0;
                 pipe = false;

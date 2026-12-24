@@ -76,6 +76,8 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
             chart.title = chart.title.or(title);
             chart.layout(&theme, padding, limit)?
         }
+        "sankey" | "sankey-beta" => mermaid::sankey::Sankey::parse(&scanned, limit, &mut || Ok(()))?
+            .layout(&theme, padding, title.as_deref(), limit, &mut || Ok(()))?,
         "pie" => {
             let mut pie = mermaid::pie::Pie::parse(&scanned, limit)?;
             pie.title = pie.title.or(title);

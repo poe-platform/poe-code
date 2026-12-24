@@ -43,6 +43,8 @@ mod raster;
 #[path = "mermaid/route.rs"]
 mod route;
 
+#[path = "mermaid/sankey.rs"]
+pub mod sankey;
 #[path = "mermaid/scanner.rs"]
 pub mod scanner;
 use scanner::Statement;

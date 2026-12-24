@@ -70,6 +70,7 @@ export interface DocBlock {
   endnoteSeparator?: number;
   portionBoundaries?: number[];
   bottomBorder?: DocxParagraphBorder | undefined;
+  htmlRuleWidthPercent?: number;
   footnotes?: FootnoteLine<Uint8Array>[];
   lineSpacing?: DocxLineSpacing | undefined;
   propLineSpacingShrinksFirstLine?: boolean;
@@ -1265,7 +1266,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       flush();
       if (pendingBreakAfter) blocks.push({kind: "pageBreakBefore"});
       pendingBreakAfter = false;
+      const width = "attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value.trim() : undefined;
+      const percent = width?.endsWith("%") ? Number.parseInt(width, 10) : 100;
       blocks.push({kind: "paragraph", text: "", spaceBefore: 0, spaceAfter: 283 / 20,
+        ...(percent > 0 && percent < 100 ? {htmlRuleWidthPercent: percent} : {}),
         paragraphFont: {size: 6, bold: false, italic: false, fontFamily: "Times-Roman"},
         lineSpacing: {line: 240, rule: "auto"},
         paragraphBox: {borders: {}, padding: {}, joinBorder: false},

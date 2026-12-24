@@ -2751,6 +2751,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
       const joinNext = joinsNextParagraph(blockIndex);
       let joinPrevious = measuring ? joinsNextParagraph(blockIndex - 1) : !!pendingParagraphBorder;
       const inset = (edge: "top" | "bottom" | "left" | "right") => paragraphBorderWidth(paragraphBox?.borders[edge]) + (paragraphBox?.padding[edge] ?? 0);
+      if (block.htmlRuleWidthPercent !== undefined) {
+        // Writer centers percentage rules with equal whole-twip paragraph indents.
+        const available = Math.round(contentWidth() * 20);
+        const ruleWidth = Math.trunc(available * block.htmlRuleWidthPercent / 100);
+        const indent = Math.trunc((available - ruleWidth) / 2) / 20;
+        block.indent = {left: indent, right: indent, firstLine: 0};
+      }
       const lineIndent = (first: boolean) => inset("left") + (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0) - inset("right");
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");

@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { commandRuntimeIdentity, toByteSource, type CommandContext } from 'safe-bash-contracts';
+import { createTypstCommand, createTypstCommands, typstCommands, type TypstCommandsOptions } from '../dist/index.js';
+
+async function run(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: string[], stdin = '',
+  options: TypstCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const result = await createTypstCommand(options).execute({ command: 'typst', args, fs, cwd: '/', env: {},
+    stdin: toByteSource(stdin), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(5000), ...overrides });
+  return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
+}
+
+test('registers Typst with the shared runtime and validates limits', () => {
+  assert.equal(createTypstCommand().name, 'typst');
+  assert.equal(createTypstCommand().runtimeIdentity, commandRuntimeIdentity);
+  assert.equal(createTypstCommands().length, 1);
+  assert.equal(typstCommands().name, 'typst-wasm-commands');
+  assert.throws(() => createTypstCommand({ limits: { memoryBytes: 1 } }), /multiple/);
+  assert.throws(() => createTypstCommand({ limits: { outputBytes: 0 } }), /limit/);
+});
+
+test('compiles real PDFs with bundled text, math and monospace fonts', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const result = await run(fs, ['compile', '-', '-'], '= Hello Typst\n\n*Bold* _italic_ `code` $sum_(i=1)^n i$');
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.subarray(0, 5).toString(), '%PDF-');
+    assert.ok(result.stdout.length > 5000);
+    assert.equal(result.stderr, '');
+  } finally { await fs.destroy(); }
+});
+
+test('resolves local imports, images and default output relative to cwd', async () => {
+  const fs = createMemoryFuseFileSystem(), encode = (value: string) => new TextEncoder().encode(value);
+  try {
+    await mkdirFusePath(fs, '/work');
+    await writeFuseFile(fs, '/work/main.typ', encode('#include "part.typ"\n#image("image.svg")'));
+    await writeFuseFile(fs, '/work/part.typ', encode('= Local assets'));
+    await writeFuseFile(fs, '/work/image.svg', encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>'));
+    const result = await run(fs, ['compile', 'main.typ'], '', {}, { cwd: '/work' });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.length, 0);
+    assert.equal(Buffer.from(await readFuseFile(fs, '/work/main.pdf')).subarray(0, 5).toString(), '%PDF-');
+  } finally { await fs.destroy(); }
+});
+
+test('treats --help after the operand separator as a filename', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/--help', new TextEncoder().encode('A document named like an option'));
+    const result = await run(fs, ['compile', '--', '--help', '-']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.subarray(0, 5).toString(), '%PDF-');
+  } finally { await fs.destroy(); }
+});
+
+test('queries real document metadata with inputs and field selection', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input.typ', new TextEncoder().encode('#metadata(sys.inputs.name) <user>'));
+    const result = await run(fs, ['query', '/input.typ', '<user>', '--field', 'value', '--input', 'name=café']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.toString()), ['café']);
+  } finally { await fs.destroy(); }
+});
+
+test('reports compilation diagnostics and rejects unsupported CLI and remote packages', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [args, source] of [
+      [['compile', '-', '-'], '#unknown_function()'],
+      [['compile', '-', '-'], '#import "@preview/nonexistent:1.0.0": *'],
+      [['watch', 'input.typ'], ''],
+      [['compile', 'missing.typ', '--format', 'png'], ''],
+      [['compile', '/etc/passwd', '-'], ''],
+    ]) {
+      const result = await run(fs, args as string[], source as string);
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.length > 0);
+      assert.equal(result.stdout.length, 0);
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('bounds source, output, operations, linear memory and execution time', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [limits, source] of [
+      [{ inputBytes: 4 }, 'too much input'], [{ outputBytes: 4 }, 'hello'],
+      [{ operations: 1 }, '#include "missing.typ"'], [{ memoryBytes: 65536 }, 'hello'],
+      [{ timeoutMs: 30 }, '#while true {}'],
+    ] as const) {
+      const result = await run(fs, ['compile', '-', '-'], source, { limits });
+      assert.equal(result.exitCode, 1, result.stderr);
+      assert.match(result.stderr, /limit|memoryBytes|deadline/);
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('bounds the aggregate argument payload before worker allocation', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const result = await run(fs, ['--help', ...Array<string>(8).fill('abcdefgh')], '', { limits: { inputBytes: 32 } });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /argument limit/);
+  } finally { await fs.destroy(); }
+});
+
+test('propagates output and caller-budget failures and retires memory reservations', async () => {
+  const fs = createMemoryFuseFileSystem(), reason = new Error('caller refused output');
+  let reserved = 0;
+  try {
+    await assert.rejects(run(fs, ['compile', '-', '-'], 'hello', {}, {
+      stdout: { async write() { throw reason; } },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    }), error => error === reason);
+    assert.equal(reserved, 0);
+    await assert.rejects(run(fs, ['compile', '-', '-'], 'hello', {}, {
+      inputBudget: { maxBytes: 1, check() { throw reason; } },
+    }), error => error === reason);
+  } finally { await fs.destroy(); }
+});
+
+test('loads caller font directories and enforces the project root', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/fonts');
+    await mkdirFusePath(fs, '/work');
+    await writeFuseFile(fs, '/fonts/custom.otf', await readFile(new URL('../dist/runtime/LibertinusSerif-Regular.otf', import.meta.url)));
+    const result = await run(fs, ['compile', '-', '-', '--font-path', '/fonts'], '#set text(font: "Libertinus Serif")\nCustom font');
+    assert.equal(result.exitCode, 0, result.stderr);
+    await writeFuseFile(fs, '/work/main.typ', new TextEncoder().encode('#include "../outside.typ"'));
+    await writeFuseFile(fs, '/outside.typ', new TextEncoder().encode('Outside'));
+    const denied = await run(fs, ['compile', '/work/main.typ', '-']);
+    assert.equal(denied.exitCode, 1);
+    assert.match(denied.stderr, /outside|root|access/);
+    const allowed = await run(fs, ['compile', '/work/main.typ', '-', '--root', '/']);
+    assert.equal(allowed.exitCode, 0, allowed.stderr);
+  } finally { await fs.destroy(); }
+});
+
+for (const stop of ['cancel', 'deadline'] as const) test(`interrupts running Typst loops on ${stop} and releases admitted memory`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error('cancel running Typst');
+  let reserved = 0, reading = false;
+  const observed = new Proxy(fs, { get(target, key) {
+    const value = Reflect.get(target, key, target);
+    if ((key === 'readChild' || key === 'read') && typeof value === 'function') return async (...args: any[]) => {
+      const bytes = await value.apply(target, args);
+      if (!reading) { reading = true; if (stop === 'cancel') setTimeout(() => controller.abort(reason), 20); }
+      return bytes;
+    };
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  try {
+    await writeFuseFile(fs, '/loop.typ', new TextEncoder().encode('#for i in range(1000) { for j in range(1000) { for k in range(1000) { let x = i + j + k } } }'));
+    const execution = run(observed, ['compile', '/loop.typ', '-'], '', { limits: { timeoutMs: 300 } }, {
+      signal: controller.signal,
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    });
+    if (stop === 'cancel') await assert.rejects(execution, error => error === reason);
+    else { const result = await execution; assert.equal(result.exitCode, 1); assert.match(result.stderr, /deadline/); }
+    assert.equal(reading, true);
+    assert.equal(reserved, 0);
+  } finally { await fs.destroy(); }
+});

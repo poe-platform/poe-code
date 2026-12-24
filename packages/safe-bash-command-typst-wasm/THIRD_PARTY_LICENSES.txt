@@ -1,0 +1,20 @@
+Typst 0.14.2, maintained typst.ts WebAssembly distribution 0.7.0
+Copyright The Typst Project Developers and Typst.ts Developers.
+License: Apache-2.0 (see LICENSE).
+https://github.com/Myriad-Dreamin/typst.ts/tree/v0.7.0
+https://github.com/Myriad-Dreamin/typst/tree/typst.ts/v0.7.0-rc2
+Compiler npm archive SHA-256:
+07aa4e9a92632eba4898df1e09c9b91456e3c0c6e0ac8d44375979f2375e4cca
+The packaged Wasm adds cancellation checkpoints; the adapter limits its memory.
+Generated JavaScript bindings expose their import builder and initializer so
+the adapter can install cancellation checks before instantiation.
+
+typst-assets 0.14.2
+Copyright The Typst Project Developers and the font authors.
+https://github.com/typst/typst-assets
+https://crates.io/crates/typst-assets/0.14.2
+Archive SHA-256:
+5613cb719a6222fe9b74027c3625d107767ec187bff26b8fc931cf58942c834f
+Apache-2.0: dist/runtime/APACHE-LICENSE.
+Font copyright, SIL Open Font License, GUST Font License and DejaVu terms:
+dist/runtime/TYPOGRAPHY-NOTICE.

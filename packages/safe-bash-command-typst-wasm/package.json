@@ -1,0 +1,48 @@
+{
+  "name": "safe-bash-command-typst-wasm",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": null,
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/runtime/sha256",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-runtime.mjs && node scripts/build-worker.mjs",
+    "lint": "eslint src scripts && npm run typecheck",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
+  },
+  "devDependencies": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
+    "tar": "https://registry.npmjs.org/tar/-/tar-7.5.22.tgz",
+    "acorn": "https://registry.npmjs.org/acorn/-/acorn-8.16.0.tgz",
+    "astring": "https://registry.npmjs.org/astring/-/astring-1.9.0.tgz"
+  },
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+  },
+  "description": "Typst PDF compilation and document queries over bounded SafeFS using typst.ts WebAssembly",
+  "imports": {
+    "#platform": {
+      "types": "./dist/platform.node.d.ts",
+      "browser": "./dist/platform.browser.js",
+      "default": "./dist/platform.node.js"
+    }
+  }
+}

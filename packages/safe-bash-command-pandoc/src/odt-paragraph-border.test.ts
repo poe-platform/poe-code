@@ -7,6 +7,7 @@ import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import bottomCases from "./odt-bottom-border-cases.json" with {type: "json"};
 import topCases from "./odt-top-border-cases.json" with {type: "json"};
+import leftCases from "./odt-left-border-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Packet SHA-256:
@@ -29,7 +30,7 @@ function inspect(bytes: Uint8Array) {
   return {parts, xml, paragraphs};
 }
 
-describe.each([["bottom", bottomCases], ["top", topCases]] as const)("ODT %s paragraph borders", (side, cases) => {
+describe.each([["bottom", bottomCases], ["top", topCases], ["left", leftCases]] as const)("ODT %s paragraph borders", (side, cases) => {
   for (const sample of cases) it(`preserves recorded ${side} border semantics in both ODT writers: ${sample.name}`, async () => {
     const bytes = encode(sample.html), original = bytes.slice();
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(sample.inputSha256);
@@ -95,19 +96,20 @@ describe.each([["bottom", bottomCases], ["top", topCases]] as const)("ODT %s par
     expect(xml).toContain('style:parent-style-name="Quotations"');
   });
 
-  it("keeps both edges in one style and resets only the selected edge", async () => {
-    const other = side === "top" ? "bottom" : "top";
-    const css = "border-top:2pt solid #cc0000;padding-top:1.4pt;border-bottom:1pt solid #0000cc;padding-bottom:2.5pt";
+  it("keeps multiple edges in one style and resets only the selected edge", async () => {
+    const css = "border-top:2pt solid #cc0000;padding-top:1.4pt;border-bottom:1pt solid #0000cc;padding-bottom:2.5pt;border-left:3pt solid #00cc00;padding-left:4pt";
     const bytes = encode(`<p style="${css}">Both</p><p style="${css};border-${side}:none">Reset</p><p style="${css};border-${side}:0pt solid #cc0000">Zero</p>`);
     const eager = await convert([{bytes}], {from: "html", to: "odt"}, {});
     if (eager.kind !== "binary") throw new Error("Expected ODT");
     const {paragraphs} = inspect(eager.bytes);
-    expect(paragraphs[0]!.properties).toEqual({"fo:border-top": "2pt solid #cc0000", "fo:padding-top": "1.4pt", "fo:border-bottom": "1pt solid #0000cc", "fo:padding-bottom": "2.5pt"});
+    expect(paragraphs[0]!.properties).toEqual({"fo:border-top": "2pt solid #cc0000", "fo:padding-top": "1.4pt", "fo:border-bottom": "1pt solid #0000cc", "fo:padding-bottom": "2.5pt", "fo:border-left": "3pt solid #00cc00", "fo:padding-left": "4pt"});
     for (const paragraph of paragraphs.slice(1)) {
       expect(paragraph.properties[`fo:border-${side}`]).toBe("none");
       expect(paragraph.properties[`fo:padding-${side}`]).toBe("0pt");
-      expect(paragraph.properties[`fo:border-${other}`]).toBe(paragraphs[0]!.properties[`fo:border-${other}`]);
-      expect(paragraph.properties[`fo:padding-${other}`]).toBe(paragraphs[0]!.properties[`fo:padding-${other}`]);
+      for (const other of ["top", "bottom", "left"].filter(value => value !== side)) {
+        expect(paragraph.properties[`fo:border-${other}`]).toBe(paragraphs[0]!.properties[`fo:border-${other}`]);
+        expect(paragraph.properties[`fo:padding-${other}`]).toBe(paragraphs[0]!.properties[`fo:padding-${other}`]);
+      }
     }
     const json = await convert([{bytes}], {from: "html", to: "json"}, {});
     if (json.kind !== "text") throw new Error("Expected AST");

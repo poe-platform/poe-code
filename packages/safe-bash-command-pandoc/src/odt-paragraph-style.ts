@@ -2,17 +2,18 @@ import {encodeXML} from "entities";
 import {readNumericUnit} from "./numeric-unit.js";
 import type {AdapterContext} from "./types.js";
 
-/** Resolved solid top and bottom edges from the HTML paragraph/Div handoff.
+/** Resolved solid top, bottom and left edges from the HTML paragraph/Div handoff.
  * Keep each declaration bounded even when the retained AST streams a large attribute. */
 export async function odtParagraphStyle(source: Iterable<string> | AsyncIterable<string>, context: AdapterContext, parent: string): Promise<{name: string; properties: string; parent: string} | undefined> {
   let declaration = "", oversized = false, quote = "", escaped = false, depth = 0;
-  const borders: Partial<Record<"bottom" | "top", string>> = {}, padding = {bottom: 1.4, top: 1.4};
+  const borders: Partial<Record<"bottom" | "top" | "left", string>> = {}, padding = {bottom: 1.4, top: 1.4, left: 1.4};
   const finish = async () => {
     const colon = declaration.indexOf(":");
     if (!oversized && colon >= 0) {
       const property = declaration.slice(0, colon).trim().toLowerCase(), value = declaration.slice(colon + 1).trim().toLowerCase();
-      const side = property === "border-top" || property === "padding-top" ? "top" : "bottom";
-      if (property === "border-bottom" || property === "border-top") {
+      const side = property.slice(property.lastIndexOf("-") + 1);
+      if (side !== "bottom" && side !== "top" && side !== "left") {declaration = ""; return;}
+      if (property === `border-${side}`) {
         if (value === "none") borders[side] = "none";
         else {
           const tokens = value.split("\t").join(" ").split("\n").join(" ").split("\r").join(" ").split("\f").join(" ").split(" ").filter(Boolean);
@@ -21,7 +22,7 @@ export async function odtParagraphStyle(source: Iterable<string> | AsyncIterable
             if (width.unit === "pt" && Number.isFinite(width.value) && width.value >= 0) borders[side] = width.value ? `${width.value}pt solid ${tokens[2]}` : "none";
           }
         }
-      } else if (property === "padding-bottom" || property === "padding-top") {
+      } else if (property === `padding-${side}`) {
         const length = await readNumericUnit([value]);
         if (length.unit === "pt" && Number.isFinite(length.value) && length.value >= 0) padding[side] = length.value;
       }
@@ -44,11 +45,11 @@ export async function odtParagraphStyle(source: Iterable<string> | AsyncIterable
   }
   if (!quote && !depth && !escaped) await finish();
   const names: string[] = [], properties: string[] = [];
-  for (const side of ["bottom", "top"] as const) {
+  for (const side of ["bottom", "top", "left"] as const) {
     const border = borders[side];
     if (border === undefined) continue;
     if (border === "none") padding[side] = 0;
-    names.push(`${side === "bottom" ? "Bottom" : "Top"}Border${border.split(" ").join("_").split("#").join("")}Padding${padding[side]}`);
+    names.push(`${side[0]!.toUpperCase()}${side.slice(1)}Border${border.split(" ").join("_").split("#").join("")}Padding${padding[side]}`);
     properties.push(`fo:border-${side}="${border}" fo:padding-${side}="${padding[side]}pt"`);
   }
   if (!names.length) return undefined;

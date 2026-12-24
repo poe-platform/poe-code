@@ -561,7 +561,10 @@ list remain pathname patterns; quoted assignment punctuation stays an ordinary
 word. Recorded Bash comparisons established these distinctions. A failing parser
 regression now passes; all 339 tests, lint/typechecks and build pass. Delivered as
 727e54590d on remote main. Owning CI/publication 51578321376 and root CI
-51578321377 passed. Snapshot shape remains version 28.
+51578321377 passed. Published 0.0.41 passed fresh installation, ten rejected array
+prefixes, and 36 boundary restores preserving ordinary argument/command globs and
+an eval rejection with status two. The installed glob recovery and cleanup checks
+also passed. Snapshot shape remains version 28.
 
 The same audit reproduced continued names being misclassified: x followed by a
 backslash-newline and =value ran x=value as a command; continued for-variable and
@@ -569,9 +572,19 @@ function names rejected. Assignment recognition now uses the first unquoted text
 part, and plain spelling uses parsed text with continuations removed. Quoted or
 escaped assignment punctuation still does not make an assignment. The failing
 every-boundary regression now preserves substitutions exactly once, temporary
-prefixes, export scalars, loop names and function names. All 340 tests and
-lint/typechecks pass. Continued compound keywords remain a separate parser gap;
-this change addresses word classification without rewriting source offsets.
+prefixes, export scalars, loop names and function names. All 340 tests,
+lint/typechecks and build pass. Delivered as 7954bed584, verified as an ancestor of
+remote main. Owning CI/publication 51578798639 and root CI 51578798716 passed.
+Published 0.0.42 passed a fresh installation and 48 boundary restores with one
+substitution, 13 commands, 29 output bytes and all output bindings released.
+Quoted assignment punctuation retained ordinary command semantics. Tarball SHA-512
+matched metadata; temporary consumer, credentials, caches and test logs removed.
+
+Next priority: continued compound keywords remain a separate parser gap. keyword()
+compares raw source and callers advance by fixed lengths. Add failing tests for
+continued if/then/else/fi, loop headers/terminators and function before changing
+keyword recognition/consumption; retain original source offsets and exact source
+matching. The delivered change addresses word classification only.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;
@@ -878,8 +891,8 @@ rejection tests now exercise still-unsupported commands and an unclosed expressi
 Lexing handles nested substitutions, parameters, arithmetic and grouped parentheses.
 Arithmetic work defaults to 1,000,000 and depth to 128; ceilings survive restore.
 Arrays remain explicitly unsupported. Detailed reference observations are in the
-tool-store arithmeticInvestigation. Next priority after delivery: arithmetic
-commands and arithmetic for loops using this evaluator.
+tool-store arithmeticInvestigation. Arithmetic commands and arithmetic for loops
+were subsequently delivered using this evaluator, as recorded above.
 
 Delivered as 3542b012e9, verified on remote main. Owning CI/publication
 51569604374 and root CI 51569604458 passed. Published 0.0.36 passed a fresh

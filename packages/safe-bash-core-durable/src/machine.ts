@@ -1,6 +1,7 @@
 import { createCommandArguments, FsError, openFuseFile, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, type Expansion, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
+import { signalName, signalNumbers, type Signal } from "./signals.js";
 
 export interface Limits {
   maxCommands?: number;
@@ -11,7 +12,7 @@ export interface Limits {
   maxInputBytes?: number;
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
-export interface ExitTrap { source: string; script: number; list: number; command: number }
+export interface TrapDefinition { source: string; script: number; list: number; command: number }
 export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "file"; mode: "r" | "w" | "a"; position: string | null };
@@ -30,22 +31,24 @@ export type Frame =
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: string[]; assignments: Record<string, string>; positional: string[]; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: string; body: number | null; assignments: Record<string, string>; locals: Record<string, { value: string | null; exported: boolean }> }
-  | (ExitTrap & { kind: "trap"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
+  | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
+  | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean; redirect: boolean } & Expansion)
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
-  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "exitTrap" | "exitTrapFired">; locals: Record<string, { value: string | null; exported: boolean }> }
-  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "exitTrap" | "exitTrapFired"> | null; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired">; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired"> | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
-  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number }
+  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 10;
+  version: 11;
   source: string;
   sources: { source: string; script: number }[];
-  exitTrap: ExitTrap | null;
+  traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
+  signals: Signal[];
   exitTrapFired: boolean;
   frames: Frame[];
   variables: Record<string, string>;
@@ -77,7 +80,8 @@ type FrameBoundary =
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
-  | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: "EXIT" }
+  | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: Signal | "EXIT" }
+  | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: string }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
@@ -121,7 +125,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 10, source, sources: [], exitTrap: null, exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 11, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0,
@@ -182,6 +186,13 @@ export class DurableExecution {
     request.resume();
   }
 
+  deliverSignal(signal: Signal): void {
+    if (!Object.hasOwn(signalNumbers, signal)) throw new TypeError(`Unsupported host signal: ${signal}`);
+    if (this.#failure) throw this.#failure.reason;
+    if (!this.#state.frames.length) throw new Error("Execution is finished");
+    if (!this.#state.signals.includes(signal)) this.#state.signals.push(signal);
+  }
+
   async run(options: RunOptions = {}): Promise<DurableExecution["result"]> {
     if (this.#runActive || this.#running) throw new Error("Execution is already running");
     if (this.#failure) throw this.#failure.reason;
@@ -232,8 +243,31 @@ export class DurableExecution {
       const state = this.#state;
       for (const [id, description] of Object.entries(state.descriptions)) if (description.kind === "file") this.#file(id);
       while (state.frames.length) {
+        if (state.signals.length && !state.frames.some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
+          const signal = state.signals.shift()!;
+          const handler = state.traps[signal] ?? null;
+          const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
+          state.frames.push({ kind: "signal", script: origin.script, list: origin.list, command: origin.command,
+            signal, phase: "dispatch", handler, status: state.status });
+          this.#eventSource = state.sources.findLast(entry => entry.script <= origin.script)?.source ?? state.source;
+          return { kind: "signal", sequence: ++state.sequence, signal, action: handler ? handler.source ? "trap" : "ignore" : "exit" };
+        }
         const frame = state.frames.at(-1)!;
         this.#eventSource = state.sources.findLast(entry => entry.script <= frame.script)?.source ?? state.source;
+        if (frame.kind === "signal") {
+          if (frame.phase === "finish" || frame.handler?.source === "") { state.frames.pop(); continue; }
+          if (!frame.handler) {
+            state.status = 128 + signalNumbers[frame.signal];
+            state.frames[state.frames.length - 1] = { kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
+              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => entry.kind === "subshell" || entry.kind === "substitution"),
+              status: state.status, interrupt: frame.signal };
+            continue;
+          }
+          frame.phase = "finish";
+          state.frames.push({ ...frame.handler, kind: "trap", signal: frame.signal, phase: "enter", body: null, status: frame.status });
+          const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+          return { kind: "trap-enter", sequence: ++state.sequence, offset: command.offset, signal: frame.signal };
+        }
         if (frame.kind === "unwind") {
           if (frame.action === "exit" && frame.phase === "before") {
             const event = this.#startExitTrap();
@@ -257,14 +291,14 @@ export class DurableExecution {
             const event = await this.#closeRedirect(pending);
             if (event) return event;
           }
-          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect"
+          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal"
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "trap") {
             state.frames.pop();
             pending.status = frame.status;
             pending.phase = "finish";
             this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
-            return { kind: "trap-leave", sequence: ++state.sequence, offset: compound!.offset, signal: "EXIT" };
+            return { kind: "trap-leave", sequence: ++state.sequence, offset: compound!.offset, signal: pending.signal };
           }
           if (target && (pending.kind === "substitution" || pending.kind === "subshell")) {
             state.frames.pop();
@@ -290,7 +324,7 @@ export class DurableExecution {
               state.frames.pop();
               continue;
             }
-            if (compound?.negate) frame.status = Number(frame.status === 0);
+            if (pending.kind !== "trap" && compound?.negate) frame.status = Number(frame.status === 0);
           }
           if (pending.kind === "call" || pending.kind === "eval") this.#leaveCall(pending);
           state.frames.splice(-2, 1);
@@ -351,7 +385,7 @@ export class DurableExecution {
               if (!(reason instanceof SyntaxError)) throw reason;
               await this.#diagnostic(`trap: ${reason.message}\n`);
               frame.phase = "finish";
-              return { kind: "trap-leave", sequence: ++state.sequence, offset: command.offset, signal: "EXIT" };
+              return { kind: "trap-leave", sequence: ++state.sequence, offset: command.offset, signal: frame.signal };
             }
             frame.phase = "body";
             state.frames.push({ kind: "script", script: frame.body, list: 0 });
@@ -359,12 +393,12 @@ export class DurableExecution {
           }
           if (frame.phase === "body") {
             frame.phase = "finish";
-            return { kind: "trap-leave", sequence: ++state.sequence, offset: command.offset, signal: "EXIT" };
+            return { kind: "trap-leave", sequence: ++state.sequence, offset: command.offset, signal: frame.signal };
           }
           state.status = frame.status;
           state.frames.pop();
           const pending = state.frames.at(-1);
-          if (pending?.kind === "unwind") pending.status = frame.status;
+          if (frame.signal === "EXIT" && pending?.kind === "unwind") pending.status = frame.status;
           continue;
         }
         if (frame.kind === "redirect") {
@@ -414,7 +448,7 @@ export class DurableExecution {
             state.descriptions[capture] = { kind: "capture", bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
               phase: "enter", body: part.script, capture, locals: this.#inheritedLocals(state.frames.length - 1),
-              saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd, fds: state.fds, exitTrap: state.exitTrap, exitTrapFired: state.exitTrapFired } });
+              saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired } });
             return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
           }
           expand(part, variables, state.status, state.positional, frame.assignment, frame);
@@ -435,7 +469,7 @@ export class DurableExecution {
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
             state.fds = { ...state.fds, "1": frame.capture };
-            state.exitTrap = null;
+            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             frame.phase = "body";
             if (this.#program[frame.body]!.lists.length === 0) state.status = 0;
@@ -464,7 +498,7 @@ export class DurableExecution {
           state.positional = frame.saved.positional;
           state.cwd = frame.saved.cwd;
           state.fds = frame.saved.fds;
-          state.exitTrap = frame.saved.exitTrap;
+          state.traps = frame.saved.traps;
           state.exitTrapFired = frame.saved.exitTrapFired;
           delete state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.assignment, parent);
@@ -665,7 +699,7 @@ export class DurableExecution {
           if (frame.phase === "enter") {
             this.#admitCommand();
             frame.saved = { variables: state.variables, exported: state.exported, functions: state.functions,
-              positional: state.positional, cwd: state.cwd, fds: state.fds, exitTrap: state.exitTrap, exitTrapFired: state.exitTrapFired };
+              positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired };
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
             frame.phase = "start";
             return { kind: "subshell-enter", sequence: ++state.sequence, offset: command.offset };
@@ -676,7 +710,7 @@ export class DurableExecution {
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
             state.fds = { ...state.fds };
-            state.exitTrap = null;
+            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             frame.phase = "body";
             state.frames.push({ kind: "script", script: command.body, list: 0 });
@@ -694,7 +728,7 @@ export class DurableExecution {
           state.positional = frame.saved!.positional;
           state.cwd = frame.saved!.cwd;
           state.fds = frame.saved!.fds;
-          state.exitTrap = frame.saved!.exitTrap;
+          state.traps = frame.saved!.traps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -743,8 +777,12 @@ export class DurableExecution {
         }
         else if (frame.args[0] === "trap") {
           const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
-          if (args.length !== 2 || args[1] !== "EXIT" && args[1] !== "0") throw new SyntaxError("Unsupported trap form; expected trap action EXIT");
-          state.exitTrap = args[0] === "-" ? null : { source: args[0]!, script: frame.script, list: frame.list, command: frame.command };
+          if (args.length < 2) throw new SyntaxError("Unsupported trap form; expected trap action signal...");
+          const signals = args.slice(1).map(signalName);
+          for (const signal of signals) {
+            if (args[0] === "-") delete state.traps[signal];
+            else state.traps[signal] = { source: args[0]!, script: frame.script, list: frame.list, command: frame.command };
+          }
         }
         else if (frame.args[0] === "eval") {
           const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
@@ -800,6 +838,7 @@ export class DurableExecution {
         return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
       }
       this.#eventSource = state.source;
+      state.signals = [];
       return { kind: "finished", sequence: state.sequence, exitCode: state.status };
     } catch (reason) {
       throw await this.#fail(reason);
@@ -823,7 +862,8 @@ export class DurableExecution {
     let inheritedLoops = true;
     for (let index = state.frames.length - 1; index >= 0; index--) {
       if (state.frames[index]!.kind === "call") { caller = index; break; }
-      if (state.frames[index]!.kind === "subshell" || state.frames[index]!.kind === "trap") inheritedLoops = false;
+      const entry = state.frames[index]!;
+      if (entry.kind === "subshell" || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
       if (inheritedLoops && ["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = async (message: string): Promise<void> => {
@@ -878,9 +918,12 @@ export class DurableExecution {
       return 0;
     }
     if (child > target) target = child;
-    const trap = state.frames.findLastIndex(entry => entry.kind === "trap");
+    const trap = state.frames.findLastIndex(entry => entry.kind === "trap" && entry.signal === "EXIT");
     if (trap > target) target = trap;
-    return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status };
+    const handler = state.frames.findLastIndex(entry => entry.kind === "trap");
+    const active = state.frames[handler];
+    const interrupt = handler > target && active?.kind === "trap" && active.signal !== "EXIT" ? active.signal : null;
+    return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status, interrupt };
   }
 
   #saveLocal(frame: Extract<Frame, { kind: "call" | "eval" | "substitution" | "subshell" }>, name: string): void {
@@ -914,11 +957,11 @@ export class DurableExecution {
 
   #startExitTrap(): FrameBoundary | undefined {
     const state = this.#state;
-    if (!state.exitTrap || state.exitTrapFired) return;
+    if (!state.traps.EXIT || state.exitTrapFired) return;
     state.exitTrapFired = true;
-    const trap = state.exitTrap;
+    const trap = state.traps.EXIT;
     if (!trap.source) return;
-    state.frames.push({ ...trap, kind: "trap", phase: "enter", body: null, status: state.status });
+    state.frames.push({ ...trap, kind: "trap", signal: "EXIT", phase: "enter", body: null, status: state.status });
     this.#eventSource = state.sources.findLast(entry => entry.script <= trap.script)?.source ?? state.source;
     const command = this.#program[trap.script]!.lists[trap.list]!.commands[trap.command]!;
     return { kind: "trap-enter", sequence: ++state.sequence, offset: command.offset, signal: "EXIT" };

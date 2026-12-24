@@ -18,6 +18,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
+| Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, syntax depth, and active call depth survive restoration |
 
@@ -174,7 +175,48 @@ does not trigger a second invocation. Subshells and command substitutions reset
 inherited EXIT handlers and can install their own. Function returns alone do not
 run EXIT handlers. Host exceptions, exhausted limits, and abort signals fail the
 execution and release its files; they do not run shell exit handlers.
-Other trap signals and trap listing are not supported yet.
+Trap listing is not supported yet.
+
+`deliverSignal(name)` queues a host event for the current shell scope. Supported
+names are `HUP`, `INT`, `QUIT`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
+`trap action signal…` can install or remove several handlers at once, accepting
+these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 10, 12, 13,
+14, and 15 respectively. This API operates on the interpreter; it does not
+register listeners on the host process.
+
+Delivery waits for an opaque command to settle and occurs at a checkpoint
+boundary. The `signal` event names its disposition: `trap`, `ignore`, or `exit`.
+A caught signal then emits `trap-enter` before running its handler and
+`trap-leave` afterward. The handler sees the interrupted status in `$?` and
+normal completion restores that status. Variable changes persist, while already
+expanded command arguments remain unchanged. A signal handler can return from
+the current function, break or continue its loops, or explicitly exit.
+
+An absent handler terminates the current shell with status `128 + signal number`
+and runs its EXIT handler. An empty action ignores the signal. Child shells
+retain ignored signals and reset caught handlers. Duplicate pending signals
+coalesce; delivery waits while a handler or control transfer runs. Signals still
+queued when the shell exits are discarded. Sending to a finished or failed
+execution rejects. The AbortSignal option still cancels execution and skips
+shell handlers.
+
+```ts
+const source = "trap 'save signal' USR1; save body";
+const execution = new DurableExecution(source, { commands, fs });
+await execution.step(); // before-command: trap registration
+await execution.step(); // before-dispatch
+await execution.step(); // after-command: handler installed
+execution.deliverSignal("USR1");
+
+const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+await restored.run(); // Saves signal, then body.
+```
+
+```text
+queued signal → signal boundary → trap-enter → handler → trap-leave → resume
+                       │
+                       └─ no handler → EXIT handler → scope cleanup → finished
+```
 
 ```text
 exit → after-command → trap-enter → handler AST frames → trap-leave
@@ -306,8 +348,8 @@ claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 10. It records original and dynamic source,
-script identifiers, eval/trap frames, pending exit handlers,
+The current checkpoint format is version 11. It records original and dynamic source,
+script identifiers, eval/trap frames, signal queues and deliveries, pending exit handlers,
 partial words, captures, loop progress, function definitions/call scopes,
 subshell scopes, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

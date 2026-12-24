@@ -229,17 +229,38 @@ handler commands; handler exit or inherited-function return can replace it.
 Subshell/substitution scopes reset inherited traps and may install their own;
 handlers reset inherited loop targets. Trap frames reuse saved dynamic sources.
 Format 10 validates trap definitions, suspended exits, handler targets and the
-active handler's fired flag across child scopes. All 122 tests and lint/typechecks
-pass; finish build, delivery and installed-artifact checks. Only EXIT/0 registration,
-reset and ignored actions are supported; other signals/listing remain explicit
-unsupported forms. Host abort/failure does not invoke shell handlers.
+active handler's fired flag across child scopes. All 122 tests, lint/typechecks
+and build passed. Delivered as `c0dddc8679`, verified on remote main. Owning
+CI/publication `51531825300` and root Package CI `51531825118` passed. Published
+version `0.0.14` passed fresh installation and 72 checkpoint restores across six
+effects, retained redirections, function locals, temporary eval bindings, child
+handlers and an overridden exit status. Host abort/failure does not invoke shell
+handlers.
+
+Host-delivered signals now queue through `deliverSignal()`. HUP/INT/QUIT/USR1/
+USR2/PIPE/ALRM/TERM have fixed numbers and default exit statuses. Duplicate pending
+names coalesce; handlers and control transfers defer delivery. A delivery frame
+records the chosen action before dispatch. Caught handlers preserve interrupted
+status, may mutate shell state or transfer control, and never recompute prepared
+arguments. Default termination uses the same resumable unwind and EXIT cleanup,
+without charging a command. Child scopes preserve ignored signals and reset caught
+ones. Format 11 validates queues, delivery frames, handlers and interrupted unwind
+origins. All 131 tests and lint/typechecks pass; finish build, delivery and installed
+artifact checks. Package dependencies disappeared during this slice and were
+restored with package-local `npm ci` using its exact lockfile; no shared symlink
+was used. Temporary registry credentials were removed.
+
+Pipeline preference was requested asynchronously: bounded sequential stages first,
+or keep pipelines unsupported until streaming can resume safely. No answer has
+arrived yet. The question is optional and does not block independent work.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: host-delivered trap signals and explicit pipeline semantics.
+Next priority: explicit pipeline semantics; also shell state builtins and remaining
+syntax. Keep the package isolated from existing Safe Bash consumers.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

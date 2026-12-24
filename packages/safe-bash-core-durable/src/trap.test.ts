@@ -180,7 +180,7 @@ test("restore rejects malformed trap definitions and contradictory suspended exi
     const checkpoint = execution.snapshot();
     for (const tamper of [
       (value: Record<string, unknown>) => { value.exitTrapFired = false; },
-      (value: Record<string, unknown>) => { value.exitTrap = { source: "effect", script: 999, list: 0, command: 0 }; },
+      (value: Record<string, unknown>) => { value.traps = { EXIT: { source: "effect", script: 999, list: 0, command: 0 } }; },
       (value: { frames: Record<string, unknown>[] }) => { value.frames.at(-1)!.status = 256; },
       (value: { frames: Record<string, unknown>[] }) => { value.frames.at(-1)!.body = 0; },
       (value: { frames: Record<string, unknown>[] }) => { value.frames.at(-2)!.action = "return"; },

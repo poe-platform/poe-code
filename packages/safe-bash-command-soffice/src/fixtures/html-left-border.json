@@ -1,0 +1,214 @@
+[
+  {
+    "name": "left-red2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-left:2pt solid #cc0000;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 60.2,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          57.7,
+          42.4,
+          57.7,
+          56.35
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-blue1",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-left:1pt solid #0000cc;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 59.2,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          57.2,
+          42.4,
+          57.2,
+          56.35
+        ],
+        "width": 1.0,
+        "color": [
+          0.0,
+          0.0,
+          0.8
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-none",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-left:none;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": []
+  },
+  {
+    "name": "left-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-left:2pt solid #cc0000;border-left:none;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": []
+  },
+  {
+    "name": "wrap-left",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-right:389pt;border-left:2pt solid #cc0000;\">AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "AAAA BBBB CCCC",
+        "x": 60.2,
+        "y": 52.75
+      },
+      {
+        "text": "DDDD EEEE FFFF",
+        "x": 60.2,
+        "y": 66.75
+      },
+      {
+        "text": "GGGG HHHH",
+        "x": 60.2,
+        "y": 80.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 94.75
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          57.7,
+          42.4,
+          57.7,
+          84.35
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "br-left",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-right:389pt;border-left:2pt solid #cc0000;\">Line one<br>Line two<br>Line three</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Line one",
+        "x": 60.2,
+        "y": 52.75
+      },
+      {
+        "text": "Line two",
+        "x": 60.2,
+        "y": 66.75
+      },
+      {
+        "text": "Line three",
+        "x": 60.2,
+        "y": 80.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 94.75
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          57.7,
+          42.4,
+          57.7,
+          84.35
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  }
+]

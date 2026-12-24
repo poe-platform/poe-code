@@ -3220,6 +3220,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         joinedLink = undefined;
       };
+      let leftBorder: {page: PdfPage; line: Parameters<PdfPage["drawLine"]>[0]} | undefined;
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
         if (next.done) break;
@@ -3361,6 +3362,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 {kind: "path-op", paint: "S", segments: [{kind: "move", x: reverse ? toX : fromX, y: reverse ? toY : fromY}, {kind: "line", x: reverse ? fromX : toX, y: reverse ? fromY : toY}]}
               ]});
               page.setContentAst(content);
+            } else if (edge === "left" && !rtf) {
+              // One solid rule per paragraph fragment, including wrapped and
+              // explicit lines. Align its top without moving the logical box.
+              if (leftBorder && (leftBorder.page !== page || leftBorder.line.x1 !== fromX)) {
+                leftBorder.page.drawLine(leftBorder.line);
+                leftBorder = undefined;
+              }
+              leftBorder ??= {page, line: {x1: fromX, x2: toX,
+                y1: height - Math.ceil(Math.round((height - boxTop) * 20) / 2) / 10,
+                y2: toY, strokeWidth: edgeBorder.width, stroke}};
+              leftBorder.line = {...leftBorder.line, y2: toY};
             } else {
               // Align the solid top outer edge inward on Writer's two-twip
               // device grid, preserving the logical box and its clearance.
@@ -4803,6 +4815,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset;
       }
       finishJoinedLink();
+      if (leftBorder) leftBorder.page.drawLine(leftBorder.line);
       if (measuring) {
         if (stories?.balanceColumns && balanceLines.length > balanceFirst && (balanceHeads.get(sectionIndex) ?? 0) >= 0) {
           balanceLines.at(-1)!.next = balanceHeads.get(sectionIndex) ?? 0;

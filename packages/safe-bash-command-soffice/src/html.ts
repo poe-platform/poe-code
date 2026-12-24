@@ -301,7 +301,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if ((property === "border-bottom" || property === "border-top") && tag === "p") {
+    if ((property === "border-bottom" || property === "border-top" || property === "border-left") && tag === "p") {
       let width: number | undefined, color: string | undefined, style: string | undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
@@ -313,15 +313,24 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
           else return;
         }
       }
+      const side = property === "border-top" ? "top" : "left";
       if (style === "none" || width === 0) {
-        if (property === "border-top") delete result.paragraphBox;
-        else delete result.bottomBorder;
+        if (property === "border-bottom") delete result.bottomBorder;
+        else if (result.paragraphBox) {
+          delete result.paragraphBox.borders[side];
+          delete result.paragraphBox.padding[side];
+          if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
+        }
       }
       else if (style === "solid" && width !== undefined) {
         // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
-        // paragraph flow, above its first line or below its final line.
-        if (property === "border-top") result.paragraphBox = {borders: {top: {width, color: color ?? "000000"}}, padding: {top: 1.4}};
-        else result.bottomBorder = {width, color: color ?? "000000", space: 1.4};
+        // paragraph flow, including the width available for wrapping.
+        if (property === "border-bottom") result.bottomBorder = {width, color: color ?? "000000", space: 1.4};
+        else {
+          result.paragraphBox ??= {borders: {}, padding: {}};
+          result.paragraphBox.borders[side] = {width, color: color ?? "000000"};
+          result.paragraphBox.padding[side] = 1.4;
+        }
       }
       return;
     }

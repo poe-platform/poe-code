@@ -35,8 +35,9 @@ export async function validateXml(
   schemas: readonly { flag: string; file: string }[],
   xinclude: boolean,
   file: string | undefined,
-  expanded?: string
-): Promise<{ text: string; declaration: string | undefined; exitCode: number; release: () => void }> {
+  expanded?: string,
+  valid = false
+): Promise<{ text: string; declaration: string | undefined; doctype?: string; prologNodes?: number; exitCode: number; release: () => void }> {
   const memory: (() => void)[] = [];
   const reserve = (size: number) => {
     const release = context.memoryBudget?.reserve(size);
@@ -85,11 +86,12 @@ export async function validateXml(
       admittedDeclaration = root.declaration ?? '<?xml version="1.0"?>';
     }
     const inputPath = runtime.pathOf(context, file === undefined || file === "-" ? "-" : file);
-    files.set(inputPath, expanded === undefined ? await read(file, true) : new TextEncoder().encode(expanded));
+    files.set(inputPath, expanded === undefined ? await read(file, !valid) : new TextEncoder().encode(expanded));
     // Preserve the input document's declaration before admitting any schemas.
     // UTF-8 below is only the bridge transport, not the requested output encoding.
     const declaration = admittedDeclaration;
     const args = ["--nonet", "--encode", "UTF-8"];
+    if (valid) args.push("--valid", "--noent");
     for (const schema of schemas) {
       const path = runtime.pathOf(context, schema.file);
       try {
@@ -223,7 +225,40 @@ export async function validateXml(
     if (diagnostics) await runtime.writeDiagnostic(context.stderr, diagnostics, context.signal);
     if (exitCode !== 0 && exitCode !== 3) throw new XmlQueryError("XML validation failed", exitCode);
     if (!text) throw new XmlQueryError("XML validation produced no document", exitCode || 1);
+    const document = valid ? withoutDoctype(text) : { text };
     completed = true;
-    return { text, declaration, exitCode, release };
+    return { ...document, declaration, exitCode, release };
   } finally { if (!completed) release(); }
+}
+
+// libxml2 has already parsed and validated this serialization. Keep its DTD for
+// output, but feed only the document to the strict, quota-aware XML parser.
+function withoutDoctype(text: string): { text: string; doctype?: string; prologNodes?: number } {
+  let at = 0, prologNodes = 0;
+  while (at < text.length) {
+    while (" \t\r\n".includes(text[at] ?? "\0")) at++;
+    if (text.startsWith("<!--", at) || text.startsWith("<?", at)) {
+      const close = text.startsWith("<!--", at) ? "-->" : "?>";
+      if (!text.startsWith("<?xml ", at)) prologNodes++;
+      const end = text.indexOf(close, at + 2);
+      if (end < 0) break;
+      at = end + close.length;
+    } else break;
+  }
+  if (!text.startsWith("<!DOCTYPE ", at)) return { text };
+  const start = at;
+  let quote = "", subset = 0;
+  for (; at < text.length; at++) {
+    const c = text[at]!;
+    if (quote) { if (c === quote) quote = ""; }
+    else if (text.startsWith("<!--", at)) { at = text.indexOf("-->", at + 4) + 2; }
+    else if (text.startsWith("<?", at)) { at = text.indexOf("?>", at + 2) + 1; }
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === "[") subset++;
+    else if (c === "]") subset--;
+    else if (c === ">" && subset === 0) return {
+      text: text.slice(0, start) + text.slice(at + 1), doctype: text.slice(start, at + 1), prologNodes
+    };
+  }
+  throw new SyntaxError("Invalid XML: unterminated DOCTYPE");
 }

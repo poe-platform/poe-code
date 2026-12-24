@@ -58,6 +58,7 @@ async function argumentsFor(
   schemas: { flag: string; file: string }[];
   xinclude: boolean;
   noent: boolean;
+  valid: boolean;
 }> {
   const carrier = getCommandArguments(context);
   const args = carrier.args;
@@ -83,7 +84,7 @@ async function argumentsFor(
     return decoded;
   }
   const schemas: { flag: string; file: string }[] = [];
-  let xinclude = false, noent = false;
+  let xinclude = false, noent = false, valid = false;
   let index = 0;
   let mode: DocumentMode | undefined;
   let noout = false;
@@ -108,6 +109,8 @@ async function argumentsFor(
       xinclude = true; index++;
     } else if (flag === "--noent") {
       noent = true; index++;
+    } else if (flag === "--valid") {
+      valid = true; index++;
     } else if (flag === "--noout") {
       noout = true;
       index++;
@@ -158,13 +161,13 @@ async function argumentsFor(
   if (xpathIndex !== undefined) {
     const query = await parseQuery(await admitted(xpathIndex, "maxSourceBytes"), budget);
     return {
-      query, output, encoding, noblanks, nocdata, recover, nsclean, schemas, xinclude, noent,
+      query, output, encoding, noblanks, nocdata, recover, nsclean, schemas, xinclude, noent, valid,
       files
     };
   }
   mode ??= "format";
   return {
-    mode, output, encoding, noblanks, nocdata, recover, nsclean, compress, pretty, schemas, xinclude, noent,
+    mode, output, encoding, noblanks, nocdata, recover, nsclean, compress, pretty, schemas, xinclude, noent, valid,
     format,
     noout,
     files
@@ -200,12 +203,12 @@ async function executeDocument(
     const countElement = (element: XmlElement): void => {
       if (countName === "*" || element.namespace === "" && element.localName === countName) count++;
     };
-    const expanded = options.noent ? await expandXmlInput(readXmlChunks(context, file, budget, runtime), budget, bytes => {
+    const expanded = options.noent && !options.valid ? await expandXmlInput(readXmlChunks(context, file, budget, runtime), budget, bytes => {
       const release = context.memoryBudget?.reserve(bytes);
       if (release) memory.push(release);
     }) : undefined;
-    const validation = options.xinclude || options.schemas.length
-      ? await (await import("./validation.js")).validateXml(context, budget, runtime, options.schemas, options.xinclude, file, expanded?.text) : undefined;
+    const validation = options.valid || options.xinclude || options.schemas.length
+      ? await (await import("./validation.js")).validateXml(context, budget, runtime, options.schemas, options.xinclude, file, expanded?.text, options.valid) : undefined;
     if (validation) memory.push(validation.release);
     const input = validation
       ? (async function* () { yield validation.text; })()
@@ -381,7 +384,7 @@ async function executeDocument(
     }
     if (options.query === undefined) {
       if (!options.noout && options.mode !== undefined) {
-        const doctype = expanded;
+        const doctype = expanded ?? validation;
         let prologNodes = doctype?.prologNodes ?? 0;
         let declaration = true, insertDoctype = false;
         let prologClose: string | undefined;

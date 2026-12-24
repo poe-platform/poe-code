@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { Parser } from 'tar';
+import { entries as tarEntries } from 'tar';
 import { parse } from 'yaml';
 
 const output = new URL('../dist/', import.meta.url);
@@ -12,14 +11,9 @@ const specifications = new Map();
 const licenses = [];
 async function entries(bytes) {
   const files = new Map();
-  const parser = new Parser({ onReadEntry(entry) {
-    const chunks = [];
-    entry.on('data', chunk => chunks.push(chunk));
-    entry.on('end', () => { if (entry.type === 'File') files.set(entry.path, Buffer.concat(chunks)); });
-  } });
-  const done = once(parser, 'end');
-  parser.end(bytes);
-  await done;
+  for await (const entry of tarEntries(bytes)) {
+    if (entry.type === 'File') files.set(entry.path, await entry.bytes());
+  }
   return files;
 }
 const literal = value => "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
@@ -40,9 +34,9 @@ for (const [name, pin] of Object.entries(catalog)) {
   const payload = [];
   for (const [path, content] of files) {
     if (path.split('/').some(part => !part || part === '.' || part === '..') || path.includes('\0')) throw new Error(`Invalid gem path: ${name}/${path}`);
-    payload.push([gemRoot + path, content.toString('base64')]);
+    payload.push([gemRoot + path, content.toBase64()]);
     const filename = path.split('/').at(-1).toLowerCase();
-    if (['license', 'copying', 'notice', 'copyright'].some(prefix => filename.startsWith(prefix))) licenses.push(`${name}@${pin.version} — ${path}\n\n${content.toString()}`);
+    if (['license', 'copying', 'notice', 'copyright'].some(prefix => filename.startsWith(prefix))) licenses.push(`${name}@${pin.version} — ${path}\n\n${new TextDecoder().decode(content)}`);
   }
   const specification = `Gem::Specification.from_yaml(${literal(yaml)})\n`;
   payload.push([`specifications/${name}-${pin.version}.gemspec`, Buffer.from(specification).toString('base64')]);

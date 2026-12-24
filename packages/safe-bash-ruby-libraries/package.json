@@ -51,7 +51,7 @@
     "test:unit": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {
-    "tar": "7.5.22",
+    "tar": "https://registry.npmjs.org/tar/-/tar-8.0.2.tgz",
     "yaml": "2.8.3",
     "esbuild": "0.28.1"
   },

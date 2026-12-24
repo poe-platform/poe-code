@@ -4,11 +4,13 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync} from "./index.js";
+import {parseHtmlBlocks} from "./html.js";
 
 // Recorded LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
 // Resolved ODT list properties: 709 twips per level, -283 twips first line.
 // Bare items inherit 115% Text Body leading and zero intermediate lower margins.
-// Compare relative positions; outer list gaps and label fonts are separate.
+// The final outer item restores Text Body's 283-twip lower margin.
+// Compare relative positions; label fonts are separate.
 const words = Array.from({length: 80}, (_, i) => `W${String(i + 1).padStart(2, "0")}`).join(" ");
 const items = "<li>Alpha</li><li>Beta</li><li>Gamma</li>";
 const cases = [
@@ -64,15 +66,25 @@ for (const route of ["sync", "async", "command"] as const) for (const sample of 
         assert.deepEqual(lines.slice(1).map((line, i) => Math.round((lines[i]![0]!.baselineY - line[0]!.baselineY) * 100) / 100), [40.2, 24, 24, 13.8]);
       if (["decimal", "bullets", "wrapped", "br", "nested", "successive", "courier", "counter values"].includes(sample.name)) {
         const pitch = sample.name === "courier" ? 15.6 : 15.85;
-        for (let i = 2; i < lines.length - 1; i++) {
-          if (text[i] === "1. NextOne") continue; // The gap between independent lists is separate.
+        for (let i = 2; i < lines.length; i++) {
+          const expected = text[i] === "After" ? sample.name === "courier" ? 30.95 : 30 : text[i] === "1. NextOne" ? pitch + 14.15 : pitch;
           const advance = lines[i - 1]![0]!.baselineY - lines[i]![0]!.baselineY;
-          assert.ok(Math.abs(advance - pitch) < 0.01, `${text[i]}: baseline advance ${advance}, expected ${pitch}`);
+          assert.ok(Math.abs(advance - expected) < 0.01, `${text[i]}: baseline advance ${advance}, expected ${expected}`);
         }
       }
     } finally {await fs.destroy();}
   });
 }
+
+test("HTML outer list gaps preserve explicit paragraph margins and list scope", () => {
+  for (const margin of [0, 6, 24]) {
+    const blocks = parseHtmlBlocks(`<ol><li>Alpha</li><li><p style="margin-bottom:${margin}pt">Beta</p></li></ol><p>After</p>`);
+    assert.deepEqual(blocks.map(block => block.spaceAfter), [0, margin, 14.15]);
+  }
+  assert.deepEqual(parseHtmlBlocks("<ol><li>Alpha<ol><li>Child</li></ol></li></ol><p>After</p>").map(block => block.spaceAfter), [0, 14.15, 14.15]);
+  assert.deepEqual(parseHtmlBlocks('<p style="margin-bottom:0pt">Before</p><ol></ol><p>After</p>').map(block => block.spaceAfter), [0, 14.15]);
+  assert.deepEqual(parseHtmlBlocks("<dl><dd><ol><li>Alpha</li></ol>Tail</dd></dl>").map(block => block.spaceAfter), [0, undefined]);
+});
 
 test("HTML lists inside definitions retain Standard line metrics", () => {
   const files = new Map([["/input.html", new TextEncoder().encode("<dl><dt>Term</dt><dd><ol><li>Alpha<br>Second</li><li>Beta</li></ol></dd></dl><ol><li>Gamma</li><li>Delta</li></ol>")]]);

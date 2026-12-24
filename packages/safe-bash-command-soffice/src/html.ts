@@ -654,6 +654,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   const lists: { next: number | undefined; start: number; format: string; id: number; item: number; pending: boolean }[] = [];
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
+  let lastBareListParagraph: DocBlock | undefined;
   let numberedItem: DocBlock["list"];
   let marker = "";
   let preformatted = false;
@@ -736,7 +737,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         // Definition lists retain Standard leading; explicit paragraphs keep
         // their own spacing, including their lower margin.
         block.lineSpacing ??= {line: definitionDepth ? 240 : 276, rule: "auto"};
-        block.spaceAfter ??= 0;
+        if (block.spaceAfter === undefined) {
+          block.spaceAfter = 0;
+          lastBareListParagraph = block;
+        }
         // Keep the label in the hanging portion; every continuation, including
         // an unnumbered paragraph after a child list, starts at this level's text.
         block.indent = {...block.indent, left: (block.indent?.left ?? 0) + lists.length * 709 / 20,
@@ -1047,7 +1051,16 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
       headingLevel = kind === "heading" ? Number(tag[1]) : 1;
       if (tag === "ul" || tag === "ol") {
-        if (exit) lists.pop();
+        if (exit) {
+          lists.pop();
+          if (!lists.length) {
+            // Writer restores Text Body's lower margin only at the outer exit.
+            // Explicit paragraph margins, including zero, keep their own value.
+            if (!definitionDepth && lastBareListParagraph && previous === lastBareListParagraph)
+              lastBareListParagraph.spaceAfter = 283 / 20;
+            lastBareListParagraph = undefined;
+          }
+        }
         else {
           const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
           const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;

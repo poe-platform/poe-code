@@ -751,7 +751,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     }
 
     const codecDelayTicks = Math.round((info.codecDelayNs ?? 0) / timecodeScale);
-    const defaultTicks = (info.defaultDurationNs ?? 0) / timecodeScale || (fps ? timescale / fps : 0);
+    // Packet durations use whole segment ticks; keep DefaultDuration in nanoseconds for remuxing.
+    const defaultTicks = Math.floor((info.defaultDurationNs ?? 0) / timecodeScale || (fps ? timescale / fps : 0));
     for (let i = 0; i < rawSamples.length; i++) {
       budget.checkCpu();
       const cur = rawSamples[i]!;

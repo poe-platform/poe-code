@@ -91,8 +91,8 @@ function document(body: string, definition: string, styles = "", override = "", 
   });
 }
 for (const mode of ["sync", "command"] as const) it(`inherits symbol marker fonts and sizes with level overrides (${mode})`, async () => {
-  const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Wingdings")}<w:sz w:val="32"/></w:rPr></w:style>` +
-    '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>' +
+  const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${face("Wingdings")}<w:sz w:val="32"/></w:rPr></w:style>` +
+    '<w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>' +
     `<w:style w:type="character" w:styleId="SymbolBase"><w:name w:val="SymbolBase"/><w:rPr>${face("Symbol")}</w:rPr></w:style>` +
     '<w:style w:type="character" w:styleId="SymbolChild"><w:name w:val="SymbolChild"/><w:basedOn w:val="SymbolBase"/></w:style>';
   const styled = '<w:pStyle w:val="Child"/>';
@@ -337,8 +337,8 @@ it(`retains DejaVu Wingdings fallback ${reference.code.toString(16)} (${mode})`,
 });
 
 for (const mode of ["sync", "command"] as const) it(`keeps fallback labels distinct with inherited fonts and mixed sizes (${mode})`, async () => {
-  const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Wingdings")}<w:sz w:val="32"/></w:rPr></w:style>` +
-    '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>';
+  const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${face("Wingdings")}<w:sz w:val="32"/></w:rPr></w:style>` +
+    '<w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>';
   const input = document(paragraph("Inherited", '<w:pStyle w:val="Child"/>') +
     paragraph("Direct", `<w:rPr>${face("Wingdings")}<w:sz w:val="40"/></w:rPr>`) + paragraph("Symbol", "", 2),
     level("\uf044"), styles, level("\uf044", face("Symbol")));

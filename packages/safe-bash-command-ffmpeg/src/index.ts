@@ -4423,7 +4423,7 @@ async function applyVideoFilterChain(
             data: await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal, named.flags)
           };
         }
-        if ((pixelFormat === "rgba" || pixelFormat === "bgra") && targetW >= f.width && targetH >= f.height) {
+        if (pixelFormat && ["rgb24", "bgr24", "rgba", "bgra"].includes(pixelFormat)) {
           return scaleNeighborRgba(f, targetW, targetH, budget, signal);
         }
         const nativeScaled = await scaleNeighborGray16(f, targetW, targetH, budget, signal);

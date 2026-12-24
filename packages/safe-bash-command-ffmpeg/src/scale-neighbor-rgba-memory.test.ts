@@ -28,12 +28,13 @@ it("retains only the output reservation and preserves frame timing", async () =>
   assert.equal(result.keyframe, frame.keyframe);
 });
 
-for (const failure of ["allocation", "cancel", "cpu"] as const) {
-  it(`releases the output reservation after ${failure}`, async t => {
+for (const inputSize of [16, 128]) for (const failure of ["allocation", "cancel", "cpu"] as const) {
+  it(`releases the ${inputSize} to 64 output reservation after ${failure}`, async t => {
     const limits = { maxCpuMs: Infinity };
     const budget = new MediaBudgetTracker(limits);
     budget.allocateMemory(16);
     const controller = new AbortController();
+    const input = { ...frame, width: inputSize, height: inputSize, data: new Uint8Array(inputSize * inputSize * 4) };
     t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
       construct(target, args) {
         if (failure === "allocation") throw new Error("allocation failed");
@@ -42,7 +43,7 @@ for (const failure of ["allocation", "cancel", "cpu"] as const) {
         return Reflect.construct(target, args);
       }
     }));
-    await assert.rejects(scaleNeighborRgba(frame, 64, 64, budget, controller.signal),
+    await assert.rejects(scaleNeighborRgba(input, 64, 64, budget, controller.signal),
       failure === "allocation" ? /allocation failed/ : failure === "cancel" ? /scale cancelled/ : /maxCpuMs/);
     assert.equal(budget.getStats().currentMemoryBytes, 16);
   });

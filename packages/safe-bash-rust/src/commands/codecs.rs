@@ -274,11 +274,22 @@ pub(super) fn bzip2_header_prefix(data: &[u8]) -> bool {
 }
 
 pub fn bzip2_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
+    let (out, consumed) = bzip2_decompress_members(data)?;
+    if consumed != data.len() {
+        return Err("Compressed data error".into());
+    }
+    Ok(out)
+}
+
+pub(super) fn bzip2_decompress_members(data: &[u8]) -> Result<(Vec<u8>, usize), String> {
     let mut pos = 0usize;
     let mut out = Vec::new();
 
     loop {
         if !bzip2_header_prefix(&data[pos..]) {
+            if pos != 0 {
+                return Ok((out, pos));
+            }
             return Err("Compressed data error".into());
         }
         if data.len() - pos < 4 {
@@ -298,7 +309,7 @@ pub fn bzip2_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
                 br.align_byte();
                 pos = br.consumed_bytes();
                 if pos == data.len() {
-                    return Ok(out);
+                    return Ok((out, pos));
                 }
                 break;
             }
@@ -795,6 +806,8 @@ mod tests {
         let all_bytes: Vec<u8> = (0u8..=255).collect();
         let bz_all = bzip2_compress(&all_bytes, 9);
         assert_eq!(bzip2_decompress(&bz_all).unwrap(), all_bytes);
+        // Embedded archive payloads require complete consumption, unlike the CLI.
+        assert!(bzip2_decompress(&[bz_all.as_slice(), b"junk"].concat()).is_err());
 
         // Reject gzip bytes passed to bzip2_decompress
         let gz = gzip_compress(b"hello");

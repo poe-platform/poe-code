@@ -6816,8 +6816,12 @@ pub(super) fn cmd_gzip(
                 }
             }
         }
-        if is_bzip2 && !super::codecs::bzip2_header_prefix(data) {
-            return Err("bad magic number (file not created by bzip2)".into());
+        if is_bzip2 {
+            if !super::codecs::bzip2_header_prefix(data) {
+                return Err("bad magic number (file not created by bzip2)".into());
+            }
+            return super::codecs::bzip2_decompress_members(data)
+                .map(|(output, consumed)| (output, consumed != data.len()));
         }
         decompress_for_invoked(invoked, data, &xz_format, verify_check)
             .map(|output| (output, false))
@@ -7204,7 +7208,12 @@ pub(super) fn cmd_gzip(
                     .stdout
                     .push_str(&crate::vfs::bytes_to_stream_string(&output));
             }
-            if trailing_garbage {
+            if trailing_garbage && is_bzip2 {
+                let source = plan.as_ref().map_or("(stdin)", |p| p.name.as_str());
+                result.stderr.push_str(&format!(
+                    "\n{invoked}: {source}: trailing garbage after EOF ignored\n"
+                ));
+            } else if trailing_garbage {
                 if result.exit_code == 0 {
                     result.exit_code = 2;
                 }

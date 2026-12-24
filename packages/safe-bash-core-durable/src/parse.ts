@@ -8,7 +8,7 @@ export type Command = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
   | { kind: "function"; name: string; body: number }
-  | { kind: "for"; name: string; words: Word[]; body: number }
+  | { kind: "for"; name: string; words: Word[] | null; body: number }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
 ) & {
@@ -178,15 +178,20 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       const name = word().plain;
       if (name === null || !identifier(name)) syntax("Invalid for-loop variable");
       whitespace();
-      if (!keyword("in")) unsupported("implicit positional for-loop values");
-      position += 2;
-      whitespace();
-      const words: Word[] = [];
-      while (position < source.length && source[position] !== ";" && source[position] !== "\n") {
-        words.push(word()); whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+      let words: Word[] | null = null;
+      if (keyword("in")) {
+        position += 2;
+        whitespace();
+        words = [];
+        while (position < source.length && source[position] !== ";" && source[position] !== "\n") {
+          words.push(word()); whitespace();
+        }
       }
-      if (source[position] !== ";" && source[position] !== "\n") syntax("Expected for-loop separator");
-      position++;
+      if (words !== null || !keyword("do")) {
+        if (source[position] !== ";" && source[position] !== "\n") syntax("Expected for-loop separator");
+        position++;
+      }
       whitespace();
       while (source[position] === "\n") { position++; whitespace(); }
       if (!keyword("do")) syntax("Expected do");

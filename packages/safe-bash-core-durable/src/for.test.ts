@@ -87,7 +87,7 @@ test("loop status, quoting, newlines and conditional skipping follow shell contr
 test("inconsistent loop cursors and unsupported headers are rejected", async () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ['for x; do work; done', 'for 9x in a; do work; done', 'for x in a; work; done', 'for x in a; do work;', 'for x in a; do; done']) {
+  for (const source of ['for x invalid; do work; done', 'for 9x in a; do work; done', 'for x in a; work; done', 'for x in a; do work;', 'for x in a; do; done']) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }
   const source = "for x in a; do missing; done";

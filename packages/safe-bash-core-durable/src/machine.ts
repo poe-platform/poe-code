@@ -339,7 +339,7 @@ export class DurableExecution {
         if (frame.kind === "for" && command.kind === "for") {
           if (frame.phase === "expand") {
             this.#admitCommand();
-            frame.values = command.words.flatMap(word => expand(word, state.variables, state.status, state.positional));
+            frame.values = command.words === null ? [...state.positional] : command.words.flatMap(word => expand(word, state.variables, state.status, state.positional));
             frame.phase = "iterate";
           }
           if (frame.phase === "body") { frame.status = state.status; frame.phase = "iterate"; }
@@ -404,7 +404,7 @@ export class DurableExecution {
           return { kind: "function-enter", sequence: ++state.sequence, offset: command.offset, name };
         }
         else if (frame.args[0] === "local") exitCode = this.#local(frame.args.slice(1));
-        else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return") {
+        else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
           const result = this.#control(frame);
           if (typeof result === "number") exitCode = result;
           else { unwind = result; exitCode = result.status; }
@@ -459,7 +459,7 @@ export class DurableExecution {
 
   #control(frame: Extract<Frame, { kind: "simple" }>): number | Extract<Frame, { kind: "unwind" }> {
     const state = this.#state;
-    let action = frame.args[0] as "break" | "continue" | "exit" | "return";
+    let action = frame.args[0] as "break" | "continue" | "exit" | "return" | "shift";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
     const loops: number[] = [];
     let caller = -1;
@@ -496,16 +496,27 @@ export class DurableExecution {
       const value = numeric ? BigInt(text) : 0n;
       if (!numeric || value < -(1n << 63n) || value >= 1n << 63n) {
         diagnostic(`${args[0]}: numeric argument required`);
+        if (action === "shift") return 1;
         status = action === "exit" || action === "return" ? 2 : 128;
         if (action !== "return") { action = "exit"; target = -1; }
       } else if (args.length > 1) {
         diagnostic("too many arguments");
         action = "exit"; target = -1; status = 1;
+      } else if (action === "shift") {
+        if (value < 0n) { diagnostic(`${args[0]}: shift count out of range`); return 1; }
+        if (value > BigInt(state.positional.length)) return 1;
+        state.positional = state.positional.slice(Number(value));
+        return 0;
       } else if (action === "exit" || action === "return") status = Number((value % 256n + 256n) % 256n);
       else if (value <= 0n) {
         diagnostic(`${args[0]}: loop count out of range`);
         action = "break"; target = loops.at(-1)!; status = 1;
       } else target = loops[value > BigInt(loops.length) ? loops.length - 1 : Number(value) - 1]!;
+    }
+    if (action === "shift") {
+      if (state.positional.length === 0) return 1;
+      state.positional = state.positional.slice(1);
+      return 0;
     }
     return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status };
   }

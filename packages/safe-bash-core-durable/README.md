@@ -13,7 +13,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
-| Functions | Brace-body definitions, recursive calls, `local`, `return`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Limits | Cumulative command/iteration counts, captured output bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
@@ -63,6 +63,8 @@ the next value or executing the body. That event includes the zero-based `index`
 and `value`. Saved frames retain the expanded list, current position, and last
 body status, including when loops are nested. `maxLoopIterations` counts all
 started iterations across nested loops and survives restoration.
+Without an `in` list, `for item; do …; done` captures the current positional
+arguments, including empty strings. Later shifts do not change that saved list.
 Conditions emit `before-condition` before evaluating each test and
 `branch-selected` before the chosen body starts. Both carry a zero-based branch
 index; the `else` index follows the last explicit condition. The saved frame
@@ -95,6 +97,9 @@ and export flags. `return [status]` unwinds to the nearest function; `break` and
 argument, including empty strings; it expands to no arguments for an empty call.
 `maxCallDepth` bounds active calls, including recursion. The initial script has
 no positional arguments. Local-variable attributes and listing are unsupported.
+`shift [n]` removes arguments from the current call (one by default); returning
+restores the caller's argument vector. A count outside the available range fails
+without changing arguments. Completed shifts remain completed after restoration.
 
 ```text
 function-enter → install arguments/locals → execute body → function-leave
@@ -143,7 +148,7 @@ This experimental core rejects substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers and `local` above, or registry commands.
+resolve to shell functions, the control transfers, `local`, `shift`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can

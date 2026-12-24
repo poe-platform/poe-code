@@ -141,16 +141,24 @@ arguments include quoted argument vectors, count, joined arguments, and multi-di
 indices. The call-depth ceiling survives restoration. Format 5 records function
 tables, positional arguments, and scopes; earlier experimental formats reject.
 Tests cover nested/recursive calls, return status, redefinition, live pause before
-cleanup, exited scopes, malformed snapshots, and tightened entry limits. Verify
-and publish this slice before proceeding.
+cleanup, exited scopes, malformed snapshots, and tightened entry limits. Delivered
+as `0ad82e9b4f`, verified on remote main. Owning CI/publication `51521664528` and
+root Package CI `51521664637` passed. Version `0.0.8` passed installed-package
+checks for nested scopes, arguments, return status, exact filesystem effects,
+binary output, and restoration at every boundary.
+
+Positional controls add `shift [n]` and implicit for lists. Loops capture the
+argument vector once; completed shifts persist and nested calls restore the
+caller's already-shifted vector. Recorded reference cases cover invalid/overflow
+counts and the fatal too-many-arguments path. The suite now has 67 passing tests.
+Deliver this slice before changing word expansion for command substitutions.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: remaining positional controls (shift and implicit for lists),
-command substitutions, filesystem
+Next priorities: command substitutions, filesystem
 checkpoint/redirection ownership, traps, and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary.
 

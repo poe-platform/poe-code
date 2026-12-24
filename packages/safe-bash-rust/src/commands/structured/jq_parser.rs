@@ -1005,7 +1005,7 @@ fn builtin(name: &str, arity: usize) -> bool {
         "IN" | "INDEX" | "capture" | "match" | "nth" | "scan" | "split" | "splits" | "test" => {
             (1..=2).contains(&arity)
         }
-        "limit" | "setpath" | "until" | "while" => arity == 2,
+        "limit" | "skip" | "setpath" | "until" | "while" => arity == 2,
         "combinations" | "error" | "first" | "flatten" | "halt_error" | "last" | "paths" => {
             (0..=1).contains(&arity)
         }

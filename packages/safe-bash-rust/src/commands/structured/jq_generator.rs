@@ -816,7 +816,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         if let Some(args) = args
             && matches!(
                 name,
-                "range" | "limit" | "first" | "last" | "isempty" | "nth" | "recurse"
+                "range" | "limit" | "skip" | "first" | "last" | "isempty" | "nth" | "recurse"
             )
         {
             let parts = split_jq_top(args, ';').unwrap_or_else(|| vec![args.to_owned()]);
@@ -919,6 +919,34 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                             Ok(Continue(()))
                         })
                     })
+                });
+            }
+            if name == "skip"
+                && let [count, filter] = parts.as_slice()
+            {
+                return visit_jq(count, input, vars, &mut |mut remaining| {
+                    let zero = JVal::Number(0.0, None);
+                    if binary_value(&remaining, &zero, ">", vars)?.is_truthy() {
+                        visit_jq(filter, input, vars, &mut |value| {
+                            let iterations = vars
+                                .remaining_loop_iterations
+                                .get()
+                                .checked_sub(1)
+                                .ok_or(JqFault::Limit("maxLoopIterations"))?;
+                            vars.remaining_loop_iterations.set(iterations);
+                            remaining =
+                                binary_value(&remaining, &JVal::Number(1.0, None), "-", vars)?;
+                            if binary_value(&remaining, &zero, "<", vars)?.is_truthy() {
+                                emit(value)
+                            } else {
+                                Ok(Continue(()))
+                            }
+                        })
+                    } else if super::jval_eq(&remaining, &zero) {
+                        visit_jq(filter, input, vars, emit)
+                    } else {
+                        Err("skip doesn't support negative count".into())
+                    }
                 });
             }
             if name == "limit"

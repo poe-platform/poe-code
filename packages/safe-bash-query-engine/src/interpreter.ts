@@ -1773,6 +1773,22 @@ export class Interpreter {
       for await (const value of this.run(args[0]!, input)) { if (name === "first") { yield value; return; } last = value; }
       if (name === "last") yield last ?? null; return;
     }
+    if (name === "skip") {
+      for await (const count of this.run(args[0]!, input)) {
+        if (await binary(">", count, 0, budget)) {
+          let remaining = count;
+          for await (const value of this.run(args[1]!, input)) {
+            remaining = await binary("-", remaining, 1, budget);
+            if (await binary("<", remaining, 0, budget)) yield value;
+          }
+        } else if (await equal(count, 0, budget)) {
+          yield* this.run(args[1]!, input);
+        } else {
+          throw new JqError("skip doesn't support negative count");
+        }
+      }
+      return;
+    }
     if (name === "limit") {
       for await (const argument of this.run(args[0]!, input)) {
         if (!isNumber(argument) || !Number.isSafeInteger(Math.ceil(numberValue(argument))) || numberValue(argument) < 0) throw new JqError("limit requires a nonnegative number within the safe integer range");

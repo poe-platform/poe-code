@@ -18270,8 +18270,7 @@ pub(super) fn cmd_xmllint(
     let mut xpath = None;
     let mut noout = false;
     let mut format_xml = false;
-    let mut c14n = false;
-    let mut exc_c14n = false;
+    let mut c14n = None;
     let mut noblanks = false;
     let mut nocdata = false;
     let mut recover = false;
@@ -18285,10 +18284,7 @@ pub(super) fn cmd_xmllint(
         match a {
             "--noout" => noout = true,
             "--format" => format_xml = true,
-            "--c14n" | "--exc-c14n" => {
-                c14n = true;
-                exc_c14n = a == "--exc-c14n";
-            }
+            "--c14n" | "--c14n11" | "--exc-c14n" => c14n = Some(a),
             "--recover" => recover = true,
             "--noblanks" => noblanks = true,
             "--nocdata" => nocdata = true,
@@ -18388,7 +18384,7 @@ pub(super) fn cmd_xmllint(
         let mut dom = doc.nodes;
         apply_xml_transforms(
             &mut dom,
-            noblanks || (format_xml && !c14n && xpath.is_none()),
+            noblanks || (format_xml && c14n.is_none() && xpath.is_none()),
             nocdata,
             false,
         );
@@ -18400,13 +18396,13 @@ pub(super) fn cmd_xmllint(
                 return res;
             }
             Some(res.stdout)
-        } else if c14n {
+        } else if let Some(mode) = c14n {
             let mut out = String::new();
             for node in &dom {
                 if !out.is_empty() {
                     out.push('\n');
                 }
-                if let Err(e) = serialize_xml_c14n(node, exc_c14n, &mut out) {
+                if let Err(e) = serialize_xml_c14n(node, mode, &mut out) {
                     return err_out(&format!("{stderr}xmllint: {e}\n"), 6);
                 }
             }
@@ -18553,9 +18549,10 @@ fn restore_xml_bindings<'a>(
 
 fn serialize_xml_c14n(
     node: &XmlNode,
-    exclusive: bool,
+    mode: &str,
     out: &mut String,
 ) -> Result<(), &'static str> {
+    let exclusive = mode == "--exc-c14n";
     enum Event<'a> {
         Visit(&'a XmlNode),
         Close(&'a str, usize, usize),
@@ -18609,6 +18606,12 @@ fn serialize_xml_c14n(
         let mut attrs = Vec::new();
         for (name, value) in &el.attrs {
             if xml_binding(name).is_some() {
+                continue;
+            }
+            // C14N 1.1 drops an empty xml:base after base-URI fixup. This
+            // serializer includes every ancestor, so nonempty bases stay
+            // unchanged and xml:id is never inherited onto descendants.
+            if mode == "--c14n11" && name == "xml:base" && value.is_empty() {
                 continue;
             }
             let (prefix, local) = name.split_once(':').unwrap_or(("", name));

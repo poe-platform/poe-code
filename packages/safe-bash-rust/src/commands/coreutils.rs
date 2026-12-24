@@ -11620,7 +11620,7 @@ fn cmd_getconf(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
         .map(|&(_, v)| v);
 
     let Some(v) = val else {
-        return err_out(&format!("getconf: Unrecognized variable '{var_name}'\n"), 1);
+        return err_out(&format!("getconf: Unrecognized variable `{var_name}'\n"), 2);
     };
     ok_out(&format!("{v}\n"))
 }

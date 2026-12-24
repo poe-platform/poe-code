@@ -30,7 +30,7 @@ let runtime: CodecRuntime | undefined;
 
 /** Decode in presentation order. Yielded pixel copies remain charged to the caller. */
 export function* decodeVideo(
-  codec: "H.264" | "VP8" | "VP9",
+  codec: "H.264" | "VP8" | "VP9" | "HEVC" | "AV1",
   packets: Iterable<VideoPacket>,
   extra: Uint8Array,
   maxPixels: number,
@@ -60,13 +60,17 @@ export function* decodeVideo(
     if (codec === "VP8") allocate(1048576 + maxPixels * 32 + 2 * extra.length + 64);
     // VP9 has eight reference slots, high-depth planes and superblock scratch.
     if (codec === "VP9") allocate(1048576 + maxPixels * 96 + 2 * extra.length + 64);
+    // HEVC retains up to 16 reference pictures, high-depth planes and CTB scratch.
+    if (codec === "HEVC") allocate(1048576 + maxPixels * 192 + 2 * extra.length + 64);
+    // AV1 retains eight references plus film-grain and superblock scratch.
+    if (codec === "AV1") allocate(2097152 + maxPixels * 192 + 2 * extra.length + 64);
     module = runtime ??= createCodecRuntime({ printErr() {}, locateFile: () => "embedded-codecs" });
     if (extra.length) {
       input = module._malloc(extra.length);
       if (!input) throw new Error(`${codec} allocation failed`);
       module.HEAPU8.set(extra, input);
     }
-    decoder = module._decoder_create(codec === "H.264" ? 0 : codec === "VP8" ? 1 : 2, input, extra.length, maxPixels);
+    decoder = module._decoder_create(codec === "H.264" ? 0 : codec === "VP8" ? 1 : codec === "VP9" ? 2 : codec === "HEVC" ? 3 : 4, input, extra.length, maxPixels);
     module._free(input);
     input = 0;
     if (!decoder) throw new Error(`Invalid ${codec} decoder configuration`);

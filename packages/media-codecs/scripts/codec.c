@@ -55,6 +55,7 @@ static Decoder *create_decoder(const uint8_t *extra, int extra_size, double max_
     decoder->packet = av_packet_alloc();
     if (!decoder->context || !decoder->frame || !decoder->packet) goto failure;
     decoder->context->thread_count = 1;
+    if (id == AV_CODEC_ID_AV1) decoder->context->flags |= AV_CODEC_FLAG_LOW_DELAY;
     if (id == AV_CODEC_ID_OPUS) {
         decoder->context->request_sample_fmt = AV_SAMPLE_FMT_FLT;
         decoder->context->flags2 |= AV_CODEC_FLAG2_SKIP_MANUAL;
@@ -79,8 +80,8 @@ failure:
 }
 
 Decoder *decoder_create(int codec, const uint8_t *extra, int extra_size, double max_pixels) {
-    if (codec < 0 || codec > 2) return NULL;
-    return create_decoder(extra, extra_size, max_pixels, codec == 0 ? AV_CODEC_ID_H264 : codec == 1 ? AV_CODEC_ID_VP8 : AV_CODEC_ID_VP9);
+    if (codec < 0 || codec > 4) return NULL;
+    return create_decoder(extra, extra_size, max_pixels, codec == 0 ? AV_CODEC_ID_H264 : codec == 1 ? AV_CODEC_ID_VP8 : codec == 2 ? AV_CODEC_ID_VP9 : codec == 3 ? AV_CODEC_ID_HEVC : AV_CODEC_ID_AV1);
 }
 
 Decoder *audio_decoder_create(int codec, const uint8_t *extra, int extra_size) {

@@ -51,18 +51,25 @@
       "path": "vendor/sources/vo-amrwbenc-0.1.3.tar.gz",
       "bytes": 608936,
       "sha256": "5652b391e0f0e296417b841b02987d3fd33e6c0af342c69542cbb016a71d9d4e"
+    },
+    {
+      "name": "dav1d-1.5.3",
+      "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.3/dav1d-1.5.3.tar.xz",
+      "path": "vendor/sources/dav1d-1.5.3.tar.xz",
+      "bytes": 1022836,
+      "sha256": "732010aa5ef461fa93355ed2c6c5fedb48ddc4b74e697eaabe8907eaeb943011"
     }
   ],
   "inputs": [
     {
       "path": "scripts/codec.c",
-      "bytes": 20054,
-      "sha256": "8bd006b22ba7794ab653b26d943434a6588d66222e2b67ed00a9aef253f75f37"
+      "bytes": 20200,
+      "sha256": "ffbe17c7f75b4aed020ce0c9bc9f1a47a7dc1586820a39bbc376168081fe3f80"
     },
     {
       "path": "scripts/build.mjs",
-      "bytes": 6218,
-      "sha256": "f55e5d4be9efebd1aaf5102becb873f62100e37c2c90cc4e8e619a419b61ba87"
+      "bytes": 7168,
+      "sha256": "30e709ba132e905ad9b86e3f90a1bc41bc24ac7beb3e3f48236dea5fe7f7ea3d"
     },
     {
       "path": "scripts/normalize-runtime.mjs",
@@ -113,11 +120,21 @@
       "path": "vendor/LICENSE.ffmpeg-v3",
       "bytes": 42798,
       "sha256": "4a77b14304e9e7faebcebc8988f04958c85fe7cfcf3ca5aa158bba609ce327e2"
+    },
+    {
+      "path": "vendor/LICENSE.dav1d",
+      "bytes": 1317,
+      "sha256": "dd92c3c2247c5651606fc23a5e2d6a1ebc5ace9a3e49cbde0e12f05ad1cb1ee5"
+    },
+    {
+      "path": "scripts/dav1d-single-thread.patch",
+      "bytes": 450,
+      "sha256": "4624c4a5b98a4a22e71f1fd23ef3058580d60948cdada87d47b97340a0bfef35"
     }
   ],
   "artifact": {
     "path": "vendor/runtime.js",
-    "bytes": 9816433,
-    "sha256": "1d4a789ac84b50b3e16b968efa65c62bb60c7d26ab24a557bdd0ec210a3b9b00"
+    "bytes": 11776508,
+    "sha256": "19aefe30d138947e283077de55773e4e545501a9ec86eee5beedacc5fb0c3cfe"
   }
 }

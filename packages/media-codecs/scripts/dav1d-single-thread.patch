@@ -1,0 +1,15 @@
+--- a/meson.build
++++ b/meson.build
+@@ -149,7 +149,11 @@
+     rc_data.set('API_VERSION_REVISION', dav1d_api_version_revision)
+     rc_data.set('COPYRIGHT_YEARS', '2018-2025')
+ else
+-    thread_dependency = dependency('threads')
++    if host_machine.system() == 'emscripten'
++        thread_dependency = declare_dependency()
++    else
++        thread_dependency = dependency('threads')
++    endif
+     thread_compat_dep = []
+ 
+     rt_dependency = []

@@ -23,4 +23,4 @@ directory, builds the static libraries and owned ABI, and checks that the result
 matches the committed runtime byte for byte. It uses isolated compiler settings,
 cache and temporary files; it neither installs a toolchain nor changes global
 configuration. The build requires Node, Python compatible with Emscripten,
-make, tar and pkg-config. Logs remain under `out` for inspection.
+make, tar, pkg-config, Meson 1.10.0 and Ninja. Logs remain under `out` for inspection.

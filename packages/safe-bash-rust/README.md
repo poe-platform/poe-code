@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `zcmp` and `zdiff` compare gzip-compressed or plain inputs using the native `cmp` and `diff` options. With one archive, they compare its decoded bytes with the raw file obtained by removing the compressed suffix. Both run in Rust and WebAssembly, share input and decoded-memory budgets, and return 0 for equal content, 1 for differences, and 2 for invalid inputs. `zdiff` compares files; directory comparison options are unsupported.
+
 Use `enable -n echo` to disable a shell builtin and resolve that name through the virtual PATH; `enable echo` restores it. `enable -n`, `-a`, `-p`, and `-s` list disabled, all, reusable, and special builtins. Disabled builtins are also unavailable through `builtin`. The setting persists in the shell, is inherited independently by subshells, and resets in newly started shells. Dynamic builtin loading is unsupported.
 
 Native `unrtf --text --inline --quiet document.rtf` extracts plain text with the bundled GNU personality, omitting its document separator and translation comment. `--inline` selects this personality automatically for text output; an explicit `--profile=standards-strict` rejects it. Strict RTF parsing and shell budgets apply, field instructions remain inert, and host personality files are unavailable.

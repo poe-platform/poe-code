@@ -2,6 +2,7 @@ use safe_bash_command_awk::{self as awk_float, decimal_len as awk_decimal_len};
 mod awk_input;
 mod awk_source;
 mod awk_value;
+mod zcompare;
 use awk_value::Scalar;
 type StagedPatchWrites = Vec<(String, Option<Vec<u8>>, Option<u32>)>;
 use crate::commands::search::ZeroRegex;
@@ -35,11 +36,11 @@ pub fn try_run_text_command(
             budget,
             &mut super::capture_write,
         )),
-        "diff" => Some(cmd_diff(args, stdin, cwd, fs, budget)),
+        "diff" | "zdiff" => Some(cmd_diff(cmd, args, stdin, cwd, fs, budget)),
         "diff3" => Some(cmd_diff3(args, stdin, cwd, fs, budget)),
         "patch" => Some(cmd_patch(args, stdin, cwd, fs, budget)),
         "apply_patch" | "apply-patch" => Some(cmd_apply_patch(args, stdin, cwd, fs, budget)),
-        "cmp" => Some(cmd_cmp(args, stdin, cwd, env, fs, budget)),
+        "cmp" | "zcmp" => Some(cmd_cmp(cmd, args, stdin, cwd, env, fs, budget)),
         "wdiff" => Some(cmd_wdiff(args, stdin, cwd, fs, budget)),
         _ => None,
     }
@@ -6218,7 +6219,7 @@ fn diff_dirs_recursive(
     }
 }
 
-fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_diff(command: &str, args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut opts = DiffOpts {
         width: 130,
         ..Default::default()
@@ -6281,6 +6282,13 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
             continue;
         }
         let opt_start = i;
+        if command == "zdiff" && matches!(a.as_str(), "--help" | "--version") {
+            return ok_out(if a == "--help" {
+                "Usage: zdiff [OPTION]... FILE1 [FILE2]\nCompare gzip or plain files using diff options.\nWith one compressed file, compare it with the raw file obtained by removing its suffix.\nExit status: 0 if equal, 1 if different, 2 on error.\n"
+            } else {
+                "zdiff (safe-bash)\n"
+            });
+        }
         match a.as_str() {
             "--normal" => {
                 if let Err(e) = select_format(DiffFormat::Normal, &mut selected_format, &mut opts) {
@@ -6719,6 +6727,32 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
     }
     if opts.labels.len() > 2 {
         return err_out("diff: at most two labels are supported\n", 2);
+    }
+    if command == "zdiff" {
+        if from_file.is_some() || to_file.is_some() || opts.recursive || !exclude_files.is_empty() {
+            return err_out("zdiff: directory comparison options are unsupported\n", 2);
+        }
+        let [a, b] = match zcompare::read_pair(command, &mut files, stdin, cwd, fs, budget) {
+            Ok(bytes) => bytes,
+            Err(error) => return err_out(&error, 2),
+        };
+        let mut stderr = String::new();
+        let (stdout, different, trouble) = diff_two_byte_inputs(
+            &files[0],
+            &files[1],
+            opts.labels.first().unwrap_or(&files[0]),
+            opts.labels.get(1).unwrap_or(&files[1]),
+            &a,
+            &b,
+            false,
+            &opts,
+            &mut stderr,
+        );
+        return BuiltinOutcome {
+            stdout,
+            stderr,
+            exit_code: if trouble { 2 } else { i32::from(different) },
+        };
     }
     if from_file.is_some() && to_file.is_some() {
         return err_out(
@@ -10030,6 +10064,7 @@ fn cmp_print_byte(byte: u8) -> String {
 }
 
 fn cmd_cmp(
+    command: &str,
     args: &[String],
     stdin: &str,
     cwd: &str,
@@ -10164,13 +10199,16 @@ fn cmd_cmp(
                             "option '--{sel_name}' doesn't allow an argument"
                         ));
                     }
-                    return ok_out("cmp (virtual-bash)\n");
+                    return ok_out(&format!("{command} (virtual-bash)\n"));
                 }
                 'h' => {
                     if eq_val.is_some() {
                         return cmp_usage_err(&format!(
                             "option '--{sel_name}' doesn't allow an argument"
                         ));
+                    }
+                    if command == "zcmp" {
+                        return ok_out("Usage: zcmp [OPTION]... FILE1 [FILE2]\nCompare bytes using cmp options, decoding compressed inputs.\nWith one compressed file, compare it with the raw file obtained by removing its suffix.\nExit status: 0 if equal, 1 if different, 2 on error.\n");
                     }
                     return ok_out(
                         "Usage: cmp [OPTION]... FILE1 [FILE2 [SKIP1 [SKIP2]]]\nCompare bytes in the virtual filesystem; omitted FILE2 or '-' reads stdin.\n  -s, --silent, --quiet  report status only\n  -l, --verbose         list differing bytes in octal\n  -b, -c, --print-bytes  also display byte characters\n  -i, --ignore-initial=SKIP[:SKIP2]  skip initial bytes\n  -n, --bytes=LIMIT     compare at most LIMIT bytes\n  --help, -v, --version show virtual-bash command information\n",
@@ -10231,7 +10269,7 @@ fn cmd_cmp(
                         verbose_list = true;
                     }
                     'b' | 'c' => print_bytes = true,
-                    'v' => return ok_out("cmp (virtual-bash)\n"),
+                    'v' => return ok_out(&format!("{command} (virtual-bash)\n")),
                     'i' => {
                         let rest: String = chars[ci + 1..].iter().collect();
                         let val = if !rest.is_empty() {
@@ -10278,8 +10316,17 @@ fn cmd_cmp(
     if files.len() > 4 {
         return cmp_usage_err(&format!("extra operand '{}'", files[4]));
     }
-    let name1 = files[0].clone();
-    let name2 = files.get(1).cloned().unwrap_or_else(|| "-".to_string());
+    let single = files.len() == 1;
+    let decoded = if command == "zcmp" {
+        match zcompare::read_pair(command, &mut files, stdin, cwd, fs, budget) {
+            Ok(bytes) => Some(bytes),
+            Err(error) => return err_out(&error, 2),
+        }
+    } else {
+        None
+    };
+    let mut name1 = files[0].clone();
+    let mut name2 = files.get(1).cloned().unwrap_or_else(|| "-".to_string());
     if let Some(pos_s1) = files.get(2) {
         match parse_cmp_byte_count(pos_s1, "--ignore-initial", i64::MAX as u128) {
             Ok(n) => skips.0 = skips.0.max(n),
@@ -10309,20 +10356,35 @@ fn cmd_cmp(
             }
         })
     };
-    let raw1 = match read_b(&name1) {
-        Ok(b) => b,
-        Err((e, suppress_silent)) => {
-            return err_out(if silent && suppress_silent { "" } else { &e }, 2);
-        }
+    let [raw1, raw2] = if let Some(bytes) = decoded {
+        bytes
+    } else {
+        let raw1 = match read_b(&name1) {
+            Ok(b) => b,
+            Err((e, suppress_silent)) => {
+                return err_out(if silent && suppress_silent { "" } else { &e }, 2);
+            }
+        };
+        let raw2 = match read_b(&name2) {
+            Ok(b) => b,
+            Err((e, suppress_silent)) => {
+                return err_out(if silent && suppress_silent { "" } else { &e }, 2);
+            }
+        };
+        [raw1, raw2]
     };
-    let raw2 = match read_b(&name2) {
-        Ok(b) => b,
-        Err((e, suppress_silent)) => {
-            return err_out(if silent && suppress_silent { "" } else { &e }, 2);
+    if command == "zcmp" {
+        let first = zcompare::compressed_name(&name1);
+        let second = !single && zcompare::compressed_name(&name2);
+        if first {
+            name1 = if second { "/dev/fd/5" } else { "-" }.into();
         }
-    };
-    let mut b1 = raw1[skips.0.min(raw1.len())..].to_vec();
-    let mut b2 = raw2[skips.1.min(raw2.len())..].to_vec();
+        if second {
+            name2 = "-".into();
+        }
+    }
+    let mut b1 = &raw1[skips.0.min(raw1.len())..];
+    let mut b2 = &raw2[skips.1.min(raw2.len())..];
     let mut known = usize::MAX;
     if name1 != "-" {
         known = known.min(b1.len());
@@ -10332,8 +10394,8 @@ fn cmd_cmp(
     }
     if let Some(limit) = max_bytes {
         known = known.min(limit);
-        b1.truncate(limit);
-        b2.truncate(limit);
+        b1 = &b1[..limit.min(b1.len())];
+        b2 = &b2[..limit.min(b2.len())];
     }
     let width = if known < usize::MAX {
         known.to_string().len()

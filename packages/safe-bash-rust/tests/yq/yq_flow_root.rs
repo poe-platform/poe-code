@@ -1,4 +1,67 @@
-use safe_bash_rust::Shell;
+use safe_bash_rust::{ExecOptions, Shell};
+
+#[test]
+fn yq_nested_assignment_expands_an_empty_flow_root() {
+    // Recorded Mike Farah yq 4.53.3 and 4.54.3 output.
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell
+        .exec_with_options(
+            "yq '.a.b = 2'",
+            ExecOptions {
+                stdin: Some("{}\n".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(!result.used_typescript_bridge);
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (0, "a:\n  b: 2\n", "")
+    );
+}
+
+#[test]
+fn yq_assignment_preserves_flow_style_only_for_existing_children() {
+    // Recorded Mike Farah yq 4.53.3 results; no reference process runs in tests.
+    for (input, expression, expected) in [
+        ("{}\n", ".", "{}\n"),
+        ("{}\n", ".a = 2", "a: 2\n"),
+        ("{}\n", ".a.b |= 2", "a:\n  b: 2\n"),
+        ("{}\n", ".a = {\"b\": 2}", "a:\n  b: 2\n"),
+        ("{x: 1}\n", ".a.b = 2", "{x: 1, a: {b: 2}}\n"),
+        ("{a: {}}\n", ".a.b = 2", "{a: {b: 2}}\n"),
+        ("a: {}\n", ".a.b = 2", "a:\n  b: 2\n"),
+        ("[]\n", ".[0].a = 2", "- a: 2\n"),
+        ("a: []\n", ".a[0] = 2", "a:\n  - 2\n"),
+        ("{a: 1}\n", "del(.a) | .b = 2", "b: 2\n"),
+        ("{}\n", ".a.b = 2 | . style = \"flow\"", "{a: {b: 2}}\n"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec_with_options(
+                &format!("yq '{expression}'"),
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, expected, ""),
+            "{expression} on {input:?}"
+        );
+    }
+}
 
 #[test]
 fn yq_reads_root_flow_collections_without_inventing_mapping_keys() {

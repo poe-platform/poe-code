@@ -619,6 +619,14 @@ impl Candidate {
                 bytes: size_of::<super::yq_style::Style>(),
                 ..Default::default()
             });
+        // Native yq expands empty flow collections when inserting their first child.
+        if match (&*self.value, &value) {
+            (JVal::Object(before), JVal::Object(after)) => before.is_empty() && !after.is_empty(),
+            (JVal::Array(before), JVal::Array(after)) => before.is_empty() && !after.is_empty(),
+            _ => false,
+        } {
+            style.flow.set(false);
+        }
         // Rebuilding an ancestor keeps its header even when a metadata edit
         // creates a missing child. assigned() handles inserted values.
         if let Some(previous) = &self.style {

@@ -703,12 +703,14 @@ survived larger restore requests; a separate one-unit pattern ceiling failed as
 expected. All file bindings released; tarball integrity matched metadata and
 temporary consumer, credentials, cache and test logs were removed.
 
-Next priority: arithmetic expansion $((...)), then arithmetic commands/for loops
-using the same explicit evaluator. No arithmetic code/tests have been written.
-Read-only inspection found no standalone arithmetic engine to depend on. Existing
+Arithmetic expansion $((...)) is implemented locally with explicit AST evaluation
+frames, saved decimal int64 values, recursive variable source text and pending
+assignments/errors. Eleven focused tests and all 309 package tests pass, along
+with lint/typechecks. Publication and installed-artifact checks remain pending.
+Existing
 safe-bash/src/shell/arithmetic.ts provides useful parser/operator references but
 depends on aggregate types/diagnostics and stores evaluation in a generator;
-do not import the aggregate or copy caches/fast paths into this package.
+the durable package does not import the aggregate.
 
 Recorded native Bash stdin cases establish int64 wrapping, right-associative
 power (2**3**2 = 512), unary precedence (-2**2 = 4), shift masking (1<<64 = 1),
@@ -719,13 +721,18 @@ by zero and a later syntax error preserve earlier assignments: a=1, 2+ leaves
 a=1 for EXIT to observe. Empty expressions yield zero; double quotes are removed.
 Self-referential variable expressions require bounded recursion diagnostics.
 
-Use serializable AST evaluation frames and decimal strings for saved integers.
-Retain selected operands, pending writes, partial parse progress/effects and
-diagnostics. Emit boundaries before evaluation, variable mutation and errors;
-reuse shell-scope unwind/EXIT behavior. Lexing must handle nested substitutions,
-parameters, arithmetic and grouped parentheses. Add cumulative parsing/evaluation,
-power and recursion limits; arrays remain explicitly unsupported. Detailed
-reference observations are in the tool-store arithmeticInvestigation.
+Format 25 validates arithmetic source ownership, AST paths, phases, canonical
+integer strings, pending writes/errors and cumulative work. A failing malformed
+snapshot regression caught an unbound-variable error paired with an impossible
+variable phase; restore now rejects it. Error-scope tests retain EXIT entering
+statuses, conditional expansion failures, child status isolation and pipefail.
+Host quota failures remain execution failures without EXIT. Two existing syntax
+rejection tests now exercise still-unsupported commands and an unclosed expression.
+Lexing handles nested substitutions, parameters, arithmetic and grouped parentheses.
+Arithmetic work defaults to 1,000,000 and depth to 128; ceilings survive restore.
+Arrays remain explicitly unsupported. Detailed reference observations are in the
+tool-store arithmeticInvestigation. Next priority after delivery: arithmetic
+commands and arithmetic for loops using this evaluator.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

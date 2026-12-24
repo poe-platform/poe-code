@@ -20,6 +20,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths and prefix/suffix removal retain nested progress |
+| Arithmetic expansion | `$((…))` saves expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
@@ -30,7 +31,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [names…]` saves partial input and pending assignments |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
-| Limits | Cumulative command/iteration counts, input/output bytes, pattern work, retained pipeline/document/read bytes, syntax depth, and active call depth survive restoration |
+| Limits | Cumulative command/iteration counts, input/output bytes, pattern/arithmetic work, retained pipeline/document/read bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -155,6 +156,34 @@ after-command (failure + saved exit) → trap-enter → handler → before-unwin
                  ↑                                      │
                  └──────────── snapshot / restore ───────┘
 ```
+
+`$((…))` evaluates signed 64-bit integers with wrapping, shell operator precedence,
+decimal/octal/hex/base literals, assignments and increments. Variable values can
+contain arithmetic expressions. Logical and conditional operators skip unselected
+operands; shell substitutions expand before arithmetic evaluation begins.
+
+`arithmetic-enter` precedes that expansion, `before-arithmetic` includes the expanded
+expression, and `arithmetic-leave` retains its completed value. Each assignment or
+increment emits `before-arithmetic-assignment` with its name and selected value
+before writing it. Restoring applies that write once; a signal handler cannot
+replace a value already selected. Later variable reads see the current variables.
+
+```text
+arithmetic-enter → expand → before-arithmetic → evaluate AST frames
+                                                    ↓
+                   arithmetic-leave ← write ← before-arithmetic-assignment
+                                              ↑
+                                        snapshot / restore
+```
+
+Arithmetic failures emit `before-arithmetic-error` before their diagnostic and
+shell-scope exit. Missing variables under nounset use `before-unbound-variable`.
+Earlier assignments survive errors, including syntax errors later in an expression;
+EXIT sees those values. An error inside EXIT preserves its entering exit status.
+`maxArithmeticSteps` defaults to 1,000,000 cumulative parsing/evaluation units;
+`maxArithmeticDepth` defaults to 128 for expression nesting and recursive variable
+evaluation. Saved decimal strings preserve integers exactly through JSON. Arithmetic
+commands, arithmetic `for` loops and arrays remain unsupported.
 
 `$(…)` emits `substitution-enter` before creating its child shell scope and
 `substitution-leave` before inserting the captured result into the surrounding
@@ -655,18 +684,18 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
-background jobs, arrays, arithmetic, pathname expansion,
+background jobs, arrays, arithmetic commands/loops, pathname expansion,
 and other parameter operators such as substring and replacement. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
-claim of full Bash compatibility. Pipeline, here-document, read and pattern limits have default ceilings;
+claim of full Bash compatibility. Pipeline, here-document, read, pattern and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 24. It records original and dynamic source,
+The current checkpoint format is version 25. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-partial words and pending separators, nested parameter frames and pending assignments/errors, removal operands and patterns, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words and pending separators, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

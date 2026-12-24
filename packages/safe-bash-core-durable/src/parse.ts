@@ -1,5 +1,6 @@
 export type WordPart = { kind: "text" | "variable" | "length"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
+  | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; value: string; present: boolean; whitespace: boolean }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
@@ -39,7 +40,7 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
     : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[index] : undefined;
   for (const index of path) {
     const part: WordPart | undefined = word?.parts[index];
-    if (part?.kind !== "parameter") return undefined;
+    if (part?.kind !== "parameter" && part?.kind !== "arithmetic") return undefined;
     word = part.word;
   }
   return word;
@@ -165,13 +166,14 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { value, quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic = false): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     const start = position;
     const parts: WordPart[] = [];
     let quote: "'" | '"' | undefined;
     let quotedContent = false;
     let plain = true;
+    let parentheses = 0;
     function text(value: string, quoted: boolean): void {
       if (quote === '"') quotedContent = true;
       const last = parts.at(-1);
@@ -180,6 +182,11 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     }
     while (position < source.length) {
       const character = source[position]!;
+      if (arithmetic && quote === undefined) {
+        if (character === ')' && parentheses === 0) break;
+        if (character === '(') parentheses++;
+        else if (character === ')') parentheses--;
+      }
       if (quote === "'") {
         position++;
         if (character === "'") quote = undefined;
@@ -193,7 +200,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         else { quote = '"'; quotedContent = false; }
         continue;
       }
-      if (!here && quote === undefined && parameterQuote !== true && character === "'") {
+      if (!here && !arithmetic && quote === undefined && parameterQuote !== true && character === "'") {
         position++;
         plain = false;
         quote = "'";
@@ -204,7 +211,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         plain = false;
         const next = source[position + 1];
         if (next === undefined) syntax("Trailing escape");
-        if (here ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n"
+        if (here || arithmetic ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n" && !(arithmetic && next === '"')
           : (quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
           text("\\", true); position++; continue;
         }
@@ -218,7 +225,15 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         position++;
         if (source[position] === "(") {
           position++;
-          if (source[position] === "(") unsupported("arithmetic expansion");
+          if (source[position] === "(") {
+            position++;
+            const expression = word(depth + 1, false, undefined, false, true);
+            if (source.slice(position, position + 2) !== '))') syntax('Unclosed arithmetic expansion');
+            position += 2;
+            parts.push({ kind: 'arithmetic', word: expression, quoted: here || quote !== undefined || parameterQuote === true });
+            if (quote === '"') quotedContent = true;
+            continue;
+          }
           const pending = documents;
           documents = [];
           let body: number;
@@ -280,7 +295,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (quote === '"') quotedContent = true;
         continue;
       }
-      if (!here && quote === undefined) {
+      if (!here && !arithmetic && quote === undefined) {
         if (parameterQuote !== undefined && character === "}") break;
         if (parameterQuote === false && (character === "<" || character === ">") && source[position + 1] === "(") unsupported("process substitution");
         if (parameterQuote === undefined && " \t\r\n;&|<>()".includes(character)) break;
@@ -290,13 +305,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       position++;
     }
     if (quote !== undefined) syntax("Unclosed quote");
-    if (position === start && parameterQuote === undefined && !here) unsupported(`operator ${source[position]}`);
+    if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
     const spelling = source.slice(start, position);
     const equals = spelling.indexOf("=");
     const name = equals < 0 ? "" : spelling.slice(0, equals);
-    if (!here && !caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
-    return { parts, assignment: !here && !caseWord && parameterQuote === undefined && identifier(name) ? name : null, plain: plain ? spelling : null };
+    if (!here && !arithmetic && !caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
+    return { parts, assignment: !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name) ? name : null, plain: plain ? spelling : null };
   }
 
   function command(depth: number): Command {
@@ -552,7 +567,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" }> | { kind: "value"; value: string; quoted: boolean } |
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: string; quoted: boolean } |
   { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
   variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion): void {
   const fields = state.fields;

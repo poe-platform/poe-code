@@ -1,6 +1,7 @@
 import { identifier, parse, wordAt, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
 import { signalNumbers } from "./signals.js";
+import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
 
 export function readSnapshot(source: string, snapshot: string, program: Script[], limits: Limits = {}): Snapshot {
   const invalid = (): never => { throw new TypeError("Invalid durable shell snapshot"); };
@@ -61,14 +62,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 24 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 25 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
-    !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
+    !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth"].includes(name) || !integer(limit)) return invalid();
   }
-  if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps)) return invalid();
+  if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps) ||
+    !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
   let parameters = 0;
   const words: Word[] = [];
@@ -76,7 +78,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     words.push(...command.redirects.map(redirect => redirect.word));
     if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...command.words ?? []);
   }
-  while (words.length) for (const part of words.pop()!.parts) if (part.kind === "parameter") { parameters++; words.push(part.word); }
+  while (words.length) for (const part of words.pop()!.parts) if (part.kind === "parameter" || part.kind === 'arithmetic') { parameters++; words.push(part.word); }
   if (calls.length > value.commands || value.frames.length > (program.length * 6 + parameters) * (calls.length + 1) + 1) return invalid();
   const owned = new Set<string>();
   for (let index = 0; index < value.frames.length; index++) {
@@ -112,21 +114,92 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       }
       continue;
     }
-    if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === "substitution" || frame.kind === "unbound") {
+    if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === 'arithmetic' || frame.kind === "substitution" || frame.kind === "unbound") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       if (!parent || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command ||
         !command) return invalid();
-      if (frame.kind === "word" || frame.kind === "parameter") {
+      if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === 'arithmetic') {
         if (!integer(frame.word) || typeof frame.redirect !== "boolean") return invalid();
-        if (frame.kind === "parameter" && (!Array.isArray(frame.path) || !frame.path.length || !frame.path.every(integer))) return invalid();
-        const path = frame.kind === "parameter" ? frame.path as number[] : [];
+        if (frame.kind !== 'word' && (!Array.isArray(frame.path) || !frame.path.length || !frame.path.every(integer))) return invalid();
+        const path = frame.kind !== 'word' ? frame.path as number[] : [];
         const word = wordAt(command, frame.word, frame.redirect, path);
         const wrapper = value.frames[index - 2];
-        if (frame.kind === "parameter") {
-          if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand" ||
+        if (frame.kind === 'arithmetic') {
+          if (parent.kind !== 'word' && parent.kind !== 'parameter' && parent.kind !== 'arithmetic' || parent.kind !== 'word' && parent.phase !== 'expand' ||
+            frame.word !== parent.word || frame.redirect !== parent.redirect || frame.prefix !== parent.prefix || frame.mode !== 'scalar' ||
+            !['expand', 'evaluate', 'error', 'finish'].includes(String(frame.phase)) || !Array.isArray(frame.fields) || frame.fields.length !== 0 || frame.whitespace !== false) return invalid();
+          const parentPath = parent.kind === 'word' ? [] : parent.path as number[];
+          if (path.length !== parentPath.length + 1 || path.at(-1) !== parent.part || !parentPath.every((entry, index) => path[index] === entry) ||
+            wordAt(command, frame.word, frame.redirect, parentPath)?.parts[parent.part as number]?.kind !== 'arithmetic') return invalid();
+          if (frame.phase === 'expand') { if (frame.evaluation !== null) return invalid(); }
+          else {
+            if (frame.part !== word?.parts.length) return invalid();
+            if (frame.evaluation === null) { if (frame.phase !== 'evaluate') return invalid(); }
+            else {
+              const evaluation = frame.evaluation;
+              const number = (candidate: unknown): candidate is string => {
+                if (typeof candidate !== 'string' || candidate.length === 0 || candidate.length > 20) return false;
+                try { return String(BigInt.asIntN(64, BigInt(candidate))) === candidate; } catch { return false; }
+              };
+              if (!record(evaluation) || !strings(evaluation.sources) || !evaluation.sources.length || evaluation.sources[0] !== frame.value ||
+                !Array.isArray(evaluation.frames) || !number(evaluation.value) || evaluation.frames.length > value.limits.maxArithmeticSteps) return invalid();
+              let units = 0;
+              const maxDepth = Math.min(value.limits.maxArithmeticDepth, limits.maxArithmeticDepth ?? Infinity);
+              const programs = evaluation.sources.map(source => {
+                try { return parseArithmetic(source, amount => { units += amount; if (units > (value.arithmeticSteps as number)) invalid(); },
+                  maxDepth); }
+                catch { return invalid(); }
+              });
+              if (frame.phase === 'finish' ? evaluation.frames.length !== 0 : evaluation.frames.length === 0) return invalid();
+              if (frame.phase === 'error') {
+                if (!record(evaluation.error) || typeof evaluation.error.message !== 'string' ||
+                  evaluation.error.name !== null && (typeof evaluation.error.name !== 'string' || !identifier(evaluation.error.name))) return invalid();
+              } else if (evaluation.error !== null) return invalid();
+              const names = new Set<string>();
+              let active = -1;
+              for (let position = 0; position < evaluation.frames.length; position++) {
+                const entry: unknown = evaluation.frames[position];
+                if (!record(entry) || !integer(entry.program) || !programs[entry.program]) return invalid();
+                if (entry.kind === 'program') {
+                  if (position === 0) { if (entry.program !== 0 || entry.name !== null) return invalid(); }
+                  else {
+                    const prior = evaluation.frames[position - 1];
+                    if (typeof entry.name !== 'string' || !identifier(entry.name) || names.has(entry.name) || !record(prior) || prior.kind !== 'node' || prior.phase !== 'variable' ||
+                      !integer(prior.program) || entry.program <= prior.program || !Array.isArray(prior.path)) return invalid();
+                    const node = arithmeticAt(programs[prior.program]!, prior.path as number[]);
+                    if (node?.kind !== 'name' || node.name !== entry.name) return invalid();
+                    names.add(entry.name);
+                  }
+                  active = entry.program;
+                  if (names.size >= maxDepth) return invalid();
+                  continue;
+                }
+                if (entry.kind !== 'node' || entry.program !== active || !Array.isArray(entry.path) || !entry.path.every(integer) ||
+                  entry.path.length > maxDepth ||
+                  !['enter', 'operand', 'left', 'right', 'condition', 'variable', 'write'].includes(String(entry.phase)) ||
+                  entry.left !== null && !number(entry.left) || entry.written !== null && !number(entry.written)) return invalid();
+                const node = arithmeticAt(programs[entry.program]!, entry.path);
+                if (!node || entry.phase === 'operand' && node.kind !== 'unary' && !(node.kind === 'error' && node.operand) ||
+                  entry.phase === 'condition' && node.kind !== 'conditional' || entry.phase === 'variable' && node.kind !== 'name' ||
+                  (entry.phase === 'left' || entry.phase === 'right') && node.kind !== 'binary' || entry.phase !== 'write' && entry.written !== null) return invalid();
+                if (entry.phase === 'right' && node.kind === 'binary' && node.operator !== '=' && entry.left === null) return invalid();
+                if (entry.phase === 'write' && (position !== evaluation.frames.length - 1 || entry.written === null ||
+                  !(node.kind === 'unary' && (node.operator === '++' || node.operator === '--') && node.operand.kind === 'name' && entry.left !== null ||
+                  node.kind === 'binary' && ['=', '+=', '-=', '*=', '/=', '%=', '<<=', '>>=', '&=', '^=', '|='].includes(node.operator) && node.left.kind === 'name'))) return invalid();
+              }
+              const pending = evaluation.frames.at(-1);
+              if (frame.phase === 'evaluate' && (!record(pending) || pending.phase !== 'write')) return invalid();
+              if (record(evaluation.error) && evaluation.error.name !== null) {
+                const node = record(pending) && integer(pending.program) && Array.isArray(pending.path) ? arithmeticAt(programs[pending.program]!, pending.path) : undefined;
+                if (!record(pending) || pending.phase !== 'enter' || node?.kind !== 'name' || node.name !== evaluation.error.name || evaluation.error.message !== `${node.name}: unbound variable`) return invalid();
+              }
+            }
+          }
+        } else if (frame.kind === "parameter") {
+          if (parent.kind !== "word" && parent.kind !== "parameter" && parent.kind !== 'arithmetic' || parent.kind !== 'word' && parent.phase !== "expand" ||
             !["enter", "expand", "finish", "assign", "error", "invalid", "match", "removed", "unbound"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
             frame.prefix !== parent.prefix) return invalid();
-          const parentPath = parent.kind === "parameter" ? parent.path as number[] : [];
+          const parentPath = parent.kind !== 'word' ? parent.path as number[] : [];
           if (path.length !== parentPath.length + 1 || path.at(-1) !== parent.part || !parentPath.every((entry, index) => path[index] === entry)) return invalid();
           const parameter = wordAt(command, frame.word, frame.redirect, parentPath)?.parts[parent.part as number];
           if (parameter?.kind !== "parameter") return invalid();
@@ -169,8 +242,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           if (parameter?.kind !== "parameter" || frame.name !== parameter.name) return invalid();
           continue;
         }
-        if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand") return invalid();
-        const word = wordAt(command, parent.word as number, parent.redirect as boolean, parent.kind === "parameter" ? parent.path as number[] : []);
+        if (parent.kind !== "word" && parent.kind !== "parameter" && parent.kind !== 'arithmetic' || parent.kind !== 'word' && parent.phase !== "expand") return invalid();
+        const word = wordAt(command, parent.word as number, parent.redirect as boolean, parent.kind !== 'word' ? parent.path as number[] : []);
         const part = word?.parts[parent.part as number];
         if (frame.kind === "unbound") {
           if (part?.kind !== "variable" && part?.kind !== "length" || frame.name !== part.value || ["?", "#", "@", "*"].includes(part.value)) return invalid();
@@ -187,16 +260,17 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     }
     if (frame.kind === "unwind") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
-      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && command.kind !== "simple" ||
+      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && command.kind !== "simple" ||
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return"].includes(String(frame.action)) ||
-        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && !signal(frame.interrupt)) return invalid();
+        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && !signal(frame.interrupt)) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
-      if (frame.interrupt === "parameter" || frame.interrupt === "nounset") {
+      if (frame.interrupt === "parameter" || frame.interrupt === "nounset" || frame.interrupt === 'arithmetic') {
         const words = command.redirects.map(redirect => redirect.word);
         if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...command.words ?? []);
         let failure = false;
         while (words.length) for (const part of words.pop()!.parts) {
           if ((part.kind === "variable" || part.kind === "length") && frame.interrupt === "nounset" && !["?", "#", "@", "*"].includes(part.value)) failure = true;
+          if (part.kind === 'arithmetic') { if (frame.interrupt === 'arithmetic') failure = true; words.push(part.word); }
           if (part.kind === "parameter") {
             if (frame.interrupt === "parameter" && (part.operator === "=" || part.operator === "?")) failure = true;
             if (frame.interrupt === "nounset" && (part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%") &&
@@ -374,7 +448,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !owned.has(id)) return invalid();
   }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
@@ -383,6 +457,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     state.limits.maxCallDepth !== undefined && calls.filter(frame => frame.kind === "source" ? frame.phase !== "read" : frame.phase !== "enter").length > state.limits.maxCallDepth ||
     state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.outputBytes > state.limits.maxOutputBytes ||
+    state.arithmeticSteps > state.limits.maxArithmeticSteps! ||
     state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||
     state.patternSteps > state.limits.maxPatternSteps! ||
     state.frames.reduce((sum, frame) => sum + (frame.kind === "read" ? frame.bytes.length : 0), 0) > state.limits.maxReadBytes! ||
@@ -402,7 +477,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           if (depth > state.limits.maxSyntaxDepth) return invalid();
           for (const part of word.parts) {
             if (part.kind === "substitution") pending.push({ script: part.script, depth: depth + 1 });
-            else if (part.kind === "parameter") words.push({ word: part.word, depth: depth + 1 });
+            else if (part.kind === "parameter" || part.kind === 'arithmetic') words.push({ word: part.word, depth: depth + 1 });
           }
         }
         if (command.kind === "pipeline") {

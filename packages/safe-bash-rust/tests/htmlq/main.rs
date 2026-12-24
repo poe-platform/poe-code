@@ -1,3 +1,4 @@
+mod htmlq_base;
 mod htmlq_css_escapes;
 mod htmlq_language;
 mod htmlq_options;

@@ -36896,8 +36896,8 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     };
 
     let mut nodes = parse_html_dom(&html);
-    if detect_base && base_url.is_none() {
-        base_url = find_html_base_href(&nodes);
+    if detect_base {
+        base_url = find_html_base_href(&nodes).or(base_url);
     }
     let removal = remove_nodes.join(",");
     let removal = (!removal.is_empty() && validate_htmlq_selector(&removal)).then_some(removal);

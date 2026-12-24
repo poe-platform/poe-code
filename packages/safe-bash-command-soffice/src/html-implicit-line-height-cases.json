@@ -1,0 +1,115 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 (LibreOffice WASM); wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; archive SHA256 6630dd6578034180db06e628b0a5f7baed7d02531ebc0d137d74b7edd8be120a",
+  "cases": [
+    {
+      "name": "div-default",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        69.55,
+        85.4,
+        115.4
+      ]
+    },
+    {
+      "name": "div-6",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:6pt\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        69.55,
+        83.35,
+        111.3
+      ]
+    },
+    {
+      "name": "div-12",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:12pt\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        69.55,
+        83.35,
+        111.3
+      ]
+    },
+    {
+      "name": "div-24",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:24pt\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        79.75,
+        103.75,
+        131.7
+      ]
+    },
+    {
+      "name": "div-36",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:36pt\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        91.75,
+        127.75,
+        155.7
+      ]
+    },
+    {
+      "name": "p24",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"line-height:24pt\">Alpha<br>Beta</p><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        79.75,
+        103.75,
+        131.7
+      ]
+    },
+    {
+      "name": "p6",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"line-height:6pt\">Alpha<br>Beta</p><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        69.55,
+        83.35,
+        111.3
+      ]
+    },
+    {
+      "name": "div-p24",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:24pt\"><p>Alpha<br>Beta</p></div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        79.75,
+        103.75,
+        131.7
+      ]
+    },
+    {
+      "name": "div-courier24",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"font-family:Courier New;line-height:24pt\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        78.75,
+        102.75,
+        131.7
+      ]
+    },
+    {
+      "name": "div-courier6",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"font-family:Courier New;line-height:6pt\">Alpha<br>Beta</div><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        68.35,
+        81.95,
+        110.9
+      ]
+    },
+    {
+      "name": "span24",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><span style=\"line-height:24pt\">Alpha<br>Beta</span><p>After</p></body></html>",
+      "baselines": [
+        39.55,
+        79.75,
+        103.75,
+        131.7
+      ]
+    }
+  ]
+}

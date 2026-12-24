@@ -1021,6 +1021,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         const { verticalAlign: ignoredVerticalAlign, firstLine: ignoredFirstLine, lineSpacing: ignoredLineSpacing, ...run } = style;
         styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...run, ...escapement });
       }
+      // Inline minimum heights also belong to bare body text. Explicit
+      // paragraphs already carry their own spacing and keep precedence.
+      if (kind === "paragraph" && !preformatted && value.trim() && style.lineSpacing?.rule === "atLeast")
+        spacing.lineSpacing ??= style.lineSpacing;
       text += value;
     }
   };

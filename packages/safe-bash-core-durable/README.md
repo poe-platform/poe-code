@@ -17,6 +17,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
+| Parameter defaults | `${name-word}`, `${name:-word}`, `${name+word}`, and `${name:+word}` lazily expand nested words |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
@@ -292,6 +293,24 @@ before-source-read → read + close → source-enter → saved text / AST frames
                           source-leave → restore arguments → after-command
 ```
 
+Parameter defaults distinguish unset variables from empty strings. `-` uses its
+word when the parameter is unset; `:-` also uses it for an empty value. `+` uses
+its word when the parameter is set; `:+` requires a nonempty value. Unselected
+words run no substitutions. Nested defaults retain quoting, positional argument
+boundaries, partial fields and completed captures across snapshots.
+
+`parameter-enter` pauses before checking the named parameter. `parameter-leave`
+pauses after the selected value or word has expanded, before attaching it to its
+parent word. Both events include `name`. A signal handler can change variables at
+these boundaries; a selected or completed expansion is never recomputed.
+
+```text
+parameter-enter → select value or word → nested expansion boundaries → parameter-leave
+        ↑                                          │                         │
+        └────────────── snapshot / restore ────────┘                         ↓
+                                                              continue parent word
+```
+
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
 across snapshots, including names that shell assignment syntax cannot express.
@@ -444,7 +463,7 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 This experimental core rejects backtick substitutions, here-documents,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
-and extended parameter expansions. Syntax known to be unsupported is rejected
+and other parameter operators, including assignment (`:=`) and error (`:?`) forms. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -453,8 +472,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 14. It records original and dynamic source,
+The current checkpoint format is version 15. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
-partial words, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words, nested parameter frames, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

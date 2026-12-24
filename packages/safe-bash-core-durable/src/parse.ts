@@ -1,5 +1,6 @@
 export type WordPart = { kind: "text" | "variable"; value: string; quoted: boolean }
-  | { kind: "substitution"; script: number; quoted: boolean };
+  | { kind: "substitution"; script: number; quoted: boolean }
+  | { kind: "parameter"; name: string; operator: "-" | "+"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; value: string; present: boolean }
 export interface Word {
   parts: WordPart[];
@@ -29,6 +30,17 @@ export interface AndOr {
 }
 export interface Script { lists: AndOr[] }
 
+export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = []): Word | undefined {
+  let word = redirect ? command.redirects[index]?.word
+    : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[index] : undefined;
+  for (const index of path) {
+    const part: WordPart | undefined = word?.parts[index];
+    if (part?.kind !== "parameter") return undefined;
+    word = part.word;
+  }
+  return word;
+}
+
 export function identifier(value: string): boolean {
   return value.length > 0 && [...value].every((character, index) =>
     character === "_" || character >= "a" && character <= "z" ||
@@ -57,7 +69,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return source.startsWith(value, position) && (position + value.length === source.length || " \t\r\n;&|<>()".includes(source[position + value.length]!));
   }
 
-  function word(depth: number, caseWord = false): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean): Word {
+    if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     const start = position;
     const parts: WordPart[] = [];
     let quote: "'" | '"' | undefined;
@@ -84,7 +97,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         else { quote = '"'; quotedContent = false; }
         continue;
       }
-      if (quote === undefined && character === "'") {
+      if (quote === undefined && parameterQuote !== true && character === "'") {
         position++;
         plain = false;
         quote = "'";
@@ -95,7 +108,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         plain = false;
         const next = source[position + 1];
         if (next === undefined) syntax("Trailing escape");
-        if (quote === '"' && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n") {
+        if ((quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
           text("\\", true); position++; continue;
         }
         position += 2;
@@ -112,7 +125,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           const body = script(depth + 1, [")"]);
           if (source[position] !== ")") syntax("Unclosed command substitution");
           position++;
-          parts.push({ kind: "substitution", script: body, quoted: quote !== undefined });
+          parts.push({ kind: "substitution", script: body, quoted: quote !== undefined || parameterQuote === true });
           if (quote === '"') quotedContent = true;
           continue;
         }
@@ -120,37 +133,55 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         let name = "";
         if (source[position] === "{") {
           position++;
-          while (position < source.length && source[position] !== "}") name += source[position++];
-          if (source[position] !== "}") syntax("Unclosed parameter expansion");
-          position++;
+          if ("?#@*".includes(source[position] ?? "\0")) name = source[position++]!;
+          else if ("0123456789".includes(source[position] ?? "\0")) {
+            while ("0123456789".includes(source[position] ?? "\0")) name += source[position++];
+          } else while (position < source.length && identifier(name + source[position])) name += source[position++];
           if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9") && Number(name) > 0)) unsupported("parameter expansion");
+          if (source[position] !== "}") {
+            const colon = source[position] === ":";
+            if (colon) position++;
+            const operator = source[position];
+            if (operator !== "-" && operator !== "+") return unsupported("parameter expansion");
+            position++;
+            const quoted = quote !== undefined || parameterQuote === true;
+            const fallback = word(depth + 1, caseWord, quoted);
+            if (source[position] !== "}") syntax("Unclosed parameter expansion");
+            position++;
+            parts.push({ kind: "parameter", name, operator, colon, quoted, word: fallback });
+            if (quote === '"') quotedContent = true;
+            continue;
+          }
+          position++;
         } else if ("?#@*123456789".includes(source[position] ?? "\0")) { name = source[position++]!; }
         else {
           while (position < source.length && identifier(name + source[position])) name += source[position++];
           if (!name) {
             if ("0123456789@*#!-".includes(source[position] ?? "\0")) unsupported("special parameter");
-            text("$", quote !== undefined); continue;
+            text("$", quote !== undefined || parameterQuote === true); continue;
           }
         }
-        parts.push({ kind: "variable", value: name, quoted: quote !== undefined });
+        parts.push({ kind: "variable", value: name, quoted: quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
       }
       if (quote === undefined) {
-        if (" \t\r\n;&|<>()".includes(character)) break;
-        if ((caseWord ? "~" : "*?[{}~").includes(character)) unsupported("word expansion");
+        if (parameterQuote !== undefined && character === "}") break;
+        if (parameterQuote === false && (character === "<" || character === ">") && source[position + 1] === "(") unsupported("process substitution");
+        if (parameterQuote === undefined && " \t\r\n;&|<>()".includes(character)) break;
+        if (parameterQuote !== true && (caseWord || parameterQuote !== undefined ? "~" : "*?[{}~").includes(character)) unsupported("word expansion");
       }
-      text(character, quote !== undefined);
+      text(character, quote !== undefined || parameterQuote === true);
       position++;
     }
     if (quote !== undefined) syntax("Unclosed quote");
-    if (position === start) unsupported(`operator ${source[position]}`);
+    if (position === start && parameterQuote === undefined) unsupported(`operator ${source[position]}`);
     const spelling = source.slice(start, position);
     const equals = spelling.indexOf("=");
     const name = equals < 0 ? "" : spelling.slice(0, equals);
-    if (!caseWord && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
-    return { parts, assignment: !caseWord && identifier(name) ? name : null, plain: plain ? spelling : null };
+    if (!caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
+    return { parts, assignment: !caseWord && parameterQuote === undefined && identifier(name) ? name : null, plain: plain ? spelling : null };
   }
 
   function command(depth: number): Command {
@@ -393,7 +424,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" }> | { kind: "value"; value: string; quoted: boolean },
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" }> | { kind: "value"; value: string; quoted: boolean },
   variables: Record<string, string>, status: number, positional: readonly string[], assignment: boolean, state: Expansion, pattern = false): void {
     const fields = state.fields;
     let { value, present } = state;

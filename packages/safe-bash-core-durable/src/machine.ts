@@ -1,5 +1,5 @@
 import { ACCESS_MODES, createCommandArguments, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
-import { expand, identifier, parse, type Expansion, type Script } from "./parse.js";
+import { expand, identifier, parse, wordAt, type Expansion, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
 import { matchPattern } from "./pattern.js";
@@ -30,6 +30,7 @@ export interface ExecutionOptions {
   files?: Map<string, FileBinding>;
 }
 type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired">;
+type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean; redirect: boolean } & Expansion;
 export type Frame =
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
@@ -39,7 +40,8 @@ export type Frame =
   | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: string; source: string | null; body: number | null; args: string[]; assignments: Record<string, string>; positional: string[] | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
-  | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean; redirect: boolean } & Expansion)
+  | ({ kind: "word" } & WordFrame)
+  | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" } & WordFrame)
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
@@ -52,7 +54,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 14;
+  version: 15;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -89,6 +91,7 @@ type FrameBoundary =
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
+  | { kind: "parameter-enter" | "parameter-leave"; sequence: number; offset: number; name: string }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "before-source-read" | "source-enter" | "source-leave"; sequence: number; offset: number; path: string }
@@ -141,7 +144,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 14, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 15, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -446,13 +449,53 @@ export class DurableExecution {
           state.frames.pop();
           continue;
         }
-        if (frame.kind === "word") {
-          const word = frame.redirect ? command.redirects[frame.word]!.word
-            : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words![frame.word]! : undefined;
+        if (frame.kind === "word" || frame.kind === "parameter") {
+          const path = frame.kind === "parameter" ? frame.path : [];
+          const word = wordAt(command, frame.word, frame.redirect, path);
           if (!word) throw new Error("Invalid word source");
           const parent = state.frames.at(-2)!;
+          const owner = state.frames.at(-2 - path.length)!;
+          const variables = frame.prefix && owner.kind === "simple" ? { ...state.variables, ...owner.assignments } : state.variables;
+          const pattern = !frame.redirect && owner.kind === "case" && frame.word > 0;
           const wrapper = state.frames.at(-3);
-          if (!frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case") throw new Error("Invalid expansion owner");
+          if (frame.kind === "parameter") {
+            if (parent.kind !== "word" && parent.kind !== "parameter") throw new Error("Invalid parameter owner");
+            const parameter = wordAt(command, frame.word, frame.redirect, path.slice(0, -1))?.parts[path.at(-1)!];
+            if (parameter?.kind !== "parameter") throw new Error("Invalid parameter source");
+            if (frame.phase === "finish") {
+              parent.fields = frame.fields; parent.value = frame.value; parent.present = frame.present;
+              parent.part++;
+              state.frames.pop();
+              continue;
+            }
+            if (frame.phase === "enter") {
+              const { name } = parameter;
+              const set = name === "@" || name === "*" ? state.positional.length > 0
+                : name === "?" || name === "#" ? true
+                  : identifier(name) ? Object.hasOwn(variables, name) : Number(name) <= state.positional.length;
+              let available = set;
+              if (set && parameter.colon) {
+                const sample: Expansion = { fields: [], value: "", present: false };
+                expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, true, sample);
+                available = sample.value !== "";
+              }
+              if (parameter.operator === "-" ? !available : available) {
+                frame.phase = "expand";
+                if (parameter.quoted) frame.present = true;
+              } else {
+                if (parameter.operator !== "+" || name !== "@" || set || frame.assignment) {
+                  expand({ kind: parameter.operator === "-" ? "variable" : "value", value: parameter.operator === "-" ? name : "", quoted: parameter.quoted },
+                    variables, state.status, state.positional, frame.assignment, frame, pattern);
+                }
+                frame.phase = "finish";
+                return { kind: "parameter-leave", sequence: ++state.sequence, offset: command.offset, name };
+              }
+            }
+            if (frame.part === word.parts.length) {
+              frame.phase = "finish";
+              return { kind: "parameter-leave", sequence: ++state.sequence, offset: command.offset, name: parameter.name };
+            }
+          } else if (!frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case") throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.present) frame.fields.push(frame.value);
             if (frame.redirect) {
@@ -484,7 +527,10 @@ export class DurableExecution {
             continue;
           }
           const part = word.parts[frame.part]!;
-          const variables = frame.prefix && parent.kind === "simple" ? { ...state.variables, ...parent.assignments } : state.variables;
+          if (part.kind === "parameter") {
+            state.frames.push({ ...frame, kind: "parameter", path: [...path, frame.part], phase: "enter", part: 0, fields: [...frame.fields] });
+            return { kind: "parameter-enter", sequence: ++state.sequence, offset: command.offset, name: part.name };
+          }
           if (part.kind === "substitution") {
             const capture = crypto.randomUUID();
             state.descriptions[capture] = { kind: "capture", bytes: [] };
@@ -493,19 +539,20 @@ export class DurableExecution {
               saved: this.#environment() });
             return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
           }
-          expand(part, variables, state.status, state.positional, frame.assignment, frame, !frame.redirect && parent.kind === "case" && frame.word > 0);
+          expand(frame.kind === "parameter" && part.kind === "text" ? { ...part, kind: "value" } : part,
+            variables, state.status, state.positional, frame.assignment, frame, pattern);
           frame.part++;
           continue;
         }
         if (frame.kind === "substitution") {
           const parent = state.frames.at(-2)!;
-          if (parent.kind !== "word") throw new Error("Invalid substitution owner");
-          const word = parent.redirect ? command.redirects[parent.word]!.word
-            : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words![parent.word]! : undefined;
+          if (parent.kind !== "word" && parent.kind !== "parameter") throw new Error("Invalid substitution owner");
+          const path = parent.kind === "parameter" ? parent.path : [];
+          const word = wordAt(command, parent.word, parent.redirect, path);
+          const owner = state.frames.at(-3 - path.length)!;
           const part = word?.parts[parent.part];
           if (part?.kind !== "substitution") throw new Error("Invalid substitution source");
           if (frame.phase === "enter") {
-            const owner = state.frames.at(-3)!;
             frame.saved = this.#environment();
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
             state.variables = { ...state.variables, ...(parent.prefix && owner.kind === "simple" ? owner.assignments : {}) };
@@ -547,7 +594,6 @@ export class DurableExecution {
           delete state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.assignment, parent, !parent.redirect && command.kind === "case" && parent.word > 0);
           parent.part++;
-          const owner = state.frames.at(-3)!;
           if (owner.kind === "simple") owner.substitutionStatus = state.status;
           state.frames.pop();
           continue;

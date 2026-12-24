@@ -1,4 +1,4 @@
-import { identifier, parse, type Script } from "./parse.js";
+import { identifier, parse, wordAt, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
 import { signalNumbers } from "./signals.js";
 
@@ -56,7 +56,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 14 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 15 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -65,7 +65,14 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   }
   if (!integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
-  if (calls.length > value.commands || value.frames.length > program.length * 6 * (calls.length + 1) + 1) return invalid();
+  let parameters = 0;
+  const words: Word[] = [];
+  for (const script of program) for (const list of script.lists) for (const command of list.commands) {
+    words.push(...command.redirects.map(redirect => redirect.word));
+    if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...command.words ?? []);
+  }
+  while (words.length) for (const part of words.pop()!.parts) if (part.kind === "parameter") { parameters++; words.push(part.word); }
+  if (calls.length > value.commands || value.frames.length > (program.length * 6 + parameters) * (calls.length + 1) + 1) return invalid();
   const owned = new Set<string>();
   for (let index = 0; index < value.frames.length; index++) {
     const frame: unknown = value.frames[index];
@@ -100,25 +107,35 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       }
       continue;
     }
-    if (frame.kind === "word" || frame.kind === "substitution") {
+    if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === "substitution") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       if (!parent || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command ||
         !command) return invalid();
-      if (frame.kind === "word") {
+      if (frame.kind === "word" || frame.kind === "parameter") {
         if (!integer(frame.word) || typeof frame.redirect !== "boolean") return invalid();
-        const word = frame.redirect ? command.redirects[frame.word]?.word : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[frame.word] : undefined;
+        if (frame.kind === "parameter" && (!Array.isArray(frame.path) || !frame.path.length || !frame.path.every(integer))) return invalid();
+        const path = frame.kind === "parameter" ? frame.path as number[] : [];
+        const word = wordAt(command, frame.word, frame.redirect, path);
         const wrapper = value.frames[index - 2];
-        if (frame.redirect) {
+        if (frame.kind === "parameter") {
+          if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand" ||
+            !["enter", "expand", "finish"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
+            frame.assignment !== parent.assignment || frame.prefix !== parent.prefix) return invalid();
+          const parentPath = parent.kind === "parameter" ? parent.path as number[] : [];
+          if (path.length !== parentPath.length + 1 || path.at(-1) !== parent.part || !parentPath.every((entry, index) => path[index] === entry)) return invalid();
+          if (frame.phase === "enter" && (frame.part !== 0 || frame.value !== parent.value || frame.present !== parent.present ||
+            !strings(frame.fields) || frame.fields.length !== (parent.fields as string[]).length || !frame.fields.every((field, index) => field === (parent.fields as string[])[index]))) return invalid();
+        } else if (frame.redirect) {
           if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix || frame.assignment) return invalid();
         } else if (parent.kind === "case") {
           if (parent.phase !== (frame.word === 0 ? "subject" : "expand") || frame.word !== parent.word || !frame.assignment || frame.prefix) return invalid();
         } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? "expand" : "words") || frame.word !== parent.word) return invalid();
         if (!word || !integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || typeof frame.value !== "string" ||
           typeof frame.present !== "boolean" || typeof frame.assignment !== "boolean" || typeof frame.prefix !== "boolean" ||
-          frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || !frame.assignment)) return invalid();
+          frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || !frame.assignment)) return invalid();
       } else {
-        if (parent.kind !== "word") return invalid();
-        const word = parent.redirect ? command.redirects[parent.word as number]?.word : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[parent.word as number] : undefined;
+        if (parent.kind !== "word" && parent.kind !== "parameter" || parent.kind === "parameter" && parent.phase !== "expand") return invalid();
+        const word = wordAt(command, parent.word as number, parent.redirect as boolean, parent.kind === "parameter" ? parent.path as number[] : []);
         const part = word?.parts[parent.part as number];
         const capture = typeof frame.capture === "string" ? descriptions[frame.capture] : undefined;
         if (part?.kind !== "substitution" || frame.body !== part.script || !["enter", "body", "finish"].includes(String(frame.phase)) ||
@@ -294,11 +311,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       const { script, depth } = pending.pop()!;
       if (depth > state.limits.maxSyntaxDepth) return invalid();
       for (const list of program[script]!.lists) for (const command of list.commands) {
-        for (const redirect of command.redirects) for (const part of redirect.word.parts) {
-          if (part.kind === "substitution") pending.push({ script: part.script, depth: depth + 1 });
-        }
-        if (command.kind === "simple" || command.kind === "for" || command.kind === "case") for (const word of command.words ?? []) for (const part of word.parts) {
-          if (part.kind === "substitution") pending.push({ script: part.script, depth: depth + 1 });
+        const words = command.redirects.map(redirect => ({ word: redirect.word, depth }));
+        if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...(command.words ?? []).map(word => ({ word, depth })));
+        while (words.length) {
+          const { word, depth } = words.pop()!;
+          if (depth > state.limits.maxSyntaxDepth) return invalid();
+          for (const part of word.parts) {
+            if (part.kind === "substitution") pending.push({ script: part.script, depth: depth + 1 });
+            else if (part.kind === "parameter") words.push({ word: part.word, depth: depth + 1 });
+          }
         }
         if (command.kind === "pipeline") {
           for (const stage of command.stages) pending.push({ script: stage, depth });

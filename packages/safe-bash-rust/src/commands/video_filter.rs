@@ -166,7 +166,12 @@ impl<'a> Filter<'a> {
                     dh = auto(dh, dw, ih, iw);
                 }
                 if !im.alpha {
-                    im.resize(&format!("{}x{}!", dw.max(2), dh.max(2)), super::magick_resize::Kernel::Lanczos3, limit)?;
+                    let kernel = if self.param(&["flags"], 2).is_some_and(|flags| flags.split('+').any(|flag| flag == "neighbor")) {
+                        super::magick_resize::Kernel::Nearest
+                    } else {
+                        super::magick_resize::Kernel::Lanczos3
+                    };
+                    im.resize(&format!("{}x{}!", dw.max(2), dh.max(2)), kernel, limit)?;
                     return Ok(());
                 }
                 let (width, height) = (dw.max(2) as usize, dh.max(2) as usize);

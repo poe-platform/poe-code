@@ -51,5 +51,5 @@ test("address lower spacing stays local to its preceding paragraph", () => {
     '<address style="margin-bottom:24pt">Beta</address>Tail<p>End</p>' +
     '<address><h1 style="margin-bottom:0pt">Heading</h1></address><p>Final</p>');
   assert.deepEqual(blocks.map(block => block.text), ["Before", "Alpha", "After", "Beta", "Tail", "End", "Heading", "Final"]);
-  assert.deepEqual(blocks.map(block => block.spaceAfter), [0, 14.15, 14.15, 24, undefined, 14.15, 0, 14.15]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [0, 14.15, 14.15, 24, 14.15, 14.15, 0, 14.15]);
 });

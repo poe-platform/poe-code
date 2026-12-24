@@ -47,6 +47,6 @@ test("paragraph margins retain declaration order, units and inline text order wi
   assert.deepEqual(blocks.map(b => b.text), ["Before", "ABC\nD", "After", "E"]);
   assert.equal(blocks[1]!.spaceBefore, 2);
   assert.equal(blocks[1]!.spaceAfter, 6);
-  assert.equal(blocks[2]!.spaceAfter, undefined);
+  assert.equal(blocks[2]!.spaceAfter, 283 / 20);
   assert.equal(blocks[3]!.spaceAfter, 283 / 20);
 });

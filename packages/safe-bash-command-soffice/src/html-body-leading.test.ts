@@ -12,8 +12,8 @@ import samples from "./fixtures/html-body-leading.json" with {type: "json"};
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, archive SHA-256
 // 7aaca2e32bbd34aff48c139edd449e0dd9a5fd35f076f373fcec53f50c12aed9.
 // Implicit paragraphs use Text Body's 115% leading unless the container supplies
-// authored leading. Measure local baseline pitch independently of paragraph
-// margins and page-origin rounding, with explicit P inheritance as a control.
+// authored leading. Measure local baseline pitch and paragraph separation
+// independently of page-origin rounding, with explicit P inheritance as a control.
 for (const sample of samples) test(`HTML body leading matches recorded WASM: ${sample.name}`, async () => {
   assert.equal(createHash("sha256").update(sample.html).digest("hex"), sample.inputSha256);
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
@@ -37,10 +37,24 @@ for (const sample of samples) test(`HTML body leading matches recorded WASM: ${s
           const pitch = baselines[index]! - baselines[index + 1]!;
           assert.ok(Math.abs(pitch - sample.pitch) < 0.01, `line ${index}: expected ${sample.pitch}pt, got ${pitch}pt`);
         }
+        for (const [index, expected] of sample.advances.entries()) {
+          const actual = baselines[index]! - baselines[index + 1]!;
+          assert.ok(Math.abs(actual - expected) < 0.01,
+            `${sample.lines[index]} to ${sample.lines[index + 1]}: expected ${expected}pt, got ${actual}pt`);
+        }
       }
     }
     assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
   } finally {await fs.destroy();}
+});
+
+test("implicit lower margins preserve authored values and restore zero only before P", () => {
+  const blocks = parseHtmlBlocks('<p style="margin-bottom:0pt">Before</p>' +
+    '<div style="margin-bottom:0pt">Alpha</div><div>Beta</div>' +
+    '<div style="margin-bottom:0pt">Gamma</div><!-- gap --><div><p>After</p></div>' +
+    '<div style="margin-bottom:24pt">Delta</div><p>End</p>Tail');
+  assert.deepEqual(blocks.map(block => block.text), ["Before", "Alpha", "Beta", "Gamma", "After", "Delta", "End", "Tail"]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [0, 0, 14.15, 14.15, 14.15, 24, 14.15, 14.15]);
 });
 
 test("implicit body leading resumes after specialized blocks without replacing their styles", () => {
@@ -52,7 +66,7 @@ test("implicit body leading resumes after specialized blocks without replacing t
     assert.deepEqual(blocks.slice(1, -1), special, fragment);
     for (const block of [blocks[0]!, blocks.at(-1)!]) {
       assert.deepEqual(block.lineSpacing, {line: 276, rule: "auto"}, fragment);
-      assert.equal(block.spaceAfter, undefined, "implicit lower margins are independent");
+      assert.equal(block.spaceAfter, 14.15, "implicit paragraphs resume Text Body lower spacing");
     }
   }
   const blocks = parseHtmlBlocks('<p style="line-height:150%">Explicit<br>Height</p>Default<br>Body');

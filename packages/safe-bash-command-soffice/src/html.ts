@@ -739,6 +739,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let definitionDepth = 0;
   let addressDepth = 0;
   let lastAddressParagraph: DocBlock | undefined;
+  let lastBodyParagraph: DocBlock | undefined;
   let lastBareListParagraph: DocBlock | undefined;
   let numberedItem: DocBlock["list"];
   let marker = "";
@@ -844,10 +845,15 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
-      // Text Body also supplies leading when no explicit P opened the paragraph.
+      // Text Body also supplies leading and lower spacing without an explicit P.
       // Specialized Writer styles and list handling keep their own defaults.
-      if (kind === "paragraph" && !preformatted && !definitionDepth && !quotations.length && !addressDepth && !lists.length)
+      if (kind === "paragraph" && !preformatted && !definitionDepth && !quotations.length && !addressDepth && !lists.length) {
         block.lineSpacing ??= {line: 276, rule: "auto"};
+        if (!tables.at(-1)?.caption) {
+          block.spaceAfter ??= 283 / 20;
+          lastBodyParagraph = block;
+        }
+      }
       if (addressDepth && kind === "paragraph") lastAddressParagraph = block;
       // Bare definition entries use Standard's zero lower margin. Explicit
       // paragraphs and authored entry margins retain their own spacing.
@@ -1319,6 +1325,12 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (tag === "dl") definitionDepth += exit ? -1 : 1;
       if (tag === "address") addressDepth += exit ? -1 : 1;
       const previous = blocks.at(-1);
+      // Explicit P keeps zero spacing; an implicit body paragraph restores it
+      // when a following P opens, including across empty container boundaries.
+      if (tag === "p") {
+        if (exit) lastBodyParagraph = undefined;
+        else if (previous === lastBodyParagraph && previous?.spaceAfter === 0) previous.spaceAfter = 283 / 20;
+      }
       // Definition and ordinary lists share the outer closing margin. Restore
       // it only for a bare paragraph, preserving authored lower margins.
       if (tag === "dl" && exit && !definitionDepth && !lists.length) {
@@ -1344,7 +1356,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         spacing.spaceBefore = paragraph.spaceBefore ?? 0;
         spacing.spaceAfter = paragraph.spaceAfter ?? 0;
       }
-      if (tag === "blockquote" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
+      if ((tag === "blockquote" || tag === "div") && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Inner definition, quotation and address paragraphs inherit Standard leading.
       if (tag === "p" && !exit && (definitionDepth || quotations.length || addressDepth) && !style.lineSpacing) spacing.lineSpacing = {line: 240, rule: "auto"};
       if ((tag === "dt" || tag === "dd") && !exit) {

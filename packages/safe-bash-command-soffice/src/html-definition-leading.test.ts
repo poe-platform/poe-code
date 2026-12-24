@@ -50,7 +50,7 @@ test("opening definition paragraphs restores only the preceding bare lower margi
     '<dl><dt><p>NestedTerm</p></dt><dd>NestedDefinition</dd></dl></dd></dl>' +
     'Outside<p>After</p>');
   assert.deepEqual(blocks.map(block => block.text), ["Term", "Definition", "Bare", "NextTerm", "Lead", "Inner", "Tail", "NestedTerm", "NestedDefinition", "Outside", "After"]);
-  assert.deepEqual(blocks.map(block => block.spaceAfter), [14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, undefined, 14.15]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15]);
   assert.ok(blocks.every(block => !block.list && !block.htmlListLevel));
   assert.deepEqual(parseHtmlBlocks('<dl><dt></dt><dd><p>First</p></dd></dl>').map(block => block.text), ["First"]);
 });

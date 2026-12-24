@@ -474,63 +474,68 @@ fn sha256_block(h: &mut [u32; 8], chunk: &[u8]) {
         0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
         0xc67178f2,
     ];
-    let mut w = [0u32; 64];
-    for i in 0..16 {
-        w[i] = u32::from_be_bytes([
-            chunk[i * 4],
-            chunk[i * 4 + 1],
-            chunk[i * 4 + 2],
-            chunk[i * 4 + 3],
-        ]);
+    let mut w = [0u32; 16];
+    for (word, bytes) in w.iter_mut().zip(chunk.chunks_exact(4)) {
+        *word = u32::from_be_bytes(bytes.try_into().unwrap());
     }
-    for i in 16..64 {
-        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-        w[i] = w[i - 16]
-            .wrapping_add(s0)
-            .wrapping_add(w[i - 7])
-            .wrapping_add(s1);
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
+
+    // Expand rounds with constant schedule indices. The 16-word ring keeps the
+    // schedule in registers where possible; rotating arguments avoids moving
+    // all eight working words after every round. This is portable to WASM.
+    macro_rules! round {
+        ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $i:expr) => {{
+            if $i >= 16 {
+                let x = w[($i + 1) & 15];
+                let y = w[($i + 14) & 15];
+                let s0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
+                let s1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
+                w[$i & 15] = w[$i & 15]
+                    .wrapping_add(s0)
+                    .wrapping_add(w[($i + 9) & 15])
+                    .wrapping_add(s1);
+            }
+            let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
+            let ch = ($e & $f) ^ ((!$e) & $g);
+            let t = $h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[$i])
+                .wrapping_add(w[$i & 15]);
+            let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
+            let maj = ($a & $b) ^ ($a & $c) ^ ($b & $c);
+            $d = $d.wrapping_add(t);
+            $h = t.wrapping_add(s0).wrapping_add(maj);
+        }};
     }
-
-    let mut a = h[0];
-    let mut b = h[1];
-    let mut c = h[2];
-    let mut d = h[3];
-    let mut e = h[4];
-    let mut f = h[5];
-    let mut g = h[6];
-    let mut hh = h[7];
-
-    for i in 0..64 {
-        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-        let ch = (e & f) ^ ((!e) & g);
-        let temp1 = hh
-            .wrapping_add(s1)
-            .wrapping_add(ch)
-            .wrapping_add(K[i])
-            .wrapping_add(w[i]);
-        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-        let maj = (a & b) ^ (a & c) ^ (b & c);
-        let temp2 = s0.wrapping_add(maj);
-
-        hh = g;
-        g = f;
-        f = e;
-        e = d.wrapping_add(temp1);
-        d = c;
-        c = b;
-        b = a;
-        a = temp1.wrapping_add(temp2);
+    macro_rules! rounds {
+        ($base:expr) => {
+            round!(a, b, c, d, e, f, g, hh, $base + 0);
+            round!(hh, a, b, c, d, e, f, g, $base + 1);
+            round!(g, hh, a, b, c, d, e, f, $base + 2);
+            round!(f, g, hh, a, b, c, d, e, $base + 3);
+            round!(e, f, g, hh, a, b, c, d, $base + 4);
+            round!(d, e, f, g, hh, a, b, c, $base + 5);
+            round!(c, d, e, f, g, hh, a, b, $base + 6);
+            round!(b, c, d, e, f, g, hh, a, $base + 7);
+            round!(a, b, c, d, e, f, g, hh, $base + 8);
+            round!(hh, a, b, c, d, e, f, g, $base + 9);
+            round!(g, hh, a, b, c, d, e, f, $base + 10);
+            round!(f, g, hh, a, b, c, d, e, $base + 11);
+            round!(e, f, g, hh, a, b, c, d, $base + 12);
+            round!(d, e, f, g, hh, a, b, c, $base + 13);
+            round!(c, d, e, f, g, hh, a, b, $base + 14);
+            round!(b, c, d, e, f, g, hh, a, $base + 15);
+        };
     }
+    rounds!(0);
+    rounds!(16);
+    rounds!(32);
+    rounds!(48);
 
-    h[0] = h[0].wrapping_add(a);
-    h[1] = h[1].wrapping_add(b);
-    h[2] = h[2].wrapping_add(c);
-    h[3] = h[3].wrapping_add(d);
-    h[4] = h[4].wrapping_add(e);
-    h[5] = h[5].wrapping_add(f);
-    h[6] = h[6].wrapping_add(g);
-    h[7] = h[7].wrapping_add(hh);
+    for (state, word) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+        *state = state.wrapping_add(word);
+    }
 }
 
 fn sha512_block(h: &mut [u64; 8], chunk: &[u8]) {

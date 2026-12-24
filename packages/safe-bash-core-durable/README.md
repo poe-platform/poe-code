@@ -14,6 +14,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
@@ -243,6 +244,15 @@ subshell-enter → copy shell state → execute child → subshell-leave
                                   restore parent state → after-command
 ```
 
+Only exported variables reach registered commands, together with that command's
+prefix assignments. `export name` marks even an unset variable for future export;
+`export name=value` accepts spaces without field splitting. `export -n name`
+removes the export attribute while retaining its value. `unset` removes a variable
+or, if no variable exists, a shell function. Use `-v` or `-f` to select one kind.
+Local variables and their export attributes return to their caller's values when
+a function returns; child scope edits stay in that child. Export listings and
+exporting functions are unsupported.
+
 Pipeline stages run from left to right. Each stage finishes before the next starts;
 its output is a byte buffer, and the next stage's input cursor survives snapshots.
 `pipeline-stage-enter` pauses before installing the stage's child scope;
@@ -369,7 +379,7 @@ function-definition redirections, subshell-bodied function definitions, concurre
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `local`, `shift`, `eval`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `local`, `shift`, `export`, `unset`, `eval`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits other than the pipeline buffer ceiling are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can

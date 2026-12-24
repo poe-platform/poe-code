@@ -287,7 +287,23 @@ pipelines/substitutions, retained files, child handlers, entry signals, local an
 loop isolation, partial input cursors, cumulative budgets and malformed snapshots.
 A failing test exposed diagnostics on read-only pipe stderr aborting execution;
 those now preserve shell status, matching existing read-only-file behavior.
-Finish lint/build, commit/push, publication and installed-artifact verification.
+Lint/typechecks and build passed. Delivered as `ef2de73960`, verified on remote
+main. Owning CI/publication `51536726841` and root Package CI `51536727040`
+passed. Published `0.0.17` passed a fresh installation and 84 checkpoint restores
+through nested pipelines, substitution, entry signals, binary bytes and retained
+files; a separate producer exceeded the buffer ceiling as expected. Integrity
+matched metadata; temporary consumer and credentials were removed.
+
+Environment builtins now support export operands, export -n, and unset with
+optional -v/-f selection. Export assignment words suppress splitting. Temporary
+prefix assignment behavior was checked manually against Bash and recorded in
+tests without invoking native shells from tests. Attributes, unset names and
+function deletion use existing snapshot fields. A failing test exposed unset of
+an unassigned local deleting a same-named function; active local bindings now
+prevent that fallback. Every-boundary tests cover locals, child isolation,
+prototype-like names, invalid operands, prefix assignments, active function
+deletion, unsupported forms and retained command budgets. All 156 tests pass;
+finish lint/build confirmation, delivery and published artifact verification.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when

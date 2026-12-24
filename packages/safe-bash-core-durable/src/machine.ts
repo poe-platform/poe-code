@@ -828,7 +828,7 @@ export class DurableExecution {
             const prefix = frame.assigning && word.assignment !== null;
             if (!prefix) frame.assigning = false;
             state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-              word: frame.word, part: 0, prefix, assignment: prefix || frame.args[0] === "local" && word.assignment !== null,
+              word: frame.word, part: 0, prefix, assignment: prefix || (frame.args[0] === "local" || frame.args[0] === "export") && word.assignment !== null,
               redirect: false, fields: [], value: "", present: false });
             continue;
           }
@@ -868,6 +868,8 @@ export class DurableExecution {
           }
         }
         else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1));
+        else if (frame.args[0] === "export") exitCode = await this.#export(frame.args.slice(1), frame.assignments);
+        else if (frame.args[0] === "unset") exitCode = await this.#unset(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
           const result = await this.#control(frame);
           if (typeof result === "number") exitCode = result;
@@ -1094,6 +1096,72 @@ export class DurableExecution {
       state.exported = state.exported.filter(key => key !== name);
       if (previous.exported) state.exported.push(name);
     }
+  }
+
+  async #export(args: string[], assignments: Record<string, string>): Promise<number> {
+    let remove = false;
+    let index = 0;
+    for (; index < args.length && args[index]!.startsWith("-"); index++) {
+      const option = args[index]!;
+      if (option === "--") { index++; break; }
+      if (option === "-p" || option === "-f") throw new SyntaxError("Unsupported export listing or functions");
+      if (option !== "-n") {
+        await this.#diagnostic(`export: ${option}: invalid option\n`);
+        return 2;
+      }
+      remove = true;
+    }
+    if (index === args.length) throw new SyntaxError("Unsupported export listing");
+    const state = this.#state;
+    let status = 0;
+    for (const argument of args.slice(index)) {
+      const equals = argument.indexOf("=");
+      const name = equals === -1 ? argument : argument.slice(0, equals);
+      if (!identifier(name)) {
+        await this.#diagnostic(`export: ${name}: not a valid identifier\n`);
+        status = 1; continue;
+      }
+      const temporary = Object.hasOwn(assignments, name);
+      if (equals !== -1 || temporary && !remove) Object.defineProperty(state.variables, name, {
+        value: equals !== -1 ? argument.slice(equals + 1) : assignments[name], enumerable: true, writable: true, configurable: true,
+      });
+      if (remove) {
+        if (!temporary) state.exported = state.exported.filter(key => key !== name);
+      } else if (!state.exported.includes(name)) state.exported.push(name);
+    }
+    return status;
+  }
+
+  async #unset(args: string[], assignments: Record<string, string>): Promise<number> {
+    let mode: "v" | "f" | undefined;
+    let index = 0;
+    for (; index < args.length && args[index]!.startsWith("-"); index++) {
+      const option = args[index]!;
+      if (option === "--") { index++; break; }
+      if (option !== "-v" && option !== "-f") {
+        await this.#diagnostic(`unset: ${option}: invalid option\n`);
+        return 2;
+      }
+      const selected = option === "-v" ? "v" : "f";
+      if (mode !== undefined && mode !== selected) {
+        await this.#diagnostic("unset: cannot unset functions and variables together\n");
+        return 1;
+      }
+      mode = selected;
+    }
+    const names = args.slice(index);
+    if (names.some(name => name.includes("[") || name.includes("]"))) throw new SyntaxError("Unsupported unset subscript");
+    const state = this.#state;
+    for (const name of names) {
+      if (mode !== "f" && Object.hasOwn(assignments, name)) continue;
+      const local = state.frames.some(frame => "locals" in frame && Object.hasOwn(frame.locals, name));
+      if (mode === "f" || mode === undefined && !Object.hasOwn(state.variables, name) && !state.exported.includes(name) && !local) delete state.functions[name];
+      else {
+        delete state.variables[name];
+        state.exported = state.exported.filter(key => key !== name);
+      }
+    }
+    return 0;
   }
 
   #admitCommand(): void {

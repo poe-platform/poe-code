@@ -381,7 +381,8 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, che
       remaining = remaining.slice(numeric[0].length).trimStart();
       continue;
     }
-    const monthFirst = /^([A-Za-z]+\.?)(?:\s+|-)(\d{1,2}),?(?:(?:\s+|-)(\d{4,}))?(?=\s|$)/.exec(remaining);
+    const monthFirst = /^([A-Za-z]+\.?)-(\d{1,2})-(\d{4,})(?=\s|$)/.exec(remaining)
+      ?? /^([A-Za-z]+\.?)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)/.exec(remaining);
     const dayFirst = /^(\d{1,2})(?:\s+|-)?([A-Za-z]+\.?)(?:(?:\s+|-)?(\d{4,}))?(?=\s|$)/.exec(remaining);
     if (monthFirst || dayFirst) {
       let name = (monthFirst?.[1] ?? dayFirst![2]!).toLowerCase();

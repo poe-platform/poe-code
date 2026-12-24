@@ -39,7 +39,7 @@ test("hyphenated month-first dates keep time and relative parsing", () => {
 });
 
 test("invalid hyphenated month-first dates remain rejected", () => {
-  for (const input of ["May-00-2003", "May-32-2003", "Feb-29-2003", "Apr-31-2003", "Unknown-23-2003", "May--23-2003", "May-23-2003junk", "May-23-2003 May-24-2003"]) {
+  for (const input of ["May-00-2003", "May-32-2003", "Feb-29-2003", "Apr-31-2003", "Unknown-23-2003", "May--23-2003", "May-23,-2003", "May-23 2003", "May 23-2003", "May-23", "Sept.-23-2003", "May-23-2003junk", "May-23-2003 May-24-2003"]) {
     assert.throws(() => parseDate(input, zone, () => 0n), input);
   }
 });

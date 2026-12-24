@@ -1,6 +1,6 @@
 import { decodeUtf8, encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc, concatMp4, sliceMp4 } from "../mp4.js";
-import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
+import type { MediaAstPlugin, MediaDocument, MediaSample, ParseMediaOptions } from "../types.js";
 
 function readLyric(line: string): { pts: number; text: string } | undefined {
   if (!line.startsWith("[")) return undefined;
@@ -18,14 +18,24 @@ function readLyric(line: string): { pts: number; text: string } | undefined {
   return { pts, text: line.slice(end + 1) };
 }
 
-function parseLrc(bytes: Uint8Array): MediaDocument {
+function parseLrc(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
   const samples: MediaSample[] = [];
   const metadata: Record<string, string> = {};
   const custom: Record<string, string> = {};
   const customKeys = new Map<string, string>();
+  const rawPackets = options?.decodeSubtitles === false;
   let offset = 0;
-  for (const raw of decodeUtf8(bytes).split("\n")) {
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+  for (let cursor = 0; cursor < bytes.length;) {
+    const position = cursor;
+    const newline = bytes.indexOf(10, cursor);
+    cursor = newline < 0 ? bytes.length : newline + 1;
+    let raw = bytes.subarray(position, cursor);
+    if (position === 0 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf) raw = raw.subarray(3);
+    // The demuxer drops CR bytes but keeps LF in the packet payload.
+    if (rawPackets && raw.includes(13)) raw = raw.filter(byte => byte !== 13);
+    let line = decodeUtf8(raw);
+    if (line.endsWith("\n")) line = line.slice(0, -1);
+    if (line.endsWith("\r")) line = line.slice(0, -1);
     if (line.startsWith("[offset:") && line.endsWith("]")) {
       const value = line.slice(8, -1).trim();
       const digits = value.startsWith("+") || value.startsWith("-") ? value.slice(1) : value;
@@ -81,10 +91,11 @@ function parseLrc(bytes: Uint8Array): MediaDocument {
       else if (!(brackets > 0 && (char === ":" || char === "." || char === "-" ||
         (char >= "0" && char <= "9")))) break;
     }
-    const data = encodeUtf8(text.slice(start));
+    // Timestamp prefixes are ASCII; slicing the original bytes retains non-UTF8 lyrics.
+    const data = rawPackets ? raw.subarray(line.length - text.length + start) : encodeUtf8(text.slice(start));
     for (const pts of timestamps) {
       samples.push({ pts, dts: pts, cts: 0, duration: 0,
-        data, size: data.length, offset: 0, isKeyframe: true, sampleDescriptionIndex: 1 });
+        data, size: data.length, offset: rawPackets ? position : 0, isKeyframe: true, sampleDescriptionIndex: 1 });
     }
   }
   samples.sort((a, b) => a.pts - b.pts);
@@ -134,9 +145,12 @@ export function lrcAst(): MediaAstPlugin {
       return encodeUtf8(lines.join(""));
     },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseLrc(bytes), bytes.length, options?.filename ?? "input.lrc", {
+      const doc = parseLrc(bytes, { decodeSubtitles: false });
+      const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.lrc", {
         ...options, formatName: "lrc", formatLongName: "LRC lyrics"
       });
+      return { ...probe, packetData: probe.packets && new Map(doc.tracks[0]!.samples.map(sample =>
+        [`${sample.offset}:${sample.size}`, sample.data])) };
     },
     concat: concatMp4,
     slice: sliceMp4

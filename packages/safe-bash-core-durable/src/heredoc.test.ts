@@ -176,7 +176,7 @@ test("incomplete or unsupported here-document syntax rejects before any effects"
   let effects = 0;
   const commands = new CommandRegistry([{ name: "effect", execute: () => { effects++; return { exitCode: 0 }; } }]);
   try {
-    for (const source of ['effect; copy <<EOF\nmissing', 'effect; copy <<', 'effect; copy <<\'unclosed', 'effect; copy <<<word', 'effect; copy <<EOF\n$((1+2)\nEOF', 'effect; copy <<A <<B\nfirst\nA\nsecond']) {
+    for (const source of ['effect; copy <<EOF\nmissing', 'effect; copy <<', 'effect; copy <<\'unclosed', 'effect; copy <<<<word', 'effect; copy <<EOF\n$((1+2)\nEOF', 'effect; copy <<A <<B\nfirst\nA\nsecond']) {
       assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
     }
     assert.equal(effects, 0);

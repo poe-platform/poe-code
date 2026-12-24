@@ -67,7 +67,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 35 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 36 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -277,7 +277,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         } else if (frame.redirect) {
           const redirect = command.redirects[frame.word];
           if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix ||
-            frame.mode !== (redirect?.operator === "<<" || redirect?.operator === "<<-" ? "scalar" : "fields")) return invalid();
+            frame.mode !== (redirect?.operator === "<<" || redirect?.operator === "<<-" || redirect?.operator === "<<<" ? "scalar" : "fields")) return invalid();
         } else if (parent.kind === "case") {
           if (parent.phase !== (frame.word === 0 ? "subject" : "expand") || frame.word !== parent.word || frame.mode !== (frame.word === 0 ? "scalar" : "pattern") || frame.prefix) return invalid();
         } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? frame.prefix ? "assignments" : "arguments" : "words") || frame.word !== parent.word) return invalid();

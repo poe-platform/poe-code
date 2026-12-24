@@ -35,6 +35,7 @@ here-document delimiter remains literal and never runs a command.
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
 | Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [names…]` saves partial input and pending assignments |
+| Here-strings | `<<<word` expands one input string, appends a newline, and retains its shared read cursor |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, pattern/arithmetic work, retained pipeline/document/read bytes, syntax depth, and active call depth survive restoration |
@@ -680,7 +681,16 @@ no filesystem binding is needed. Descriptor aliases share a cursor, including
 through child scopes. `before-close` also identifies document buffers before
 their owning redirection scope releases them.
 
-`maxHereDocumentBytes` defaults to 1 MiB across all installed document buffers.
+`<<<word` supplies one expanded string followed by a newline. It expands parameters,
+arithmetic and command substitutions without field splitting or pathname expansion.
+Quoting and ANSI-C literals retain their normal word meaning. `before-here-string`
+pauses before expansion; `before-redirection` exposes the completed input, including
+its added newline, before installation. Functions can retain here-strings on their
+definitions and expand them separately for each call. Descriptor aliases and child
+scopes share the saved input cursor.
+
+`maxHereDocumentBytes` defaults to 1 MiB across all installed here-document and
+here-string buffers, including added newlines.
 Consumed bytes remain retained until their scope closes. `maxInputBytes` charges
 each read; substitution output also consumes `maxOutputBytes`. Saved ceilings
 survive restoration. Documents do not use temporary host files.
@@ -822,7 +832,7 @@ twice creates two independent branches only when it needs no retained file
 bindings; open files transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects backtick substitutions, here-strings,
+This experimental core rejects backtick substitutions,
 concurrent pipelines,
 background jobs, arrays, brace/tilde expansion,
 and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
@@ -837,7 +847,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 35. It records original and dynamic source,
+The current checkpoint format is version 36. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

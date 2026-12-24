@@ -70,7 +70,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 35;
+  version: 36;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -130,6 +130,7 @@ type FrameBoundary =
   | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" }
   | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
   | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: string }
+  | { kind: "before-here-string"; sequence: number; offset: number; fd: number }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: string }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
@@ -177,7 +178,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 35, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 36, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -896,17 +897,19 @@ export class DurableExecution {
           if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
           if (wrapper.phase === "targets") {
             const redirect = command.redirects[wrapper.index]!;
-            const here = redirect.operator === "<<" || redirect.operator === "<<-";
+            const document = redirect.operator === "<<" || redirect.operator === "<<-";
+            const here = document || redirect.operator === "<<<";
             state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
               word: wrapper.index, part: 0, prefix: false, mode: here ? "scalar" : "fields", redirect: true, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
-            if (here) return { kind: "before-here-document", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, delimiter: redirect.delimiter };
+            if (document) return { kind: "before-here-document", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, delimiter: redirect.delimiter };
+            if (redirect.operator === "<<<") return { kind: "before-here-string", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd };
             continue;
           }
           const redirect = command.redirects[wrapper.index]!;
           const target = wrapper.target!;
           this.#admitCommand();
           try {
-            if (redirect.operator === "<<" || redirect.operator === "<<-") {
+            if (redirect.operator === "<<" || redirect.operator === "<<-" || redirect.operator === "<<<") {
               const bytes = new TextEncoder().encode(target);
               const buffered = Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0);
               if (buffered + bytes.length > state.limits.maxHereDocumentBytes!) {

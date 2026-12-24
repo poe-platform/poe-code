@@ -10,7 +10,7 @@ export interface Word {
   plain: string | null;
 }
 export type Redirection = { fd: number; word: Word } & (
-  { operator: "<" | ">" | ">>" | "<&" | ">&" } |
+  { operator: "<" | ">" | ">>" | "<&" | ">&" | "<<<" } |
   { operator: "<<" | "<<-"; delimiter: string }
 );
 type CommandBody = (
@@ -480,24 +480,27 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       if (source[position] === character) {
         if (character === "<") {
           position = continued(position + 1);
-          if (source[position] === "<") unsupported("here-string");
-          const strip = source[position] === "-";
-          if (strip) position = continued(position + 1);
-          whitespace();
-          const target = delimiter();
-          const redirect: Extract<Redirection, { delimiter: string }> = { fd, operator: strip ? "<<-" : "<<", delimiter: target.value,
-            word: { parts: [], assignment: null, plain: null } };
-          redirects.push(redirect);
-          documents.push({ redirect, quoted: target.quoted, depth });
-          whitespace();
-          return true;
-        }
-        position = continued(position + 1); operator = ">>";
+          if (source[position] === "<") { position = continued(position + 1); operator = "<<<"; }
+          else {
+            const strip = source[position] === "-";
+            if (strip) position = continued(position + 1);
+            whitespace();
+            const target = delimiter();
+            const redirect: Extract<Redirection, { delimiter: string }> = { fd, operator: strip ? "<<-" : "<<", delimiter: target.value,
+              word: { parts: [], assignment: null, plain: null } };
+            redirects.push(redirect);
+            documents.push({ redirect, quoted: target.quoted, depth });
+            whitespace();
+            return true;
+          }
+        } else { position = continued(position + 1); operator = ">>"; }
       } else if (source[position] === "&") { position = continued(position + 1); operator = character === "<" ? "<&" : ">&"; }
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();
       if (source[position] === undefined || ";\n&|<>()".includes(source[position]!)) syntax("Expected redirection target");
-      redirects.push({ fd, operator, word: word(depth) });
+      const target = word(depth);
+      if (operator === "<<<") target.parts.push({ kind: "text", value: "\n", quoted: true });
+      redirects.push({ fd, operator, word: target });
       whitespace();
       return true;
     }

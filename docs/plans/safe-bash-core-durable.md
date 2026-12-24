@@ -1130,4 +1130,34 @@ fresh restores (`functionBodyAudit` in tool store). Function-keyword definitions
 also accept subshell bodies with or without empty header parentheses; malformed
 parameter lists remain preflight errors. A signal sweep matched 232 runs across
 7,319 restores (`functionBodySignalAudit`). All 391 package tests, lint/typechecks
-and build pass. Commit, publication and installed verification are next.
+and build pass. Delivered as `dc9cb61aee01b74556fc3080dbbd37cdc271f938`, verified
+on remote main. Owning CI/publication `51593972357` and root CI `51593972423`
+succeeded. Published `0.0.50` passed fresh installation and 638 restored boundaries,
+plus five live-pause scenarios. The function scenario retained mutated source,
+selected targets across a signal, local/argument scopes, EXIT status and all file
+bindings through 132 boundaries: eight host effects, 28 commands, 239 input bytes
+and 55 output bytes. Integrity matched
+`sha512-VtE4YtodN5GXrgdPFGZPZSIqJ23hcGstpi4ZGFyd5LWosikxpbcovKdkrboVZfNlo/eJhRCav6KugQPPKRMK/w==`.
+Temporary consumer, credentials and caches were removed. An additional native
+continuation sweep passed 122 variants / 5,124 restores. Tool-store entries are
+`verifyFunctionBody`, `functionBodyInstalledExtension` and
+`functionBodyContinuationAudit`. The 96-hour window remains active.
+
+
+Here-strings (`<<<word`) now reuse scalar word frames and bounded document
+buffers. The parser appends exactly one quoted newline part to the prepared word;
+there is no replay or special live resource. `before-here-string` precedes word
+expansion, and the existing `before-redirection` event exposes the completed input.
+Descriptor aliases, child scopes, functions and pipelines share the normal saved
+input cursors. Here-strings and here-documents share maxHereDocumentBytes; appended
+newlines count toward that ceiling. Format 36 validates scalar redirect expansion
+and rejects earlier checkpoints.
+
+Six focused tests cover empty/unset/positional/ANSI words, no splitting/globbing,
+continued operators, per-call inputs, skipped effects, selected text across signals,
+shared cursors, cumulative input and retained-byte limits, live pause, malformed
+snapshots, retained source mutation and nounset/EXIT cleanup. Existing unsupported
+syntax fixtures now exercise malformed four-angle redirects or still-unsupported
+read/write redirections. A separate native comparison matched 378 cases through
+9,246 restores (`hereStringAudit` in tool store). All 397 package tests pass;
+lint/typechecks and build also pass. Delivery verification is next.

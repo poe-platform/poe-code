@@ -1,11 +1,11 @@
 # Typst WASM for Safe Bash
 
-Turn Typst source into PDFs and query document metadata using the real Typst
+Turn Typst source into PDFs, SVGs or PNGs and query document metadata using the real Typst
 0.14.2 Rust engine from the maintained typst.ts 0.7.0 WebAssembly distribution.
 
 | Command | Use |
 | --- | --- |
-| `typst compile INPUT [OUTPUT]` | Compile PDF with bundled text, math and monospace fonts |
+| `typst compile INPUT [OUTPUT]` | Compile PDF, SVG or PNG with bundled text, math and monospace fonts |
 | `typst query INPUT SELECTOR` | Return matching document elements as JSON |
 
 ```ts
@@ -13,6 +13,7 @@ import { typstCommands } from '@poe-platform/safe-bash-command-typst-wasm';
 
 shell.use(typstCommands());
 await shell.exec('typst compile /report.typ /report.pdf');
+await shell.exec('typst compile /report.typ /report.svg');
 const result = await shell.exec('typst query /report.typ heading --field body');
 console.log(result.stdout);
 ```
@@ -24,12 +25,16 @@ Register this standalone plugin with an existing Safe Bash shell. Use
 
 This package implements a documented CLI subset over the compiler API; it does
 not embed the upstream Typst CLI. Supported options are `--root`, repeatable
-`--font-path` and `--input KEY=VALUE`, `--format pdf` for compile,
+`--font-path` and `--input KEY=VALUE`, `--format pdf|svg|png` for compile,
 `--format json`, `--field` and `--one` for query, plus `--help` and `--version`.
-Other options, watch mode and PNG/SVG export fail explicitly.
+SVG and PNG export support single-page documents. PNG uses the upstream default
+144 pixels per inch. Other options, watch mode and multi-page image export fail explicitly.
 
 Use `-` for stdin or stdout. Without an output operand, compilation replaces
-the input extension with `.pdf`; stdin requires an explicit output operand.
+the input extension with the selected format (PDF by default); stdin requires an
+explicit output operand. A `.svg` or `.png` output extension selects that format
+unless `--format` overrides it. SVG embeds glyph outlines and preserves text,
+math and table layout without requiring fonts in the viewer.
 Relative paths use the shell working directory. The project root defaults to
 the input file's directory; `--root` allows imports from a larger project.
 Source imports, images, data files and custom font files or directories come
@@ -38,14 +43,17 @@ are unavailable. The bundled fonts are Libertinus Serif, New Computer Modern
 and DejaVu Sans Mono, including their regular, bold and italic variants.
 
 Each invocation has a disposable worker on Node.js, Bun or browsers. Native
-Wasm checkpoints interrupt running compiler loops on cancellation or deadline.
-`limits` accepts `memoryBytes` (256 MiB of linear memory in 64 KiB pages),
+Wasm checkpoints interrupt compiler and renderer loops on cancellation or deadline.
+`limits` accepts `memoryBytes` (256 MiB of linear memory per stage in 64 KiB pages),
 `inputBytes` (64 MiB of cumulative input and a separate aggregate argument cap),
-`outputBytes` (64 MiB combined PDF/stdout/stderr), `operations` (100,000
+`outputBytes` (64 MiB combined document/stdout/stderr), `operations` (100,000
 filesystem requests), `directoryEntries` (10,000 entries during font discovery)
 and `timeoutMs` (30 seconds). Shell input, output, execution and memory budgets
 remain active. Memory admission includes bounded input/output copies and
 128 MiB for packaged asset copies, memory-cap patching and worker transport.
+SVG adds four times `memoryBytes` for renderer memory and vector/SVG copies;
+PNG adds eight times `memoryBytes` for rendering, rasterization and their copies.
+Image export also reserves 32 MiB for its packaged asset copies.
 Asset reads are cancellable, and WASM compilation runs inside the disposable worker;
 compiled code and the JavaScript heap still require a host memory limit.
 Failed or cancelled conversions discard staged filesystem output. Filesystems

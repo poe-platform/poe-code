@@ -1,3 +1,4 @@
+import {parseCommonMarkSource} from "./commonmark.js";
 import * as fuse from "@poe-code/safe-fs/core";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {ExecutionContext} from "./execution.js";
@@ -107,7 +108,11 @@ async function md(blocks: readonly Block[], to = "commonmark", options: Partial<
   } finally {acquire.mockRestore(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 async function back(text: string, from = "commonmark") {
-  return (await readDocument({bytes: new TextEncoder().encode(text)}, {from}, {})).blocks;
+  if (from !== "commonmark") return (await readDocument({bytes: new TextEncoder().encode(text)}, {from}, {})).blocks;
+  // Writer round trips use CommonMark semantics, before Pandoc normalizes spaces and targets.
+  const context = new ExecutionContext("read", {});
+  try {return (await parseCommonMarkSource(text, undefined, context)).blocks;}
+  finally {await context.close();}
 }
 it("escapes block-looking text and significant boundary spaces with independent strings", async () => {
   for(const [input, expected] of [["- item", "\\- item\n"], ["1. item", "1\\. item\n"], ["# title", "\\# title\n"], ["---", "\\---\n"], ["  x  ", "&#32;&#32;x&#32;&#32;\n"]]) {

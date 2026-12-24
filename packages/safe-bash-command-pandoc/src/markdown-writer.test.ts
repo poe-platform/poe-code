@@ -1,3 +1,5 @@
+import {ExecutionContext} from "./execution.js";
+import {parseCommonMarkSource} from "./commonmark.js";
 import { expect, it } from "vitest";
 import { readDocument, writeDocument } from "./engine.js";
 import type { Attr, Block, Inline } from "./ast-types.js";
@@ -25,7 +27,11 @@ async function md(blocks: readonly Block[], to = "commonmark", options: Partial<
   return result.text;
 }
 async function back(text: string, from = "commonmark") {
-  return (await readDocument({bytes: new TextEncoder().encode(text)}, {from}, {})).blocks;
+  if (from !== "commonmark") return (await readDocument({bytes: new TextEncoder().encode(text)}, {from}, {})).blocks;
+  // Writer round trips use CommonMark semantics, before Pandoc normalizes spaces and targets.
+  const context = new ExecutionContext("read", {});
+  try {return (await parseCommonMarkSource(text, undefined, context)).blocks;}
+  finally {await context.close();}
 }
 it("escapes block-looking text and significant boundary spaces with independent strings", async () => {
   for(const [input, expected] of [["- item", "\\- item\n"], ["1. item", "1\\. item\n"], ["# title", "\\# title\n"], ["---", "\\---\n"], ["  x  ", "&#32;&#32;x&#32;&#32;\n"]]) {

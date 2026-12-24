@@ -258,7 +258,8 @@ pub(super) fn report(
                     dts: 0,
                     ticks: 1.,
                     size: image.data.len() as u64,
-                    pos: 0,
+                    pos: u32::from_le_bytes(bytes[18 + i * 16..22 + i * 16].try_into().unwrap())
+                        as u64,
                     key: true,
                 };
                 let stream = || {
@@ -295,6 +296,10 @@ pub(super) fn report(
                 };
                 for row in &mut rows {
                     row.retain(|(key, _)| {
+                        // Reconstructed BMP packets have no source file position.
+                        if *key == "pos" && image.tag == b"bmp " {
+                            return false;
+                        }
                         !matches!(
                             *key,
                             "sample_aspect_ratio"
@@ -348,4 +353,86 @@ pub(super) fn report(
             Box::new(rows)
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::structured::{JVal, parse_json_stream};
+    use crate::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};
+    use crate::{BackendMode, MemoryVfs, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    #[test]
+    fn native_ico_packet_positions_match_recorded_ffprobe() {
+        // FFprobe WASM 5.1.4: reconstructed BMP packets have no file position;
+        // PNG packets retain their directory offsets in either image order.
+        let JVal::Array(cases) = parse_json_stream(include_str!(
+            "../../tests/fixtures/ico-packet-positions.json"
+        ))
+        .unwrap()
+        .remove(0) else {
+            panic!("recorded cases")
+        };
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for case in cases {
+            let JVal::Object(fields) = case else {
+                panic!("recorded case")
+            };
+            let field = |name| &fields.iter().find(|(key, _)| key == name).unwrap().1;
+            let JVal::Str(input) = field("inputHex") else {
+                panic!("recorded input")
+            };
+            let bytes: Vec<_> = input
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+                .collect();
+            run_fuse_future(write_fuse_file(
+                &*fs,
+                b"/in.ico",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            let JVal::Array(packets) = field("packets") else {
+                panic!("recorded packets")
+            };
+            for format in ["", "-f ico"] {
+                for selected in [None, Some(0), Some(1)] {
+                    let selection = selected
+                        .map(|i| format!("-select_streams v:{i}"))
+                        .unwrap_or_default();
+                    let result = shell.exec(&format!(
+                        "ffprobe -v error {format} {selection} -show_entries packet=stream_index,pos -of json /in.ico"
+                    )).unwrap();
+                    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                    assert!(!result.used_typescript_bridge);
+                    let expected = JVal::Object(vec![(
+                        "packets".into(),
+                        JVal::Array(
+                            packets
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, _)| selected.is_none_or(|selected| selected == *i))
+                                .map(|(_, packet)| packet.clone())
+                                .collect(),
+                        ),
+                    )]);
+                    assert_eq!(
+                        parse_json_stream(&result.stdout).unwrap(),
+                        vec![expected],
+                        "{:?}: {format} {selection}",
+                        field("name")
+                    );
+                }
+            }
+        }
+    }
 }

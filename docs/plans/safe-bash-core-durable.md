@@ -165,15 +165,36 @@ requires valid UTF-8; it preserves BOMs, strips trailing LF, removes NUL with on
 diagnostic, and rejects invalid UTF-8 rather than silently replacing bytes.
 Tests include forged saved-environment fields attempting to overwrite limits,
 live pause before the second substitution, strict frame/buffer ownership, nested
-captures, and restoration with filesystem effects. Verify and deliver this slice.
+captures, and restoration with filesystem effects. Delivered as `8d72f909a1`,
+verified on remote main. Owning CI/publication `51524047142` and root Package CI
+`51524047097` passed. Published version `0.0.10` passed fresh installed checks
+through nested function/substitution scopes, argument shifts, implicit loops,
+and exact filesystem effects. This slice had 78 passing tests.
+
+Redirections now have explicit target/apply/body/cleanup frames. JSON stores
+descriptor references and offsets; live retained handles stay in a host-provided
+`files` map. Restore validates every binding before transferring ownership, never
+reopens by pathname, and rejects active owners. Thus rename/replacement retain
+inode identity. Cross-process recovery requires a host able to rebind equivalent
+resources; JSON alone cannot recover open handles. Format 7 records these scopes.
+
+Events bracket redirect effects, outer-scope restoration, and each file release.
+The suite restores after every boundary through reads, append, descriptor aliases,
+nested substitutions, compound commands, and return cleanup. Per-description I/O
+queues prevent aliased writes racing their cursor; pause and failure cleanup drain
+admitted operations. Backend I/O failures are sticky, and ambiguous release errors
+are never retried. Command admission precedes redirect effects and failed redirects
+consume a slot. Closed stderr suppresses shell diagnostics without aborting control
+flow. Released bindings cannot be reclaimed through a stale copied map, including
+while release is pending. There are 98 passing tests; lint/typechecks pass. Finish package validation,
+delivery, and installed-release checks for this slice.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: filesystem
-checkpoint/redirection ownership, traps, and explicit pipeline semantics.
+Next priorities: subshell scopes, traps, and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

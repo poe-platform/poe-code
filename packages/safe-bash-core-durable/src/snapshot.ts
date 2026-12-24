@@ -6,6 +6,10 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
   const integer = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
   const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string");
+  const decimal = (value: string): boolean => value.length > 0 && [...value].every(character => character >= "0" && character <= "9");
+  let descriptions: Record<string, unknown> = {};
+  const fds = (value: unknown): boolean => record(value) && Object.entries(value).every(([fd, id]) => decimal(fd) &&
+    Number.isSafeInteger(Number(fd)) && String(Number(fd)) === fd && typeof id === "string" && Object.hasOwn(descriptions, id));
   const variables = (value: unknown): boolean => record(value) && Object.entries(value).every(([key, entry]) => identifier(key) && typeof entry === "string");
   const functions = new Map<number, string>();
   for (const script of program) for (const list of script.lists) for (const command of list.commands) {
@@ -13,22 +17,35 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   }
   const environment = (value: unknown): boolean => record(value) && variables(value.variables) && strings(value.exported) &&
     value.exported.every(identifier) && strings(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") &&
-    record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name);
+    record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name) && fds(value.fds);
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&
     record(previous) && (previous.value === null || typeof previous.value === "string") && typeof previous.exported === "boolean");
   const bytes = (value: unknown): boolean => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
   let value: unknown;
   try { value = JSON.parse(snapshot); } catch { return invalid(); }
   if (!record(value)) return invalid();
+  if (!record(value.descriptions)) return invalid();
+  descriptions = value.descriptions;
+  for (const [id, description] of Object.entries(descriptions)) {
+    if (!id || !record(description)) return invalid();
+    if (description.kind === "capture") { if (!bytes(description.bytes)) return invalid(); }
+    else if (description.kind === "file") {
+      if (!["r", "w", "a"].includes(String(description.mode)) ||
+        !(description.position === null && description.mode === "a" || typeof description.position === "string" && decimal(description.position) && BigInt(description.position) <= 9223372036854775807n)) return invalid();
+    } else if (id !== "stdin" && id !== "stdout" && id !== "stderr" || description.kind !== (id === "stdin" ? "empty" : id)) return invalid();
+  }
+  if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
+    !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 6 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
-    !integer(value.outputBytes) ||
+  if (value.version !== 7 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+    !integer(value.outputBytes) || !integer(value.inputBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes"].includes(name) || !integer(limit)) return invalid();
   }
   const calls = value.frames.filter(frame => record(frame) && frame.kind === "call");
-  if (calls.length > value.commands || value.frames.length > program.length * 5 * (calls.length + 1) + 1) return invalid();
+  if (calls.length > value.commands || value.frames.length > program.length * 6 * (calls.length + 1) + 1) return invalid();
+  const owned = new Set<string>();
   for (let index = 0; index < value.frames.length; index++) {
     const frame: unknown = value.frames[index];
     if (!record(frame) || !integer(frame.list) || !integer(frame.script)) return invalid();
@@ -38,18 +55,27 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (frame.kind === "word" || frame.kind === "substitution") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       if (!parent || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command ||
-        !command || command.kind !== "simple" && command.kind !== "for" || command.words === null) return invalid();
+        !command) return invalid();
       if (frame.kind === "word") {
-        if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? "expand" : "words") ||
-          !integer(frame.word) || frame.word !== parent.word || !integer(frame.part) || !command.words[frame.word] ||
-          frame.part > command.words[frame.word]!.parts.length || !strings(frame.fields) || typeof frame.value !== "string" ||
+        if (!integer(frame.word) || typeof frame.redirect !== "boolean") return invalid();
+        const word = frame.redirect ? command.redirects[frame.word]?.word : command.kind === "simple" || command.kind === "for" ? command.words?.[frame.word] : undefined;
+        const wrapper = value.frames[index - 2];
+        if (frame.redirect) {
+          if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix || frame.assignment) return invalid();
+        } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? "expand" : "words") || frame.word !== parent.word) return invalid();
+        if (!word || !integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || typeof frame.value !== "string" ||
           typeof frame.present !== "boolean" || typeof frame.assignment !== "boolean" || typeof frame.prefix !== "boolean" ||
-          frame.prefix && (parent.kind !== "simple" || !parent.assigning || command.words[frame.word]!.assignment === null || !frame.assignment)) return invalid();
+          frame.prefix && (parent.kind !== "simple" || !parent.assigning || word.assignment === null || !frame.assignment)) return invalid();
       } else {
         if (parent.kind !== "word") return invalid();
-        const part = command.words[parent.word as number]?.parts[parent.part as number];
+        const word = parent.redirect ? command.redirects[parent.word as number]?.word : command.kind === "simple" || command.kind === "for" ? command.words?.[parent.word as number] : undefined;
+        const part = word?.parts[parent.part as number];
+        const capture = typeof frame.capture === "string" ? descriptions[frame.capture] : undefined;
         if (part?.kind !== "substitution" || frame.body !== part.script || !["enter", "body", "finish"].includes(String(frame.phase)) ||
-          !bytes(frame.capture) || !environment(frame.saved) || !locals(frame.locals) || frame.phase === "enter" && (frame.capture as number[]).length !== 0) return invalid();
+          typeof frame.capture !== "string" || !record(capture) || capture.kind !== "capture" || owned.has(frame.capture) ||
+          !environment(frame.saved) || !locals(frame.locals) || frame.phase === "enter" && (capture.bytes as number[]).length !== 0) return invalid();
+        if (Object.values((frame.saved as Record<string, unknown>).fds as object).includes(frame.capture)) return invalid();
+        owned.add(frame.capture);
       }
       continue;
     }
@@ -103,9 +129,21 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (frame.kind === "and-or") {
         if (parent.kind !== "script" || frame.command > list.commands.length || parent.list !== frame.list + 1) return invalid();
       } else {
-        if (parent.kind !== "and-or" || frame.command >= list.commands.length || parent.list !== frame.list || parent.command !== frame.command + 1) return invalid();
+        if (frame.command >= list.commands.length || parent.list !== frame.list ||
+          !(parent.kind === "and-or" && parent.command === frame.command + 1 || parent.kind === "redirect" && frame.kind !== "redirect" && parent.command === frame.command && ["targets", "apply", "body"].includes(String(parent.phase)))) return invalid();
         const command = list.commands[frame.command]!;
-        if (frame.kind === "function") {
+        if (frame.kind === "redirect") {
+          if (!command.redirects.length || !["targets", "apply", "body", "leave", "close", "release"].includes(String(frame.phase)) ||
+            !integer(frame.index) || frame.index > command.redirects.length || frame.target !== null && typeof frame.target !== "string" ||
+            !strings(frame.files) || typeof frame.admitted !== "boolean" || !frame.admitted && (frame.index !== 0 || frame.files.length !== 0) ||
+            frame.phase === "apply" && (frame.index === command.redirects.length || typeof frame.target !== "string") ||
+            !fds(frame.saved) || frame.phase === "release" && frame.files.length === 0) return invalid();
+          for (const id of frame.files) {
+            const description = descriptions[id];
+            if (!record(description) || description.kind !== "file" || owned.has(id) || Object.values(frame.saved as object).includes(id)) return invalid();
+            owned.add(id);
+          }
+        } else if (frame.kind === "function") {
           if (command.kind !== "function") return invalid();
         } else if (frame.kind === "call") {
           if (command.kind !== "simple" || !integer(frame.body) || functions.get(frame.body) !== frame.name ||
@@ -136,8 +174,11 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       }
     }
   }
+  for (const [id, description] of Object.entries(descriptions)) {
+    if (record(description) && (description.kind === "file" || description.kind === "capture") && !owned.has(id)) return invalid();
+  }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
@@ -146,12 +187,16 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     state.limits.maxCallDepth !== undefined && calls.filter(frame => frame.phase !== "enter").length > state.limits.maxCallDepth ||
     state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.outputBytes > state.limits.maxOutputBytes ||
-    state.outputBytes < state.stdout.length + state.stderr.length + state.frames.reduce((sum, frame) => sum + (frame.kind === "substitution" ? frame.capture.length : 0), 0)) return invalid();
+    state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||
+    state.outputBytes < state.stdout.length + state.stderr.length + Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "capture" ? description.bytes.length : 0), 0)) return invalid();
   if (state.limits.maxSyntaxDepth !== undefined) {
     const depths = [0];
     for (let script = 0; script < program.length; script++) {
       if (depths[script]! > state.limits.maxSyntaxDepth) return invalid();
       for (const list of program[script]!.lists) for (const command of list.commands) {
+        for (const redirect of command.redirects) for (const part of redirect.word.parts) {
+          if (part.kind === "substitution") depths[part.script] = depths[script]! + 1;
+        }
         if (command.kind === "simple" || command.kind === "for") for (const word of command.words ?? []) for (const part of word.parts) {
           if (part.kind === "substitution") depths[part.script] = depths[script]! + 1;
         }

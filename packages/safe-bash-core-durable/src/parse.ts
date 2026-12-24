@@ -6,16 +6,19 @@ export interface Word {
   assignment: string | null;
   plain: string | null;
 }
-export type Command = (
+export interface Redirection { fd: number; operator: "<" | ">" | ">>" | "<&" | ">&"; word: Word }
+type CommandBody = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
   | { kind: "function"; name: string; body: number }
   | { kind: "for"; name: string; words: Word[] | null; body: number }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
-) & {
+);
+export type Command = CommandBody & {
   offset: number;
   negate: boolean;
+  redirects: Redirection[];
 };
 export interface AndOr {
   commands: Command[];
@@ -151,8 +154,34 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     whitespace();
     const offset = position;
     let negate = false;
+    const redirects: Redirection[] = [];
     while (source[position] === "!" && (position + 1 === source.length || " \t\n".includes(source[position + 1]!))) {
       negate = !negate; position++; whitespace();
+    }
+    function redirect(): boolean {
+      let end = position;
+      while (source[end] !== undefined && source[end]! >= "0" && source[end]! <= "9") end++;
+      const character = source[end];
+      if (character !== "<" && character !== ">") return false;
+      const fd = end === position ? character === "<" ? 0 : 1 : Number(source.slice(position, end));
+      if (!Number.isSafeInteger(fd)) syntax("Invalid file descriptor");
+      position = end + 1;
+      let operator: Redirection["operator"] = character;
+      if (source[position] === character) {
+        if (character === "<") unsupported("here-document");
+        position++; operator = ">>";
+      } else if (source[position] === "&") { position++; operator = character === "<" ? "<&" : ">&"; }
+      else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
+      whitespace();
+      if (source[position] === undefined || ";\n&|<>()".includes(source[position]!)) syntax("Expected redirection target");
+      redirects.push({ fd, operator, word: word(depth) });
+      whitespace();
+      return true;
+    }
+    function finish(value: CommandBody & { offset: number; negate: boolean }): Command {
+      while (redirect()) { /* Trailing redirects belong to this compound command. */ }
+      if (value.kind === "function" && redirects.length) unsupported("function-definition redirections");
+      return { ...value, redirects };
     }
     function definition(name: string | null): Command {
       if (name === null || !identifier(name)) syntax("Invalid function name");
@@ -167,7 +196,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       const body = script(depth + 1, ["}"]);
       if (source[position] !== "}") syntax("Unclosed function body");
       position++; whitespace();
-      return { kind: "function", name: name!, body, offset, negate };
+      return finish({ kind: "function", name: name!, body, offset, negate });
     }
     if (keyword("function")) {
       position += 8; whitespace();
@@ -181,7 +210,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       if (source[position] !== "}") syntax("Unclosed command group");
       position++;
       whitespace();
-      return { kind: "group", body, offset, negate };
+      return finish({ kind: "group", body, offset, negate });
     }
     if (keyword("for")) {
       position += 3;
@@ -211,7 +240,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       if (!keyword("done")) syntax("Expected done");
       position += 4;
       whitespace();
-      return { kind: "for", name: name!, words, body, offset, negate };
+      return finish({ kind: "for", name: name!, words, body, offset, negate });
     }
     if (keyword("if")) {
       position += 2;
@@ -233,7 +262,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       if (!keyword("fi")) syntax("Expected fi");
       position += 2;
       whitespace();
-      return { kind: "if", branches, otherwise, offset, negate };
+      return finish({ kind: "if", branches, otherwise, offset, negate });
     }
     if (keyword("while") || keyword("until")) {
       const kind = keyword("while") ? "while" : "until";
@@ -245,18 +274,18 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       if (!keyword("done")) syntax("Expected done");
       position += 4;
       whitespace();
-      return { kind, condition, body, offset, negate };
+      return finish({ kind, condition, body, offset, negate });
     }
     const words: Word[] = [];
-    while (position < source.length && !";\n&|<>()".includes(source[position]!)) {
-      words.push(word(depth)); whitespace();
+    while (position < source.length && !";\n&|()".includes(source[position]!)) {
+      if (!redirect()) { words.push(word(depth)); whitespace(); }
     }
-    if (!words.length) syntax("Expected command");
+    if (!words.length && !redirects.length) syntax("Expected command");
     if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain);
-    const reserved = words[0]!.plain;
+    const reserved = words[0]?.plain ?? null;
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (source[position] !== undefined && "<>(".includes(source[position]!)) unsupported("redirection or compound command");
-    return { kind: "simple", words, offset, negate };
+    return { kind: "simple", words, offset, negate, redirects };
   }
 
   function script(depth: number, terminators: string[] = []): number {

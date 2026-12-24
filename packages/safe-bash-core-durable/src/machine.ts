@@ -1,4 +1,4 @@
-import { createCommandArguments, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
+import { createCommandArguments, FsError, openFuseFile, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, type Expansion, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 
@@ -8,7 +8,12 @@ export interface Limits {
   maxSyntaxDepth?: number;
   maxLoopIterations?: number;
   maxCallDepth?: number;
+  maxInputBytes?: number;
 }
+export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
+export type Description = { kind: "empty" | "stdout" | "stderr" }
+  | { kind: "capture"; bytes: number[] }
+  | { kind: "file"; mode: "r" | "w" | "a"; position: string | null };
 export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
@@ -16,14 +21,16 @@ export interface ExecutionOptions {
   cwd?: string;
   signal?: AbortSignal;
   limits?: Limits;
+  files?: Map<string, FileBinding>;
 }
 export type Frame =
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: string[]; assignments: Record<string, string>; positional: string[]; locals: Record<string, { value: string | null; exported: boolean }> }
-  | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean } & Expansion)
-  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: number[]; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd">; locals: Record<string, { value: string | null; exported: boolean }> }
+  | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean; redirect: boolean } & Expansion)
+  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
+  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds">; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
@@ -31,7 +38,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 6;
+  version: 7;
   source: string;
   frames: Frame[];
   variables: Record<string, string>;
@@ -43,6 +50,9 @@ export interface Snapshot {
   stdout: number[];
   stderr: number[];
   outputBytes: number;
+  inputBytes: number;
+  fds: Record<string, string>;
+  descriptions: Record<string, Description>;
   commands: number;
   iterations: number;
   sequence: number;
@@ -58,6 +68,9 @@ export type Boundary =
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
+  | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: string }
+  | { kind: "leave-redirections"; sequence: number; offset: number }
+  | { kind: "before-close"; sequence: number; offset: number; binding: string }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number };
 
@@ -66,6 +79,11 @@ export interface RunOptions {
 }
 
 export class DurableExecution {
+  static readonly #owners = new WeakMap<FileBinding, { busy: boolean }>();
+  static readonly #released = new WeakSet<FileBinding>();
+  readonly #owner = { busy: false };
+  readonly #io = new Map<string, Promise<void>>();
+  readonly files: Map<string, FileBinding>;
   readonly #program: Script[];
   readonly #options: ExecutionOptions;
   #state: Snapshot;
@@ -83,22 +101,34 @@ export class DurableExecution {
 
   constructor(source: string, options: ExecutionOptions) {
     this.#options = options;
+    this.files = options.files ?? new Map();
     const limits = { ...options.limits };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 6, source, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 7, source, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       functions: {}, positional: [],
-      status: 0, stdout: [], stderr: [], outputBytes: 0, commands: 0, iterations: 0, sequence: 0, limits,
+      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0,
+      fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
+      descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
+      commands: 0, iterations: 0, sequence: 0, limits,
     };
   }
 
   static restore(source: string, snapshot: string, options: ExecutionOptions): DurableExecution {
     const execution = new DurableExecution(source, options);
     execution.#state = readSnapshot(source, snapshot, execution.#program, options.limits);
+    const bindings = Object.entries(execution.#state.descriptions).filter(([, value]) => value.kind === "file").map(([id]) => {
+      const binding = execution.files.get(id);
+      if (!binding || binding.fs !== options.fs || typeof binding.file?.release !== "function") throw new Error(`Missing or incompatible file binding: ${id}`);
+      if (DurableExecution.#released.has(binding)) throw new Error(`File binding was released: ${id}`);
+      if (DurableExecution.#owners.get(binding)?.busy) throw new Error(`File binding is busy: ${id}`);
+      return binding;
+    });
+    for (const binding of bindings) DurableExecution.#owners.set(binding, execution.#owner);
     return execution;
   }
 
@@ -160,9 +190,7 @@ export class DurableExecution {
         if (event.sequence % 128 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
     } catch (reason) {
-      this.#failure = { reason };
-      this.#pauseRequest?.reject(reason);
-      throw reason;
+      throw await this.#fail(reason);
     } finally {
       this.#runActive = false;
       this.#options.signal?.removeEventListener("abort", abort);
@@ -185,9 +213,11 @@ export class DurableExecution {
     if (this.#running) throw new Error("Execution is already running");
     if (this.#failure) throw this.#failure.reason;
     this.#running = true;
+    this.#owner.busy = true;
     try {
       this.#options.signal?.throwIfAborted();
       const state = this.#state;
+      for (const [id, description] of Object.entries(state.descriptions)) if (description.kind === "file") this.#file(id);
       while (state.frames.length) {
         const frame = state.frames.at(-1)!;
         if (frame.kind === "unwind") {
@@ -205,7 +235,11 @@ export class DurableExecution {
               action: frame.action, frame: pending.kind };
           }
           const target = state.frames.length - 2 === frame.target;
-          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple"
+          if (pending.kind === "redirect") {
+            const event = await this.#closeRedirect(pending);
+            if (event) return event;
+          }
+          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect"
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "substitution") {
             state.frames.pop();
@@ -253,6 +287,11 @@ export class DurableExecution {
           const operator = list.operators[index - 1];
           if (operator === "&&" && state.status !== 0 || operator === "||" && state.status === 0) continue;
           const command = list.commands[index]!;
+          if (command.redirects.length) {
+            state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: index,
+              phase: "targets", index: 0, target: null, admitted: false, files: [], saved: state.fds });
+            state.fds = { ...state.fds };
+          }
           state.frames.push(command.kind === "simple"
             ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {}, word: 0, assigning: true, substitutionStatus: null }
             : command.kind === "group"
@@ -267,18 +306,43 @@ export class DurableExecution {
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
-        if (frame.kind === "word" && (command.kind === "simple" || command.kind === "for")) {
-          const word = command.words![frame.word]!;
+        if (frame.kind === "redirect") {
+          const event = await this.#closeRedirect(frame);
+          if (event) return event;
+          state.frames.pop();
+          continue;
+        }
+        if (frame.kind === "word") {
+          const word = frame.redirect ? command.redirects[frame.word]!.word
+            : command.kind === "simple" || command.kind === "for" ? command.words![frame.word]! : undefined;
+          if (!word) throw new Error("Invalid word source");
           const parent = state.frames.at(-2)!;
-          if (parent.kind !== "simple" && parent.kind !== "for") throw new Error("Invalid expansion owner");
+          const wrapper = state.frames.at(-3);
+          if (!frame.redirect && parent.kind !== "simple" && parent.kind !== "for") throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.present) frame.fields.push(frame.value);
+            if (frame.redirect) {
+              if (wrapper?.kind !== "redirect") throw new Error("Invalid redirection owner");
+              state.frames.pop();
+              if (frame.fields.length !== 1) {
+                this.#admitCommand();
+                await this.#diagnostic("ambiguous redirect\n");
+                state.frames.pop();
+                state.status = command.negate ? 0 : 1;
+                wrapper.phase = "body";
+                return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+              }
+              wrapper.target = frame.fields[0]!;
+              wrapper.phase = "apply";
+              const redirect = command.redirects[wrapper.index]!;
+              return { kind: "before-redirection", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target };
+            }
             if (parent.kind === "for") parent.values.push(...frame.fields);
-            else if (frame.prefix) Object.defineProperty(parent.assignments, word.assignment!, {
+            else if (parent.kind === "simple" && frame.prefix) Object.defineProperty(parent.assignments, word.assignment!, {
               value: frame.fields.join("").slice(word.assignment!.length + 1), enumerable: true, writable: true, configurable: true,
             });
-            else parent.args.push(...frame.fields);
-            parent.word++;
+            else if (parent.kind === "simple") parent.args.push(...frame.fields);
+            if (parent.kind === "simple" || parent.kind === "for") parent.word++;
             state.frames.pop();
             continue;
           }
@@ -286,26 +350,31 @@ export class DurableExecution {
           const variables = frame.prefix && parent.kind === "simple" ? { ...state.variables, ...parent.assignments } : state.variables;
           if (part.kind === "substitution") {
             const scope = state.frames.findLast(entry => entry.kind === "call" || entry.kind === "substitution");
+            const capture = crypto.randomUUID();
+            state.descriptions[capture] = { kind: "capture", bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
-              phase: "enter", body: part.script, capture: [], locals: scope && (scope.kind === "call" || scope.kind === "substitution") ? { ...scope.locals } : {},
-              saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd } });
+              phase: "enter", body: part.script, capture, locals: scope && (scope.kind === "call" || scope.kind === "substitution") ? { ...scope.locals } : {},
+              saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd, fds: state.fds } });
             return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
           }
           expand(part, variables, state.status, state.positional, frame.assignment, frame);
           frame.part++;
           continue;
         }
-        if (frame.kind === "substitution" && (command.kind === "simple" || command.kind === "for")) {
+        if (frame.kind === "substitution") {
           const parent = state.frames.at(-2)!;
           if (parent.kind !== "word") throw new Error("Invalid substitution owner");
-          const part = command.words![parent.word]!.parts[parent.part]!;
-          if (part.kind !== "substitution") throw new Error("Invalid substitution source");
+          const word = parent.redirect ? command.redirects[parent.word]!.word
+            : command.kind === "simple" || command.kind === "for" ? command.words![parent.word]! : undefined;
+          const part = word?.parts[parent.part];
+          if (part?.kind !== "substitution") throw new Error("Invalid substitution source");
           if (frame.phase === "enter") {
             const owner = state.frames.at(-3)!;
             state.variables = { ...state.variables, ...(parent.prefix && owner.kind === "simple" ? owner.assignments : {}) };
             state.exported = [...state.exported];
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
+            state.fds = { ...state.fds, "1": frame.capture };
             frame.phase = "body";
             if (this.#program[frame.body]!.lists.length === 0) state.status = 0;
             state.frames.push({ kind: "script", script: frame.body, list: 0 });
@@ -315,9 +384,11 @@ export class DurableExecution {
             frame.phase = "finish";
             return { kind: "substitution-leave", sequence: ++state.sequence, offset: command.offset };
           }
-          let capture = frame.capture;
+          const description = state.descriptions[frame.capture];
+          if (description?.kind !== "capture") throw new Error("Missing substitution capture");
+          let capture = description.bytes;
           if (capture.includes(0)) {
-            this.#write("stderr", new TextEncoder().encode("command substitution: ignored null byte in input\n"));
+            await this.#diagnostic("command substitution: ignored null byte in input\n");
             capture = capture.filter(byte => byte !== 0);
           }
           let end = capture.length;
@@ -328,12 +399,60 @@ export class DurableExecution {
           state.functions = frame.saved.functions;
           state.positional = frame.saved.positional;
           state.cwd = frame.saved.cwd;
+          state.fds = frame.saved.fds;
+          delete state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.assignment, parent);
           parent.part++;
           const owner = state.frames.at(-3)!;
           if (owner.kind === "simple") owner.substitutionStatus = state.status;
           state.frames.pop();
           continue;
+        }
+        const wrapper = state.frames.at(-2);
+        if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && frame.phase === "expand")) {
+          if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
+          if (wrapper.phase === "targets") {
+            state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
+              word: wrapper.index, part: 0, prefix: false, assignment: false, redirect: true, fields: [], value: "", present: false });
+            continue;
+          }
+          const redirect = command.redirects[wrapper.index]!;
+          const target = wrapper.target!;
+          this.#admitCommand();
+          try {
+            if (redirect.operator === ">&" || redirect.operator === "<&") {
+              if (target === "-") delete state.fds[String(redirect.fd)];
+              else {
+                if (!target.length || ![...target].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
+                const source = state.fds[String(Number(target))];
+                if (source === undefined) throw new FsError("EBADF");
+                state.fds[String(redirect.fd)] = source;
+              }
+            } else {
+              if (!target) throw new FsError("ENOENT");
+              const mode = redirect.operator === "<" ? "r" : redirect.operator === ">>" ? "a" : "w";
+              const path = target.startsWith("/") ? target : `${state.cwd}/${target}`;
+              const file = await openFuseFile(this.#options.fs, path, { flag: mode, ...(this.#options.signal ? { signal: this.#options.signal } : {}) });
+              const id = crypto.randomUUID();
+              const binding = { fs: this.#options.fs, file };
+              this.files.set(id, binding);
+              DurableExecution.#owners.set(binding, this.#owner);
+              wrapper.files.push(id);
+              state.descriptions[id] = { kind: "file", mode, position: "0" };
+              state.fds[String(redirect.fd)] = id;
+            }
+          } catch (reason) {
+            this.#options.signal?.throwIfAborted();
+            await this.#diagnostic(`redirection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
+            state.frames.pop();
+            wrapper.phase = "body";
+            state.status = command.negate ? 0 : 1;
+            return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          }
+          wrapper.index++;
+          wrapper.target = null;
+          wrapper.phase = "targets";
+          return { kind: "after-redirection", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, target };
         }
         if (frame.kind === "function" && command.kind === "function") {
           this.#admitCommand();
@@ -424,7 +543,7 @@ export class DurableExecution {
             if (frame.word === command.words!.length) frame.phase = "iterate";
             else {
               state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-                word: frame.word, part: 0, prefix: false, assignment: false, fields: [], value: "", present: false });
+                word: frame.word, part: 0, prefix: false, assignment: false, redirect: false, fields: [], value: "", present: false });
               continue;
             }
           }
@@ -468,7 +587,7 @@ export class DurableExecution {
             if (!prefix) frame.assigning = false;
             state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
               word: frame.word, part: 0, prefix, assignment: prefix || frame.args[0] === "local" && word.assignment !== null,
-              fields: [], value: "", present: false });
+              redirect: false, fields: [], value: "", present: false });
             continue;
           }
           frame.phase = "dispatch";
@@ -486,9 +605,9 @@ export class DurableExecution {
             positional: [...state.positional], locals: {} };
           return { kind: "function-enter", sequence: ++state.sequence, offset: command.offset, name };
         }
-        else if (frame.args[0] === "local") exitCode = this.#local(frame.args.slice(1));
+        else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1));
         else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
-          const result = this.#control(frame);
+          const result = await this.#control(frame);
           if (typeof result === "number") exitCode = result;
           else { unwind = result; exitCode = result.status; }
         }
@@ -496,7 +615,7 @@ export class DurableExecution {
           const name = frame.args[0]!;
           const definition = this.#options.commands.get(name);
           if (!definition) {
-            this.#write("stderr", new TextEncoder().encode(`${name}: command not found\n`));
+            await this.#diagnostic(`${name}: command not found\n`);
             exitCode = 127;
           } else {
             let open = true;
@@ -509,12 +628,14 @@ export class DurableExecution {
                 this.#options.signal?.throwIfAborted();
                 if (this.#failure) throw this.#failure.reason;
               },
-              stdin: { async *[Symbol.asyncIterator]() {} },
-              stdout: { write: async bytes => { if (!open) throw new Error("Command output is closed"); this.#write("stdout", bytes); } },
-              stderr: { write: async bytes => { if (!open) throw new Error("Command output is closed"); this.#write("stderr", bytes); } },
+              stdin: this.#read(() => open),
+              stdout: { write: async bytes => { if (!open) throw new Error("Command output is closed"); await this.#write("stdout", bytes); } },
+              stderr: { write: async bytes => { if (!open) throw new Error("Command output is closed"); await this.#write("stderr", bytes); } },
             };
             try {
               const result = await definition.execute(context);
+              open = false;
+              await Promise.all(this.#io.values());
               context.checkBudget?.();
               if (!Number.isInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255) throw new RangeError("Invalid command exit status");
               exitCode = result.exitCode;
@@ -528,11 +649,10 @@ export class DurableExecution {
       }
       return { kind: "finished", sequence: state.sequence, exitCode: state.status };
     } catch (reason) {
-      this.#failure = { reason };
-      this.#pauseRequest?.reject(reason);
-      throw reason;
+      throw await this.#fail(reason);
     } finally {
       this.#running = false;
+      this.#owner.busy = false;
       if (this.#pauseRequest && !this.#failure) {
         this.#pauseRequest.acknowledged = true;
         this.#pauseRequest.acknowledge();
@@ -540,7 +660,7 @@ export class DurableExecution {
     }
   }
 
-  #control(frame: Extract<Frame, { kind: "simple" }>): number | Extract<Frame, { kind: "unwind" }> {
+  async #control(frame: Extract<Frame, { kind: "simple" }>): Promise<number | Extract<Frame, { kind: "unwind" }>> {
     const state = this.#state;
     let action = frame.args[0] as "break" | "continue" | "exit" | "return" | "shift";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
@@ -551,19 +671,19 @@ export class DurableExecution {
       if (state.frames[index]!.kind === "call") { caller = index; break; }
       if (["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
-    const diagnostic = (message: string): void => {
-      this.#write("stderr", new TextEncoder().encode(`${frame.args[0]}: ${message}\n`));
+    const diagnostic = async (message: string): Promise<void> => {
+      await this.#diagnostic(`${frame.args[0]}: ${message}\n`);
     };
     if (frame.args[1] === "--help") {
-      diagnostic(`usage: ${action} [${action === "exit" || action === "return" ? "status" : "n"}]`);
+      await diagnostic(`usage: ${action} [${action === "exit" || action === "return" ? "status" : "n"}]`);
       return 2;
     }
     if (action === "return" && caller === -1) {
-      diagnostic("can only return from a function or sourced script");
+      await diagnostic("can only return from a function or sourced script");
       return 2;
     }
     if ((action === "break" || action === "continue") && loops.length === 0) {
-      diagnostic("only meaningful in a loop");
+      await diagnostic("only meaningful in a loop");
       return 0;
     }
     let status = action === "exit" || action === "return" ? state.status : 0;
@@ -579,21 +699,21 @@ export class DurableExecution {
       const numeric = digits.length > 0 && [...digits].every(character => character >= "0" && character <= "9");
       const value = numeric ? BigInt(text) : 0n;
       if (!numeric || value < -(1n << 63n) || value >= 1n << 63n) {
-        diagnostic(`${args[0]}: numeric argument required`);
+        await diagnostic(`${args[0]}: numeric argument required`);
         if (action === "shift") return 1;
         status = action === "exit" || action === "return" ? 2 : 128;
         if (action !== "return") { action = "exit"; target = -1; }
       } else if (args.length > 1) {
-        diagnostic("too many arguments");
+        await diagnostic("too many arguments");
         action = "exit"; target = -1; status = 1;
       } else if (action === "shift") {
-        if (value < 0n) { diagnostic(`${args[0]}: shift count out of range`); return 1; }
+        if (value < 0n) { await diagnostic(`${args[0]}: shift count out of range`); return 1; }
         if (value > BigInt(state.positional.length)) return 1;
         state.positional = state.positional.slice(Number(value));
         return 0;
       } else if (action === "exit" || action === "return") status = Number((value % 256n + 256n) % 256n);
       else if (value <= 0n) {
-        diagnostic(`${args[0]}: loop count out of range`);
+        await diagnostic(`${args[0]}: loop count out of range`);
         action = "break"; target = loops.at(-1)!; status = 1;
       } else target = loops[value > BigInt(loops.length) ? loops.length - 1 : Number(value) - 1]!;
     }
@@ -615,11 +735,11 @@ export class DurableExecution {
     }, enumerable: true, writable: true, configurable: true });
   }
 
-  #local(args: string[]): number {
+  async #local(args: string[]): Promise<number> {
     const state = this.#state;
     const frame = state.frames.findLast(entry => entry.kind === "call" || entry.kind === "substitution");
     if (!frame || frame.kind !== "call" && frame.kind !== "substitution" || !state.frames.some(entry => entry.kind === "call")) {
-      this.#write("stderr", new TextEncoder().encode("local: can only be used in a function\n"));
+      await this.#diagnostic("local: can only be used in a function\n");
       return 1;
     }
     if (args[0] === "--") args = args.slice(1);
@@ -629,7 +749,7 @@ export class DurableExecution {
       const equals = argument.indexOf("=");
       const name = equals === -1 ? argument : argument.slice(0, equals);
       if (!identifier(name)) {
-        this.#write("stderr", new TextEncoder().encode(`local: ${name}: not a valid identifier\n`));
+        await this.#diagnostic(`local: ${name}: not a valid identifier\n`);
         status = 1; continue;
       }
       const saved = Object.hasOwn(frame.locals, name);
@@ -653,11 +773,110 @@ export class DurableExecution {
 
   #admitCommand(): void {
     const state = this.#state;
+    const wrapper = state.frames.at(-2);
+    if (wrapper?.kind === "redirect" && wrapper.admitted) return;
     if (state.limits.maxCommands !== undefined && state.commands >= state.limits.maxCommands) throw new Error("Command limit exceeded");
     state.commands++;
+    if (wrapper?.kind === "redirect") wrapper.admitted = true;
   }
 
-  #write(stream: "stdout" | "stderr", bytes: Uint8Array): void {
+  async #diagnostic(message: string): Promise<void> {
+    const id = this.#state.fds["2"];
+    const description = id === undefined ? undefined : this.#state.descriptions[id];
+    if (!description || description.kind === "empty" || description.kind === "file" && description.mode === "r") return;
+    await this.#write("stderr", new TextEncoder().encode(message));
+  }
+
+  #file(id: string): FileBinding {
+    const binding = this.files.get(id);
+    if (!binding || binding.fs !== this.#options.fs) throw new Error(`Missing or incompatible file binding: ${id}`);
+    if (DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`File binding was transferred: ${id}`);
+    return binding;
+  }
+
+  async #release(id: string): Promise<void> {
+    const binding = this.#file(id);
+    this.files.delete(id);
+    delete this.#state.descriptions[id];
+    DurableExecution.#released.add(binding);
+    DurableExecution.#owners.delete(binding);
+    await binding.file.release();
+  }
+
+  async #fail(reason: unknown): Promise<unknown> {
+    this.#failure = { reason };
+    this.#owner.busy = true;
+    await Promise.all(this.#io.values());
+    const errors = [reason];
+    for (const [id, description] of Object.entries(this.#state.descriptions)) {
+      const binding = this.files.get(id);
+      if (description.kind === "file" && binding && DurableExecution.#owners.get(binding) === this.#owner) {
+        try { await this.#release(id); } catch (error) { errors.push(error); }
+      }
+    }
+    this.#owner.busy = false;
+    if (errors.length > 1) this.#failure = { reason: new AggregateError(errors, "Execution and file cleanup failed") };
+    this.#pauseRequest?.reject(this.#failure.reason);
+    return this.#failure.reason;
+  }
+
+  async #closeRedirect(frame: Extract<Frame, { kind: "redirect" }>): Promise<Boundary | undefined> {
+    const state = this.#state;
+    const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
+    if (frame.phase !== "leave" && frame.phase !== "close" && frame.phase !== "release") {
+      frame.phase = "leave";
+      return { kind: "leave-redirections", sequence: ++state.sequence, offset };
+    }
+    if (frame.phase === "leave") { state.fds = frame.saved; frame.phase = "close"; }
+    if (frame.phase === "release") {
+      await this.#release(frame.files.pop()!);
+      frame.phase = "close";
+    }
+    if (frame.files.length) {
+      frame.phase = "release";
+      return { kind: "before-close", sequence: ++state.sequence, offset, binding: frame.files.at(-1)! };
+    }
+  }
+
+  async *#read(open: () => boolean): AsyncGenerator<Uint8Array> {
+    const state = this.#state;
+    while (true) {
+      if (!open()) throw new Error("Command input is closed");
+      this.#options.signal?.throwIfAborted();
+      const id = state.fds["0"];
+      const description = id === undefined ? undefined : state.descriptions[id];
+      if (description?.kind === "empty") return;
+      if (description?.kind !== "file" || description.mode !== "r" || description.position === null) throw new FsError("EBADF");
+      const bytes = await this.#enqueue(id!, async () => {
+        const { fs, file } = this.#file(id!);
+        const remaining = state.limits.maxInputBytes === undefined ? Infinity : state.limits.maxInputBytes - state.inputBytes;
+        const bytes = await fs.read(file.ino, file.fh, BigInt(description.position!), Math.min(65536, remaining + 1), this.#options.signal ? { signal: this.#options.signal } : {});
+        if (bytes.length > remaining) throw new Error("Input byte limit exceeded");
+        state.inputBytes += bytes.length;
+        description.position = String(BigInt(description.position!) + BigInt(bytes.length));
+        return bytes;
+      });
+      if (!bytes.length) return;
+      yield bytes;
+    }
+  }
+
+  #enqueue<T>(id: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.#io.get(id);
+    const pending = (async () => {
+      await previous;
+      if (this.#failure) throw this.#failure.reason;
+      try { return await operation(); }
+      catch (reason) { this.#failure ??= { reason }; throw reason; }
+    })();
+    const settled = pending.then(() => {}, () => {}).then(() => {
+      if (this.#io.get(id) === settled) this.#io.delete(id);
+    });
+    this.#io.set(id, settled);
+    return pending;
+  }
+
+  async #write(stream: "stdout" | "stderr", bytes: Uint8Array): Promise<void> {
     const state = this.#state;
     if (this.#failure) throw this.#failure.reason;
     if (state.limits.maxOutputBytes !== undefined && state.outputBytes + bytes.length > state.limits.maxOutputBytes) {
@@ -666,8 +885,34 @@ export class DurableExecution {
       throw reason;
     }
     state.outputBytes += bytes.length;
-    const capture = stream === "stdout" ? state.frames.findLast(entry => entry.kind === "substitution" && entry.phase === "body") : undefined;
-    const output = capture?.kind === "substitution" ? capture.capture : state[stream];
+    const id = state.fds[stream === "stdout" ? "1" : "2"];
+    const description = id === undefined ? undefined : state.descriptions[id];
+    if (!description || description.kind === "empty") throw new FsError("EBADF");
+    if (description.kind === "file") {
+      if (description.mode === "r") throw new FsError("EBADF");
+      return this.#enqueue(id!, async () => {
+        const { fs, file } = this.#file(id!);
+        let written = 0;
+        while (written < bytes.length) {
+          this.#options.signal?.throwIfAborted();
+          const options = this.#options.signal ? { signal: this.#options.signal } : {};
+          let count: number;
+          if (description.mode === "a") {
+            if (!fs.append) throw new FsError("ENOTSUP");
+            const result = await fs.append(file.ino, file.fh, bytes.subarray(written), options);
+            count = result.count;
+            description.position = result.position === undefined ? null : String(result.position);
+          } else {
+            if (!fs.write || description.position === null) throw new FsError("ENOTSUP");
+            count = await fs.write(file.ino, file.fh, BigInt(description.position), bytes.subarray(written), options);
+            if (Number.isSafeInteger(count) && count > 0) description.position = String(BigInt(description.position) + BigInt(count));
+          }
+          if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
+          written += count;
+        }
+      });
+    }
+    const output = description.kind === "capture" ? description.bytes : state[description.kind];
     for (const byte of bytes) output.push(byte);
   }
 }

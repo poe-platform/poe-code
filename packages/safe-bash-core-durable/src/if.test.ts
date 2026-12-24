@@ -70,7 +70,7 @@ test("restore rejects a condition frame pointing at the selected body", async ()
 test("incomplete conditions and unsupported commands in skipped branches fail preflight", () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ["if ok; then body;", "if; then body; fi", "if ok; then; fi", "if ok; then body; else; fi", "if ok; then body; else record >file; fi"]) {
+  for (const source of ["if ok; then body;", "if; then body; fi", "if ok; then; fi", "if ok; then body; else; fi", "if ok; then body; else record <<file; fi"]) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }
 });

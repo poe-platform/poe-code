@@ -41,7 +41,7 @@ test("group status participates in negation and conditional lists", async () => 
 test("malformed and unsupported syntax inside groups is rejected before effects", () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ["{ record;", "{ record }", "{ }", "{ record; }; { record >file; }", "{ record; } record"]) {
+  for (const source of ["{ record;", "{ record }", "{ }", "{ record; }; { record <<file; }", "{ record; } record"]) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }
 });

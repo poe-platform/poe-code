@@ -15,7 +15,8 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
-| Limits | Cumulative command/iteration counts, captured output bytes, syntax depth, and active call depth survive restoration |
+| Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
+| Limits | Cumulative command/iteration counts, input/output bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -118,6 +119,56 @@ field; unquoted results use the supported splitting rules. Assignment-only comma
 return the last substitution's status. `maxOutputBytes` counts every produced byte,
 including captured output, and never resets when a capture is consumed or restored.
 
+Redirections apply from left to right. `command > /out 2>&1` sends both streams
+to one shared file position; `command 2>&1 > /out` keeps stderr on the original
+stdout. `<` supplies command input, `>` truncates once, and `>>` uses the
+filesystem's native append operation. `2>&-` closes stderr for that scope.
+Command arguments expand before redirections; each redirection target expands
+immediately before it is applied, including nested substitutions.
+
+`before-redirection` occurs before opening, truncating, duplicating, or closing
+the selected descriptor. `after-redirection` confirms the change. Both include
+`fd` and the expanded `target`. `leave-redirections` precedes restoring the outer
+descriptor scope; `before-close` identifies each retained file `binding` before
+release. These boundaries also occur during `return`, `break`, and `exit` cleanup.
+File input positions and partial redirection progress survive restoration.
+
+Keep the execution's `files` map when replacing an interpreter with open files:
+
+```ts
+const source = "{ save first; save second; } > /log";
+const execution = new DurableExecution(source, { commands, fs });
+while ((await execution.step()).kind !== "after-redirection") {}
+const checkpoint = execution.snapshot();
+const restored = DurableExecution.restore(source, checkpoint, {
+  commands, fs, files: execution.files,
+});
+await restored.run();
+```
+
+Each binding contains `{ fs, file }`, where `file` is a retained `openFuseFile`
+result from the compatible Contracts runtime. JSON holds binding IDs and offsets,
+not handles. Restore requires every referenced binding, rejects active owners,
+and transfers ownership to the new interpreter. Continue only the restored
+instance. Completed scopes and failed executions release their owned handles
+and remove them from the map. Do not mutate the map while execution is active.
+
+Retaining the actual file preserves writes across rename or pathname replacement.
+For recovery in another process, the host must recover equivalent file resources
+and bind their saved IDs before restoring. JSON alone cannot recreate an open
+file, and this package does not reopen paths. A filesystem without durable handle
+recovery can resume within its live resource lifetime, or from checkpoints with
+no open files. `maxInputBytes` limits cumulative reads; `maxOutputBytes` also
+counts redirected writes. Command admission precedes redirection effects and
+failed redirections consume a command slot.
+
+```text
+before-redirection → apply once → after-redirection → command/body
+        ↑                              │                  │
+        └──── snapshot + file bindings ┘                  ↓
+                              leave-redirections → before-close → release
+```
+
 ```text
 function-enter → install arguments/locals → execute body → function-leave
       ↑                        │                                │
@@ -143,25 +194,31 @@ before-command → expand words → before-dispatch → execute → after-comman
 Commands use the existing Contracts `CommandRegistry` and `CommandContext`.
 The caller supplies the filesystem, command registry, optional environment,
 absolute working directory, abort signal and limits. The package never launches
-a host shell. Captured stdout/stderr remain bytes; command input is currently
-empty. The filesystem and registry are borrowed and are never serialized or
+a host shell. Captured stdout/stderr remain bytes; command input is empty unless
+redirected. The filesystem and registry are borrowed and are never serialized or
 destroyed. Published Contracts 0.0.32 uses SafeFS 1.0.148; use that matching
 filesystem runtime when composing this initial package.
 
 A pause requested during a command waits for that command to settle. Snapshotting
 while a command runs is rejected. Command handlers must finish their asynchronous
 work before returning and must not await their own execution's `pause()` request.
-After a command settles, its captured output sinks close. Exceptions fail the
+After a command settles, its input and output close to new operations. Already
+admitted file I/O settles before the next boundary. Aliased descriptors serialize
+I/O against their shared position. Backend I/O failures fail the execution even
+if a command catches them, and handle release is never implicitly retried.
+Exceptions fail the
 execution and prevent implicit retries. A normal nonzero exit status remains shell
 control flow and participates in `&&` and `||`.
 
 Save the filesystem state consistently with the interpreter checkpoint. Restoring
 an old checkpoint after an unrecorded external effect can repeat that effect;
 deduplication or reconciliation belongs to the host. Restoring the same checkpoint
-twice creates two independent branches. Exact source matching and format validation
+twice creates two independent branches only when it needs no retained file
+bindings; open files transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects backtick substitutions, redirections, pipelines,
+This experimental core rejects backtick substitutions, here-documents,
+function-definition redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -171,6 +228,7 @@ claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 6. It records script identifiers,
-partial words, captures, loop progress, function definitions/call scopes, and control transfers, and rejects earlier
+The current checkpoint format is version 7. It records script identifiers,
+partial words, captures, loop progress, function definitions/call scopes,
+redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

@@ -1,4 +1,6 @@
-export type WordPart = { kind: "text" | "variable"; value: string; quoted: boolean };
+export type WordPart = { kind: "text" | "variable"; value: string; quoted: boolean }
+  | { kind: "substitution"; script: number; quoted: boolean };
+export interface Expansion { fields: string[]; value: string; present: boolean }
 export interface Word {
   parts: WordPart[];
   assignment: string | null;
@@ -49,7 +51,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     return source.startsWith(value, position) && (position + value.length === source.length || " \t\r\n;&|<>()".includes(source[position + value.length]!));
   }
 
-  function word(): Word {
+  function word(depth: number): Word {
     const start = position;
     const parts: WordPart[] = [];
     let quote: "'" | '"' | undefined;
@@ -98,7 +100,16 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       if (character === "$") {
         plain = false;
         position++;
-        if (source[position] === "(") unsupported("command substitution or arithmetic expansion");
+        if (source[position] === "(") {
+          position++;
+          if (source[position] === "(") unsupported("arithmetic expansion");
+          const body = script(depth + 1, [")"]);
+          if (source[position] !== ")") syntax("Unclosed command substitution");
+          position++;
+          parts.push({ kind: "substitution", script: body, quoted: quote !== undefined });
+          if (quote === '"') quotedContent = true;
+          continue;
+        }
         if (quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
         let name = "";
         if (source[position] === "{") {
@@ -160,7 +171,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     }
     if (keyword("function")) {
       position += 8; whitespace();
-      const name = word().plain;
+      const name = word(depth).plain;
       whitespace();
       return definition(name);
     }
@@ -175,7 +186,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     if (keyword("for")) {
       position += 3;
       whitespace();
-      const name = word().plain;
+      const name = word(depth).plain;
       if (name === null || !identifier(name)) syntax("Invalid for-loop variable");
       whitespace();
       while (source[position] === "\n") { position++; whitespace(); }
@@ -185,7 +196,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
         whitespace();
         words = [];
         while (position < source.length && source[position] !== ";" && source[position] !== "\n") {
-          words.push(word()); whitespace();
+          words.push(word(depth)); whitespace();
         }
       }
       if (words !== null || !keyword("do")) {
@@ -238,13 +249,13 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     }
     const words: Word[] = [];
     while (position < source.length && !";\n&|<>()".includes(source[position]!)) {
-      words.push(word()); whitespace();
+      words.push(word(depth)); whitespace();
     }
     if (!words.length) syntax("Expected command");
     if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain);
     const reserved = words[0]!.plain;
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
-    if (source[position] !== undefined && "<>()".includes(source[position]!)) unsupported("redirection or compound command");
+    if (source[position] !== undefined && "<>(".includes(source[position]!)) unsupported("redirection or compound command");
     return { kind: "simple", words, offset, negate };
   }
 
@@ -255,7 +266,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     scripts.push({ lists });
     whitespace();
     while (source[position] === "\n") { position++; whitespace(); }
-    while (position < source.length && !terminators.some(keyword)) {
+    while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : keyword(value))) {
       const list: AndOr = { commands: [command(depth)], operators: [] };
       while (source.startsWith("&&", position) || source.startsWith("||", position)) {
         list.operators.push(source.slice(position, position + 2) as "&&" | "||");
@@ -266,26 +277,26 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       }
       lists.push(list);
       if (position === source.length) break;
+      if (terminators.includes(")") && source[position] === ")") break;
       if (list.commands.at(-1)!.kind !== "simple" && terminators.some(keyword)) break;
       if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
       position++;
       whitespace();
       while (source[position] === "\n") { position++; whitespace(); }
     }
-    if (depth > 0 && !lists.length) syntax("Empty compound command body");
+    if (depth > 0 && !lists.length && !terminators.includes(")")) syntax("Empty compound command body");
     return id;
   }
   script(0);
   return scripts;
 }
 
-export function expand(word: Word, variables: Record<string, string>, status: number, positional: readonly string[] = [], assignment = false): string[] {
-  const fields: string[] = [];
-  let value = "";
-  let present = false;
-  for (const part of word.parts) {
+export function expand(part: Exclude<WordPart, { kind: "substitution" }> | { kind: "value"; value: string; quoted: boolean },
+  variables: Record<string, string>, status: number, positional: readonly string[], assignment: boolean, state: Expansion): void {
+    const fields = state.fields;
+    let { value, present } = state;
     if (part.kind === "variable" && part.value === "*" && Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS joining");
-    const values = part.kind === "text" ? [part.value] : part.value === "@" ? assignment ? [positional.join(" ")] : positional
+    const values = part.kind === "text" || part.kind === "value" ? [part.value] : part.value === "@" ? assignment ? [positional.join(" ")] : positional
       : [part.value === "*" ? positional.join(" ") : part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? positional[Number(part.value) - 1] ?? ""
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
@@ -305,7 +316,6 @@ export function expand(word: Word, variables: Record<string, string>, status: nu
         }
       }
     }
-  }
-  if (present) fields.push(value);
-  return fields;
+    state.value = value;
+    state.present = present;
 }

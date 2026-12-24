@@ -14,6 +14,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Limits | Cumulative command/iteration counts, captured output bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
@@ -101,6 +102,22 @@ no positional arguments. Local-variable attributes and listing are unsupported.
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.
 
+`$(…)` emits `substitution-enter` before creating its child shell scope and
+`substitution-leave` before inserting the captured result into the surrounding
+word. Its commands have their own normal boundaries. For
+`record "x$(first)y$(second)"`, a checkpoint before `second` retains the result
+of `first`; restoring does not run `first` again. Arguments and loop-value lists
+both preserve their word and word-part cursors.
+
+Substitutions isolate variables, function definitions, local scopes, and argument
+changes. Filesystem effects remain shared. Child `exit`, `return`, and inherited
+loop transfers stop at the child scope. Captured stdout becomes text; stderr
+remains visible. Final newline bytes are stripped, NUL bytes produce a diagnostic
+and are removed, and invalid UTF-8 fails explicitly. Quoted results remain one
+field; unquoted results use the supported splitting rules. Assignment-only commands
+return the last substitution's status. `maxOutputBytes` counts every produced byte,
+including captured output, and never resets when a capture is consumed or restored.
+
 ```text
 function-enter → install arguments/locals → execute body → function-leave
       ↑                        │                                │
@@ -144,7 +161,7 @@ deduplication or reconciliation belongs to the host. Restoring the same checkpoi
 twice creates two independent branches. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects substitutions, redirections, pipelines,
+This experimental core rejects backtick substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -154,6 +171,6 @@ claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 5. It records script identifiers,
-loop progress, function definitions/call scopes, and control transfers, and rejects earlier
+The current checkpoint format is version 6. It records script identifiers,
+partial words, captures, loop progress, function definitions/call scopes, and control transfers, and rejects earlier
 experimental checkpoint versions.

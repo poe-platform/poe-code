@@ -1,5 +1,5 @@
 import { createCommandArguments, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
-import { expand, identifier, parse, type Script } from "./parse.js";
+import { expand, identifier, parse, type Expansion, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 
 export interface Limits {
@@ -22,14 +22,16 @@ export type Frame =
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: string[]; assignments: Record<string, string>; positional: string[]; locals: Record<string, { value: string | null; exported: boolean }> }
+  | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean } & Expansion)
+  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: number[]; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd">; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
-  | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number }
+  | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number }
-  | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
+  | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 5;
+  version: 6;
   source: string;
   frames: Frame[];
   variables: Record<string, string>;
@@ -40,6 +42,7 @@ export interface Snapshot {
   status: number;
   stdout: number[];
   stderr: number[];
+  outputBytes: number;
   commands: number;
   iterations: number;
   sequence: number;
@@ -54,6 +57,7 @@ export type Boundary =
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
+  | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number };
 
@@ -85,10 +89,10 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 5, source, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 6, source, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       functions: {}, positional: [],
-      status: 0, stdout: [], stderr: [], commands: 0, iterations: 0, sequence: 0, limits,
+      status: 0, stdout: [], stderr: [], outputBytes: 0, commands: 0, iterations: 0, sequence: 0, limits,
     };
   }
 
@@ -203,6 +207,12 @@ export class DurableExecution {
           const target = state.frames.length - 2 === frame.target;
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple"
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
+          if (target && pending.kind === "substitution") {
+            state.frames.pop();
+            state.status = frame.status;
+            pending.phase = "finish";
+            return { kind: "substitution-leave", sequence: ++state.sequence, offset: compound!.offset };
+          }
           if (target && frame.action === "return" && pending.kind === "call") {
             state.frames.pop();
             state.status = frame.status;
@@ -244,11 +254,11 @@ export class DurableExecution {
           if (operator === "&&" && state.status !== 0 || operator === "||" && state.status === 0) continue;
           const command = list.commands[index]!;
           state.frames.push(command.kind === "simple"
-            ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {} }
+            ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {}, word: 0, assigning: true, substitutionStatus: null }
             : command.kind === "group"
               ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
               : command.kind === "for"
-                ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 }
+                ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0, word: 0 }
                 : command.kind === "if"
                   ? { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 }
                   : command.kind === "function"
@@ -257,6 +267,74 @@ export class DurableExecution {
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if (frame.kind === "word" && (command.kind === "simple" || command.kind === "for")) {
+          const word = command.words![frame.word]!;
+          const parent = state.frames.at(-2)!;
+          if (parent.kind !== "simple" && parent.kind !== "for") throw new Error("Invalid expansion owner");
+          if (frame.part === word.parts.length) {
+            if (frame.present) frame.fields.push(frame.value);
+            if (parent.kind === "for") parent.values.push(...frame.fields);
+            else if (frame.prefix) Object.defineProperty(parent.assignments, word.assignment!, {
+              value: frame.fields.join("").slice(word.assignment!.length + 1), enumerable: true, writable: true, configurable: true,
+            });
+            else parent.args.push(...frame.fields);
+            parent.word++;
+            state.frames.pop();
+            continue;
+          }
+          const part = word.parts[frame.part]!;
+          const variables = frame.prefix && parent.kind === "simple" ? { ...state.variables, ...parent.assignments } : state.variables;
+          if (part.kind === "substitution") {
+            const scope = state.frames.findLast(entry => entry.kind === "call" || entry.kind === "substitution");
+            state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
+              phase: "enter", body: part.script, capture: [], locals: scope && (scope.kind === "call" || scope.kind === "substitution") ? { ...scope.locals } : {},
+              saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd } });
+            return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
+          }
+          expand(part, variables, state.status, state.positional, frame.assignment, frame);
+          frame.part++;
+          continue;
+        }
+        if (frame.kind === "substitution" && (command.kind === "simple" || command.kind === "for")) {
+          const parent = state.frames.at(-2)!;
+          if (parent.kind !== "word") throw new Error("Invalid substitution owner");
+          const part = command.words![parent.word]!.parts[parent.part]!;
+          if (part.kind !== "substitution") throw new Error("Invalid substitution source");
+          if (frame.phase === "enter") {
+            const owner = state.frames.at(-3)!;
+            state.variables = { ...state.variables, ...(parent.prefix && owner.kind === "simple" ? owner.assignments : {}) };
+            state.exported = [...state.exported];
+            state.functions = { ...state.functions };
+            state.positional = [...state.positional];
+            frame.phase = "body";
+            if (this.#program[frame.body]!.lists.length === 0) state.status = 0;
+            state.frames.push({ kind: "script", script: frame.body, list: 0 });
+            continue;
+          }
+          if (frame.phase === "body") {
+            frame.phase = "finish";
+            return { kind: "substitution-leave", sequence: ++state.sequence, offset: command.offset };
+          }
+          let capture = frame.capture;
+          if (capture.includes(0)) {
+            this.#write("stderr", new TextEncoder().encode("command substitution: ignored null byte in input\n"));
+            capture = capture.filter(byte => byte !== 0);
+          }
+          let end = capture.length;
+          while (end > 0 && capture[end - 1] === 10) end--;
+          const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(capture.slice(0, end)));
+          state.variables = frame.saved.variables;
+          state.exported = frame.saved.exported;
+          state.functions = frame.saved.functions;
+          state.positional = frame.saved.positional;
+          state.cwd = frame.saved.cwd;
+          expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.assignment, parent);
+          parent.part++;
+          const owner = state.frames.at(-3)!;
+          if (owner.kind === "simple") owner.substitutionStatus = state.status;
+          state.frames.pop();
+          continue;
+        }
         if (frame.kind === "function" && command.kind === "function") {
           this.#admitCommand();
           Object.defineProperty(state.functions, command.name, { value: command.body, enumerable: true, writable: true, configurable: true });
@@ -339,8 +417,16 @@ export class DurableExecution {
         if (frame.kind === "for" && command.kind === "for") {
           if (frame.phase === "expand") {
             this.#admitCommand();
-            frame.values = command.words === null ? [...state.positional] : command.words.flatMap(word => expand(word, state.variables, state.status, state.positional));
-            frame.phase = "iterate";
+            if (command.words === null) { frame.values = [...state.positional]; frame.phase = "iterate"; }
+            else frame.phase = "words";
+          }
+          if (frame.phase === "words") {
+            if (frame.word === command.words!.length) frame.phase = "iterate";
+            else {
+              state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
+                word: frame.word, part: 0, prefix: false, assignment: false, fields: [], value: "", present: false });
+              continue;
+            }
           }
           if (frame.phase === "body") { frame.status = state.status; frame.phase = "iterate"; }
           if (frame.phase === "iterate") {
@@ -376,24 +462,21 @@ export class DurableExecution {
         }
         if (frame.kind !== "simple" || command.kind !== "simple") throw new Error("Invalid command frame");
         if (frame.phase === "expand") {
-          let assignments = true;
-          const variables = { ...state.variables };
-          for (const word of command.words) {
-            if (assignments && word.assignment !== null) {
-              const value = expand(word, variables, state.status, state.positional, true).join("").slice(word.assignment.length + 1);
-              Object.defineProperty(frame.assignments, word.assignment, { value, enumerable: true, writable: true, configurable: true });
-              Object.defineProperty(variables, word.assignment, { value, enumerable: true, writable: true, configurable: true });
-            } else {
-              assignments = false;
-              frame.args.push(...expand(word, state.variables, state.status, state.positional, frame.args[0] === "local" && word.assignment !== null));
-            }
+          if (frame.word < command.words.length) {
+            const word = command.words[frame.word]!;
+            const prefix = frame.assigning && word.assignment !== null;
+            if (!prefix) frame.assigning = false;
+            state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
+              word: frame.word, part: 0, prefix, assignment: prefix || frame.args[0] === "local" && word.assignment !== null,
+              fields: [], value: "", present: false });
+            continue;
           }
           frame.phase = "dispatch";
           return { kind: "before-dispatch", sequence: ++state.sequence, offset: command.offset, args: [...frame.args] };
         }
         if (frame.phase === "complete") { state.frames.pop(); continue; }
         this.#admitCommand();
-        let exitCode = 0;
+        let exitCode = frame.args.length === 0 ? frame.substitutionStatus ?? 0 : 0;
         let unwind: Extract<Frame, { kind: "unwind" }> | undefined;
         if (frame.args.length === 0) state.variables = { ...state.variables, ...frame.assignments };
         else if (Object.hasOwn(state.functions, frame.args[0]!)) {
@@ -462,6 +545,7 @@ export class DurableExecution {
     let action = frame.args[0] as "break" | "continue" | "exit" | "return" | "shift";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
     const loops: number[] = [];
+    const substitution = state.frames.findLastIndex(entry => entry.kind === "substitution");
     let caller = -1;
     for (let index = state.frames.length - 1; index >= 0; index--) {
       if (state.frames[index]!.kind === "call") { caller = index; break; }
@@ -518,10 +602,11 @@ export class DurableExecution {
       state.positional = state.positional.slice(1);
       return 0;
     }
+    if (substitution > target) target = substitution;
     return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status };
   }
 
-  #saveLocal(frame: Extract<Frame, { kind: "call" }>, name: string): void {
+  #saveLocal(frame: Extract<Frame, { kind: "call" | "substitution" }>, name: string): void {
     if (Object.hasOwn(frame.locals, name)) return;
     const state = this.#state;
     Object.defineProperty(frame.locals, name, { value: {
@@ -532,8 +617,8 @@ export class DurableExecution {
 
   #local(args: string[]): number {
     const state = this.#state;
-    const frame = state.frames.findLast(entry => entry.kind === "call");
-    if (!frame || frame.kind !== "call") {
+    const frame = state.frames.findLast(entry => entry.kind === "call" || entry.kind === "substitution");
+    if (!frame || frame.kind !== "call" && frame.kind !== "substitution" || !state.frames.some(entry => entry.kind === "call")) {
       this.#write("stderr", new TextEncoder().encode("local: can only be used in a function\n"));
       return 1;
     }
@@ -575,11 +660,14 @@ export class DurableExecution {
   #write(stream: "stdout" | "stderr", bytes: Uint8Array): void {
     const state = this.#state;
     if (this.#failure) throw this.#failure.reason;
-    if (state.limits.maxOutputBytes !== undefined && state.stdout.length + state.stderr.length + bytes.length > state.limits.maxOutputBytes) {
+    if (state.limits.maxOutputBytes !== undefined && state.outputBytes + bytes.length > state.limits.maxOutputBytes) {
       const reason = new Error("Output byte limit exceeded");
       this.#failure = { reason };
       throw reason;
     }
-    for (const byte of bytes) state[stream].push(byte);
+    state.outputBytes += bytes.length;
+    const capture = stream === "stdout" ? state.frames.findLast(entry => entry.kind === "substitution" && entry.phase === "body") : undefined;
+    const output = capture?.kind === "substitution" ? capture.capture : state[stream];
+    for (const byte of bytes) output.push(byte);
   }
 }

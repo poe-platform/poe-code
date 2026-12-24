@@ -150,15 +150,29 @@ binary output, and restoration at every boundary.
 Positional controls add `shift [n]` and implicit for lists. Loops capture the
 argument vector once; completed shifts persist and nested calls restore the
 caller's already-shifted vector. Recorded reference cases cover invalid/overflow
-counts and the fatal too-many-arguments path. The suite now has 67 passing tests.
-Deliver this slice before changing word expansion for command substitutions.
+counts and the fatal too-many-arguments path. The slice had 67 passing tests.
+Delivered as `485781d976`, verified on remote main; owning CI/publication
+`51522319895` and root Package CI `51522319888` passed. Published version `0.0.9`.
+
+Command substitution uses explicit word-part cursors and child-scope frames, with
+saved environment, output capture, and enter/leave boundaries. It restores without
+repeating completed child commands, including midway through one word. Child scope
+cleanup isolates variables/functions/arguments and local declarations; filesystem
+effects are shared. Exit/return/inherited loop transfers stop at the child boundary.
+Captured output is charged cumulatively even after incorporation. Format 6 adds
+partial expansion fields and the total byte counter. Substitution text currently
+requires valid UTF-8; it preserves BOMs, strips trailing LF, removes NUL with one
+diagnostic, and rejects invalid UTF-8 rather than silently replacing bytes.
+Tests include forged saved-environment fields attempting to overwrite limits,
+live pause before the second substitution, strict frame/buffer ownership, nested
+captures, and restoration with filesystem effects. Verify and deliver this slice.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: command substitutions, filesystem
+Next priorities: filesystem
 checkpoint/redirection ownership, traps, and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary.
 

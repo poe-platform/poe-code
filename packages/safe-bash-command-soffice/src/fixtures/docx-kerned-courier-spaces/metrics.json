@@ -32,7 +32,13 @@
       ]
     ],
     "commandSha256": "586352bc8a67ba8ac17ba18f98903a3d436f4bd5bdb339b6beb45b8914d1e3ff",
-    "syncSha256": "bf7a0690d1ee4aec6befdb86711777ee30fe233410c5795ced6e7e5b4858d4f4"
+    "syncSha256": "bf7a0690d1ee4aec6befdb86711777ee30fe233410c5795ced6e7e5b4858d4f4",
+    "syncPaintSha256": [
+      "a671dbe000e7241e6f11da8ecf641abaf5ea2458e7ca321df6504cbb940f5fbc"
+    ],
+    "commandPaintSha256": [
+      "77e124ba6c8fc51ece56d1f0eef628fb4dd99e619c7663b9df1cd3d72873d225"
+    ]
   },
   {
     "name": "Arial-12-em-kern2",
@@ -67,7 +73,13 @@
       ]
     ],
     "commandSha256": "5377e5429804511dea4d92d63ce1dd89608afd678833a3a541f711bef30543ab",
-    "syncSha256": "0cc568106a1191b7aed944c71dbaa1b74ecacc63bf625801587f50f3e6965b1f"
+    "syncSha256": "0cc568106a1191b7aed944c71dbaa1b74ecacc63bf625801587f50f3e6965b1f",
+    "syncPaintSha256": [
+      "18e50ac38e45318fce3058a40bd09770acd8d6a9bdc2d029054d0ba144367587"
+    ],
+    "commandPaintSha256": [
+      "77e124ba6c8fc51ece56d1f0eef628fb4dd99e619c7663b9df1cd3d72873d225"
+    ]
   },
   {
     "name": "Arial-12-en-kern0",
@@ -102,7 +114,13 @@
       ]
     ],
     "commandSha256": "0fe602242a5631760994955c907a8aebb38e16ebced0f78e764a69169413b46d",
-    "syncSha256": "e800595fbb71f951fe518969a2b66c454f91dd002a42f61d8d66377219de69b3"
+    "syncSha256": "e800595fbb71f951fe518969a2b66c454f91dd002a42f61d8d66377219de69b3",
+    "syncPaintSha256": [
+      "7ddec0c67183fae53694e2cecb634dc7ca8b2afa487da1a5d987c89276d2cbf3"
+    ],
+    "commandPaintSha256": [
+      "84b8dfcbb51ca7b166aa3df75c34155e68ee3a63a7035e8cd82d0aab568f7f71"
+    ]
   },
   {
     "name": "Arial-12-en-kern2",
@@ -137,7 +155,13 @@
       ]
     ],
     "commandSha256": "2a146d8ebec819e0e8c710c5ddc198e2d38dccf90bab2fd9e10a85f014bf781b",
-    "syncSha256": "2c3f4c3ea240f6f56b72dfe87dd5615dcb55b4a0e787a3b1f1dd20737c1df59b"
+    "syncSha256": "2c3f4c3ea240f6f56b72dfe87dd5615dcb55b4a0e787a3b1f1dd20737c1df59b",
+    "syncPaintSha256": [
+      "664d52e3be0300aacddb4cc4e60a55622ccde676d9d8f0690d59bffb803e8bcc"
+    ],
+    "commandPaintSha256": [
+      "84b8dfcbb51ca7b166aa3df75c34155e68ee3a63a7035e8cd82d0aab568f7f71"
+    ]
   },
   {
     "name": "Arial-24-em-kern0",
@@ -172,7 +196,13 @@
       ]
     ],
     "commandSha256": "772c267313a045b15ca66f8331e5c0cb597456d910f6c64354884cab7727f154",
-    "syncSha256": "bc39a09f3e11fe02ceb077be801c488ae7cf2c279da46f993e2e06acea0ae653"
+    "syncSha256": "bc39a09f3e11fe02ceb077be801c488ae7cf2c279da46f993e2e06acea0ae653",
+    "syncPaintSha256": [
+      "4c40b192f1deefbe8a03e1fa58e3fe7624aabf7f5714a4c4e84b0630763122aa"
+    ],
+    "commandPaintSha256": [
+      "4bd5207720953e88b1c1dd488867cf5ef1bb7967d9d66f6ee5620cd52c4b60a6"
+    ]
   },
   {
     "name": "Arial-24-em-kern2",
@@ -207,7 +237,13 @@
       ]
     ],
     "commandSha256": "13257c2a8c330b103d99d622a6063b59871ab8aed3e72709017a8159cb384d96",
-    "syncSha256": "0922615460e74d7914789e4d2970e93765b6b58d4b6ebd644074313a12d821d6"
+    "syncSha256": "0922615460e74d7914789e4d2970e93765b6b58d4b6ebd644074313a12d821d6",
+    "syncPaintSha256": [
+      "5c87e3e8076657c27f5d4c62c57641874573bc7b8322574107eda67424943151"
+    ],
+    "commandPaintSha256": [
+      "4bd5207720953e88b1c1dd488867cf5ef1bb7967d9d66f6ee5620cd52c4b60a6"
+    ]
   },
   {
     "name": "Arial-24-en-kern0",
@@ -242,7 +278,13 @@
       ]
     ],
     "commandSha256": "0b3e5eb1c55544130fcd63c1c9784fc7da96cf965ea4e5b45715b49e75cbe128",
-    "syncSha256": "0104d2c4f21aa39f692ebbd2cf1cb82042031b2fb3a7437f2426933bf20c5e67"
+    "syncSha256": "0104d2c4f21aa39f692ebbd2cf1cb82042031b2fb3a7437f2426933bf20c5e67",
+    "syncPaintSha256": [
+      "5f3f55bf8e58ca31e4cf5cb10ddd0ecbf69de6334ae4045ff424be06d99abf8f"
+    ],
+    "commandPaintSha256": [
+      "864ee74e08e31d84b8ed0be4369a6f1e9905734aa7df976cfa1b34d1572c7d2c"
+    ]
   },
   {
     "name": "Arial-24-en-kern2",
@@ -277,7 +319,13 @@
       ]
     ],
     "commandSha256": "6743f293d345ea5c5c30e1c20b95e241eeeaaeb44304d6ea5e3a99e8ebe9b781",
-    "syncSha256": "725f593e4f856c0a1778f89fb21dc5769d6fe79a9385870bec0f2eeb9cb9b3ce"
+    "syncSha256": "725f593e4f856c0a1778f89fb21dc5769d6fe79a9385870bec0f2eeb9cb9b3ce",
+    "syncPaintSha256": [
+      "c1bc48b2e240a8c98df80381d60fe01cf731903c1a8c243f4585479814cb211c"
+    ],
+    "commandPaintSha256": [
+      "864ee74e08e31d84b8ed0be4369a6f1e9905734aa7df976cfa1b34d1572c7d2c"
+    ]
   },
   {
     "name": "Courier-New-12-em-kern0",
@@ -312,7 +360,13 @@
       ]
     ],
     "commandSha256": "5825ec73ebfee7b3d9a5127cd8c873edc4cf03042c777658db3b4eaccccf07a0",
-    "syncSha256": "23adc4ecfd5b5010630b811ed9910b2323d116a1d26e1d1f4b7c08b7392036e0"
+    "syncSha256": "23adc4ecfd5b5010630b811ed9910b2323d116a1d26e1d1f4b7c08b7392036e0",
+    "syncPaintSha256": [
+      "4062495c9311a9e2a49fa545558fa5cf8a4730973c389df0fdcd88f47570aca8"
+    ],
+    "commandPaintSha256": [
+      "6bf0ecdc0beb8e06adf240cbbf7b5421bb2be172257b93d95316ffd4409910d3"
+    ]
   },
   {
     "name": "Courier-New-12-em-kern2",
@@ -347,7 +401,10 @@
       ]
     ],
     "commandSha256": "e92708a8bad0960bbef03a036aa2cf1f3b7a3a163a178ecedcbf22bb1357e377",
-    "syncSha256": null
+    "syncSha256": null,
+    "commandPaintSha256": [
+      "b5488c454f0aca63227961318405382c834b31dacc069a6812382b7a1f7716be"
+    ]
   },
   {
     "name": "Courier-New-12-en-kern0",
@@ -382,7 +439,13 @@
       ]
     ],
     "commandSha256": "1d1305761ecd3a4bc21da8dec815f35cc828e568b4bd7bd9a1deb4a5ae370647",
-    "syncSha256": "e6c877d6c012a276fb0038e7b7c977a08a3e24e6c8008cbedca889dcdd158603"
+    "syncSha256": "e6c877d6c012a276fb0038e7b7c977a08a3e24e6c8008cbedca889dcdd158603",
+    "syncPaintSha256": [
+      "2047cce32ec6ec0a358d8bfe5c6f9dcc6d7fe894da08f29a91ab5a3dc9ee622a"
+    ],
+    "commandPaintSha256": [
+      "059db6c2bacd46ede31e128e405bf3c9a25f5e6ff4b734555faaab177f4620aa"
+    ]
   },
   {
     "name": "Courier-New-12-en-kern2",
@@ -417,7 +480,10 @@
       ]
     ],
     "commandSha256": "6fea8d013d350eb1fad58b3fc5c1f1b31975f97f4e9cffa87d64856a571b867c",
-    "syncSha256": null
+    "syncSha256": null,
+    "commandPaintSha256": [
+      "059db6c2bacd46ede31e128e405bf3c9a25f5e6ff4b734555faaab177f4620aa"
+    ]
   },
   {
     "name": "Courier-New-24-em-kern0",
@@ -452,7 +518,13 @@
       ]
     ],
     "commandSha256": "5dee6897a85ac9dec30f1405c4e1a0eff4d2c4e0952c856ca31009c990b723d4",
-    "syncSha256": "960f76a2ac5be8d4b79f4c045396dd891776cf5ad2f0fc9fe390365c9d894e05"
+    "syncSha256": "960f76a2ac5be8d4b79f4c045396dd891776cf5ad2f0fc9fe390365c9d894e05",
+    "syncPaintSha256": [
+      "f0797df04b9e6189f7cea8cc54d2ac8ce5e85245bc1844713c1f6eec8161313c"
+    ],
+    "commandPaintSha256": [
+      "f0797df04b9e6189f7cea8cc54d2ac8ce5e85245bc1844713c1f6eec8161313c"
+    ]
   },
   {
     "name": "Courier-New-24-em-kern2",
@@ -487,7 +559,10 @@
       ]
     ],
     "commandSha256": "6ce13e399c804676d84bb0a20992219e39f25753fe53249520784fe3e9924c92",
-    "syncSha256": null
+    "syncSha256": null,
+    "commandPaintSha256": [
+      "c416bead214eb0fe01766016ef67ed9d8f999eb97e830a7ab5f538ebd89f09be"
+    ]
   },
   {
     "name": "Courier-New-24-en-kern0",
@@ -522,7 +597,13 @@
       ]
     ],
     "commandSha256": "67c02b00da118287835afeece16a6cbdf525a0840b7f2e66a55a469259ab2479",
-    "syncSha256": "2c879b8ca8277d39b5577bcc8c29f672a386583c586a2373068df5d32764a692"
+    "syncSha256": "2c879b8ca8277d39b5577bcc8c29f672a386583c586a2373068df5d32764a692",
+    "syncPaintSha256": [
+      "db98a5b824a4b94945689ca06b402a500f1b7cdc7223f9a0844d05b4b8980a15"
+    ],
+    "commandPaintSha256": [
+      "db98a5b824a4b94945689ca06b402a500f1b7cdc7223f9a0844d05b4b8980a15"
+    ]
   },
   {
     "name": "Courier-New-24-en-kern2",
@@ -557,7 +638,10 @@
       ]
     ],
     "commandSha256": "50df99fa7939ef4ae4723ceee81a7ac9db5fdd58e6f4c27bba61eda3b70f40d4",
-    "syncSha256": null
+    "syncSha256": null,
+    "commandPaintSha256": [
+      "db98a5b824a4b94945689ca06b402a500f1b7cdc7223f9a0844d05b4b8980a15"
+    ]
   },
   {
     "name": "Times-New-Roman-12-em-kern0",
@@ -592,7 +676,13 @@
       ]
     ],
     "commandSha256": "fd3d06754a71f1310fcca0dcbc5aa7d2946c526c6e467434983fc3d46375b0f4",
-    "syncSha256": "8ecbb3f38984fa90d09da12ac572d921148eb967955bad83e14f64a70695f6ef"
+    "syncSha256": "8ecbb3f38984fa90d09da12ac572d921148eb967955bad83e14f64a70695f6ef",
+    "syncPaintSha256": [
+      "16fd2c42a9fd9737573f2608fec0228f897dcb4726f2d9ebc78227d038df7332"
+    ],
+    "commandPaintSha256": [
+      "16fd2c42a9fd9737573f2608fec0228f897dcb4726f2d9ebc78227d038df7332"
+    ]
   },
   {
     "name": "Times-New-Roman-12-em-kern2",
@@ -627,7 +717,13 @@
       ]
     ],
     "commandSha256": "1a3b3378e173952f69f749623e8bacdf95662e42a61eae2e28619dad53983200",
-    "syncSha256": "e9220b1cc57c958b06bf5d89f1518dc7534b5709a7d027bb3b5df021d242746a"
+    "syncSha256": "e9220b1cc57c958b06bf5d89f1518dc7534b5709a7d027bb3b5df021d242746a",
+    "syncPaintSha256": [
+      "e3480a3001eb5a9245e8a22fe1c64270cde7f79d472e590d7756bfd78dbc1051"
+    ],
+    "commandPaintSha256": [
+      "16fd2c42a9fd9737573f2608fec0228f897dcb4726f2d9ebc78227d038df7332"
+    ]
   },
   {
     "name": "Times-New-Roman-12-en-kern0",
@@ -662,7 +758,13 @@
       ]
     ],
     "commandSha256": "235ca24d2e952d79d358cc1a264a37ef161c9e1b34ff0f7b49c3a637b0c854a5",
-    "syncSha256": "d5b2b80b13dff256aeee95a81f3af69f10824c1269721c50d881a7679b184591"
+    "syncSha256": "d5b2b80b13dff256aeee95a81f3af69f10824c1269721c50d881a7679b184591",
+    "syncPaintSha256": [
+      "01cf60a443d0f031892023dafba17364bbd754253a0953590fd979e3a6d20c5d"
+    ],
+    "commandPaintSha256": [
+      "01cf60a443d0f031892023dafba17364bbd754253a0953590fd979e3a6d20c5d"
+    ]
   },
   {
     "name": "Times-New-Roman-12-en-kern2",
@@ -697,7 +799,13 @@
       ]
     ],
     "commandSha256": "1dce5abeb9d80f36a010680e2ecc0c8e57e0086d75945a10e5a10eebc61ab0d9",
-    "syncSha256": "194a6211814ded2b2f3e7730d5f8169fbb0eada775f02f305989b33b637d9b19"
+    "syncSha256": "194a6211814ded2b2f3e7730d5f8169fbb0eada775f02f305989b33b637d9b19",
+    "syncPaintSha256": [
+      "bce61b77a0dcf9afe05ea21b91b78d2ed4f31fb0a5613cc15347c434c85ad9da"
+    ],
+    "commandPaintSha256": [
+      "01cf60a443d0f031892023dafba17364bbd754253a0953590fd979e3a6d20c5d"
+    ]
   },
   {
     "name": "Times-New-Roman-24-em-kern0",
@@ -732,7 +840,13 @@
       ]
     ],
     "commandSha256": "a2e5ea78e9d182bd4d31b97be8b3b3313c1887defd41edda11746704fd3c9942",
-    "syncSha256": "fe36fcf9b50bcdf42099984c1d52094daf9e8f1d6260bf603c0d617094c9112f"
+    "syncSha256": "fe36fcf9b50bcdf42099984c1d52094daf9e8f1d6260bf603c0d617094c9112f",
+    "syncPaintSha256": [
+      "15de973350f971cfd7758e48c9485c452a9e4b3578c447ccde82b97de63ae67c"
+    ],
+    "commandPaintSha256": [
+      "15de973350f971cfd7758e48c9485c452a9e4b3578c447ccde82b97de63ae67c"
+    ]
   },
   {
     "name": "Times-New-Roman-24-em-kern2",
@@ -767,7 +881,13 @@
       ]
     ],
     "commandSha256": "c33961e4b7202aaae90524ad3b7ef05d10bd6e400bcc7a1fefc66f27fabe85d9",
-    "syncSha256": "e490cb26e8008e0c05aba05c7cd771f8d3e20dfc265778f67889429ed8849919"
+    "syncSha256": "e490cb26e8008e0c05aba05c7cd771f8d3e20dfc265778f67889429ed8849919",
+    "syncPaintSha256": [
+      "7773301972db3d4fb71bdacbcf327a94fedb39ada70499946376fd40bc31aaaf"
+    ],
+    "commandPaintSha256": [
+      "15de973350f971cfd7758e48c9485c452a9e4b3578c447ccde82b97de63ae67c"
+    ]
   },
   {
     "name": "Times-New-Roman-24-en-kern0",
@@ -802,7 +922,13 @@
       ]
     ],
     "commandSha256": "55afc2a5da9ce59332f7f362252071e0d5a205c3a1e1e03d3a89d701e2302d43",
-    "syncSha256": "ee795198fb1781842f10e3be57d8fc79ad1ade812154f7cb7cfb70d2f13db91d"
+    "syncSha256": "ee795198fb1781842f10e3be57d8fc79ad1ade812154f7cb7cfb70d2f13db91d",
+    "syncPaintSha256": [
+      "f36fc971255d1bca052f5efdc2c7a02180a78d76f8e34210ce16f43069cf44c6"
+    ],
+    "commandPaintSha256": [
+      "f36fc971255d1bca052f5efdc2c7a02180a78d76f8e34210ce16f43069cf44c6"
+    ]
   },
   {
     "name": "Times-New-Roman-24-en-kern2",
@@ -837,6 +963,12 @@
       ]
     ],
     "commandSha256": "3b6a550d2d889951035345571d65b2d92f1c1935ffd97a8444231de8788ca6f7",
-    "syncSha256": "d202c4100b1e8d8691991ec7163812f80b2ea5fc3e787e6bc1865a7072cf9751"
+    "syncSha256": "d202c4100b1e8d8691991ec7163812f80b2ea5fc3e787e6bc1865a7072cf9751",
+    "syncPaintSha256": [
+      "b8aab00af60e99776bf54a151ca8c92d72e343be3cb316c2847bbaee93972eca"
+    ],
+    "commandPaintSha256": [
+      "f36fc971255d1bca052f5efdc2c7a02180a78d76f8e34210ce16f43069cf44c6"
+    ]
   }
 ]

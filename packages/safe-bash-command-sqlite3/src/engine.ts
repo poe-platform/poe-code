@@ -5729,6 +5729,7 @@ export class SqliteDatabase {
       targetItems: Token[][];
       staticTargets: { expr: ExprNode; alias: string }[] | undefined;
       windows: Map<string, WindowSpec>;
+      recursiveStep?: (scope: CteScope) => SqlSteps<QueryResultSet>;
     }
   >();
 
@@ -5738,6 +5739,8 @@ export class SqliteDatabase {
     cteScope: CteScope,
     recursiveCte?: string
   ): SqlSteps<QueryResultSet> {
+    const recursiveStep = this.singleSelectCache.get(tokens)?.recursiveStep;
+    if (recursiveStep && !this.preparing) return yield* recursiveStep(cteScope);
     if (tokens[0]?.value.toUpperCase() === "WITH") {
       return (
         (yield* this.executeWith(tokens, positionalParams, cteScope)) ?? {
@@ -6232,13 +6235,11 @@ export class SqliteDatabase {
       type: this.expressionDeclaredType(target.expr, collationContext) ?? "",
       collate: resultCollations[index]
     })) });
-    if (this.preparing) return result;
-
-    // Evaluate WHERE after resolving identifiers
-    if (whereExpr) {
+    let predicate = whereExpr;
+    if (whereExpr && (!this.preparing || recursiveCte)) {
       // Expand aliases into their expressions so affinity and collation survive.
       // Keep the cached WHERE tree intact, and prefer source columns to aliases.
-      const predicate = structuredClone(whereExpr);
+      predicate = structuredClone(whereExpr);
       const pending = [predicate];
       const sourceNames = new Set(Object.keys(bindings).map(name => name.toLowerCase()));
       while (pending.length > 0) {
@@ -6253,6 +6254,36 @@ export class SqliteDatabase {
         }
         pending.push(...expressionChildren(expr));
       }
+    }
+
+    // The recursive member has already been checked against its fixed schema.
+    // Keep only its expressions and metadata; source rows and values stay live.
+    if (recursiveCte && fromTokens && !distinct && !groupByTokens && !havingTokens &&
+        !orderByTokens && !limitTokens && this.tableReferenceDepths(tokens, recursiveCte).length > 0) {
+      const metadata = this.resultMetadata.get(result)!;
+      plan.recursiveStep = function* (this: SqliteDatabase, scope: CteScope): SqlSteps<QueryResultSet> {
+        const source = yield* this.evaluateFromClause(fromTokens, positionalParams, scope);
+        const next: QueryResultSet = { columns: result.columns, rows: [] };
+        this.resultMetadata.set(next, metadata);
+        for (const row of source.rows) {
+          yield;
+          if (predicate && !isTruthy(yield* this.evalExprSteps(predicate, row, positionalParams, scope))) continue;
+          const values: SqlValue[] = [];
+          for (const target of selectTargets) {
+            yield;
+            const value = yield* this.evalExprSteps(target.expr, row, positionalParams, scope);
+            if (!(target.alias in row)) row[target.alias] = value;
+            values.push(value);
+          }
+          next.rows.push(values);
+        }
+        return next;
+      }.bind(this);
+    }
+    if (this.preparing) return result;
+
+    // Evaluate WHERE after resolving identifiers.
+    if (predicate) {
       workingRows = yield* stepFilter(workingRows, function* (row) {
         return isTruthy(yield* this.evalExprSteps(predicate, row, positionalParams, cteScope));
       }, this);

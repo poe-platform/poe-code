@@ -371,6 +371,9 @@ names are `HUP`, `INT`, `QUIT`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
 these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 10, 12, 13,
 14, and 15 respectively. This API operates on the interpreter; it does not
 register listeners on the host process.
+An invalid signal operand produces a byte-preserving diagnostic and status one;
+valid operands in the same `trap` command are still applied. That failure follows
+ordinary errexit and EXIT handling, including when the command installs EXIT.
 
 Caught signals wait for a running host command to settle. Ignored signals and
 default termination can be processed at its invocation or I/O boundaries,

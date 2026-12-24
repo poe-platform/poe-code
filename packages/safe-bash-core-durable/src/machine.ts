@@ -1747,8 +1747,16 @@ export class DurableExecution {
         else if (frame.args[0] === "trap") {
           const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
           if (args.length < 2) throw new SyntaxError("Unsupported trap form; expected trap action signal...");
-          const signals = args.slice(1).map(value => signalName(valueString(value)));
-          for (const signal of signals) {
+          for (const value of args.slice(1)) {
+            let signal: Signal | 'EXIT' | undefined;
+            if (typeof value === 'string') {
+              try { signal = signalName(value); }
+              catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
+            }
+            if (signal === undefined) {
+              await this.#diagnostic(joinValues(['trap: ', value, ': invalid signal specification\n']));
+              exitCode = 1; continue;
+            }
             if (args[0] === "-") delete state.traps[signal];
             else state.traps[signal] = { source: args[0]!, script: frame.script, list: frame.list, command: frame.command };
           }

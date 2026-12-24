@@ -2010,3 +2010,34 @@ native comparison matched output, status and diagnostic suffix bytes with every-
 boundary restoration. Ordinary and raw-source root/streaming fresh-process
 recovery passed at format 60. Delivery and installed verification are pending.
 Full-shell work remains active through 2026-12-28 04:51:24 UTC.
+
+Raw arithmetic delivery: local `c4f12f8a543` was pushed as
+`9a2d7d4505088f73e2a9e4bb7cb9fe0574bc7413`. Remote ancestry and package
+tree `5a7ae1c0f861838e1eefc341a971e80aedf7551a` matched. Owning workflow
+`51647011939` succeeded and published `0.0.82`. Its exact installed archive
+passed all 29 arithmetic tests and six fresh-process recovery checks at format
+60, matching registry integrity:
+`sha512-Q2ul7fYmbuQmIbIO06t9X0zz7LkxryLUIjS5JvPqcDAQwyrXZzCMZpjBVieroIdJkf6N9QjFXGRTB37Vwxau5Q==`.
+Verifier is stored as `verifyRawArithmetic`; delivery/consumer checkouts are purged.
+
+The next validated fix handles invalid trap signal operands. Previously the
+whole operand list was decoded before installation; an FF operand threw a host
+exception and prevented valid handlers from being installed. Native Bash installs
+valid operands on either side and returns status one. The runtime now does that,
+retains raw diagnostic bytes, and processes the result through errexit/EXIT.
+Two failing-first tests cover mixed operands and two-byte streaming pipes; a
+third verifies EXIT installed by the failing trap itself. The 553-test suite,
+lint, type checks and build passed before that last test; all three focused
+trap-operand tests pass. No snapshot shape change was needed (format 60).
+Delivery and exact installed verification are next.
+
+Additional confirmed gaps: ANSI-C Unicode escapes depend on the active locale.
+Native C locale renders non-ASCII Unicode escapes as literal uppercase escape
+spellings; C.UTF-8 permits surrogate and extended libc code points, and values
+at/above 80000000 produce an empty value. Current ANSI decoding is static and
+rejects non-Unicode points. A complete fix must preserve execution-time locale
+selection, including decoded parameter syntax, rather than merely removing the
+range check. Raw working directories also need compatible Contracts cwd byte
+authority; its pinned CommandContext.cwd and pathOf API currently accept only
+strings. Full conditional commands, arrays, jobs and other remaining shell
+features still need implementation. Goal remains active for the full 96 hours.

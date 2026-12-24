@@ -83,3 +83,31 @@ test("array assignments reject before effects while bracket patterns remain ordi
     }
   } finally { await fs.destroy(); }
 });
+
+test("continued assignment and function names keep their lexical meaning across restore", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[][] = [];
+  let effects = 0;
+  const commands = new CommandRegistry([
+    { name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } },
+    { name: 'emit', execute: async context => { effects++; await context.stdout.write(new TextEncoder().encode('value')); return { exitCode: 0 }; } },
+  ]);
+  const source = 'na\\\nme=first; record "$name"; name\\\n=$(emit); name="$name-tail" record "$name"; export ex\\\nported="a b*"; record "$exported"; for it\\\nem in one; do record "$item"; done; f\\\noo() { record fn; }; foo';
+  try {
+    let execution = new DurableExecution(source, { commands, fs });
+    for (let count = 0; count < 100; count++) {
+      const event = await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(effects, 1);
+    assert.equal(execution.result.stderr.length, 0);
+    assert.deepEqual(rows, [['first'], ['value'], ['a b*'], ['one'], ['fn']]);
+    assert.throws(() => new DurableExecution('x+\\\n=value', { commands, fs }), /Unsupported append assignment/);
+    for (const source of ['x\\=value', 'x"y"=value', "x'='value"]) {
+      const result = await new DurableExecution(source, { commands, fs }).run();
+      assert.equal(result.exitCode, 127, source);
+    }
+  } finally { await fs.destroy(); }
+});

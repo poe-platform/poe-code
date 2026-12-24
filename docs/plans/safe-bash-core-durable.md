@@ -559,8 +559,19 @@ command, including scalar prefixes, redirections, quoted/dynamic/nested subscrip
 whitespace and line continuations. Bracket words after a command name or in a for
 list remain pathname patterns; quoted assignment punctuation stays an ordinary
 word. Recorded Bash comparisons established these distinctions. A failing parser
-regression now passes; all 339 tests, lint/typechecks and build pass. Delivery
-pending. Snapshot shape remains version 28.
+regression now passes; all 339 tests, lint/typechecks and build pass. Delivered as
+727e54590d on remote main. Owning CI/publication 51578321376 and root CI
+51578321377 passed. Snapshot shape remains version 28.
+
+The same audit reproduced continued names being misclassified: x followed by a
+backslash-newline and =value ran x=value as a command; continued for-variable and
+function names rejected. Assignment recognition now uses the first unquoted text
+part, and plain spelling uses parsed text with continuations removed. Quoted or
+escaped assignment punctuation still does not make an assignment. The failing
+every-boundary regression now preserves substitutions exactly once, temporary
+prefixes, export scalars, loop names and function names. All 340 tests and
+lint/typechecks pass. Continued compound keywords remain a separate parser gap;
+this change addresses word classification without rewriting source offsets.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

@@ -213,9 +213,9 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         continue;
       }
       if (character === "\\") {
-        plain = false;
         const next = source[position + 1];
         if (next === undefined) syntax("Trailing escape");
+        if (next !== '\n') plain = false;
         if (here || arithmetic ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n" && !(arithmetic && next === '"')
           : (quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
           text("\\", true); position++; continue;
@@ -312,11 +312,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     if (quote !== undefined) syntax("Unclosed quote");
     if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
-    const spelling = source.slice(start, position);
-    const equals = spelling.indexOf("=");
-    const name = equals < 0 ? "" : spelling.slice(0, equals);
+    const first = parts[0];
+    const prefix = first?.kind === 'text' && !first.quoted ? first.value : '';
+    const equals = prefix.indexOf("=");
+    const name = equals < 0 ? "" : prefix.slice(0, equals);
     if (!here && !arithmetic && !caseWord && parameterQuote === undefined && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
-    return { parts, assignment: !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name) ? name : null, plain: plain ? spelling : null };
+    return { parts, assignment: !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name) ? name : null,
+      plain: plain ? parts.map(part => part.kind === 'text' ? part.value : '').join('') : null };
   }
 
   function command(depth: number): Command {

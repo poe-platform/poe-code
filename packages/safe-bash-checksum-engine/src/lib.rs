@@ -475,8 +475,8 @@ fn sha256_block(h: &mut [u32; 8], chunk: &[u8]) {
         0xc67178f2,
     ];
     let mut w = [0u32; 16];
-    for (word, bytes) in w.iter_mut().zip(chunk.chunks_exact(4)) {
-        *word = u32::from_be_bytes(bytes.try_into().unwrap());
+    for (word, bytes) in w.iter_mut().zip(chunk.as_chunks::<4>().0) {
+        *word = u32::from_be_bytes(*bytes);
     }
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
 

@@ -42,10 +42,10 @@
     "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
-    "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.56",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.106",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.60",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
     "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz"
   }
 }

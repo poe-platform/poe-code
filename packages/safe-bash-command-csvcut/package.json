@@ -28,10 +28,10 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.44",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.85"
+    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.48",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89"
   },
   "poeCode": {
     "scriptTests": [

@@ -41,16 +41,16 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.154",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.158",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
     "acorn": "8.17.0",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.50",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
     "miniflare": "4.20260708.1",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.426",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.430",
     "@cloudflare/workers-types": "4.20260415.1",
     "esbuild": "0.28.1",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.85",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89",
     "jpeg-js": "https://registry.npmjs.org/jpeg-js/-/jpeg-js-0.4.4.tgz"
   },
   "sideEffects": false,

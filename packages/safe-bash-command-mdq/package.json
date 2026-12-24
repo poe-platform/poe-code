@@ -27,9 +27,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.35",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.78",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+    "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.39",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.82",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   }
 }

@@ -27,15 +27,15 @@
     "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
   },
   "devDependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
     "tar": "https://registry.npmjs.org/tar/-/tar-7.5.22.tgz",
     "acorn": "https://registry.npmjs.org/acorn/-/acorn-8.16.0.tgz",
     "astring": "https://registry.npmjs.org/astring/-/astring-1.9.0.tgz"
   },
   "overrides": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   },
   "description": "Typst PDF compilation and document queries over bounded SafeFS using typst.ts WebAssembly",
   "imports": {

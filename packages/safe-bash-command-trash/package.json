@@ -26,9 +26,9 @@
     "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
   }
 }

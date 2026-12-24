@@ -732,7 +732,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     // Writer consumes at most two terminal hard breaks. Keep the paragraph
     // even when those breaks were its entire content, including counted items.
     const hasContent = value.length > 0;
-    if (!preformatted) for (let count = 0; count < 2 && value.endsWith("\n"); count++) value = value.slice(0, -1);
+    let terminalBreaks = 0;
+    if (!preformatted) for (; terminalBreaks < 2 && value.endsWith("\n"); terminalBreaks++) value = value.slice(0, -1);
     if (hasContent || bookmarks.length || emptyItem && (marker || numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (hasContent && !value) {
@@ -760,7 +761,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         // their own spacing, including their lower margin.
         block.lineSpacing ??= {line: definitionDepth ? 240 : 276, rule: "auto"};
         if (block.spaceAfter === undefined) {
-          block.spaceAfter = 0;
+          // Consuming two breaks restores Text Body's lower margin once.
+          block.spaceAfter = terminalBreaks === 2 && !definitionDepth ? 283 / 20 : 0;
           lastBareListParagraph = block;
         }
         // Keep the label in the hanging portion; every continuation, including
@@ -1121,6 +1123,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      // An authored item margin suppresses the terminal-break default gap.
+      if (tag === "li" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Writer captions use Text Body leading without the nested paragraph's lower margin.
       if (tag === "caption" && !exit) spacing = {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing};
       // Bare list paragraphs inherit the current block scope, restored on exit.

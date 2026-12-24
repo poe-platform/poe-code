@@ -47,9 +47,9 @@
     "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-    "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.32",
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.78"
   }
 }

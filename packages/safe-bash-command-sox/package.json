@@ -24,13 +24,13 @@
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-sox/"
   },
   "dependencies": {
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.50"
   },
   "devDependencies": {
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.57",
-    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.292",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.55"
+    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.313",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63"
   },
   "sideEffects": false
 }

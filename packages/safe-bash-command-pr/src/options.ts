@@ -18,7 +18,7 @@ export interface Options {
   numbered: boolean;
   digits: number;
   numberSeparator: string;
-  startNumber: number;
+  startNumber: number | undefined;
   separator: string;
   useSeparator: boolean;
   truncate: boolean;
@@ -61,7 +61,7 @@ export function parseOptions(args: string[], budget: Budget): Options {
   const options: Options = {
     files: [], columns: 1, explicitColumns: false, merge: false, across: false,
     length: 66, firstPage: 1, lastPage: 2147483647, width: 72, header: undefined, dateFormat: undefined, extremities: true, keepFF: false,
-    formFeed: false, numbered: false, digits: 5, numberSeparator: "\t", startNumber: 1,
+    formFeed: false, numbered: false, digits: 5, numberSeparator: "\t", startNumber: undefined,
     separator: "", useSeparator: false, truncate: false, join: false, doubleSpace: false,
     margin: 0, expand: false, tabify: false, inputTab: "\t", inputTabWidth: 8,
     outputTab: "\t", outputTabWidth: 8, control: false, octal: false, quiet: false, information: undefined,

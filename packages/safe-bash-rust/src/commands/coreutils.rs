@@ -15508,7 +15508,7 @@ struct PrOptions {
     numbered: bool,
     digits: usize,
     number_separator: char,
-    start_number: i64,
+    start_number: Option<i64>,
     separator: String,
     use_separator: bool,
     truncate: bool,
@@ -15738,7 +15738,6 @@ impl PrFormatter {
         }
         let column_width = (opts.width - used_w) / opts.columns.max(1);
         let store = opts.columns > 1 && !opts.merge && !opts.across;
-        let line_number = opts.start_number;
         Ok(Self {
             opts,
             body,
@@ -15746,7 +15745,7 @@ impl PrFormatter {
             number_width,
             store,
             columns: Vec::new(),
-            line_number,
+            line_number: 1,
             page_number: 1,
             input_position: 0,
             output_position: 0,
@@ -16238,6 +16237,12 @@ impl PrFormatter {
             });
         }
         while self.page_number <= self.opts.last_page {
+            // Apply -N before buffering the first selected page, including vertical columns.
+            if self.page_number == self.opts.first_page {
+                if let Some(number) = self.opts.start_number {
+                    self.line_number = number;
+                }
+            }
             if self.store {
                 let mut lines: Vec<PrStoredLine> = Vec::new();
                 self.storing = true;
@@ -16404,7 +16409,7 @@ fn cmd_pr(
         numbered: false,
         digits: 5,
         number_separator: '\t',
-        start_number: 1,
+        start_number: None,
         separator: String::new(),
         use_separator: false,
         truncate: false,
@@ -16652,7 +16657,7 @@ fn cmd_pr(
                         -2_147_483_648,
                         "'-N NUMBER' invalid starting line number",
                     ) {
-                        Ok(n) => opts.start_number = n,
+                        Ok(n) => opts.start_number = Some(n),
                         Err(msg) => return err_out(&msg, 1),
                     }
                 }

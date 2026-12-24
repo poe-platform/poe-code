@@ -59,7 +59,7 @@ export class Formatter {
     this.columnWidth = Math.trunc((options.width - (options.merge && options.numbered ? this.numberWidth : 0) - (options.columns - 1) * options.separator.length) / options.columns);
     if (this.columnWidth < 1) throw new PrError("page width too narrow");
     this.store = options.columns > 1 && !options.merge && !options.across;
-    this.lineNumber = options.startNumber;
+    this.lineNumber = 1;
     lifecycle.cleanup(async () => {
       this.budget.retain(-this.pageRetained - this.rendered.length * 2);
       this.pageRetained = 0;
@@ -435,6 +435,8 @@ export class Formatter {
         lines: [], current: 0, remaining: 0 });
     }
     while (this.pageNumber <= this.options.lastPage) {
+      // Apply -N before buffering the first selected page, including vertical columns.
+      if (this.pageNumber === this.options.firstPage && this.options.startNumber !== undefined) this.lineNumber = this.options.startNumber;
       if (this.store) {
         this.budget.retain(-this.pageRetained);
         this.pageRetained = 0;
@@ -529,6 +531,8 @@ export class Formatter {
   }
   private async pages(date: string, name: string): Promise<void> {
     while (this.pageNumber <= this.options.lastPage) {
+      // Apply -N before buffering the first selected page, including vertical columns.
+      if (this.pageNumber === this.options.firstPage && this.options.startNumber !== undefined) this.lineNumber = this.options.startNumber;
       if (this.store) await this.storePage(date, name);
       else for (const column of this.columns) column.remaining = column.status === "open" ? this.body : 0;
       if (!this.ready()) return;

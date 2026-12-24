@@ -2734,7 +2734,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (block.preformatted && !styles.length && !tabStops && !alignment) lines = text.split("\n");
       else if (sized || block.indent || styles.some(style => style.rotation || style.math)) {
         let line = "", word = "", units = 0, wordUnits = 0, offset = start, styleIndex = 0;
-        let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
+        let space = block.preformatted ? 0 : columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = block.preformatted ? "" : " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
         let shrinkAllowance: number | undefined, shrinkLine = -1;
         let forcedSpaceUnits: number | undefined;
@@ -2782,7 +2782,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               wholeCourierPortionFits = selected?.fontFamily === "Courier" && portionEnd === offset;
             } else wholeCourierPortionFits = styles.some(style => style.fontFamily === "Courier" && style.end === offset && style.start <= start);
           }
-          if (line && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0) && !wholeCourierPortionFits) {
+          if ((line || block.preformatted && gap) && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0) && !wholeCourierPortionFits) {
             if (shrinkLine !== lineIndex) { shrinkAllowance = undefined; shrinkLine = lineIndex; }
             if (shrinkAllowance === undefined) {
               // Writer retries once, using the original line's ASCII spaces plus
@@ -2792,13 +2792,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? Math.floor(spaces * (space / gap.length / 0.8 - space / gap.length) / unitScale * 20) / 20 * unitScale : 0;
             }
             if (units + gapUnits + wordUnits > lineMaximum(lineIndex === 0) + shrinkAllowance) {
+              // PRE blanks belong to the painted line, including a wrap's tail.
+              if (block.preformatted) {
+                line += gap; units += space; paintAdjustment += gapPaintAdjustment;
+                gap = ""; space = 0; gapPaintAdjustment = 0;
+              }
               lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
           }
           const breakEnd = hardBreakStyles.get(lineIndex - 1)?.end;
-          const keepGap = !!line || breakEnd !== undefined && text[breakEnd] === " " || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
+          const keepGap = block.preformatted || !!line || breakEnd !== undefined && text[breakEnd] === " " || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
           paintAdjustment += (keepGap ? gapPaintAdjustment : 0) + wordPaintAdjustment;
-          units += (keepGap ? gapUnits : 0) + wordUnits;
+          units += (keepGap ? space - join : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
           line += (keepGap ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
@@ -2907,6 +2912,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               + (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance) * unitScale <= lineMaximum(lineIndex === 0));
           if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
+            if (block.preformatted && char === "\n") {
+              // Retain the line's trailing blanks; the break adds no space.
+              if (whitespace) { line += gap; units += space; paintAdjustment += gapPaintAdjustment; }
+              manualBreaks.add(lineIndex);
+              lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line;
+              line = ""; units = 0; paintAdjustment = 0;
+              gap = ""; space = 0; gapPaintAdjustment = 0; whitespace = false;
+              offset += char.length;
+              continue;
+            }
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
               if (whitespace && space) { units += space; line += gap; }
@@ -2919,8 +2934,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             else if (!sameRunBorder(gapBorder, measuredBorder)) gapBorder = undefined;
             // Counted ODT spaces end the preceding ordinary-space collapse.
             const afterPreserved = odtFonts && styles[styleIndex - 1]?.preserveSpace && styles[styleIndex - 1]!.end === offset;
-            if (!whitespace || active?.preserveSpace || afterPreserved || tabStops && block.defaultTabStop !== undefined) {
+            if (block.preformatted || !whitespace || active?.preserveSpace || afterPreserved || tabStops && block.defaultTabStop !== undefined) {
               const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
+              if (block.preformatted && (line || gap) && units + space + advance > lineMaximum(lineIndex === 0)) {
+                lineWidths[lineIndex++] = (units + space + paintAdjustment + gapPaintAdjustment) / unitScale; yield line + gap;
+                line = ""; units = 0; paintAdjustment = 0;
+                gap = ""; space = 0; gapPaintAdjustment = 0;
+              }
               space += bodyFit || !block.pagePosition && active?.verticalAlign ? advance : Math.ceil(advance);
               gapPaintAdjustment += glyphAdjustment + trackingAdjustment;
               gap += " ";
@@ -2985,8 +3005,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         yield* finishWord();
         if (singleSpace) { line = gap; units = space; paintAdjustment = gapPaintAdjustment; }
-        else if (odtFonts && whitespace && styles.some(style => style.preserveSpace && style.end === text.length)) {
-          // Counted ODT blanks at the paragraph edge have painted advances too.
+        else if (whitespace && (block.preformatted || odtFonts && styles.some(style => style.preserveSpace && style.end === text.length))) {
+          // Retained blanks at the paragraph edge have painted advances too.
           line += gap; units += space; paintAdjustment += gapPaintAdjustment;
         }
         lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; wrappedComplete = true; yield line;
@@ -3022,10 +3042,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       let offset = 0, styleIndex = 0, continuationStyleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       const addExternalLeading = !odtFonts || block.addExternalLeading !== false;
       const measureLine = (line: string, lineIndex: number, offset: number, lastLine: boolean) => {
-        const start = text.indexOf(line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
+        // PRE lines keep their exact source length, including blank-only lines.
+        const start = block.preformatted ? offset + (lineIndex > 0 && text[offset] === "\n" ? 1 : 0)
+          : text.indexOf(line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
-        for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
+        if (block.preformatted) end += line.length;
+        else for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
         if (line && !line.trim() && !line.includes("\t")) end = start + line.length;
         end = forcedLineEnds.get(lineIndex) ?? end;
         // Final counted blanks retain source offsets even when earlier raw gaps collapse.
@@ -3296,7 +3319,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const owner = styles[continuationStyleIndex];
           continuationUri = owner && owner.start <= breakOffset ? owner.uri : undefined;
         }
-        if (hardBreakStyles.has(lineIndex - 1)) offset = start;
+        if (block.preformatted || hardBreakStyles.has(lineIndex - 1)) offset = start;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         let protectedNeed = lineNeeded;
         // HTML orphans protect beginning lines; widows protect ending lines.
@@ -4681,7 +4704,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           // Soft-wrap spaces retain their decoration without participating in
           // line measurement and justification.
-          if (!lastLine && !manualBreaks.has(lineIndex) && !forcedLineEnds.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
+          if (!block.preformatted && !lastLine && !manualBreaks.has(lineIndex) && !forcedLineEnds.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
             const gapStart = offset;
             let paintEnd = offset, fitX = lineLeft + lineWidths[lineIndex]!;
             let gapWidth = 0, strikeGapWidth = 0, gapStyleIndex = styleIndex, gapEnd = offset;

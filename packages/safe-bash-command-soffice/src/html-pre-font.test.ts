@@ -7,8 +7,8 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./html-pre-font-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
-// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Repeated spaces and
-// the closing lower margin are separate behaviors; compare font runs here.
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. The closing lower
+// margin is a separate behavior; compare preformatted text and font runs here.
 for (const sample of cases) test(`HTML pre fonts match recorded Writer output: ${sample.name}`, async () => {
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();
   try {
@@ -33,8 +33,8 @@ for (const sample of cases) test(`HTML pre fonts match recorded Writer output: $
         const pre = [...lines.values()].slice(1, -1);
         assert.deepEqual(pre.map(line => [...new Set(line.map(g => g.fontName))]), sample.fonts);
         assert.deepEqual([...lines.keys()].slice(1, -1).map(y => Math.round((page.height - y) * 100) / 100), sample.baselines);
-        assert.deepEqual([...lines.values()].map(line => line.filter(g => g.unicode.trim()).map(g => g.unicode).join("")),
-          sample.text.trimEnd().split("\n").map(line => line.split(" ").join("")));
+        assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")),
+          sample.text.trimEnd().split("\n"));
         assert.ok(pre.flat().every(g => g.fontSize === 10));
         assert.ok([...lines.values()].filter((_, i) => i === 0 || i === lines.size - 1).flat().every(g => g.fontName === "Times-Roman" && g.fontSize === 12));
       }
@@ -56,4 +56,26 @@ test("HTML pre inherits the fixed font across gaps, color, size, emphasis and ex
     "LiberationMono", "LiberationMono", "LiberationMono", "LiberationMono", "LiberationMono", "LiberationSans", "LiberationSans-Bold", "LiberationMono"]);
   assert.deepEqual(pre.map(g => g.fontSize), [10, 10, 10, 10, 10, 10, 14, 10, 10, 10, 10]);
   assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => g.fontName === "Times-Roman" && g.fontSize === 12));
+});
+
+for (const content of [
+  "\n  Alpha <b> </b> Beta  \n\n <i>Gamma</i>  ",
+  `${"Alpha  ".repeat(15)}<b>Beta</b>  `,
+  `${" ".repeat(90)}<b>Beta</b>`
+]) test(`HTML styled pre retains every space through layout: ${JSON.stringify(content)}`, () => {
+  const html = `<p>Before  text</p><pre style="color:#ff0000">${content}</pre><p>After  text</p>`;
+  const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+  const pre = glyphs.filter(g => g.fontSize === 10);
+  const text = content.replaceAll("<b>", "").replaceAll("</b>", "").replaceAll("<i>", "").replaceAll("</i>", "");
+  assert.equal(pre.map(g => g.unicode).join(""), text.replaceAll("\n", ""));
+  assert.equal(glyphs.filter(g => g.fontSize === 12).map(g => g.unicode).join(""), "Before textAfter text");
+  if (content.startsWith("\n")) {
+    const alpha = pre.find(g => g.unicode === "A")!, gamma = pre.find(g => g.unicode === "G")!;
+    assert.ok(Math.abs(alpha.baselineY - gamma.baselineY - 22.7) < 0.01);
+    assert.ok(Math.abs(alpha.matrix[4] - pre[0]!.matrix[4] - 12) < 0.01);
+    assert.ok(pre.find(g => g.unicode === "G")!.fontName.includes("Italic"));
+  } else assert.ok(new Set(pre.map(g => g.baselineY)).size > 1, "long pre text still wraps");
 });

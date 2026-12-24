@@ -57,7 +57,7 @@ test("HTML DOCX left borders preserve the rest of the document and reset to the 
   const [positive, reset, control] = outputs;
   assert.deepEqual(reset, control);
   const xml = decode(positive!.get("word/document.xml"));
-  const border = '<w:pPr><w:pBdr><w:left w:val="single" w:sz="16" w:space="1" w:color="CC0000"/></w:pBdr></w:pPr>';
+  const border = '<w:pBdr><w:left w:val="single" w:sz="16" w:space="1" w:color="CC0000"/></w:pBdr>';
   assert.ok(xml.includes(border));
   positive!.set("word/document.xml", encode(xml.replace(border, "")));
   assert.deepEqual(positive, control);

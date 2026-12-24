@@ -1,0 +1,58 @@
+[
+  {
+    "name": "minimum14",
+    "height": "14pt",
+    "inputSha256": "81927b89ecd2bb9a3f00535b27e7d1ade6d241c402640673d1fc4f2a53339107",
+    "line": "280",
+    "rule": "atLeast",
+    "advance": 14.0
+  },
+  {
+    "name": "minimum24",
+    "height": "24pt",
+    "inputSha256": "a37ff4d316d738dc0d82ffb58ad55b189ff9fe53237812b39bd1c1480718fffb",
+    "line": "480",
+    "rule": "atLeast",
+    "advance": 24.0
+  },
+  {
+    "name": "minimum32",
+    "height": "32pt",
+    "inputSha256": "b47d8a4e7cdf8efc109b2586ef472a2357d4a5004a2203d113571c4ba951ce84",
+    "line": "640",
+    "rule": "atLeast",
+    "advance": 32.0
+  },
+  {
+    "name": "pixels32",
+    "height": "32px",
+    "inputSha256": "6618a3b78de5adb00a146d97c4a0a2efc88fb97bcb4f7941041d40b5cf049514",
+    "line": "480",
+    "rule": "atLeast",
+    "advance": 24.0
+  },
+  {
+    "name": "percent200",
+    "height": "200%",
+    "inputSha256": "fd8b0386afad345e8cb6f71e62c17612714c8d55c6e2970ffab420b0d25c3835",
+    "line": "480",
+    "rule": "auto",
+    "advance": 27.2
+  },
+  {
+    "name": "multiple150",
+    "height": "1.5",
+    "inputSha256": "3b4c556b236d33ed9d6306bccbb04b3fe28681375844dc94f62f6ed439e67a6a",
+    "line": "360",
+    "rule": "auto",
+    "advance": 20.4
+  },
+  {
+    "name": "percent150",
+    "height": "150%",
+    "inputSha256": "e661f8f86daa4eca78a6e6dfe8c5fab5ee9a66ef91388b311105bc5d91dacabf",
+    "line": "360",
+    "rule": "auto",
+    "advance": 20.4
+  }
+]

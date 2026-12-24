@@ -43,7 +43,7 @@ for (const sample of cases) it(`preserves recorded HTML DOCX bold ${sample.name}
   const result = runSofficeCliSync(["--headless", "--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   check(files.get("/input.docx")!, sample);
-  if (sample.name === "plain" || sample.name === "b-reset") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "b9c018f14a82a2f1bbfb8677f2052f6e313acff48a72c98f3e34c19a8e5ff6f3", "plain document XML with resolved 12pt Times New Roman");
+  if (sample.name === "plain" || sample.name === "b-reset") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "3e080ec1b0da8cb30aa7d53a673bc1a4b32bac4977f19d71e7cbf0beee4f9ddc", "plain document XML with resolved 12pt Times New Roman and line spacing");
   assert.deepEqual(input, original);
 });
 

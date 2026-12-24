@@ -6935,7 +6935,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const contextualSpacing = rtf && b.spacingContext?.enabled;
       const beforeAuto = rtf ? b.beforeAuto : undefined, afterAuto = rtf ? b.afterAuto : undefined;
       const before = rtf && !beforeAuto ? b.spaceBefore : undefined, after = rtf && !afterAuto ? b.spaceAfter : undefined;
-      const line = rtf ? b.lineSpacing : undefined;
+      const line = b.lineSpacing;
       const widowControl = rtf && b.widowControl;
       // DOCX stores eighth-point widths and rounds HTML's 1.4pt border clearance.
       const htmlBorders = ([

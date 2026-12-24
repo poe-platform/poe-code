@@ -26,6 +26,7 @@ import {docxBidiText} from "./docx-bidi.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import {paragraphDoubleBorderLines} from "./paragraph-double-border.js";
+import {paragraphBorderWidth, paragraphInsetBorderLines} from "./paragraph-inset-border.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
@@ -1859,7 +1860,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       await pdf.append(`q\n${border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : dashed ? "[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
     };
-    const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + (paragraphBox?.borders[side]?.width ?? 0);
+    const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + paragraphBorderWidth(paragraphBox?.borders[side]);
     let lineSpan: {left: number; right: number} | undefined;
     const lineIndent = (first: boolean, line = dropLine) => lineSpan?.left ?? inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0)
       + (drop && line < dropCap!.lines ? drop.width : 0);
@@ -3083,14 +3084,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const bottom = boxBottom - (paintLast && !bottomInset ? inset("bottom") : 0);
           const top = joinedTop ?? boxTop;
           for (const [edge, fromX, fromY, toX, toY] of [
-            ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
-            ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, top, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, bottom],
-            ["bottom", x1, bottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, bottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
-            ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, top, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, bottom]
+            ["top", x1, boxTop - paragraphBorderWidth(paragraphBox.borders.top) / 2, x2, boxTop - paragraphBorderWidth(paragraphBox.borders.top) / 2],
+            ["right", x2 - paragraphBorderWidth(paragraphBox.borders.right) / 2, top, x2 - paragraphBorderWidth(paragraphBox.borders.right) / 2, bottom],
+            ["bottom", x1, bottom + paragraphBorderWidth(paragraphBox.borders.bottom) / 2, x2, bottom + paragraphBorderWidth(paragraphBox.borders.bottom) / 2],
+            ["left", x1 + paragraphBorderWidth(paragraphBox.borders.left) / 2, top, x1 + paragraphBorderWidth(paragraphBox.borders.left) / 2, bottom]
           ] as const) {
             const border = paragraphBox.borders[edge];
             if (!border || edge === "top" && !paintFirst || edge === "bottom" && !paintLast) continue;
-            if (border.style === "double") {
+            if (border.style === "inset") {
+              for (const line of paragraphInsetBorderLines(paragraphBox.borders, edge,
+                {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst, paintLast, height)) {
+                await pdf.append(`q\n${line.color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+              }
+            } else if (border.style === "double") {
               const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
               for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
                 {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst, paintLast, height)) {

@@ -21,6 +21,7 @@ export type Frame =
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number }
+  | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
 export interface Snapshot {
   version: 3;
@@ -41,6 +42,7 @@ export type Boundary =
   | { kind: "before-command"; sequence: number; offset: number }
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
+  | { kind: "before-condition" | "branch-selected"; sequence: number; offset: number; branch: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "finished"; sequence: number; exitCode: number };
@@ -189,10 +191,36 @@ export class DurableExecution {
             ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {} }
             : command.kind === "group"
               ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
-              : { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 });
+              : command.kind === "for"
+                ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 }
+                : { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 });
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if (frame.kind === "if" && command.kind === "if") {
+          if (frame.phase === "test") {
+            if (frame.branch === 0) this.#admitCommand();
+            frame.phase = "condition";
+            state.frames.push({ kind: "script", script: command.branches[frame.branch]!.condition, list: 0 });
+            return { kind: "before-condition", sequence: ++state.sequence, offset: command.offset, branch: frame.branch };
+          }
+          if (frame.phase === "condition") {
+            if (state.status !== 0 && ++frame.branch < command.branches.length) {
+              frame.phase = "test";
+              continue;
+            }
+            const body = frame.branch < command.branches.length ? command.branches[frame.branch]!.body : command.otherwise;
+            if (body !== null) {
+              frame.phase = "body";
+              state.frames.push({ kind: "script", script: body, list: 0 });
+              return { kind: "branch-selected", sequence: ++state.sequence, offset: command.offset, branch: frame.branch };
+            }
+            state.status = 0;
+          }
+          state.frames.pop();
+          state.status = command.negate ? Number(state.status === 0) : state.status;
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
         if (frame.kind === "for" && command.kind === "for") {
           if (frame.phase === "expand") {
             this.#admitCommand();

@@ -8,6 +8,7 @@ export type Command = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
   | { kind: "for"; name: string; words: Word[]; body: number }
+  | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
 ) & {
   offset: number;
   negate: boolean;
@@ -169,6 +170,28 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       whitespace();
       return { kind: "for", name: name!, words, body, offset, negate };
     }
+    if (keyword("if")) {
+      position += 2;
+      const branches: { condition: number; body: number }[] = [];
+      let otherwise: number | null = null;
+      while (true) {
+        const condition = script(depth + 1, ["then"]);
+        if (!keyword("then")) syntax("Expected then");
+        position += 4;
+        const body = script(depth + 1, ["elif", "else", "fi"]);
+        branches.push({ condition, body });
+        if (!keyword("elif")) break;
+        position += 4;
+      }
+      if (keyword("else")) {
+        position += 4;
+        otherwise = script(depth + 1, ["fi"]);
+      }
+      if (!keyword("fi")) syntax("Expected fi");
+      position += 2;
+      whitespace();
+      return { kind: "if", branches, otherwise, offset, negate };
+    }
     const words: Word[] = [];
     while (position < source.length && !";\n&|<>()".includes(source[position]!)) {
       words.push(word()); whitespace();
@@ -198,6 +221,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       }
       lists.push(list);
       if (position === source.length) break;
+      if (list.commands.at(-1)!.kind !== "simple" && terminators.some(keyword)) break;
       if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
       position++;
       whitespace();

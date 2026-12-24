@@ -102,14 +102,20 @@ verified on remote main. Owning CI/publication succeeded in run `51515721598`.
 The group slice added explicit script references, enter/leave events, frame
 ownership validation, syntax-depth limits, and checkpoint format 2.
 
-The third slice adds nested explicit-value for loops, saved expanded iteration
-lists, a boundary before each iteration, and cumulative iteration budgets.
-Checkpoint format is now 3; earlier experimental formats fail explicitly. The
-suite has 31 cases. A failing test caught a tightened budget bypass between a
-loop boundary and the pending assignment; admission now happens immediately
-before that assignment. Finish this slice's delivery and CI monitoring.
+For loops were delivered as `e7d0cc3e031e177a6cf95a73d801d722b7621b8a`, verified
+on remote main. Owning CI/publication passed in run `51516387619`. The loop slice
+adds saved expanded iteration lists, a boundary before each iteration, and
+cumulative iteration budgets. Checkpoint format is 3; earlier experimental
+formats fail explicitly. A failing test caught a tightened budget bypass between
+a loop boundary and the pending assignment; admission now happens immediately
+before that assignment.
 
-Next priorities: if/elif/else and while/until AST frames, core shell control flow
+The fourth slice implements if/elif/else with explicit condition/body frames and
+events. It also accepts self-delimiting compound commands immediately before
+their enclosing terminator and validates parent kinds before dereferencing child
+script locations. Finish its validation and delivery; the suite has 37 cases.
+
+Next priorities: while/until AST frames, core shell control flow
 (break/continue/return/exit), functions, command substitutions, filesystem
 checkpoint/redirection ownership, traps, and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary. Root CI

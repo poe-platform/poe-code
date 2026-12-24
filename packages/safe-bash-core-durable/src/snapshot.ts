@@ -31,9 +31,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || parent.kind !== "group" && parent.kind !== "for" || parent.phase !== "body") return invalid();
+        if (!parent || !["group", "for", "if"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
-        if (command.kind === "simple" || command.body !== frame.script) return invalid();
+        if (parent.kind === "if" && command.kind === "if") {
+          const branch = command.branches[parent.branch as number];
+          const expected = parent.phase === "condition" ? branch?.condition
+            : parent.phase === "body" ? branch?.body ?? command.otherwise : undefined;
+          if (expected !== frame.script) return invalid();
+        } else if (parent.kind !== "group" && parent.kind !== "for" || parent.phase !== "body" ||
+          command.kind === "simple" || command.kind === "if" || command.body !== frame.script) return invalid();
       }
     } else {
       const list = script.lists[frame.list];
@@ -45,6 +51,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         const command = list.commands[frame.command]!;
         if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
+        } else if (frame.kind === "if") {
+          if (command.kind !== "if" || !["test", "condition", "body"].includes(String(frame.phase)) || !integer(frame.branch) ||
+            frame.branch > command.branches.length || frame.branch === command.branches.length && (frame.phase !== "body" || command.otherwise === null)) return invalid();
         } else if (frame.kind === "for") {
           if (command.kind !== "for" || !["expand", "iterate", "assign", "body"].includes(String(frame.phase)) ||
             !strings(frame.values) || !integer(frame.index) || frame.index > frame.values.length || !integer(frame.status) || frame.status > 255 ||
@@ -70,7 +79,13 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     for (let script = 0; script < program.length; script++) {
       if (depths[script]! > state.limits.maxSyntaxDepth) return invalid();
       for (const list of program[script]!.lists) for (const command of list.commands) {
-        if (command.kind !== "simple") depths[command.body] = depths[script]! + 1;
+        if (command.kind === "if") {
+          for (const branch of command.branches) {
+            depths[branch.condition] = depths[script]! + 1;
+            depths[branch.body] = depths[script]! + 1;
+          }
+          if (command.otherwise !== null) depths[command.otherwise] = depths[script]! + 1;
+        } else if (command.kind !== "simple") depths[command.body] = depths[script]! + 1;
       }
     }
   }

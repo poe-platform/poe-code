@@ -11,7 +11,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, nested `{ …; }` groups, `for name in …; do …; done`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Shell syntax | Simple commands, nested groups, `for` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Limits | Cumulative command/iteration counts, captured output bytes, and syntax depth survive restoration |
 
 ```ts
@@ -61,6 +61,11 @@ the next value or executing the body. That event includes the zero-based `index`
 and `value`. Saved frames retain the expanded list, current position, and last
 body status, including when loops are nested. `maxLoopIterations` counts all
 started iterations across nested loops and survives restoration.
+Conditions emit `before-condition` before evaluating each test and
+`branch-selected` before the chosen body starts. Both carry a zero-based branch
+index; the `else` index follows the last explicit condition. The saved frame
+keeps the condition or body cursor, so restoring never evaluates a completed
+condition again.
 
 ```text
 before-command → expand words → before-dispatch → execute → after-command
@@ -89,7 +94,7 @@ deduplication or reconciliation belongs to the host. Restoring the same checkpoi
 twice creates two independent branches. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This first slice rejects conditions, while/until loops, functions, substitutions, redirections, pipelines,
+This first slice rejects while/until loops, functions, substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands

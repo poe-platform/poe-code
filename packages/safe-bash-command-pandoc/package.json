@@ -95,7 +95,7 @@
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.87",
     "sprintf-js": "^1.1.3",
     "yaml": "2.9.0",
-    "parse5": "7.3.0",
+    "parse5": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz",
     "fengari": "^0.1.5",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.158",
     "citeproc": "2.4.63",

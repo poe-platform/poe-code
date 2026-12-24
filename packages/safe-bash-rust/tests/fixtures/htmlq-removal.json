@@ -1,4 +1,7 @@
 [
+  {"input": "<div><span>1</span><span>2</span></div>", "args": ["div", "-r", "span"], "expected": "<div><span>2</span></div>\n"},
+  {"input": "<div><span>1</span><span>2</span></div><div><span>3</span><span>4</span></div>", "args": ["div", "-r", "span"], "expected": "<div><span>2</span></div>\n<div><span>4</span></div>\n"},
+  {"input": "<div><span><span>nested</span></span><span>last</span></div>", "args": ["div", "-r", "span"], "expected": "<div><span>last</span></div>\n"},
   {"input": "<ul><li>A</li><li id=\"b\">B</li><li>C</li></ul>", "args": ["li:nth-child(2)", "-t", "-r", "li:first-child"], "expected": "B\n"},
   {"input": "<ul><li>A</li><li id=\"b\">B</li><li>C</li></ul>", "args": ["li:nth-child(1)", "-t", "-r", "li:first-child"], "expected": ""},
   {"input": "<ul><li>A</li><li id=\"b\">B</li><li>C</li></ul>", "args": ["li:nth-last-child(2)", "-t", "-r", "li:last-child"], "expected": "B\n"},
@@ -21,7 +24,7 @@
   {"input": "<div><span>A</span><b>B</b></div>", "args": ["span", "-r", "div", "-t"], "expected": "A\n"},
   {"input": "<div><span>A</span><b>B</b></div>", "args": ["div,span,b", "-r", "div", "-t"], "expected": ""},
   {"input": "<div><span>A</span><b>B</b></div><div><span>C</span></div>", "args": ["div,span", "-r", "span", "-t"], "expected": "B\n\n"},
-  {"input": "<ul><li>A</li><li>B</li><li>C</li></ul>", "args": ["ul", "-r", "li:first-child,li + li", "-t"], "expected": "\n"},
+  {"input": "<ul><li>A</li><li>B</li><li>C</li></ul>", "args": ["ul", "-r", "li:first-child,li + li", "-t"], "expected": "BC\n"},
   {"input": "<div><span>A</span><span>B</span></div>", "args": ["div,span", "-r", "span:last-child", "-t"], "expected": "A\n"},
   {"input": "<div id=\"kept\"><span>A</span><b>B</b></div>", "args": ["div", "-r", "span", "-a", "id"], "expected": "kept\n"},
   {"input": "<div><span>A</span><b>B</b></div>", "args": ["div", "-r", "[", "-t"], "expected": "AB\n"},

@@ -14,6 +14,8 @@ fn text(value: &Value) -> String {
 
 #[test]
 fn htmlq_snapshots_selections_and_removes_only_within_live_selected_subtrees() {
+    // Q18 records htmlq 0.5.0 (bfcb1d1d11a80fdd92c0dace1e7e559fbdb225cb):
+    // remove only the first match. Reference tools never run in this suite.
     let Value::Array(cases) = parse(
         include_bytes!("../fixtures/htmlq-removal.json"),
         Default::default(),

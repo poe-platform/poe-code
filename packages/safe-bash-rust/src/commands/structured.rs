@@ -36925,10 +36925,11 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
             );
             // Keep child slots stable for the selection snapshot. Empty text is
             // invisible to selectors and output; replacing a root drops its subtree.
-            for indices in removed {
-                if let Some(node) = html_node_at_mut(&mut nodes, &indices) {
-                    *node = HtmlNode::Text(String::new());
-                }
+            // htmlq 0.5.0 uses select_first for the removal selector union.
+            if let Some(indices) = removed.first()
+                && let Some(node) = html_node_at_mut(&mut nodes, indices)
+            {
+                *node = HtmlNode::Text(String::new());
             }
         }
         let Some(HtmlNode::Element(elem)) = html_node_at_mut(&mut nodes, &selected) else {

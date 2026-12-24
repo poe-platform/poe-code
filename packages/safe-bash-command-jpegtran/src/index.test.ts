@@ -77,6 +77,72 @@ test("copy all preserves full ICC, EXIF Artist, Orientation and embedded thumbna
   assert.deepEqual(metadata(result.output), metadata(new Uint8Array(source)));
 });
 
+const copyNone = args.map(arg => arg === "all" ? "none" : arg);
+test("copy none strips every APP/COM marker without changing the encoded coefficients", async () => {
+  const comment = new Uint8Array([255, 0xfe, 0, 6, 75, 69, 69, 80]);
+  const input = Buffer.concat([source.subarray(0, -2), comment, source.subarray(-2)]);
+  for (const [bytes, argv] of [
+    [input, copyNone],
+    [readFileSync(new URL("./fixtures/copy-none.jpg", import.meta.url)), copyNone.map(arg => arg === "-trim" ? "-perfect" : arg)],
+  ] as const) {
+    const all = await run(argv.map(arg => arg === "none" ? "all" : arg), {}, bytes);
+    const result = await run([...argv], {}, bytes);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(all.exitCode, 0, all.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    const retained = metadata(all.output);
+    assert.ok(retained.length > 0);
+    assert.deepEqual(metadata(result.output), []);
+    const end = 2 + retained.reduce((size, segment) => size + segment.length, 0);
+    assert.deepEqual(result.output, new Uint8Array([...all.output.subarray(0, 2), ...all.output.subarray(end)]));
+  }
+});
+test("copy none keeps limits and malformed input failures atomic", async () => {
+  for (const key of ["maxInputBytes", "maxCoefficientBytes", "maxOutputBytes", "maxBlocks"] as const) {
+    const result = await run(copyNone, { limits: { [key]: 1 } });
+    assert.equal(result.exitCode, 1, key);
+    assert.ok(result.stderr.includes(key === "maxInputBytes" ? "EFBIG" : key), result.stderr);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const [argv, input] of [
+    [copyNone, source.subarray(0, -2)],
+    [copyNone.map(arg => arg === "-trim" ? "-perfect" : arg), source],
+  ] as const) {
+    const result = await run([...argv], {}, input);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+test("copy none retains Adobe color interpretation while dropping optional APP/COM data", async () => {
+  const cmyk = readFileSync(new URL("./fixtures/copy-none-cmyk.jpg", import.meta.url));
+  const input = Buffer.concat([cmyk.subarray(0, 2), ...metadata(new Uint8Array(source)), cmyk.subarray(2)]);
+  const result = await run(copyNone.map(arg => arg === "-trim" ? "-perfect" : arg), {}, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const reference = readFileSync(new URL("./fixtures/copy-none-cmyk-reference.jpg", import.meta.url));
+  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(reference)));
+});
+test("copy none cancellation during decoding and encoding preserves the destination", async () => {
+  // The partial fixture has 33 * 22 MCUs: twelve decode checkpoints, then encode.
+  for (const checkpoint of [1, 13]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel copy none");
+    let turns = 0;
+    registerYieldCheckpoint(controller.signal, () => { if (++turns === checkpoint) controller.abort(reason); });
+    const result = await run(copyNone, {}, source, controller.signal);
+    assert.equal(result.exitCode, -1);
+    assert.equal("error" in result && result.error, reason);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+test("unsupported and duplicate copy policies leave the destination intact", async () => {
+  for (const argv of [args.map(arg => arg === "all" ? "comments" : arg), [...copyNone, "-copy", "all"]]) {
+    const result = await run(argv);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+
 const halfTurn = args.map(a => a === "90" ? "180" : a);
 const complete = readFileSync(new URL("./fixtures/complete-mcu.jpg", import.meta.url));
 test("180-degree perfect rotation succeeds and copies every metadata segment", async () => {

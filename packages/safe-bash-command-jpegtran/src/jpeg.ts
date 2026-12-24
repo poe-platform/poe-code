@@ -12,7 +12,7 @@ interface Huffman { counts: Uint8Array; symbols: Uint8Array }
 function invalid(): never { throw new Error("Malformed or unsupported JPEG (8-bit Huffman baseline or progressive JPEG required)"); }
 
 /** Entropy coefficients only. No IDCT, pixels, resampling or quantization. */
-export async function rotateJpeg(bytes: Uint8Array, rotation: "90" | "180", perfect: boolean, limits: JpegtranLimits, signal: AbortSignal, checkBudget?: () => void): Promise<Uint8Array> {
+export async function rotateJpeg(bytes: Uint8Array, rotation: "90" | "180", perfect: boolean, copy: "all" | "none", limits: JpegtranLimits, signal: AbortSignal, checkBudget?: () => void): Promise<Uint8Array> {
   const transpose = rotation === "90";
   const check = () => { signal.throwIfAborted(); checkBudget?.(); };
   check();
@@ -59,7 +59,11 @@ export async function rotateJpeg(bytes: Uint8Array, rotation: "90" | "180", perf
     const end = pos + length - 2;
     const payload = bytes.subarray(pos, end);
     if (marker >= 0xe0 && marker <= 0xef || marker === 0xfe) {
-      metadata.push(bytes.subarray(pos - 4, end));
+      if (copy === "all") metadata.push(bytes.subarray(pos - 4, end));
+      else if (marker === 0xee && payload.length >= 12 && payload[0] === 65 && payload[1] === 100 && payload[2] === 111 && payload[3] === 98 && payload[4] === 101) {
+        // Adobe APP14 defines RGB/CMYK/YCCK interpretation; retain only its header.
+        metadata.push(Uint8Array.from([255, 0xee, 0, 14, ...payload.subarray(0, 12)]));
+      }
       pos = end;
     } else if (marker === 0xdb) {
       while (pos < end) {

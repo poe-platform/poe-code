@@ -76,8 +76,10 @@ test("all coefficients, sampling and transposed DQT match independent native rec
     ["complete-mcu", "complete-mcu-reference", expected.complete, true],
   ] as const) {
     assert.deepEqual(read(fixture(reference)), record);
-    const output = await rotateJpeg(fixture(source), "90", perfect, limits, new AbortController().signal);
-    assert.deepEqual(read(output), record);
+    for (const copy of ["all", "none"] as const) {
+      const output = await rotateJpeg(fixture(source), "90", perfect, copy, limits, new AbortController().signal);
+      assert.deepEqual(read(output), record);
+    }
   }
   assert.notDeepEqual(read(fixture("partial-mcu-lossy-control")), expected.partial);
 });
@@ -85,13 +87,13 @@ test("all coefficients, sampling and transposed DQT match independent native rec
 test("180-degree coefficients, dimensions, sampling and unchanged DQT match native jpegtran", async () => {
   for (const entry of halfTurns) {
     const input = entry.input ? Buffer.from(entry.input, "base64") : fixture(entry.source!);
-    const output = await rotateJpeg(input, "180", entry.perfect, limits, new AbortController().signal);
+    const output = await rotateJpeg(input, "180", entry.perfect, "all", limits, new AbortController().signal);
     assert.deepEqual(read(output), entry.expected, entry.source ?? entry.name);
   }
 });
 test("180-degree perfect rejects a partial right edge even with a complete bottom edge", async () => {
   const entry = halfTurns.find(entry => entry.name === "right-edge")!;
-  await assert.rejects(rotateJpeg(Buffer.from(entry.input!, "base64"), "180", true, limits, new AbortController().signal), /incomplete right MCU edge/);
+  await assert.rejects(rotateJpeg(Buffer.from(entry.input!, "base64"), "180", true, "all", limits, new AbortController().signal), /incomplete right MCU edge/);
 });
 
 test("progressive scans and restarts match native coefficients, sampling and transposed DQT", async () => {
@@ -102,7 +104,13 @@ test("progressive scans and restarts match native coefficients, sampling and tra
     ["progressive-422", "progressive-422-reference", true],
     ["progressive-partial", "progressive-partial-reference", false],
   ] as const) {
-    const output = await rotateJpeg(fixture(source), "90", perfect, limits, new AbortController().signal);
+    const output = await rotateJpeg(fixture(source), "90", perfect, "all", limits, new AbortController().signal);
     assert.deepEqual(read(output), read(fixture(reference)), source);
+  }
+});
+test("copy none matches native coefficients and quantization for RGB and CMYK", async () => {
+  for (const name of ["copy-none", "copy-none-cmyk"]) {
+    const output = await rotateJpeg(fixture(name), "90", true, "none", limits, new AbortController().signal);
+    assert.deepEqual(read(output), read(fixture(`${name}-reference`)), name);
   }
 });

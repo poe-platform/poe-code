@@ -47,3 +47,11 @@ No test invokes native tools.
 `progressive-partial.jpg` uses the same RGB pattern at 17×19 with default 4:2:0
 sampling and no restart interval. Its reference uses `-rotate 90 -trim`, covering
 visible noninterleaved block grids and removal of the incomplete bottom MCU row.
+
+`copy-none.jpg` is a synthetic 64×64 baseline RGB input with a COM marker.
+`copy-none-cmyk.jpg` is a Pillow quality-90 16×16 CMYK JPEG with Adobe APP14;
+its channels are C=(17*x)%256, M=(13*y)%256, Y=(7*x+11*y)%256, K=(x+y)*5.
+Their `-reference.jpg` files were recorded with libjpeg-turbo 2.1.5 using
+`jpegtran -copy none -rotate 90 -perfect`. Coefficient tests compare every
+component digest, DQT entry, dimension and sampling factor. Command tests also
+cover APP/COM removal and retention of the Adobe color interpretation header.

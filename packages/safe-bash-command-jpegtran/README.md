@@ -21,12 +21,13 @@ flowchart LR
 | `-trim` | Remove the incomplete bottom source MCU edge, and also the right edge for 180° |
 | `-perfect` | Reject incomplete bottom source MCU edges, and also the right edge for 180°; never crop |
 | `-copy all` | Preserve every APP/COM segment, including full ICC and EXIF |
+| `-copy none` | Remove optional APP/COM metadata; retain Adobe color interpretation when present |
 | `-outfile PATH` | Atomically publish to a virtual filesystem file |
 | `-help`, `-version` | Display help or implementation version |
 
-Supply `-copy all`, `-rotate 90` or `-rotate 180`, one edge policy, an output path and an input file. The input must be an 8-bit Huffman JPEG: baseline with a single interleaved scan, or progressive with DC/AC spectral and successive-approximation scans. Grayscale input uses 1×1 sampling. Restart intervals are supported in each scan. Output is baseline JPEG. Arithmetic coding, multiple baseline scans, other transforms and stdin/stdout image streams are rejected. Entropy encoding can change file size; no coefficient is requantized. The filesystem must support conditional atomic publication. Malformed input, exceeded limits and cancellation leave an existing destination intact.
+Supply `-copy all` or `-copy none`, `-rotate 90` or `-rotate 180`, one edge policy, an output path and an input file. The input must be an 8-bit Huffman JPEG: baseline with a single interleaved scan, or progressive with DC/AC spectral and successive-approximation scans. Grayscale input uses 1×1 sampling. Restart intervals are supported in each scan. Output is baseline JPEG. Arithmetic coding, multiple baseline scans, other transforms and stdin/stdout image streams are rejected. Entropy encoding can change file size; no coefficient is requantized. The filesystem must support conditional atomic publication. Malformed input, exceeded limits and cancellation leave an existing destination intact.
 
-**Metadata is retained, not normalized.** As with native jpegtran, Orientation and the embedded thumbnail remain unchanged. Apply a separate metadata-only step to set Orientation=1 and remove or correctly rotate the thumbnail. Artist and ICC are retained byte for byte.
+**With `-copy all`, metadata is retained, not normalized.** As with native jpegtran, Orientation and the embedded thumbnail remain unchanged. Apply a separate metadata-only step to set Orientation=1 and remove or correctly rotate the thumbnail. Artist and ICC are retained byte for byte. Use `-copy none` to remove ICC, EXIF (including Orientation and thumbnails), comments and other optional APP data. JPEG decoding structures and Adobe color interpretation are retained.
 
 The standalone package exports `createJpegtranCommand`, `createJpegtranCommands`, `jpegtranCommands`, `JpegtranCommandsOptions` and `JpegtranLimits`. All factories accept `{ limits, replace }`.
 

@@ -46,7 +46,7 @@ export interface ExecutionOptions {
   files?: Map<string, FileBinding>;
   invocations?: Map<string, InvocationBinding>;
 }
-type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset">;
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
@@ -82,7 +82,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       close?: string; invocation?: { id: string; checkpoint: InvocationCheckpoint; announced: number[] } };
 export interface Snapshot {
-  version: 42;
+  version: 43;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -215,7 +215,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 42, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 43, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -431,7 +431,9 @@ export class DurableExecution {
         return { ...event, sequence: ++this.#state.sequence };
       }
       while (state.frames.length) {
-        if (state.signals.length && !state.frames.some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
+        const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
+          (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline');
+        if (state.signals.length && !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
           const signal = state.signals.shift()!;
           const handler = state.traps[signal] ?? null;
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
@@ -447,7 +449,7 @@ export class DurableExecution {
           if (!frame.handler) {
             state.status = 128 + signalNumbers[frame.signal];
             state.frames[state.frames.length - 1] = { kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
-              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave")),
+              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline"),
               status: state.status, interrupt: frame.signal };
             continue;
           }
@@ -677,7 +679,7 @@ export class DurableExecution {
           await this.#diagnostic(`${frame.name}: unbound variable\n`);
           state.status = 1;
           const target = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") ||
-            entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT");
+            entry.kind === "pipeline" || entry.kind === "trap" && entry.signal === "EXIT");
           state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
             phase: "before", action: "exit", status: 1, target, interrupt: "nounset" });
           continue;
@@ -746,7 +748,7 @@ export class DurableExecution {
               }
               state.status = 1;
               const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') ||
-                entry.kind === 'pipeline' && (entry.phase === 'body' || entry.phase === 'leave') || entry.kind === 'trap' && entry.signal === 'EXIT');
+                entry.kind === 'pipeline' || entry.kind === 'trap' && entry.signal === 'EXIT');
               state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic' });
               continue;
             }
@@ -835,7 +837,7 @@ export class DurableExecution {
               await this.#diagnostic(message + "\n");
               state.status = 1;
               const target = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") ||
-                entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT");
+                entry.kind === "pipeline" || entry.kind === "trap" && entry.signal === "EXIT");
               state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
                 phase: "before", action: "exit", status: 1, target, interrupt: "parameter" });
               continue;
@@ -1033,6 +1035,7 @@ export class DurableExecution {
             state.fds = { ...state.fds, "1": frame.capture };
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
+            state.signals = [];
             state.errexit = false;
             frame.phase = "body";
             if (this.#program[frame.body]!.lists.length === 0) state.status = 0;
@@ -1066,6 +1069,7 @@ export class DurableExecution {
           state.errexit = frame.saved.errexit;
           state.pipefail = frame.saved.pipefail;
           state.nounset = frame.saved.nounset;
+          state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent);
           parent.part++;
@@ -1452,6 +1456,7 @@ export class DurableExecution {
             state.fds = { ...state.fds };
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
+            state.signals = [];
             frame.phase = "body";
             state.frames.push({ kind: "script", script: command.body, list: 0 });
             continue;
@@ -1473,6 +1478,7 @@ export class DurableExecution {
           state.errexit = frame.saved!.errexit;
           state.pipefail = frame.saved!.pipefail;
           state.nounset = frame.saved!.nounset;
+          state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
@@ -1728,7 +1734,7 @@ export class DurableExecution {
     if (state.errexit && state.status !== 0 && !ignored && !command.negate && state.frames.at(-1)?.kind !== "unwind" &&
       (redirectFailure || command.kind === "simple" || command.kind === 'arithmetic-command' || command.kind === "subshell" || command.kind === "pipeline")) {
       const target = state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish") ||
-        entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT");
+        entry.kind === "pipeline" || entry.kind === "trap" && entry.signal === "EXIT");
       let fds = state.fds, saved = state.fds, positional = state.positional;
       for (let index = state.frames.length - 1; index > target; index--) {
         const entry = state.frames[index]!;
@@ -1754,14 +1760,14 @@ export class DurableExecution {
     let action = frame.args[0] as "break" | "continue" | "exit" | "return" | "shift";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
     const loops: number[] = [];
-    const child = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave"));
+    const child = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline");
     let caller = -1;
     let inheritedLoops = true;
     for (let index = state.frames.length - 1; index >= 0; index--) {
       const entry = state.frames[index]!;
       if (entry.kind === "call") { if (caller === -1) caller = index; break; }
       if (entry.kind === "source" && entry.phase === "body" && caller === -1) caller = index;
-      if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
+      if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
       if (inheritedLoops && ["for", "arithmetic-for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = async (message: string): Promise<void> => {
@@ -1838,7 +1844,7 @@ export class DurableExecution {
     for (let index = end; index >= 0; index--) {
       const frame = this.#task.frames[index]!;
       if (frame.kind === "eval" || frame.kind === "source") locals = { ...frame.locals, ...locals };
-      else if (frame.kind === "call" || (frame.kind === "substitution" || frame.kind === "subshell") && (frame.phase === "body" || frame.phase === "finish") || frame.kind === "pipeline" && (frame.phase === "body" || frame.phase === "leave")) return { ...frame.locals, ...locals };
+      else if (frame.kind === "call" || (frame.kind === "substitution" || frame.kind === "subshell") && (frame.phase === "body" || frame.phase === "finish") || frame.kind === "pipeline") return { ...frame.locals, ...locals };
     }
     return locals;
   }
@@ -1873,7 +1879,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset };
+      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -1982,7 +1988,7 @@ export class DurableExecution {
 
   async #local(args: string[], assignments: Record<string, string>): Promise<number> {
     const state = this.#task;
-    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave"));
+    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline");
     const frame = state.frames[scope];
     if (!frame || frame.kind !== "call" && frame.kind !== "substitution" && frame.kind !== "subshell" && frame.kind !== "pipeline" || !state.frames.some(entry => entry.kind === "call")) {
       await this.#diagnostic("local: can only be used in a function\n");

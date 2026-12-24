@@ -1375,3 +1375,31 @@ format 42 rejects the prior numeric-ID schema. Both executions restore/run
 without overwriting or canceling each other's commands. All 438 tests, lint,
 typechecks and build pass with the repository's Node 26.15.0. Installed-artifact
 verification and publication monitoring remain pending for this follow-up.
+
+
+Invocation isolation fix `194f8720ef041703c93048d85d89d94eeecf514e` was verified
+on remote main; owning CI/publication `51610117292` passed. Published `0.0.56`
+was freshly installed from its exact GitHub tarball and passed all 12 streaming
+public-API scenarios. Registry/download integrity matched
+`sha512-ga51VaYBPOCu41rnq28Wy+wQOEAkWv/qPJpWbObxOIdrTmxvx4IfLG3blNusTmkeu4wzj/2dBML2lBYjVZNrWQ==`.
+Tool-store verifier: `verifyStreamingScheduler`. Consumer, cache and temporary
+credentials were removed automatically.
+
+A new signal regression showed child scopes inheriting the parent's active-handler
+suppression. Signal deferral now looks inside the current installed child scope.
+Subshells and substitutions save parent pending-signal queues and install separate
+queues, so a signal queued during a parent handler cannot migrate into a later
+child. Pipeline scopes remain installed during endpoint-close boundaries, which
+fixes both EXIT snapshot validation and default termination targets during cleanup.
+Format 43 includes saved child signal queues. Three new failing-first tests cover
+parent pending signals, child catches inside EXIT (substitution/subshell/pipeline),
+and termination at endpoint close with every-boundary restore. All 441 tests,
+lint, typechecks and build pass on Node 26.15.0.
+
+Root CI `51609724337` is still running but its `validate / checks` job failed in
+`scripts/smoke-test.ts:72`: `npm pack` of the staged CLI exited 1 with no diagnostic
+because `--silent` suppressed output. This is not a package CI pass. The package
+is absent from the root workspace graph. The log was inspected; do not attribute
+a cause without reproducing it or inspecting better diagnostics. Newer queued
+root runs were superseded by concurrent main pushes. Keep tracking root CI and
+investigate the smoke packing failure while continuing the core work.

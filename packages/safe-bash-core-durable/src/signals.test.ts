@@ -3,6 +3,61 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { CommandRegistry, DurableExecution, type FileBinding } from "./index.js";
 
+test('termination at a pipeline endpoint boundary stays in the child and restores cleanup', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push(context.args[0]!); return { exitCode: 0 }; } }]);
+  const source = 'set -o pipefail; : | :; record "$?"';
+  let execution = new DurableExecution(source, { commands, fs }), delivered = false;
+  try {
+    for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (!delivered && event.kind === 'before-pipe-close') { execution.deliverSignal('TERM'); delivered = true; }
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, ['143']);
+  } finally { await fs.destroy(); }
+});
+
+test('a signal queued for a parent handler does not migrate into its later child scope', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push(context.args[0]!); return { exitCode: 0 }; } }]);
+  const source = `trap 'record handler; (record child)' USR1; trap 'record parent' USR2; record ready; record done`;
+  let execution = new DurableExecution(source, { commands, fs });
+  try {
+    for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (event.kind === 'before-dispatch' && event.args[1] === 'ready') execution.deliverSignal('USR1');
+      if (event.kind === 'before-dispatch' && event.args[1] === 'handler') execution.deliverSignal('USR2');
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, ['handler', 'child', 'parent', 'ready', 'done']);
+  } finally { await fs.destroy(); }
+});
+
+test('child scopes can catch their own signals while the parent is inside an EXIT handler', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push(context.args.join('|')); return { exitCode: 0 }; } }]);
+  try {
+    for (const body of ["value=$(trap 'x=caught' USR1; record ready; record \"$x\")", "(trap 'x=caught' USR1; record ready; record \"$x\")", "{ trap 'x=caught' USR1; record ready; record \"$x\"; } | :"]) {
+      rows.length = 0;
+      const source = 'x=initial; trap ' + "'" + body.split("'").join("'\\''") + "' EXIT; :";
+      let execution = new DurableExecution(source, { commands, fs });
+      for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
+        const event = await execution.step();
+        if (event.kind === 'before-dispatch' && event.args[1] === 'ready') execution.deliverSignal('USR1');
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
+      }
+      assert.equal(execution.executionState, 'finished');
+      assert.deepEqual(rows, ['ready', 'caught']);
+    }
+  } finally { await fs.destroy(); }
+});
+
 test("queued signals survive restore, coalesce, and preserve an interrupted command's expanded arguments", async () => {
   const fs = createMemoryFuseFileSystem();
   const calls: string[][] = [];

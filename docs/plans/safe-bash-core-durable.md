@@ -1563,3 +1563,34 @@ The root verification has passed the corrected native jq target and progressed
 into installed TypeScript/Rust integration coverage. It has reported a QDF
 reference/length assertion failure; collect the detailed diagnostic and validate
 against current main before fixing or rerunning. The staging fix remains pending.
+
+
+Signal-priority publication `0.0.66` passed 14 installed signal tests and both
+separate-process recovery checks. Integrity:
+`sha512-bkvYWuiW9Yhsesf70Do2lAuEVJq9mJklab9SCRgAqGJxBiL0oEuYAHbHjEpGckZzNqMMRsda89B2w2Y+THB2xw==`.
+Tilde commit `f79a2ff08ccbb5e54223d566821dc5ba223e1c3f` is verified on remote
+main; owning CI `51620497797` succeeded. Published `0.0.67` passed its three
+installed tilde tests plus both separate-process recovery checks. Integrity:
+`sha512-oQpO2W95h8lJYxXQVgHjP9/RVvufjDxrL6/6/49sCfM7FiHF/8hszSxfsIex/aOB1npomCl9Gb7ZmPuEH4Td5w==`.
+Verifier is stored as `verifyTilde`.
+
+The broader root gate completed its Rust/WASM comparison stage with 6310 passes
+and 139 failures (6450 tests, one skipped). This is not a successful root gate.
+Examples: QDF bytes differ from installed TypeScript output; pdftotext invalid
+remove-hyphens diagnostics differ; bunzip2 corruption diagnostics differ. The
+comparison suite imports pinned public Safe Bash `1.0.674`; validate current leaf
+and aggregate versions before editing expectations. The two root staging changes
+remain pending. Other concurrent dependency updates are preserved, including the
+new office-package pin and upstream wkhtmltopdf pin after autostash resolution.
+
+Directory-stack implementation has six focused tests, including failing-first
+rotation, isolation, formatting, errors and option-order cases. Native Bash
+probes established rotation mutation before failed cd, popd preservation on failed
+cd, `-n` rotation, positional-option precedence and large-number statuses.
+`before-directory-stack` precedes effects; serializable stack frames and shell
+stack state use format 47. Numbered tilde references consult the current stack.
+All 467 tests, lint, both typechecks and build pass, as do separate-process root
+and streaming recovery checks. A 93-case native Bash comparison found the empty
+popd operand case; a failing regression now covers the fix and all 93 cases
+match. Delivery is pending. The package remains standalone and the 96-hour goal
+remains active through 2026-12-28 04:51:24 UTC.

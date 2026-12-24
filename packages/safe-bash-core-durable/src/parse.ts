@@ -848,12 +848,18 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: string; quoted: boolean } |
   { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
-  variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion): void {
+  variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion, directoryStack: readonly string[] = []): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
-    const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD'
-      : part.value === '+' || digits.length > 0 && [...digits].every(character => character === '0') ? 'PWD' : undefined;
-    const home = name !== undefined && Object.hasOwn(variables, name) ? variables[name] : undefined;
+    let home: string | undefined;
+    if (digits && [...digits].every(character => character >= '0' && character <= '9')) {
+      const index = part.value[0] === '-' ? directoryStack.length - Number(digits) : Number(digits);
+      if (index === 0) home = Object.hasOwn(variables, 'PWD') ? variables.PWD : undefined;
+      else if (index > 0 && index <= directoryStack.length) home = directoryStack[index - 1];
+    } else {
+      const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD' : part.value === '+' ? 'PWD' : undefined;
+      home = name !== undefined && Object.hasOwn(variables, name) ? variables[name] : undefined;
+    }
     part = { kind: 'text', value: home ?? '~' + part.value, quoted: home !== undefined };
   }
   const fields = state.fields;

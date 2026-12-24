@@ -947,13 +947,27 @@ Quoted prefixes and here-document bodies remain literal; redirections,
 here-strings and unquoted parameter alternatives expand normally. Expansion
 proceeds in word order, so a later tilde can observe an earlier parameter
 assignment. Unresolved names remain literal. The sandbox does not consult host
-accounts for `~user` or an unset `HOME`; nonzero directory-stack references remain
-literal until directory-stack commands are supported.
+accounts for `~user` or an unset `HOME`. Numbered prefixes (`~N`, `~+N`, `~-N`)
+select saved directories from either end of the directory stack; unavailable
+entries stay literal.
+
+`pushd`, `popd` and `dirs` manage a saved directory stack. Push a path, swap the
+first two entries, rotate with `+N`/`-N`, or remove an indexed entry. `-n` changes
+the remembered stack without changing the working directory. `dirs -c` clears it;
+`-l`, `-p` and `-v` control full paths, one entry per line and numbered output.
+Functions share the caller's stack; subshells, substitutions and pipeline stages
+have isolated copies. Relative entries added with `-n` resolve when visited.
+
+`before-directory-stack` pauses after argument expansion and command admission,
+before filesystem checks or stack changes. It includes the builtin name and
+arguments. Checkpoints retain the pending operation and saved entries. Completed
+operations are not repeated on restore. Failed rotations retain Bash's stack
+mutation order; a failed `popd` directory change leaves its entry in place.
 
 This experimental core rejects background jobs, arrays, brace expansion,
 and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
@@ -963,9 +977,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 46. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 47. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
+directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

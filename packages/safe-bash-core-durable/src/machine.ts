@@ -47,11 +47,12 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
 export type Frame =
+  | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: string[]; assignments: Record<string, string> }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: string; assignments: Record<string, string>; status: number })
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
@@ -83,7 +84,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 46;
+  version: 47;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -98,6 +99,7 @@ export interface Snapshot {
   functions: Record<string, number>;
   positional: string[];
   cwd: string;
+  directoryStack: string[];
   status: number;
   stdout: number[];
   stderr: number[];
@@ -125,6 +127,7 @@ export interface Snapshot {
 }
 type FrameBoundary = (
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
+  | { kind: "before-directory-stack"; sequence: number; offset: number; name: "pushd" | "popd" | "dirs"; args: readonly string[] }
   | { kind: "before-command"; sequence: number; offset: number }
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
@@ -217,9 +220,9 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 46, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 47, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
-      functions: {}, positional: [],
+      functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
@@ -661,6 +664,13 @@ export class DurableExecution {
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
         if (frame.kind === 'simple' && frame.phase === 'invoke') return this.#advanceInvocation(frame, command.offset);
+        if (frame.kind === 'directory-stack') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          const status = await this.#directoryStack(frame.name, frame.args, frame.assignments);
+          state.status = command.negate ? Number(status === 0) : status;
+          frame.phase = 'finish';
+          return this.#completed(frame);
+        }
         if (frame.kind === "trap") {
           if (frame.phase === "enter") {
             const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval" || entry.kind === "source" || entry.kind === "trap").length;
@@ -925,7 +935,7 @@ export class DurableExecution {
                 } else {
                   if (parameter.operator !== "+" || name !== "@" || set || frame.mode === "scalar" || frame.mode === "pattern") {
                     expand({ kind: parameter.operator !== "+" ? "variable" : "value", value: parameter.operator !== "+" ? name : "", quoted: parameter.quoted },
-                      variables, state.status, state.positional, frame.mode, frame);
+                      variables, state.status, state.positional, frame.mode, frame, state.directoryStack);
                   }
                   frame.phase = "finish";
                   return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name };
@@ -1030,7 +1040,7 @@ export class DurableExecution {
           }
           const message = parameter?.kind === "parameter" && parameter.operator === "?" && frame.mode === "message";
           expand(frame.kind === "parameter" && !message && part.kind === "text" ? { ...part, kind: "value" } : part,
-            variables, state.status, state.positional, frame.mode, frame);
+            variables, state.status, state.positional, frame.mode, frame, state.directoryStack);
           frame.part++;
           continue;
         }
@@ -1080,6 +1090,7 @@ export class DurableExecution {
           state.functions = frame.saved.functions;
           state.positional = frame.saved.positional;
           state.cwd = frame.saved.cwd;
+          state.directoryStack = frame.saved.directoryStack;
           state.fds = frame.saved.fds;
           state.traps = frame.saved.traps;
           state.exitTrapFired = frame.saved.exitTrapFired;
@@ -1508,6 +1519,7 @@ export class DurableExecution {
           state.functions = frame.saved!.functions;
           state.positional = frame.saved!.positional;
           state.cwd = frame.saved!.cwd;
+          state.directoryStack = frame.saved!.directoryStack;
           state.fds = frame.saved!.fds;
           state.traps = frame.saved!.traps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
@@ -1645,6 +1657,12 @@ export class DurableExecution {
         else if (frame.args[0] === "export") exitCode = await this.#export(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "unset") exitCode = await this.#unset(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "cd") exitCode = await this.#cd(frame.args.slice(1), frame.assignments);
+        else if (frame.args[0] === 'pushd' || frame.args[0] === 'popd' || frame.args[0] === 'dirs') {
+          const name = frame.args[0], args = frame.args.slice(1);
+          state.frames[state.frames.length - 1] = { kind: 'directory-stack', script: frame.script, list: frame.list, command: frame.command,
+            phase: 'apply', name, args, assignments: frame.assignments };
+          return { kind: 'before-directory-stack', sequence: ++this.#state.sequence, offset: command.offset, name, args: [...args] };
+        }
         else if (frame.args[0] === "set") {
           if (frame.args.length === 1) throw new SyntaxError("Unsupported set listing");
           let index = 1;
@@ -1854,7 +1872,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -2075,7 +2093,90 @@ export class DurableExecution {
     return 0;
   }
 
-  async #cd(args: string[], assignments: Record<string, string>): Promise<number> {
+  async #directoryStack(name: 'pushd' | 'popd' | 'dirs', args: string[], assignments: Record<string, string>): Promise<number> {
+    const state = this.#task;
+    let noChange = false, clear = false, full = false, lines = false, numbered = false;
+    let selection: string | undefined, target: string | undefined;
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index]!;
+      if (argument === '--') {
+        if (name === 'pushd' && selection === undefined) {
+          if (args.length > index + 2) { await this.#diagnostic(`${name}: too many arguments\n`); return 1; }
+          target = args[index + 1];
+        }
+        break;
+      }
+      if (name !== 'dirs' && argument === '-n') { noChange = true; continue; }
+      if (name === 'popd' && argument === '') { selection = '-0'; break; }
+      if (name === 'dirs') {
+        if (argument === '-c') { clear = true; continue; }
+        if (argument === '-l') { full = true; continue; }
+        if (argument === '-p') { lines = true; continue; }
+        if (argument === '-v') { numbered = true; continue; }
+      }
+      if (argument[0] === '+' || argument[0] === '-' && (name !== 'pushd' || argument !== '-')) {
+        if (argument.length === 1 || ![...argument.slice(1)].every(character => character >= '0' && character <= '9') || BigInt(argument.slice(1)) > 9223372036854775807n) {
+          await this.#diagnostic(`${name}: ${argument}: invalid number\n`); return 2;
+        }
+        if (name === 'pushd' && BigInt(argument.slice(1)) > BigInt(state.directoryStack.length)) {
+          await this.#diagnostic(state.directoryStack.length === 0 ? `${name}: directory stack empty\n` : `${name}: ${argument}: directory stack index out of range\n`);
+          return 1;
+        }
+        selection = argument;
+      } else if (name === 'pushd') {
+        if (selection !== undefined) break;
+        if (args.length > index + 1) { await this.#diagnostic(`${name}: too many arguments\n`); return 1; }
+        target = argument; break;
+      } else { await this.#diagnostic(`${name}: ${argument}: invalid ${name === 'dirs' ? 'option' : 'argument'}\n`); return 2; }
+    }
+    if (clear) { state.directoryStack = []; return 0; }
+    const stack = [state.cwd, ...state.directoryStack];
+    const index = selection === undefined ? 0 : selection[0] === '-' ? stack.length - 1 - Number(selection.slice(1)) : Number(selection.slice(1));
+    if (index < 0 || index >= stack.length || name === 'popd' && stack.length === 1 || name === 'pushd' && target === undefined && selection === undefined && !noChange && stack.length === 1) {
+      await this.#diagnostic(stack.length === 1 ? `${name}: directory stack empty\n` : `${name}: ${selection}: directory stack index out of range\n`);
+      return 1;
+    }
+    if (name === 'pushd') {
+      if (target !== undefined && selection === undefined) {
+        if (noChange) { validatePath(target); state.directoryStack = [target, ...state.directoryStack]; }
+        else {
+          const status = await this.#cd(['--', target], assignments, name);
+          if (status !== 0) return status;
+          state.directoryStack = stack;
+        }
+      } else {
+        if (noChange && selection === undefined) return 0;
+        const rotated = selection === undefined ? [stack[1]!, stack[0]!, ...stack.slice(2)] : [...stack.slice(index), ...stack.slice(0, index)];
+        state.directoryStack = rotated.slice(1);
+        if (noChange) return 0;
+        const status = await this.#cd(['--', rotated[0]!], assignments, name);
+        if (status !== 0) return status;
+      }
+    } else if (name === 'popd') {
+      if (index === 0) {
+        if (!noChange) {
+          const status = await this.#cd(['--', stack[1]!], assignments, name);
+          if (status !== 0) return status;
+        }
+        state.directoryStack = stack.slice(2);
+      } else state.directoryStack = state.directoryStack.filter((_, position) => position !== index - 1);
+    }
+    const home = assignments.HOME ?? state.variables.HOME;
+    const entries = name === 'dirs' && selection !== undefined ? [{ path: stack[index]!, index }]
+      : [state.cwd, ...state.directoryStack].map((path, index) => ({ path, index }));
+    const output = entries.map(({ path, index }) => {
+      const display = !full && home && home !== '/' && (path === home || path.startsWith(home + '/')) ? '~' + path.slice(home.length) : path;
+      return (numbered ? String(index).padStart(2) + '  ' : '') + display;
+    }).join(lines || numbered ? '\n' : ' ') + '\n';
+    try { await this.#write('stdout', new TextEncoder().encode(output)); }
+    catch (reason) {
+      if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+      await this.#diagnostic(`${name}: write error: ${reason.message}\n`); return 1;
+    }
+    return 0;
+  }
+
+  async #cd(args: string[], assignments: Record<string, string>, name = "cd"): Promise<number> {
     let physical = false;
     let index = 0;
     for (; index < args.length && args[index]!.startsWith("-") && args[index] !== "-"; index++) {
@@ -2083,14 +2184,14 @@ export class DurableExecution {
       if (option === "--") { index++; break; }
       for (const flag of option.slice(1)) {
         if (flag !== "L" && flag !== "P") {
-          await this.#diagnostic(`cd: ${option}: invalid option\n`);
+          await this.#diagnostic(`${name}: ${option}: invalid option\n`);
           return 2;
         }
         physical = flag === "P";
       }
     }
     if (args.length - index > 1) {
-      await this.#diagnostic("cd: too many arguments\n");
+      await this.#diagnostic(`${name}: too many arguments\n`);
       return 1;
     }
     const state = this.#task;
@@ -2098,7 +2199,7 @@ export class DurableExecution {
     const operand = args[index];
     const variable = operand === undefined ? "HOME" : operand === "-" ? "OLDPWD" : null;
     if (variable !== null && !Object.hasOwn(variables, variable)) {
-      await this.#diagnostic(`cd: ${variable} not set\n`);
+      await this.#diagnostic(`${name}: ${variable} not set\n`);
       return 1;
     }
     const target = variable === null ? operand! : variables[variable]!;
@@ -2139,13 +2240,13 @@ export class DurableExecution {
         try { await this.#write("stdout", new TextEncoder().encode(path + "\n")); }
         catch (reason) {
           if (this.#failure || !(reason instanceof FsError) || reason.code !== "EBADF") throw reason;
-          await this.#diagnostic(`cd: write error: ${reason.message}\n`);
+          await this.#diagnostic(`${name}: write error: ${reason.message}\n`);
           return 1;
         }
       }
       return 0;
     }
-    await this.#diagnostic(`cd: ${target}: ${last!.message}\n`);
+    await this.#diagnostic(`${name}: ${target}: ${last!.message}\n`);
     return 1;
   }
 

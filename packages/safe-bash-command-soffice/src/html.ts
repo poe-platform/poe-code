@@ -729,7 +729,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   };
   const flush = (emptyItem = false) => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
-    if (value || bookmarks.length || emptyItem && (numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
+    if (value || bookmarks.length || emptyItem && (marker || numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (editableNumbering === "odt") {
         block.htmlListItems = lists.filter(list => list.item).map(({id, item, start, format}) => ({id, item, start, format}));
@@ -1092,7 +1092,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     } else if (preformatted) {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
-      flush(tag === "li" && exit || (tag === "ol" || tag === "ul") && !exit);
+      // Painted lists collapse empty items until the list closes, retaining one
+      // final counted paragraph. Editable lists retain their item boundaries.
+      flush(editableNumbering ? tag === "li" && exit || (tag === "ol" || tag === "ul") && !exit
+        : (tag === "ol" || tag === "ul") && exit);
       paragraphFamily = style.fontFamily;
       paragraphSize = style.size;
       paragraphBold = style.bold;
@@ -1167,7 +1170,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
             follow: 0, alignment: 0, isLegal: false
           }))};
           marker = "";
-        } else marker = exit || !list ? "" : list.next === undefined ? `${list.bullet} ` : `${formatCounter(list.next, list.format)}. `;
+        } else if (!exit || editableNumbering) marker = exit || !list ? "" : list.next === undefined ? `${list.bullet} ` : `${formatCounter(list.next, list.format)}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (tag === "caption" && tables.length) {

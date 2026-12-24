@@ -42,6 +42,8 @@ export interface HttpResponse {
 }
 
 export type HttpTransport = ((request: HttpRequest) => Promise<HttpResponse>) & {
+  /** Host guarantee that every request uses direct routing without a proxy. */
+  readonly direct?: true;
   readonly supportsRequestCa?: true;
   readonly supportsInsecureTls?: true;
   readonly supportedHttpVersions?: readonly ("1.0" | "1.1")[];

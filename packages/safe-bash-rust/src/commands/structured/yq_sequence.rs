@@ -18,6 +18,7 @@ mod pick;
 mod omit;
 mod properties;
 mod sort_keys;
+mod sort_by;
 pub(super) mod timestamp;
 mod timestamp_arithmetic;
 
@@ -4291,6 +4292,16 @@ fn evaluate_operator(
                 }
             };
             if emit(candidate)?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if matches!(name, "sort_by" | "group_by" | "unique_by")
+        && let Some(argument) = argument
+    {
+        for input in inputs {
+            if emit(sort_by::apply(input, name, argument, vars, bindings)?)?.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }

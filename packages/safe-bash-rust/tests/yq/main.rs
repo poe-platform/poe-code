@@ -124,6 +124,7 @@ mod yq_scalar_traversal;
 mod yq_scientific_tokens;
 mod yq_security;
 mod yq_sequence_scalars;
+mod yq_sequence_style;
 mod yq_short_circuit;
 mod yq_short_eof_block;
 mod yq_slice_assignment;

@@ -31,7 +31,7 @@ class View {
   }
 }
 
-const blank = (byte: number | undefined): boolean => byte === 32 || byte === 9;
+const blank = (byte: number | undefined): boolean => byte === 32 || byte === 9 || byte === 10;
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
 const alpha = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 

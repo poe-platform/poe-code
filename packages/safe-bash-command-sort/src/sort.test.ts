@@ -61,6 +61,31 @@ for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.na
   }
 });
 
+// Recorded GNU sort outputs in LC_ALL=C; NUL ends records, newline is a field blank.
+for (const padding of ["", "\n" + "x".repeat(20_000)]) {
+  for (const [name, args, first, second, reverse] of [
+    ["second field", ["-k2,2"], "1\n2", "2\n1", true],
+    ["global blank offsets", ["-b", "-k2.1,2.1"], "1\n 2", "2\n1", true],
+    ["key blank offsets", ["-k2.1b,2.1b"], "1\n 2", "2\n1", true],
+    ["explicit separator", ["-t:", "-k2,2"], "1\n2", "2\n1", false],
+    ["explicit separator blank offsets", ["-t:", "-k2.1b,2.1b"], "1:\n 2", "2:\n1", true],
+    ["vertical tab is not a field blank", ["-k2,2"], "1\v2", "2\v1", false],
+    ["leading blanks", ["-b"], "\n2", "1", true],
+    ["numeric leading blanks", ["-n"], "\n2", "1", true],
+    ["month leading blanks", ["-M"], "\nFeb", "Jan", true],
+    ["dictionary retains newline", ["-d"], "a\nb", "aa", false],
+  ] as const) {
+    test(`NUL records: ${name} (${padding ? "paged" : "small"})`, async () => {
+      const ctx = await context(["-z", ...args]);
+      const records = [first, second].map(record => record + padding + "\0");
+      const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(records.join("")) });
+      assert.equal(result.exitCode, 0);
+      assert.deepEqual(Buffer.concat(ctx.output), Buffer.from((reverse ? records.toReversed() : records).join("")));
+      assert.deepEqual(Buffer.concat(ctx.errors), Buffer.alloc(0));
+    });
+  }
+}
+
 for (const [args, stdin, stdout] of [
   [["-n", "-T", "/tmp"], "3\n1\n2\n", "1\n2\n3\n"],
   [["--temporary-directory=/tmp"], "b\na\n", "a\nb\n"],

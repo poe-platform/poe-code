@@ -93,7 +93,7 @@ function parseNumericSync(bytes: Uint8Array, human = false): NumericValue {
 function parseNumericRangeSync(bytes: Uint8Array, startOffset: number, endOffset: number, human = false): NumericValue {
   const len = endOffset;
   let i = startOffset;
-  while (i < len && (bytes[i] === 32 || bytes[i] === 9)) i++;
+  while (i < len && (bytes[i] === 32 || bytes[i] === 9 || bytes[i] === 10)) i++;
   let neg = false;
   if (i < len && bytes[i] === 45) { neg = true; i++; }
   let wholeStart = i;
@@ -223,14 +223,14 @@ async function filterSortBytes(bytes: Uint8Array, dictionary: boolean, work: Sor
     const checkpoint = work.charge();
     if (checkpoint) await checkpoint;
     const byte = bytes[index]!;
-    if (dictionary ? byte === 9 || byte === 32 || byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 : byte >= 32 && byte <= 126) filtered[size++] = byte;
+    if (dictionary ? byte === 9 || byte === 10 || byte === 32 || byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 : byte >= 32 && byte <= 126) filtered[size++] = byte;
   }
   return filtered.subarray(0, size);
 }
 
 async function monthValue(bytes: Uint8Array, work: SortWork): Promise<number> {
   let offset = 0;
-  while (bytes[offset] === 9 || bytes[offset] === 32) {
+  while (bytes[offset] === 9 || bytes[offset] === 32 || bytes[offset] === 10) {
     const checkpoint = work.charge();
     if (checkpoint) await checkpoint;
     offset++;
@@ -357,11 +357,11 @@ async function keyBytes(line: Uint8Array, key: SortKey, separator: number | unde
     let offset = 0;
     while (offset < line.length) {
       const leading = offset;
-      while (offset < line.length && (line[offset] === 32 || line[offset] === 9)) {
+      while (offset < line.length && (line[offset] === 32 || line[offset] === 9 || line[offset] === 10)) {
         if (++offset % 1024 === 0) await work.charge(1024);
       }
       const start = leading;
-      while (offset < line.length && line[offset] !== 32 && line[offset] !== 9) {
+      while (offset < line.length && line[offset] !== 32 && line[offset] !== 9 && line[offset] !== 10) {
         if (++offset % 1024 === 0) await work.charge(1024);
       }
       fields.push({ start, end: offset });
@@ -370,7 +370,7 @@ async function keyBytes(line: Uint8Array, key: SortKey, separator: number | unde
   await work.charge(line.length % 1024);
   const fieldStart = async (field: { start: number; end: number } | undefined, skipBlanks: boolean) => {
     let offset = field?.start ?? line.length;
-    if (skipBlanks) while (offset < (field?.end ?? line.length) && (line[offset] === 32 || line[offset] === 9)) {
+    if (skipBlanks) while (offset < (field?.end ?? line.length) && (line[offset] === 32 || line[offset] === 9 || line[offset] === 10)) {
       const checkpoint = work.charge();
       if (checkpoint) await checkpoint;
       offset++;
@@ -532,7 +532,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
           if (!key && flags.has("b")) {
             const trim = async (bytes: Uint8Array) => {
               let offset = 0;
-              while (bytes[offset] === 9 || bytes[offset] === 32) {
+              while (bytes[offset] === 9 || bytes[offset] === 32 || bytes[offset] === 10) {
                 if (++offset % 1024 === 0) await work.charge(1024);
               }
               await work.charge(offset % 1024);

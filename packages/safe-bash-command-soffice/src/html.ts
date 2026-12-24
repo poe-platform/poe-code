@@ -302,15 +302,19 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if ((property === "padding-bottom" || property === "padding-top" || property === "padding-left" || property === "padding-right") && tag === "p") {
-      const values = declaration.value.children.toArray();
-      const length = values.length === 1 ? cssLength(values[0]) : undefined;
-      if (length !== undefined && length >= 0) {
-        if (property === "padding-bottom") bottomPadding = Math.max(1.4, length);
-        else if (property === "padding-top") topPadding = Math.max(1.4, length);
-        else if (property === "padding-left") leftPadding = Math.max(1.4, length);
-        else rightPadding = Math.max(1.4, length);
-      }
+    if ((property === "padding" || property === "padding-bottom" || property === "padding-top" || property === "padding-left" || property === "padding-right") && tag === "p") {
+      const values = declaration.value.children.toArray().map(value => {
+        const length = property === "padding" && value.type !== "Dimension" ? undefined : cssLength(value);
+        return length !== undefined && length >= 0 ? Math.max(1.4, length) : undefined;
+      });
+      if (property !== "padding" && values.length !== 1) return;
+      // Writer skips unsupported shorthand components, including unitless zero.
+      // Accepted first/second components establish fallbacks before later sides.
+      const top = values[0], right = values[1] ?? top, bottom = values[2] ?? top, left = values[3] ?? right;
+      if (property === "padding" || property === "padding-top") topPadding = top ?? topPadding;
+      if (property === "padding" || property === "padding-right") rightPadding = (property === "padding" ? right : top) ?? rightPadding;
+      if (property === "padding" || property === "padding-bottom") bottomPadding = (property === "padding" ? bottom : top) ?? bottomPadding;
+      if (property === "padding" || property === "padding-left") leftPadding = (property === "padding" ? left : top) ?? leftPadding;
       return;
     }
     if ((property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {

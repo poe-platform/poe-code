@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
@@ -6,6 +7,51 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
+import cases from "./html-page-break-before-cases.json" with {type: "json"};
+
+// Recorded @matbee/libreoffice-converter 2.7.2, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with pinned reference fonts.
+// Default PDF page ownership only, not editable page styles or facing-page geometry.
+for (const reference of cases) test(`HTML before-break matches recorded WASM pages: ${reference.name}`, () => {
+  const input = new TextEncoder().encode(reference.html), original = input.slice();
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const files = new Map([["/input.html", input]]);
+  const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.html"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text))), reference.pages);
+  assert.deepEqual(input, original);
+});
+
+for (const side of ["left", "right"]) test(`HTML ${side} before-break respects resets and retains paragraph/run styling`, async () => {
+  const body = (style: string) => '<p>Before</p>' +
+    `<p id="target" style="margin-left:12pt;${style}"><b>Bold</b> <i>italic</i></p><p>After</p>`;
+  const plain = parseHtmlBlocks(body(""));
+  for (const style of [
+    `page-break-before:${side}`,
+    `page-break-before:${side}!important;page-break-before:auto`,
+    `page-break-before:auto;page-break-before:${side}`,
+  ]) {
+    const blocks = parseHtmlBlocks(body(style));
+    assert.deepEqual(blocks.map(block => block.kind), ["paragraph", "pageBreakBefore", "paragraph", "paragraph"]);
+    assert.deepEqual(blocks.filter(block => block.kind !== "pageBreakBefore"), plain);
+  }
+  for (const style of [
+    `page-break-before:${side};page-break-before:auto`,
+    `page-break-before:auto!important;page-break-before:${side}`,
+  ]) {
+    assert.deepEqual(parseHtmlBlocks(body(style)), plain);
+    const pdf = await convert(new TextEncoder().encode(body(style)), "sync");
+    assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text))), [["Before", "Bold italic", "After"]]);
+  }
+});
+
+test("soffice command honors left and right paragraph before-breaks", async () => {
+  for (const reference of cases.filter(value => value.name === "before-1-left" || value.name === "before-1-right")) {
+    const pdf = await convert(new TextEncoder().encode(reference.html), "command");
+    assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text))), reference.pages);
+  }
+});
 
 async function convert(input: Uint8Array, route: "command" | "file" | "async" | "sync") {
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.html", input]]);

@@ -7,7 +7,7 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
 import recorded from "./html-definition-indent-cases.json" with {type: "json"};
 
-for (const sample of recorded.cases) test(`HTML definition indentation matches recorded WASM: ${sample.name}`, () => {
+for (const sample of recorded.cases) test(`HTML definition layout matches recorded WASM: ${sample.name}`, () => {
   const input = new TextEncoder().encode(sample.html), files = new Map([["/input.html", input]]);
   const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -20,6 +20,13 @@ for (const sample of recorded.cases) test(`HTML definition indentation matches r
   for (const [index, line] of lines.entries()) {
     const expected = sample.lines[index]!.x;
     assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.02, `${sample.name} line ${index}: expected x=${expected}, got ${line[0]!.matrix[4]}`);
+    const baseline = sample.lines[index]!.y;
+    // The outer closing gap and explicit inner paragraphs have separate spacing
+    // rules. Recorded baselines here cover bare entries and ordinary controls.
+    if (baseline !== undefined) {
+      const actual = pdf.getPage(0).height - line[0]!.baselineY;
+      assert.ok(Math.abs(actual - baseline) < 0.02, `${sample.name} line ${index}: expected y=${baseline}, got ${actual}`);
+    }
   }
   assert.equal(runSofficeCliSync(["--headless", "--convert-to", "txt", "/input.html"], files).exitCode, 0);
   assert.equal(new TextDecoder("utf-8", {ignoreBOM: true}).decode(files.get("/input.txt")!), sample.text);
@@ -47,7 +54,18 @@ test("definition defaults survive CSS that only changes another margin", () => {
   }
 });
 
-test("soffice command preserves definition indentation and source content", async () => {
+test("bare definition gaps preserve explicit margins and paragraph spacing", () => {
+  const blocks = parseHtmlBlocks('<p>Before</p><dl><dt style="margin-bottom:6pt">Term</dt>' +
+    '<dd style="margin-top:3pt;margin-bottom:9pt">Definition<br>Continuation</dd>' +
+    '<dd style="margin-bottom:0pt">Zero</dd><dt>Next</dt><dd>Bare<p>Paragraph</p>Tail</dd>' +
+    '</dl><p>After</p>Outside');
+  assert.deepEqual(blocks.map(block => block.text), ["Before", "Term", "Definition\nContinuation", "Zero", "Next", "Bare", "Paragraph", "Tail", "After", "Outside"]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [14.15, 6, 9, 0, 0, 0, 14.15, 0, 14.15, undefined]);
+  assert.equal(blocks[2]!.spaceBefore, 3);
+  assert.equal(blocks[2]!.lineSpacing, undefined, "bare multiline definitions retain default leading");
+});
+
+test("soffice command preserves definition layout and source content", async () => {
   const sample = recorded.cases.find(sample => sample.name === "nested")!;
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();
   try {
@@ -63,6 +81,8 @@ test("soffice command preserves definition indentation and source content", asyn
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const starts = [...new Set(glyphs.map(glyph => glyph.baselineY))].map(y => glyphs.find(glyph => glyph.baselineY === y)!.matrix[4]);
     assert.deepEqual(starts.map(x => Math.round(x * 100) / 100), sample.lines.map(line => line.x));
+    const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+    assert.ok(Math.abs(baselines[1]! - baselines[2]! - 13.8) < 0.02);
     assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
   } finally {await fs.destroy();}
 });

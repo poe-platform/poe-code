@@ -116,7 +116,7 @@ test("HTML outer list gaps preserve explicit paragraph margins and list scope", 
   }
   assert.deepEqual(parseHtmlBlocks("<ol><li>Alpha<ol><li>Child</li></ol></li></ol><p>After</p>").map(block => block.spaceAfter), [0, 14.15, 14.15]);
   assert.deepEqual(parseHtmlBlocks('<p style="margin-bottom:0pt">Before</p><ol></ol><p>After</p>').map(block => block.spaceAfter), [0, 14.15]);
-  assert.deepEqual(parseHtmlBlocks("<dl><dd><ol><li>Alpha</li></ol>Tail</dd></dl>").map(block => block.spaceAfter), [0, undefined]);
+  assert.deepEqual(parseHtmlBlocks("<dl><dd><ol><li>Alpha</li></ol>Tail</dd></dl>").map(block => block.spaceAfter), [0, 0]);
 });
 
 test("HTML lists inside definitions retain Standard line metrics", () => {

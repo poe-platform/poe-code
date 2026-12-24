@@ -826,6 +826,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
+      // Bare definition entries use Standard's zero lower margin. Explicit
+      // paragraphs and authored entry margins retain their own spacing.
+      if (definitionDepth) block.spaceAfter ??= 0;
       if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
       if (!editableNumbering && lists.length) {
         block.htmlListLevel = lists.length;
@@ -1199,6 +1202,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      if ((tag === "dt" || tag === "dd") && !exit) {
+        if (paragraph.spaceBefore !== undefined) spacing.spaceBefore = paragraph.spaceBefore;
+        if (paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
+      }
       // Writer applies the list container's margins to each item. An
       // authored item value, including zero, overrides only that item.
       if (tag === "li" && !exit) {

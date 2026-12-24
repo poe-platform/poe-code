@@ -7,23 +7,28 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 83.35
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 97.15
         },
         {
           "x": 85.15,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 110.95
         },
         {
           "x": 56.8,
@@ -38,27 +43,33 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 56.8,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 99.55
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 129.55
         },
         {
           "x": 56.8,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 159.55
         },
         {
           "x": 56.8,
-          "text": "After"
+          "text": "After",
+          "y": 189.55
         }
       ],
       "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
@@ -69,35 +80,43 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 83.35
         },
         {
           "x": 85.15,
-          "text": "ChildTerm"
+          "text": "ChildTerm",
+          "y": 97.15
         },
         {
           "x": 113.5,
-          "text": "ChildDefinition"
+          "text": "ChildDefinition",
+          "y": 110.95
         },
         {
           "x": 85.15,
-          "text": "TailDefinition"
+          "text": "TailDefinition",
+          "y": 124.75
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 138.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 152.35
         },
         {
           "x": 56.8,
@@ -147,27 +166,33 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 83.35
         },
         {
           "x": 85.15,
-          "text": "Continuation"
+          "text": "Continuation",
+          "y": 97.15
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 110.95
         },
         {
           "x": 85.15,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 124.75
         },
         {
           "x": 56.8,
@@ -182,23 +207,28 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 83.35
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 97.15
         },
         {
           "x": 85.15,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 110.95
         },
         {
           "x": 56.8,
@@ -213,35 +243,43 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 83.35
         },
         {
           "x": 106.45,
-          "text": "1.ChildOne"
+          "text": "1.ChildOne",
+          "y": 97.15
         },
         {
           "x": 106.45,
-          "text": "2.ChildTwo"
+          "text": "2.ChildTwo",
+          "y": 110.95
         },
         {
           "x": 85.15,
-          "text": "TailDefinition"
+          "text": "TailDefinition",
+          "y": 124.75
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 138.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 152.35
         },
         {
           "x": 56.8,
@@ -256,19 +294,23 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 69.55
         },
         {
           "x": 56.8,
-          "text": "TermBeta"
+          "text": "TermBeta",
+          "y": 83.35
         },
         {
           "x": 85.15,
-          "text": "DefinitionBeta"
+          "text": "DefinitionBeta",
+          "y": 97.15
         },
         {
           "x": 56.8,
@@ -283,15 +325,18 @@
       "lines": [
         {
           "x": 56.8,
-          "text": "Before"
+          "text": "Before",
+          "y": 39.55
         },
         {
           "x": 56.8,
-          "text": "TermAlpha"
+          "text": "TermAlpha",
+          "y": 69.55
         },
         {
           "x": 85.15,
-          "text": "DefinitionAlpha"
+          "text": "DefinitionAlpha",
+          "y": 83.35
         },
         {
           "x": 56.8,
@@ -350,6 +395,114 @@
         }
       ],
       "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "two-definitions",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>DefinitionAlpha</dd><dd>DefinitionBeta</dd><dt>TermGamma</dt><dd>DefinitionGamma</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before",
+          "y": 39.55
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha",
+          "y": 69.55
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha",
+          "y": 83.35
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta",
+          "y": 97.15
+        },
+        {
+          "x": 56.8,
+          "text": "TermGamma",
+          "y": 110.95
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionGamma",
+          "y": 124.75
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nDefinitionBeta\nTermGamma\nDefinitionGamma\nAfter\n"
+    },
+    {
+      "name": "two-terms",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dt>TermBeta</dt><dd>DefinitionAlpha</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before",
+          "y": 39.55
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha",
+          "y": 69.55
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta",
+          "y": 83.35
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha",
+          "y": 97.15
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nTermBeta\nDefinitionAlpha\nAfter\n"
+    },
+    {
+      "name": "compact",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl compact><dt>TermAlpha</dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "x": 56.8,
+          "text": "Before",
+          "y": 39.55
+        },
+        {
+          "x": 56.8,
+          "text": "TermAlpha",
+          "y": 69.55
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionAlpha",
+          "y": 83.35
+        },
+        {
+          "x": 56.8,
+          "text": "TermBeta",
+          "y": 97.15
+        },
+        {
+          "x": 85.15,
+          "text": "DefinitionBeta",
+          "y": 110.95
+        },
+        {
+          "x": 56.8,
+          "text": "After"
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
     }
   ]
 }

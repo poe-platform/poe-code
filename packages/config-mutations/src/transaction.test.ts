@@ -256,6 +256,8 @@ it("restores mode-only changes when a later publication fails", async () => {
 
 it("restores a partially removed directory after a removal failure", async () => {
   const { base, transaction, fs } = await fixture();
+  // Exercise recursive unlink rollback without the optional atomic tree removal.
+  Object.defineProperty(base, "removeTree", { value: undefined });
   await mkdirFusePath(base, "/config/remove");
   await writeFuseFile(base, "/config/remove/file", bytes("keep on failure"));
   await removeFusePath(fs, "/config/remove", { recursive: true });

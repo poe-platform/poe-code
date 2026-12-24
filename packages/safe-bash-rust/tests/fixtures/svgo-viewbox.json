@@ -1,0 +1,22 @@
+[
+  {
+    "name": "CSS viewport without a viewBox",
+    "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" style=\"width:20px;height:20px\"><rect width=\"4\" height=\"4\" fill=\"red\"/></svg>",
+    "expected": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" style=\"width:20px;height:20px\"><rect width=\"4\" height=\"4\" fill=\"red\"/></svg>"
+  },
+  {
+    "name": "CSS viewport with an authored viewBox",
+    "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" style=\"width:20px;height:20px\" viewBox=\"0 0 10 10\"><rect width=\"4\" height=\"4\" fill=\"red\"/></svg>",
+    "expected": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" style=\"width:20px;height:20px\" viewBox=\"0 0 10 10\"><rect width=\"4\" height=\"4\" fill=\"red\"/></svg>"
+  },
+  {
+    "name": "pixel viewport that can be resized after optimization",
+    "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10px\" height=\"10px\"><rect width=\"4\" height=\"4\" fill=\"red\"/></svg>",
+    "expected": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10px\" height=\"10px\"><rect width=\"4\" height=\"4\" fill=\"red\"/></svg>"
+  },
+  {
+    "name": "authored viewBox precision",
+    "source": "<svg viewBox=\"1.2345,2.3456,10.1234,20.5678\"><rect x=\"1.2345\" width=\"4.5678\" height=\"4\"/></svg>",
+    "expected": "<svg viewBox=\"1.23 2.35 10.12 20.57\"><rect x=\"1.23\" width=\"4.57\" height=\"4\"/></svg>"
+  }
+]

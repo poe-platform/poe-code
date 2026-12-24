@@ -2570,30 +2570,8 @@ fn optimize_svg_str(
     } else {
         return Err("Malformed SVG".to_string());
     }
-    if root.get_attr("viewBox").is_none() {
-        let w_str = root.get_attr("width").unwrap_or("").to_string();
-        let h_str = root.get_attr("height").unwrap_or("").to_string();
-        if let (Some((wv, we)), Some((hv, he))) =
-            (svg_read_number(&w_str, 0), svg_read_number(&h_str, 0))
-        {
-            let wu = &w_str[we..];
-            let hu = &h_str[he..];
-            if wv > 0.0
-                && hv > 0.0
-                && (wu.is_empty() || wu == "px")
-                && (hu.is_empty() || hu == "px")
-            {
-                root.set_attr(
-                    "viewBox",
-                    format!(
-                        "0 0 {} {}",
-                        svg_format_num(wv, precision),
-                        svg_format_num(hv, precision)
-                    ),
-                );
-            }
-        }
-    } else if let Some(vb) = root.get_attr("viewBox").map(|s| s.to_string()) {
+    // A synthesized viewBox changes scaling when CSS or callers resize the viewport.
+    if let Some(vb) = root.get_attr("viewBox").map(|s| s.to_string()) {
         let vals: Vec<&str> = vb
             .split(|c: char| matches!(c, ',' | ' ' | '\t' | '\r' | '\n'))
             .filter(|s| !s.is_empty())

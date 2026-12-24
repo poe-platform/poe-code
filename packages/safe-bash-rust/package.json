@@ -21,7 +21,8 @@
     "LICENSE.UNICODE",
     "LICENSE.WAVPACK",
     "LICENSE.POPPLER",
-    "LICENSE.AUDIO-CODECS"
+    "LICENSE.AUDIO-CODECS",
+    "LICENSE.VP9"
   ],
   "exports": {
     ".": {

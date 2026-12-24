@@ -1,3 +1,5 @@
+#[path = "vp9.rs"]
+mod vp9;
 #[path = "h264.rs"]
 pub(super) mod h264;
 #[path = "mpegts_input.rs"]
@@ -2163,6 +2165,7 @@ pub(super) fn render_video(
 struct VideoDecoder<'a> {
     track: &'a Track<'a>,
     state: Option<(u32, h264::Pcm)>,
+    vp9: Option<(u32, vp9::Decoder)>,
     next: usize,
     remaining: usize,
     limit: usize,
@@ -2172,10 +2175,48 @@ impl<'a> VideoDecoder<'a> {
         Self {
             track,
             state: None,
+            vp9: None,
             next: 0,
             remaining: limit.saturating_mul(32),
             limit,
         }
+    }
+    fn frame<'b>(
+        &mut self,
+        index: usize,
+        mut packet: impl FnMut(usize) -> (u32, &'b [u8]),
+        promote: Option<usize>,
+        raster: bool,
+        limit: usize,
+    ) -> Result<super::y4m::Frame, &'static str> {
+        let (desc, data) = packet(index);
+        let tag = desc.checked_sub(2).and_then(|i| self.track.other_video.get(i as usize))
+            .map_or(self.track.tag, |(tag, _)| *tag);
+        if tag == b"vp09" {
+            if self.next > index + 1 {
+                self.next = 0;
+                self.vp9 = None;
+            }
+            while self.next <= index {
+                let (desc, data) = packet(self.next);
+                if self.vp9.as_ref().is_none_or(|(id, _)| *id != desc) {
+                    self.vp9 = Some((desc, vp9::Decoder::new(self.track.width, self.track.height, self.limit.min(limit))?));
+                }
+                // A VP9 superframe contains at most eight coded pictures.
+                let work = data.len().saturating_add((self.track.width as usize).div_ceil(64)
+                    .saturating_mul((self.track.height as usize).div_ceil(64)).saturating_mul(64 * 64 * 8));
+                self.remaining = self.remaining.checked_sub(work).ok_or("VP9 decode work limit exceeded")?;
+                self.vp9.as_mut().unwrap().1.decode(data, limit)?;
+                self.next += 1;
+            }
+            return self.vp9.as_ref().ok_or("VP9 stream needs a keyframe")?.1.planes(limit);
+        }
+        if tag == b"png " {
+            return super::png_pixels::Raster::decode(data, limit).map(Into::into);
+        }
+        let (w, h) = (self.track.width as usize, self.track.height as usize);
+        let picture = self.picture(index, packet, promote)?;
+        if raster { picture.image((w, h), false, limit).map(Into::into) } else { picture.planes(limit) }
     }
     fn decode(&mut self, desc: u32, data: &[u8]) -> Result<&mut h264::Pcm, &'static str> {
         if self.track.original.avi().is_some_and(|a| a.width < 0) {
@@ -2282,15 +2323,10 @@ impl<'a> VideoFrames<'a> {
 
     fn image(&self, index: usize, decoder: &mut VideoDecoder<'_>, limit: usize) -> Result<super::y4m::Frame, &'static str> {
         let index = self.frames[index].0;
-        let sample = &self.samples[index];
-        let tag = sample.description.checked_sub(2).and_then(|n| self.track.other_video.get(n as usize)).map_or(self.track.tag, |(tag,_)| *tag);
-        if tag == b"png " {
-            return super::png_pixels::Raster::decode(&self.input[sample.offset..sample.offset + sample.size as usize], limit).map(Into::into);
-        }
-        decoder.picture(index, |n| {
+        decoder.frame(index, |n| {
             let sample = &self.samples[n];
             (sample.description, &self.input[sample.offset..sample.offset + sample.size as usize])
-        }, None)?.planes(limit)
+        }, None, false, limit)
     }
 }
 
@@ -2356,21 +2392,17 @@ fn render_track(
             ..opts
         },
         |i| {
-            let sample = &samples[visible[i]];
-            let tag = sample.description.checked_sub(2).and_then(|n| t.other_video.get(n as usize)).map_or(t.tag, |(tag,_)| *tag);
-            if tag == b"png " {
-                return super::png_pixels::Raster::decode(&input[sample.offset..sample.offset + sample.size as usize], limit).map(Into::into);
-            }
             let promote = (!sample_timing && (opts.start > 0. || opts.end.is_some())).then_some(first);
-            let d = decoder.picture(
+            decoder.frame(
                 visible[i],
                 |n| {
                     let s = &samples[n];
                     (s.description, &input[s.offset..s.offset + s.size as usize])
                 },
                 promote,
-            )?;
-            if sample_timing { d.planes(limit) } else { d.image((w, h), false, limit).map(Into::into) }
+                !sample_timing,
+                limit,
+            )
         },
         emit,
     )?;

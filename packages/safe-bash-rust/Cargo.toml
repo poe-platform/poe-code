@@ -14,6 +14,7 @@ default = ["shell-wasm"]
 shell-wasm = []
 
 [dependencies]
+vp9dec = "=0.2.0"
 symphonia-bundle-mp3 = { version = "=0.5.5", default-features = false, features = ["mp3"] }
 symphonia-core = { version = "=0.5.5", default-features = false }
 safe-bash-command-node = { path = "../safe-bash-command-node" }

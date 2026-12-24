@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { x } from 'tar';
 import { parse } from 'acorn';
 import { generate } from 'astring';
@@ -41,7 +39,7 @@ if (current?.revision === revision) {
       if (createHash('sha256').update(bytes).digest('hex') !== digest) throw new Error('Typst asset integrity mismatch');
       const destination = new URL(directory, extracted);
       await mkdir(destination, { recursive: true });
-      await pipeline(Readable.from([bytes]), x({ cwd: fileURLToPath(destination) }));
+      await x({ input: bytes, cwd: fileURLToPath(destination) });
     }
     await mkdir(target, { recursive: true });
     const files = {};

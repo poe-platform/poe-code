@@ -122,12 +122,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       flipHorizontal: (mirror ?? (defaults && attribute(defaults, "mirror"))) === "horizontal"
     };
   };
-  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "addExternalLeading" | "defaultTabStop" | "tabStops" | "indent" | "alignment" | "textAlignment"> => {
+  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "addExternalLeading" | "defaultTabStop" | "tabStops" | "indent" | "alignment" | "textAlignment"> & {pageBreakBefore?: boolean} => {
     if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
     let lineSpacing: DocBlock["lineSpacing"];
+    let pageBreakBefore: boolean | undefined;
     const textAlignment = odtTextAlignment(element, styles);
     let alignment: "left" | "center" | "right" | "justify" | undefined;
     let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], left: number | undefined, right: number | undefined, firstLine: number | undefined;
@@ -135,6 +136,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
       const style = styles.get(`paragraph:${name}`);
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
+      const before = properties && attribute(properties, "break-before"), after = properties && attribute(properties, "break-after");
+      // Writer imports both attributes as one break type; an explicit auto
+      // or break-after overrides an inherited break-before.
+      if (before !== undefined || after !== undefined) pageBreakBefore ??= before === "page";
       const align = properties && attribute(properties, "text-align");
       if (alignment === undefined && (align === "left" || align === "center" || align === "right" || align === "justify")) alignment = align;
       const top = properties && attribute(properties, "margin-top"), bottom = properties && attribute(properties, "margin-bottom");
@@ -193,7 +198,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             ...(leaderStyle && leaderStyle !== "none" && (leaderText === "." || leaderText === "_" || leaderText === "-" || leaderText === "·") ? {leader: leaderText === "." ? "dot" as const : leaderText === "_" ? "underscore" as const : leaderText === "-" ? "hyphen" as const : "middleDot" as const} : {})});
         }
       }
-      if (!name) return {...spacing, lineSpacing, textAlignment, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
+      if (!name) return {...spacing, pageBreakBefore: pageBreakBefore ?? false, lineSpacing, textAlignment, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };
@@ -390,7 +395,9 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "notes") return;
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
-      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), {defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
+      const {pageBreakBefore, defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
+      if (body && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
+      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph");
       let ruby: DocxRuby | undefined;
       let uri: string | undefined;
       let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;

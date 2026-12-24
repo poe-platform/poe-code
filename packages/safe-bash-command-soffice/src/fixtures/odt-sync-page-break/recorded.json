@@ -1,0 +1,74 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "name": "heading",
+      "sha256": "1fb91dc9728f1c510e256fed1edd7296f117d63ca240de779b44269259c5457b",
+      "pages": [
+        [
+          "Page 1 heading",
+          "Page 1 body text"
+        ],
+        [
+          "Page 2 heading",
+          "Page 2 body text"
+        ],
+        [
+          "Page 3 heading",
+          "Page 3 body text"
+        ]
+      ]
+    },
+    {
+      "name": "paragraph",
+      "sha256": "0b1a46bc193fcc06b412241e42d3a55698b0792f7a44f6d9be2b712533a0fc67",
+      "pages": [
+        [
+          "Page 1 heading",
+          "Page 1 body text"
+        ],
+        [
+          "Page 2 heading",
+          "Page 2 body text"
+        ],
+        [
+          "Page 3 heading",
+          "Page 3 body text"
+        ]
+      ]
+    },
+    {
+      "name": "no-break",
+      "sha256": "40f4aa223a44cc885cd97149506981b3b8051ff7bc5b128cce10646fc86cd54e",
+      "pages": [
+        [
+          "Page 1 heading",
+          "Page 1 body text",
+          "Page 2 heading",
+          "Page 2 body text",
+          "Page 3 heading",
+          "Page 3 body text"
+        ]
+      ]
+    },
+    {
+      "name": "paragraph-no-break",
+      "sha256": "0d313dfaac4ac6b73b958ad30a496bb3d7a9ff763cd47ad934c14d5321a9563e",
+      "pages": [
+        [
+          "Page 1 heading",
+          "Page 1 body text",
+          "Page 2 heading",
+          "Page 2 body text",
+          "Page 3 heading",
+          "Page 3 body text"
+        ]
+      ]
+    }
+  ]
+}

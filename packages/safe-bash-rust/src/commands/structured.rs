@@ -6390,7 +6390,9 @@ fn write_toml_or_ini_table(
     }
     for (k, child) in entries {
         if let JVal::Object(sub) = child {
-            out.push('\n');
+            if !is_toml || !out.is_empty() {
+                out.push('\n');
+            }
             let mut sub_path = path.to_vec();
             sub_path.push(k.clone());
             write_toml_or_ini_table(sub, &sub_path, is_toml, out);

@@ -1,0 +1,151 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "default",
+      "options": {},
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "b5556da0f5b4ccbc7e654a577e29a6db3889e8d74a71698748b36bc52c9dc90d",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "fitWindow": false
+    },
+    {
+      "variant": "ResizeWindowToInitialPage-true",
+      "options": {
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "ec2ca70cf7ecb78806ae621aee341c279c929ed8b5cf2255893bb1b5bdb9fb39",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "fitWindow": true
+    },
+    {
+      "variant": "ResizeWindowToInitialPage-false",
+      "options": {
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "00fc2c7959e6910575f853202a4af2e2ef0a866dd382fd6f271882192cb48d2f",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "fitWindow": false
+    },
+    {
+      "variant": "combined-true",
+      "options": {
+        "HideViewerMenubar": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "HideViewerWindowControls": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "CenterWindow": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "5a28338030081db35b4cd85b6c89f57fc7e2575184493282b14f2bddea5ee9e3",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "fitWindow": true
+    },
+    {
+      "variant": "combined-false",
+      "options": {
+        "HideViewerMenubar": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "HideViewerWindowControls": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "CenterWindow": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "outputSHA256": "2e4914709c35efbe3cc5024dc874c176017ff34e78fed245a6870e0c1a96dcea",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "fitWindow": false
+    }
+  ]
+}

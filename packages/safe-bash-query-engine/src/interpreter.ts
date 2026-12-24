@@ -1821,6 +1821,11 @@ export class Interpreter {
       else yield await stringify(input, budget, false, budget.limits.maxValueBytes, "maxValueBytes", true);
       return;
     }
+    if (name === "toboolean") {
+      if (typeof input === "boolean") { yield input; return; }
+      if (input === "true" || input === "false") { yield input === "true"; return; }
+      throw new JqError(`${describe(input, budget)} cannot be parsed as a boolean`);
+    }
     if (name === "tonumber" || name === "fromjson") {
       if (name === "tonumber" && isNumber(input)) { yield input; return; }
       if (typeof input !== "string") throw new JqError(name === "fromjson" ? `${describe(input, budget)} only strings can be parsed` : `${describe(input, budget)} cannot be parsed as a number`);

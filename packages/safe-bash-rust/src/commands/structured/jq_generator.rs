@@ -198,6 +198,16 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         return visit_jq(after_semi.trim(), input, &next_vars, emit);
     }
 
+    if s.contains(',')
+        && let Some(parts) = split_jq_top(s, ',')
+    {
+        for part in parts {
+            if visit_jq(&part, input, vars, emit)?.is_break() {
+                return Ok(Break(()));
+            }
+        }
+        return Ok(Continue(()));
+    }
     if let Some(rest) = s.strip_prefix("try ") {
         let pair = split_jq_binary(rest, " catch ");
         let body = pair.as_ref().map_or(rest, |(body, _)| body);
@@ -212,16 +222,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 Ok(Continue(()))
             }
         });
-    }
-    if s.contains(',')
-        && let Some(parts) = split_jq_top(s, ',')
-    {
-        for part in parts {
-            if visit_jq(&part, input, vars, emit)?.is_break() {
-                return Ok(Break(()));
-            }
-        }
-        return Ok(Continue(()));
     }
     if s.starts_with('(') && s.ends_with(')') && is_matching_outer_delim(s, '(', ')') {
         return visit_jq(&s[1..s.len() - 1], input, vars, emit);

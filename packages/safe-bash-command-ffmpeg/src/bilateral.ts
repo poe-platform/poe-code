@@ -67,12 +67,12 @@ export async function bilateral(
     if ((!enabled || !options.planes) && !packedAlpha) { output.push(frame); continue; }
     const source = frame.native;
     const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height ? source : undefined;
-    if (native && ![0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 34, 35, 49, 62, 68, 79, 104, 105].includes(native.format)) {
+    if (native && ![0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 34, 35, 49, 62, 68, 79, 104, 105, 111].includes(native.format)) {
       throw new Error("bilateral: unsupported native pixel format");
     }
     const gray = native && [8, 29, 30].includes(native.format);
     const packed = !native || [34, 35, 104, 105].includes(native.format);
-    const planarAlpha = native && [33, 79].includes(native.format);
+    const planarAlpha = native && [33, 79, 111].includes(native.format);
     const channels = native && [34, 35].includes(native.format) ? 3 : 4;
     const depth = native && [29, 30, 34, 35, 49, 104, 105].includes(native.format) ? 16 : native && [62, 68].includes(native.format) ? 10 : 8;
     const sampleBytes = depth > 8 ? 2 : 1;

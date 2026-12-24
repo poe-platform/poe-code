@@ -667,8 +667,8 @@ the EXIT handler without changing its entering status. The added scenario had
 exactly two host effects and 43 output bytes. Tarball SHA-512 matched metadata;
 temporary consumer, credentials, cache and test logs were removed.
 
-Next priority: prefix/suffix removal (${name#pattern}, ##, %, %%). No code/tests
-for removal have been written. Recorded native Bash stdin cases establish:
+Prefix/suffix removal (${name#pattern}, ##, %, %%) now uses durable parameter
+frames. Recorded native Bash stdin cases establish:
 
 - Shortest/longest removal uses shell patterns; outer expression quotes protect
   the result but do not quote the pattern. Explicit inner quotes/backslash do.
@@ -681,15 +681,51 @@ for removal have been written. Recorded native Bash stdin cases establish:
 - ${##} is the length of #, while ${##word} is prefix removal from #; ${#%word}
   is suffix removal from #. Parser disambiguation needs regression coverage.
 
-Use explicit parameter/removal frames to retain selected operand(s), pattern
-progress and results across nested substitutions/signals. Existing matchPattern
-supports bounded matching; charge cumulative work for every candidate and before
-allocating scan buffers. Pattern expansion uses its own scalar pattern mode,
-then applies the result to the parent's normal expansion mode. Unbound-frame
-validation currently accepts only variable/length word parts; missing removal
-operands need a deliberate AST ownership representation. Keep frame validation,
-source ownership, syntax preflight, scope cleanup, and cumulative budgets intact.
-Detailed recorded reference outcomes are in the tool-store removalInvestigation.
+Parameter frames retain selected operands, pattern progress and results across
+nested substitutions/signals. before-parameter-match precedes matching;
+parameter-leave retains results before incorporation. Pattern expansion uses its
+own scalar pattern mode, then applies results to the parent's normal expansion
+mode. A vector value part preserves @/* joining without synthetic variables.
+Bounded matching charges every candidate and buffer allocation; case and removal
+share one cumulative counter. Format 24 validates operands/phases and explicit
+parameter-owned unbound errors. A failing malformed-snapshot test caught a missing
+error continuation; restore now rejects it. Syntax regressions distinguish ${##}
+from ${##word} and reject ${#%} while accepting explicitly empty suffix patterns.
+
+All 298 tests, lint/typechecks and build pass. Delivered as 9fc42d0648, verified
+on remote main. Owning CI/publication 51565918619 and root CI 51565918838 passed.
+Published 0.0.35 passed a fresh installation and 121 boundary restores, six host
+effects, source mutation after reading, scalar and positional changes after
+selection, three signals, skipped pattern effects, nounset cleanup, binary pipes
+and retained output files. Counters remained exactly 322 input bytes, 60 output
+bytes, 59 pattern units and 23 commands. Original pattern/command/output ceilings
+survived larger restore requests; a separate one-unit pattern ceiling failed as
+expected. All file bindings released; tarball integrity matched metadata and
+temporary consumer, credentials, cache and test logs were removed.
+
+Next priority: arithmetic expansion $((...)), then arithmetic commands/for loops
+using the same explicit evaluator. No arithmetic code/tests have been written.
+Read-only inspection found no standalone arithmetic engine to depend on. Existing
+safe-bash/src/shell/arithmetic.ts provides useful parser/operator references but
+depends on aggregate types/diagnostics and stores evaluation in a generator;
+do not import the aggregate or copy caches/fast paths into this package.
+
+Recorded native Bash stdin cases establish int64 wrapping, right-associative
+power (2**3**2 = 512), unary precedence (-2**2 = 4), shift masking (1<<64 = 1),
+octal/hex/base#digits, recursive expression values in variables, lazy &&/||/?:
+name lookup and nounset errors. Shell substitutions expand before arithmetic
+short-circuiting, so 0 && $(command) still executes the command. Both division
+by zero and a later syntax error preserve earlier assignments: a=1, 2+ leaves
+a=1 for EXIT to observe. Empty expressions yield zero; double quotes are removed.
+Self-referential variable expressions require bounded recursion diagnostics.
+
+Use serializable AST evaluation frames and decimal strings for saved integers.
+Retain selected operands, pending writes, partial parse progress/effects and
+diagnostics. Emit boundaries before evaluation, variable mutation and errors;
+reuse shell-scope unwind/EXIT behavior. Lexing must handle nested substitutions,
+parameters, arithmetic and grouped parentheses. Add cumulative parsing/evaluation,
+power and recursion limits; arrays remain explicitly unsupported. Detailed
+reference observations are in the tool-store arithmeticInvestigation.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

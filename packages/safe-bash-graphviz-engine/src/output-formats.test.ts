@@ -42,6 +42,38 @@ async function run(
   };
 }
 
+test.each(["xdot1.2", "xdot1.2:dot:core"])("%s selects the xdot 1.2 device", async (format) => {
+  const result = await run(format);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(result.output).toContain('"xdotversion"="1.2"');
+});
+
+test.each(["xdot1.2:", "xdot1.2:svg:core"])(
+  "%s reports the available xdot 1.2 selector",
+  async (format) => {
+    expect(await run(format)).toMatchObject({
+      exitCode: 1,
+      output: "keep",
+      stdout: "",
+      stderr: expect.stringContaining("use xdot1.2:dot:core")
+    });
+  }
+);
+
+test("xdot1.2 checks the serialized UTF-8 output boundary without replacing existing output", async () => {
+  const input = 'digraph { a [label="café 東京"]; a -> b }';
+  const baseline = await run("xdot1.2", input);
+  expect(baseline.exitCode).toBe(0);
+  const size = new TextEncoder().encode(baseline.output).length;
+  expect(await run("xdot1.2", input, size)).toMatchObject({ exitCode: 0, output: baseline.output });
+  expect(await run("xdot1.2", input, size - 1)).toMatchObject({
+    exitCode: 1,
+    output: "keep",
+    stdout: "",
+    stderr: expect.stringContaining("output byte limit")
+  });
+});
+
 test.each(["fig", "fig:fig:core"])("%s selects the FIG device", async (format) => {
   const result = await run(format);
   expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });

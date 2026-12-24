@@ -296,12 +296,12 @@ function scopes(
 }
 
 // https://graphviz.org/docs/outputs/xdot/ uses byte counts, not JavaScript string lengths.
-function xdotOperation(operation: Operation): string {
+function xdotOperation(operation: Operation, legacy: boolean): string {
   const string = (value: string) => `${new TextEncoder().encode(value).length} -${value}`;
   switch (operation.op) {
     case "c":
     case "C":
-      return `${operation.op} ${string(operation.color as string)}`;
+      return `${operation.op} ${string(legacy ? (operation.color as string).split(":")[0]!.split(";")[0]! : (operation.color as string))}`;
     case "S":
       return `S ${string(operation.style as string)}`;
     case "F":
@@ -315,7 +315,9 @@ function xdotOperation(operation: Operation): string {
       return `${operation.op} ${(operation.rect as number[]).join(" ")}`;
     default: {
       const points = operation.points as Point[];
-      return `${operation.op} ${points.length} ${points.flat().join(" ")}`;
+      // Bézier fill letters are reversed between xdot strings and Graphviz JSON.
+      const op = operation.op === "b" ? "B" : operation.op === "B" ? "b" : operation.op;
+      return `${op} ${points.length} ${points.flat().join(" ")}`;
     }
   }
 }
@@ -323,7 +325,7 @@ function xdotOperation(operation: Operation): string {
 export function structuredOutput(
   ast: DotGraph,
   graph: GraphLayout,
-  formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot",
+  formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot" | "xdot1.2",
   invertY = false,
   retainEdgePositions = false,
   maxOutputBytes?: number,
@@ -530,7 +532,8 @@ export function structuredOutput(
             head: indices.get(edge.head.id)!
           };
         });
-  if (formatName === "dot" || formatName === "xdot") {
+  const xdot = formatName === "xdot" || formatName === "xdot1.2";
+  if (formatName === "dot" || xdot) {
     const drawingAttributes = (value: {
       _draw_?: Operation[];
       _ldraw_?: Operation[];
@@ -539,12 +542,22 @@ export function structuredOutput(
     }): Attributes =>
       Object.fromEntries(
         (["_draw_", "_ldraw_", "_hdraw_", "_tdraw_"] as const).flatMap((key) =>
-          value[key] ? [[key, value[key].map(xdotOperation).join(" ")]] : []
+          value[key]
+            ? [
+                [
+                  key,
+                  value[key]
+                    .filter((operation) => formatName === "xdot" || operation.op !== "t")
+                    .map((operation) => xdotOperation(operation, formatName === "xdot1.2"))
+                    .join(" ")
+                ]
+              ]
+            : []
         )
       );
-    if (formatName === "xdot")
+    if (xdot)
       Object.assign(graphAttributes, {
-        xdotversion: "1.7",
+        xdotversion: formatName === "xdot" ? "1.7" : formatName.slice(4),
         ...drawingAttributes(fields(elements))
       });
     const body = (scope: Scope): Statement[] => [
@@ -556,9 +569,7 @@ export function structuredOutput(
             ? graphAttributes
             : {
                 ...subgraphAttributes[subgraphs.indexOf(scope)]!,
-                ...(formatName === "xdot"
-                  ? drawingAttributes(fields(clusterGroups.get(scope.name) ?? []))
-                  : {})
+                ...(xdot ? drawingAttributes(fields(clusterGroups.get(scope.name) ?? [])) : {})
               }
       },
       ...[...scope.nodes].map((id) => ({
@@ -568,9 +579,7 @@ export function structuredOutput(
           scope === root
             ? {
                 ...nodeAttributes[indices.get(id)! - subgraphs.length]!,
-                ...(formatName === "xdot"
-                  ? drawingAttributes(fields(nodeGroups.get(id) ?? []))
-                  : {})
+                ...(xdot ? drawingAttributes(fields(nodeGroups.get(id) ?? [])) : {})
               }
             : {}
       })),
@@ -586,7 +595,7 @@ export function structuredOutput(
           endpoints: [graph.edges[index]!.tail, graph.edges[index]!.head],
           attributes: {
             ...edgeAttributes[index]!,
-            ...(formatName === "xdot" ? drawingAttributes(edges[index]!) : {})
+            ...(xdot ? drawingAttributes(edges[index]!) : {})
           }
         }))
     ];

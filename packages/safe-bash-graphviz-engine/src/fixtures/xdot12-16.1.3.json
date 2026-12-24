@@ -1,0 +1,20 @@
+{
+  "reference": "@viz-js/viz 3.32.0, Graphviz 16.1.3",
+  "cases": [
+    {
+      "name": "chain",
+      "source": "digraph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -> b; b -> c; }",
+      "output": "digraph G {\n\tgraph [_draw_=\"c 9 -#fffffe00 C 7 -#ffffff P 4 0 0 0 180 72 180 72 0 \",\n\t\tbb=\"0,0,72,180\",\n\t\txdotversion=1.2\n\t];\n\tnode [fixedsize=true,\n\t\theight=.5,\n\t\tlabel=\"\",\n\t\tshape=box,\n\t\twidth=1\n\t];\n\ta\t[_draw_=\"c 7 -#000000 p 4 72 180 0 180 0 144 72 144 \",\n\t\theight=0.5,\n\t\tpos=\"36,162\"];\n\tb\t[_draw_=\"c 7 -#000000 p 4 72 108 0 108 0 72 72 72 \",\n\t\theight=0.5,\n\t\tpos=\"36,90\"];\n\tc\t[_draw_=\"c 7 -#000000 p 4 72 36 0 36 0 0 72 0 \",\n\t\theight=0.5,\n\t\tpos=\"36,18\"];\n\ta -> b\t[_draw_=\"c 7 -#000000 B 4 36 143.7 36 136.41 36 127.73 36 119.54 \",\n\t\t_hdraw_=\"S 5 -solid c 7 -#000000 C 7 -#000000 P 3 39.5 119.62 36 109.62 32.5 119.62 \",\n\t\tpos=\"e,36,108.1 36,143.7 36,136.41 36,127.73 36,119.54\"];\n\tb -> c\t[_draw_=\"c 7 -#000000 B 4 36 71.7 36 64.41 36 55.73 36 47.54 \",\n\t\t_hdraw_=\"S 5 -solid c 7 -#000000 C 7 -#000000 P 3 39.5 47.62 36 37.62 32.5 47.62 \",\n\t\tpos=\"e,36,36.104 36,71.697 36,64.407 36,55.726 36,47.536\"];\n}\n"
+    },
+    {
+      "name": "labels",
+      "source": "digraph G { graph [label=\"Graph\",xdotversion=\"1.7\"]; subgraph cluster_c { label=\"Group\"; a [label=<<B>café</B>>,style=filled,fillcolor=\"red:blue\"]; } a -> b [label=\"edge\"]; }",
+      "output": "digraph G {\n\tgraph [_draw_=\"c 9 -#fffffe00 C 7 -#ffffff P 4 0 0 0 190.4 88 190.4 88 0 \",\n\t\t_ldraw_=\"F 14 11 -Times-Roman c 7 -#000000 T 44 8.2 0 34.99 5 -Graph \",\n\t\tbb=\"0,0,88,190.4\",\n\t\tlabel=\"Graph\",\n\t\tlheight=0.23,\n\t\tlp=\"44,12.4\",\n\t\tlwidth=0.49,\n\t\txdotversion=1.2\n\t];\n\tnode [label=\"\\N\"];\n\tsubgraph cluster_c {\n\t\tgraph [_draw_=\"c 7 -#000000 p 4 8 105.6 8 182.4 80 182.4 80 105.6 \",\n\t\t\t_ldraw_=\"F 14 11 -Times-Roman c 7 -#000000 T 44 165.8 0 35.77 5 -Group \",\n\t\t\tbb=\"8,105.6,80,182.4\",\n\t\t\tlabel=Group,\n\t\t\tlheight=0.23,\n\t\t\tlp=\"44,170\",\n\t\t\tlwidth=0.50\n\t\t];\n\t\ta\t[_draw_=\"c 7 -#000000 C 7 -#ff0000 E 44 131.6 28.2 18 \",\n\t\t\t_ldraw_=\"F 14 11 -Times-Roman c 7 -#000000 T 31.56 128.4 -1 24.88 5 -café \",\n\t\t\tfillcolor=\"red:blue\",\n\t\t\theight=0.5,\n\t\t\tlabel=<<B>café</B>>,\n\t\t\tpos=\"44,131.6\",\n\t\t\tstyle=filled,\n\t\t\twidth=0.78321];\n\t}\n\tb\t[_draw_=\"c 7 -#000000 e 44 42.8 27 18 \",\n\t\t_ldraw_=\"F 14 11 -Times-Roman c 7 -#000000 T 44 38.6 0 7 1 -b \",\n\t\theight=0.5,\n\t\tpos=\"44,42.8\",\n\t\twidth=0.75];\n\ta -> b\t[_draw_=\"c 7 -#000000 B 4 44 113.45 44 101.76 44 85.99 44 72.42 \",\n\t\t_hdraw_=\"S 5 -solid c 7 -#000000 C 7 -#000000 P 3 47.5 72.72 44 62.72 40.5 72.72 \",\n\t\t_ldraw_=\"F 14 11 -Times-Roman c 7 -#000000 T 57.21 83 0 26.43 4 -edge \",\n\t\tlabel=\"edge\",\n\t\tlp=\"57.214,87.2\",\n\t\tpos=\"e,44,61.21 44,113.45 44,101.76 44,85.992 44,72.418\"];\n}\n"
+    },
+    {
+      "name": "curves",
+      "source": "digraph G { a [shape=box,style=\"rounded,filled\",label=\"\"]; a -> b; }",
+      "output": "digraph G {\n\tgraph [_draw_=\"c 9 -#fffffe00 C 7 -#ffffff P 4 0 0 0 108 54 108 54 0 \",\n\t\tbb=\"0,0,54,108\",\n\t\txdotversion=1.2\n\t];\n\tnode [label=\"\\N\"];\n\ta\t[_draw_=\"c 7 -#000000 C 7 -#d3d3d3 b 25 42 108 42 108 12 108 12 108 6 108 0 102 0 96 0 96 0 84 0 84 0 78 6 72 12 72 12 72 42 72 42 72 48 \\\n72 54 78 54 84 54 84 54 96 54 96 54 102 48 108 42 108 \",\n\t\theight=0.5,\n\t\tlabel=\"\",\n\t\tpos=\"27,90\",\n\t\tshape=box,\n\t\tstyle=\"rounded,filled\",\n\t\twidth=0.75];\n\tb\t[_draw_=\"c 7 -#000000 e 27 18 27 18 \",\n\t\t_ldraw_=\"F 14 11 -Times-Roman c 7 -#000000 T 27 13.8 0 7 1 -b \",\n\t\theight=0.5,\n\t\tpos=\"27,18\",\n\t\twidth=0.75];\n\ta -> b\t[_draw_=\"c 7 -#000000 B 4 27 71.7 27 64.41 27 55.73 27 47.54 \",\n\t\t_hdraw_=\"S 5 -solid c 7 -#000000 C 7 -#000000 P 3 30.5 47.62 27 37.62 23.5 47.62 \",\n\t\tpos=\"e,27,36.104 27,71.697 27,64.407 27,55.726 27,47.536\"];\n}\n"
+    }
+  ]
+}

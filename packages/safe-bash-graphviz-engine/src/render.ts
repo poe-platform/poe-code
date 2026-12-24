@@ -341,7 +341,13 @@ export async function renderGraph(
       origin.y = invertY ? top : graph.height - top;
     }
   }
-  if (format === "json" || format === "json0" || format === "dot" || format === "xdot")
+  if (
+    format === "json" ||
+    format === "json0" ||
+    format === "dot" ||
+    format === "xdot" ||
+    format === "xdot1.2"
+  )
     return output(
       new TextEncoder().encode(
         structuredOutput(

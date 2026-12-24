@@ -6,10 +6,10 @@ import {escapeHtmlText as escape} from "./html-escape.js";
 /** Retain resolved HTML properties omitted by the selected editable writer. */
 export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock[], format: "docx" | "odt", signal: AbortSignal): Uint8Array {
   const paragraphs = blocks.flatMap<{text: string | undefined; styles: DocBlock["styles"]; indent?: DocBlock["indent"]}>(block => block.kind === "table" ? (block.rows ?? []).flatMap((row, r) => row.map((text, c) => ({text, styles: block.cellStyles?.[r]?.[c]}))) : block.text === undefined ? [] : [{text: block.text, styles: block.styles, indent: block.indent}]);
-  if (!paragraphs.some(p => format === "odt" && p.indent?.left || p.styles?.some(s => s.language || s.languageAsian || s.languageCs))) return bytes;
+  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs))) return bytes;
   const parts = readZipArchiveEntries(bytes), path = format === "docx" ? "word/document.xml" : "content.xml";
   const root = parseXml(new TextDecoder().decode(parts.get(path)), {retainContent: true});
-  const paragraphStyles = new Map<XmlElement, string>(), paragraphFormats = new Map<string, {name: string; parent: string | undefined; left: number}>();
+  const paragraphStyles = new Map<XmlElement, string>(), paragraphFormats = new Map<string, {name: string; parent: string | undefined; left: number; firstLine: number}>();
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.filter(a => !paragraphStyles.has(node) || a.name !== "text:style-name").map(a => ` ${a.name}="${escape(a.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}>${content}</${node.name}>`;
   const replacements = new Map<XmlElement, string>(), formats = new Map<string, string>(), names = new Set<string>();
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(c => c.kind === "element" ? serialize(c) : c.kind === "text" || c.kind === "cdata" ? escape(c.text) : "").join(""));
@@ -22,14 +22,14 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
     signal.throwIfAborted();
     const source = paragraphs[index]!, styles = source.styles ?? [];
     if (format === "odt" && source.indent) {
-      const parent = paragraph.attributes.find(a => a.name === "text:style-name")?.value, left = source.indent.left;
-      const key = JSON.stringify([parent, left]);
+      const parent = paragraph.attributes.find(a => a.name === "text:style-name")?.value, {left, firstLine} = source.indent;
+      const key = JSON.stringify([parent, left, firstLine]);
       let entry = paragraphFormats.get(key);
       if (!entry) {
         let serial = paragraphFormats.size, name: string;
         do {name = `HtmlIndent${++serial}`;} while (names.has(name));
         names.add(name);
-        entry = {name, parent, left};
+        entry = {name, parent, left, firstLine};
         paragraphFormats.set(key, entry);
       }
       paragraphStyles.set(paragraph, entry.name);
@@ -97,7 +97,7 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
   }
   if (format === "odt") {
     const automatic = root.children.find(n => n.name === "office:automatic-styles")!;
-    replacements.set(automatic, tag(automatic, automatic.children.map(serialize).join("") + [...formats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${properties}/></style:style>`).join("") + [...paragraphFormats.values()].map(({name, parent, left}) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${escape(parent)}"` : ""}><style:paragraph-properties fo:margin-left="${left}pt"/></style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, automatic.children.map(serialize).join("") + [...formats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${properties}/></style:style>`).join("") + [...paragraphFormats.values()].map(({name, parent, left, firstLine}) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${escape(parent)}"` : ""}><style:paragraph-properties fo:margin-left="${left}pt" fo:text-indent="${firstLine}pt"/></style:style>`).join("")));
   }
   parts.set(path, new TextEncoder().encode(serialize(root)));
   return createStoredZipArchive(Object.fromEntries(parts));

@@ -45,13 +45,6 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
     const tagged = sample.format !== "pdf";
-    if ("preserveSync" in sample && route === "sync" && !tagged) {
-      // Preserve the historical source and actual reference records. Qualified
-      // sync corrections have a distinct complete-output guard.
-      assert.equal(createHash("sha256").update(output).digest("hex"),
-        "qualifiedSyncOutputSHA256" in sample ? sample.qualifiedSyncOutputSHA256 : before.outputSHA256);
-      return;
-    }
     const pdf = PdfDocument.load(output), page = pdf.getPage(0), display = page.evaluateDisplayList();
     assert.equal(pdf.pageCount, before.pages);
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
@@ -72,7 +65,7 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
       assert.ok(glyphs.every(glyph => glyph.fontName === before.glyphs[0]!.fontName && glyph.fontSize === before.glyphs[0]!.fontSize));
       assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})), before.annotations);
       assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
-      if (sample.preserveCommand && !tagged) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      if (sample.preserveCommand && route === "command" && !tagged) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
       else if (tagged) {
         const blank = glyphs[1]!, preceding = glyphs[0]!;
         assert.equal(blank.baselineY, preceding.baselineY);

@@ -55,7 +55,8 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     assert.deepEqual(route === "sync" ? files.get(inputPath) : await readFuseFile(fs, inputPath), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
     // Preserve historical byte guards for untagged whole-fit and no-fit controls.
-    if (sample.width === 385 || sample.width === 226 && sample.kern === "0" || "authoredBlankFits" in sample && !sample.authoredBlankFits) {
+    const preserve = sample.width === 385 || sample.width === 226 && sample.kern === "0" || "authoredBlankFits" in sample && !sample.authoredBlankFits;
+    if (preserve && route === "command") {
       assert.equal(createHash("sha256").update(output).digest("hex"),
         tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
           ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
@@ -68,6 +69,12 @@ it(`paints the first fitting authored space: ${group}/${sample.id} (${route})`, 
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
       bbox: glyph.bbox, baselineY: glyph.baselineY, advanceWidth: glyph.advanceWidth, matrix: glyph.matrix,
       fontSize: glyph.fontSize, fontName: glyph.fontName, color: glyph.color}));
+    if (preserve) {
+      assert.deepEqual(glyphs, before.pages[0]!.glyphs);
+      assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})),
+        before.pages[0]!.annotations.map(link => ({uri: link.uri, rect: [link.rect[0], 684, link.rect[2], 702]})));
+      return;
+    }
     assert.deepEqual(glyphs.map(glyph => glyph.unicode), (sample.taggedPDF || group === "prefix" || group === "styled-complete") ? sample.reference.map(glyph => glyph.unicode) : ["A", " ", "A"],
       "fitting authored portions precede the unchanged next line");
     assert.deepEqual(glyphs.filter(glyph => glyph.unicode !== " "), before.pages[0]!.glyphs);

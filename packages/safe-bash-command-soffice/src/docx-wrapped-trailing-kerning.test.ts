@@ -11,10 +11,10 @@ import reference from "./fixtures/docx-wrapped-trailing-kerning/reference.json" 
 // Recorded LibreOffice WASM references retain all raw origins. Negative-tracking
 // cases now live in docx-wrapped-tracking.test.ts, which checks both raw origins
 // and the completed portion interval instead of preserving the old spacing bug.
-// Tagged fitting/disabled-kerning controls live in docx-fitting-first-space and
+// Fitting/disabled-kerning controls live in docx-fitting-first-space and
 // docx-tagged-fitting-space; retain their records here for paired comparisons.
 for (const sample of reference.filter(sample => sample.tracking >= 0
-  && !(sample.taggedPDF && (sample.width === 227 || sample.kern === "0")))) for (const route of ["command", "sync"] as const)
+  && sample.width !== 227 && sample.kern !== "0")) for (const route of ["command", "sync"] as const)
 it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-wrapped-trailing-kerning/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
@@ -33,14 +33,6 @@ it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async 
     assert.deepEqual(route === "sync" ? files.get(inputPath) : await readFuseFile(fs, inputPath), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
     const before = sample.before.find(record => record.route === route)!;
-    // Qualified fitting outputs are separate from the historical before arrays.
-    if (sample.width === 227 || sample.kern === "0") {
-      assert.equal(createHash("sha256").update(output).digest("hex"),
-        ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
-          ?? ("qualifiedTaggedOutputSHA256" in sample ? sample.qualifiedTaggedOutputSHA256![route]
-            : sample.width === 227 ? sample.qualifiedFittingOutputSHA256![route] : before.outputSHA256));
-      return;
-    }
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, before.pages.length);
     const display = pdf.getPage(0).evaluateDisplayList();

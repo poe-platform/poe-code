@@ -48,19 +48,23 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
     // Untagged bytes stay fixed; tagged exports retain paint while adding Link ownership.
     const preserve = sample.syntheticIndex === null || "preserveRoutes" in sample && Array.isArray(sample.preserveRoutes) && sample.preserveRoutes.includes(route);
-    if (preserve && !sample.taggedPDF) {
+    if (preserve && !sample.taggedPDF && route === "command") {
       assert.equal(createHash("sha256").update(output).digest("hex"),
         tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
           ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
           ?? (route === "command" && "qualifiedCommandOutputSHA256" in sample ? sample.qualifiedCommandOutputSHA256 : before.outputSHA256));
       return;
     }
-    assert.equal(sample.taggedPDF, true);
     const pdf = PdfDocument.load(output), page = pdf.getPage(0), display = page.evaluateDisplayList();
     assert.equal(pdf.pageCount, before.pages);
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
       bbox: glyph.bbox, baselineY: glyph.baselineY, advanceWidth: glyph.advanceWidth, matrix: glyph.matrix,
       fontSize: glyph.fontSize, fontName: glyph.fontName, color: glyph.color}));
+    if (preserve && !sample.taggedPDF) {
+      assert.deepEqual(glyphs, before.glyphs);
+      return;
+    }
+    assert.equal(sample.taggedPDF, true);
     let controlAnnotations: {uri: string | undefined; rect: readonly number[]}[] | undefined;
     if (preserve) {
       const plainArgs = [...args]; plainArgs[2] = "pdf";

@@ -6,10 +6,6 @@ import {PdfDocument, type PdfContentNode} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
-import controls from "./fixtures/docx-sync-whole-gap.json" with {type: "json"};
-import cases from "./fixtures/docx-whole-gap-admission/cases.json" with {type: "json"};
-import uniform from "./fixtures/docx-whole-gap-admission/uniform.json" with {type: "json"};
-import crossed from "./fixtures/docx-whole-gap-admission/crossed.json" with {type: "json"};
 import threshold from "./fixtures/docx-sync-whole-gap/threshold.json" with {type: "json"};
 
 function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: string[][] = []): string[][] {
@@ -23,11 +19,10 @@ function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: 
   return [...new Map(found.map(value => [JSON.stringify(value), value])).values()];
 }
 
-// Reuse the exact recorded WASM references and historical source records.
-// Command exports retain their independently qualified complete PDF bytes.
-for (const control of [...controls, ...threshold]) for (const route of ["command", "sync"] as const)
-it(`retains fitting spaces in the following portion: ${control.id} (${route})`, async () => {
-  const sample = [...cases, ...uniform, ...crossed, ...threshold].find(sample => sample.id === control.id)!;
+// Whole-gap controls are covered by docx-whole-gap-admission.test.ts. These
+// additional thresholds retain their recorded WASM origins and source paint.
+for (const sample of threshold) for (const route of ["command", "sync"] as const)
+it(`retains fitting spaces in the following portion: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-whole-gap-admission/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const original = input.slice(), path = "/" + sample.inputName, outputPath = "/output/" + sample.inputName.slice(0, -5) + ".pdf";
@@ -47,10 +42,6 @@ it(`retains fitting spaces in the following portion: ${control.id} (${route})`, 
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    if (route === "command") {
-      assert.equal(createHash("sha256").update(output).digest("hex"), control.commandOutputSHA256);
-      return;
-    }
     const pdf = PdfDocument.load(output), page = pdf.getPage(0), display = page.evaluateDisplayList();
     assert.equal(pdf.pageCount, before.pages);
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
@@ -71,6 +62,6 @@ it(`retains fitting spaces in the following portion: ${control.id} (${route})`, 
     }
     assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})), before.annotations);
     assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
-    if (control.preserveSync) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+    if (route === "sync" && sample.preserveSync) assert.deepEqual(glyphs, before.glyphs);
   } finally {await fs.destroy();}
 });

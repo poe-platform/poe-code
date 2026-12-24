@@ -140,6 +140,70 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     }
   }
 
+  function ansiQuote(quotedParameter = false): { value: string; offsets: number[] } {
+    const start = ++position;
+    while (position < source.length && source[position] !== "'") position += source[position] === '\\' ? 2 : 1;
+    if (position >= source.length) syntax('Unclosed ANSI-C quote');
+    const body = source.slice(start, position++);
+    const bytes: number[] = [];
+    const locations: number[] = [];
+    const encoder = new TextEncoder();
+    const escapes: Record<string, number> = { a: 7, b: 8, e: 27, E: 27, f: 12, n: 10, r: 13, t: 9, v: 11, '\\': 92, "'": 39, '"': 34, '?': 63 };
+    for (let index = 0; index < body.length;) {
+      const begin = bytes.length;
+      const origin = offsets?.[start + index] ?? start + index;
+      let point = body.codePointAt(index)!;
+      index += point > 0xffff ? 2 : 1;
+      if (point !== 92 || index === body.length) bytes.push(...encoder.encode(String.fromCodePoint(point)));
+      else {
+        const escape = String.fromCodePoint(body.codePointAt(index)!);
+        index += escape.length;
+        if (Object.hasOwn(escapes, escape)) bytes.push(escapes[escape]!);
+        else if ('01234567'.includes(escape)) {
+          let digits = escape;
+          while (digits.length < 3 && '01234567'.includes(body[index] ?? '\0')) digits += body[index++];
+          bytes.push(Number.parseInt(digits, 8) & 255);
+        } else if (escape === 'x' || escape === 'u' || escape === 'U') {
+          let digits = '';
+          const count = escape === 'x' ? 2 : escape === 'u' ? 4 : 8;
+          while (digits.length < count && '0123456789abcdefABCDEF'.includes(body[index] ?? '\0')) digits += body[index++];
+          if (!digits) bytes.push(92, escape.charCodeAt(0));
+          else {
+            point = Number.parseInt(digits, 16);
+            if (escape === 'x') bytes.push(point);
+            else {
+              if (point > 0x10ffff || point >= 0xd800 && point <= 0xdfff) unsupported('non-Unicode ANSI-C escape');
+              bytes.push(...encoder.encode(String.fromCodePoint(point)));
+            }
+          }
+        } else if (escape === 'c' && index < body.length) {
+          point = body.codePointAt(index)!;
+          index += point > 0xffff ? 2 : 1;
+          if (point === 92 && body[index] === '\\') index++;
+          const control = encoder.encode(String.fromCodePoint(point));
+          control[0] = point === 63 ? 127 : control[0]! & 31;
+          bytes.push(...control);
+        } else bytes.push(92, ...encoder.encode(escape));
+      }
+      while (locations.length < bytes.length) locations.push(origin);
+      const nul = bytes.indexOf(0, begin);
+      if (nul !== -1) {
+        if (quotedParameter) syntax('NUL in double-quoted parameter word');
+        bytes.length = nul; break;
+      }
+    }
+    let value: string;
+    try { value = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(bytes)); }
+    catch { return unsupported('non-UTF-8 ANSI-C quote'); }
+    const decodedOffsets: number[] = [];
+    let byte = 0;
+    for (const character of value) {
+      for (let index = 0; index < character.length; index++) decodedOffsets.push(locations[byte]!);
+      byte += bytes[byte]! < 0x80 ? 1 : bytes[byte]! < 0xe0 ? 2 : bytes[byte]! < 0xf0 ? 3 : 4;
+    }
+    return { value, offsets: decodedOffsets };
+  }
+
   function delimiter(): { value: string; quoted: boolean } {
     let value = "";
     let quoted = false;
@@ -180,9 +244,12 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           else if (next === "{") closings.push("}");
         }
         if (closings.length) syntax("Unclosed delimiter substitution");
+      } else if (quote === undefined && token("$'")) {
+        position = continued(position + 1);
+        value += ansiQuote().value; quoted = true;
       } else {
         if (quote === undefined && " \t\r\n;&|<>()".includes(character)) break;
-        if (quote === undefined && (token("$'") || token('$"'))) unsupported("dollar quoting");
+        if (quote === undefined && token('$"')) unsupported("locale quoting");
         value += character; position++;
       }
     }
@@ -191,8 +258,9 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { value, quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here'): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
+    if (here) context = 'here';
     const start = position;
     const parts: WordPart[] = [];
     let quote: "'" | '"' | undefined;
@@ -255,7 +323,18 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       if (character === "`") unsupported("command substitution");
       if (character === "$") {
         plain = false;
+        const dollar = position;
         position = continued(position + 1);
+        if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
+          const decoded = ansiQuote(context === 'double');
+          if (context === 'double') {
+            offsets ??= Array.from({ length: source.length + 1 }, (_, index) => index);
+            offsets = [...offsets.slice(0, dollar), ...decoded.offsets, ...offsets.slice(position)];
+            source = source.slice(0, dollar) + decoded.value + source.slice(position);
+            position = dollar;
+          } else text(decoded.value, true);
+          continue;
+        }
         if (source[position] === "(") {
           position = continued(position + 1);
           if (source[position] === "(") {
@@ -280,7 +359,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           if (quote === '"') quotedContent = true;
           continue;
         }
-        if (!here && quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
+        if (context !== 'here' && quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
         let name = "";
         let length = false;
         if (source[position] === "{") {
@@ -324,7 +403,9 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             position = continued(position + 1);
             if ((operator === "#" || operator === "%") && source[position] === operator) { operator = operator === "#" ? "##" : "%%"; position = continued(position + 1); }
             const quoted = here || quote !== undefined || parameterQuote === true;
-            const fallback = word(depth + 1, caseWord, operator === "?" || operator === "#" || operator === "##" || operator === "%" || operator === "%%" ? false : quoted);
+            const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%";
+            const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
+              context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
             parts.push({ kind: "parameter", name, operator, colon, quoted, word: fallback });

@@ -16,7 +16,7 @@ here-document delimiter remains literal and never runs a command.
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments and `+=`, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments and `+=`, single/double/ANSI-C quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
@@ -508,6 +508,22 @@ parameter-enter → select text → offset → length if needed
 continue word ← parameter-leave ← slice ← before-parameter-slice
 ```
 
+ANSI-C quoting supports forms such as `$'line\nnext'`, `$'\t'`, `$'\u00e9'`,
+and `$'\xc3\xa9'`. Ordinary ANSI-C literals preserve spaces and wildcard
+characters, concatenate with adjacent word parts, and do not expand variables
+or commands. Control, octal, hex and Unicode escapes follow Bash's decoding;
+unknown escapes keep their backslash. Each literal must decode to valid UTF-8.
+Invalid byte sequences, surrogate escapes and out-of-range Unicode escapes
+reject explicitly. NUL truncates an ordinary literal.
+
+Inside a double-quoted parameter default, Bash parses decoded text as part of
+that default: `"${missing:-$'$name'}"` expands `name`. The core retains the
+resulting expansion frames and maps command offsets back to the original source.
+Decoded NUL in this context rejects as malformed syntax. Here-document bodies,
+including their parameter fallbacks, keep `$'…'` text literal. Here-document
+delimiters accept ANSI-C quoting and suppress body expansion like other quoted
+delimiters. Locale quoting (`$"…"`) remains unsupported.
+
 `${name#pattern}` removes the shortest matching prefix; `##` removes the longest.
 `%` and `%%` do the same at the end of the value. For example,
 `${path##*/}` extracts the final path component and `${file%.txt}` removes a
@@ -808,7 +824,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 32. It records original and dynamic source,
+The current checkpoint format is version 33. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

@@ -202,7 +202,7 @@ test("continued unsupported operators reject before effects and quoted tokens st
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   try {
-    for (const suffix of ['record <\\\n<\\\n<word', 'record >\\\n|/out', 'record |\\\n& record', 'record "$\\\n0"', "record $\\\n'word'", 'record ${missing:-<\\\n(record)}', 'a[0]+\\\n=value', 'record $$', 'record "$\\\n$"']) {
+    for (const suffix of ['record <\\\n<\\\n<word', 'record >\\\n|/out', 'record |\\\n& record', 'record "$\\\n0"', 'record $\\\n"word"', 'record ${missing:-<\\\n(record)}', 'a[0]+\\\n=value', 'record $$', 'record "$\\\n$"']) {
       assert.throws(() => new DurableExecution('record before; ' + suffix, { commands, fs }), SyntaxError, suffix);
     }
     const source = "record '$\\\n(record)' '&\\\n&'; # comment\\\nrecord visible";

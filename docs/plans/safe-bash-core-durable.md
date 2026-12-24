@@ -1042,3 +1042,27 @@ restores. Tool-store entries: `verifySubstring`, `substringInstalledCheck`,
 `substringBoundsAudit`, `substringSignalAudit`, `substringContinuationAudit`.
 
 The 96-hour window remains active; keep this package disconnected from consumers.
+
+ANSI-C quoting now decodes standard/control/octal/hex/Unicode escapes into the
+existing quoted-text AST. Unknown escapes and backslash-newline behavior match
+recorded Bash cases; NUL truncates ordinary literals. Each literal must be valid
+UTF-8, consistent with existing shell strings. Undecodable bytes and non-Unicode
+escapes fail explicitly, without replacement characters. Quoted here-document
+delimiters use the same decoder; bodies and their parameter fallbacks stay literal.
+
+Native investigation found that double-quoted parameter defaults parse decoded
+ANSI-C text again, including variable/command substitutions and quote removal.
+The parser now tracks that lexical context, retains original character offsets
+while inserting decoded text, and preserves lazy expansion of the resulting AST.
+Pattern words retain their separate quoting behavior. Decoded NUL in a quoted
+parameter word is malformed in Bash and rejects during preflight here. Format 33
+rejects earlier snapshots because the source grammar has changed.
+
+Nine tests cover escapes/Unicode/BOMs, concatenation, source offsets including
+encoded command names, quote provenance, here-documents, invalid input, retained
+source mutation, signals, decoded EXIT handlers, live pause and original budgets.
+An initially failing test fixed an unknown escape splitting an astral character.
+The native comparison matched 280 executable cases through 1,696 fresh restores;
+two malformed quoted-NUL cases rejected explicitly. Tool-store `ansiQuoteAudit`
+retains that comparison. All 380 tests, lint/typechecks and build pass on Node 26.
+Delivery and fresh installed-publication verification are next.

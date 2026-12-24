@@ -1,4 +1,4 @@
-import {htmlEditablePackage} from "./html-editable.js";
+import {htmlEditablePackage, editableFontFamily} from "./html-editable.js";
 import {htmlOdtScripts} from "./html-odt-script.js";
 import {docxStyleReferences} from "./docx-style-references.js";
 import {resolveDocxLinkSync} from "./retained-docx-link.js";
@@ -5977,11 +5977,6 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
     ? (block.rows ?? []).map(row => row.join("\t")).join("\n")
     : block.text ?? "");
   return new TextEncoder().encode(lines.join(separator) + "\n");
-}
-
-function editableFontFamily(family: DocxFontFamily | undefined): string | undefined {
-  return family === "Times-Roman" ? "Times New Roman" : family === "Courier" ? "Courier New"
-    : family === "Carlito" ? "Calibri" : family === "Caladea" ? "Cambria" : family === "Helvetica" ? "Arial" : family;
 }
 
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false, footnotesHtml = ""): Uint8Array {

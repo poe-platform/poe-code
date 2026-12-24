@@ -2,16 +2,23 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import type {DocBlock} from "./html.js";
 import {escapeHtmlText as escape} from "./html-escape.js";
+import type {DocxFontFamily} from "./docx-run-font.js";
+
+export function editableFontFamily(family: DocxFontFamily | undefined): string | undefined {
+  return family === "Times-Roman" ? "Times New Roman" : family === "Courier" ? "Courier New"
+    : family === "Carlito" ? "Calibri" : family === "Caladea" ? "Cambria" : family === "Helvetica" ? "Arial" : family;
+}
 
 /** Retain resolved HTML properties omitted by the selected editable writer. */
 export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock[], format: "docx" | "odt", signal: AbortSignal): Uint8Array {
   const paragraphs = blocks.flatMap<{text: string | undefined; styles: DocBlock["styles"]; indent?: DocBlock["indent"]; alignment?: DocBlock["alignment"]; lineSpacing?: DocBlock["lineSpacing"]; spaceBefore?: DocBlock["spaceBefore"]; spaceAfter?: DocBlock["spaceAfter"]; paragraphFill?: DocBlock["paragraphFill"]}>(block => block.kind === "table" ? (block.rows ?? []).flatMap((row, r) => row.map((text, c) => ({text, styles: block.cellStyles?.[r]?.[c]}))) : block.text === undefined ? [] : [{text: block.text, styles: block.styles, indent: block.indent, alignment: block.alignment, lineSpacing: block.lineSpacing, spaceBefore: block.spaceBefore, spaceAfter: block.spaceAfter, paragraphFill: block.paragraphFill}]);
-  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine || p.indent?.right !== undefined || p.alignment || p.lineSpacing || p.spaceBefore !== undefined || p.spaceAfter !== undefined || p.paragraphFill !== undefined) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs))) return bytes;
+  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine || p.indent?.right !== undefined || p.alignment || p.lineSpacing || p.spaceBefore !== undefined || p.spaceAfter !== undefined || p.paragraphFill !== undefined) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs || format === "odt" && s.fontFamily && s.fontFamily !== "Times-Roman"))) return bytes;
   const parts = readZipArchiveEntries(bytes), path = format === "docx" ? "word/document.xml" : "content.xml";
   const root = parseXml(new TextDecoder().decode(parts.get(path)), {retainContent: true});
   const paragraphStyles = new Map<XmlElement, string>(), paragraphFormats = new Map<string, {name: string; parent: string | undefined; indent: DocBlock["indent"]; alignment: DocBlock["alignment"]; lineSpacing: DocBlock["lineSpacing"]; spaceBefore: DocBlock["spaceBefore"]; spaceAfter: DocBlock["spaceAfter"]; paragraphFill: DocBlock["paragraphFill"]}>();
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.filter(a => !paragraphStyles.has(node) || a.name !== "text:style-name").map(a => ` ${a.name}="${escape(a.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}>${content}</${node.name}>`;
   const replacements = new Map<XmlElement, string>(), formats = new Map<string, string>(), names = new Set<string>();
+  const fonts = new Map<string, string>();
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(c => c.kind === "element" ? serialize(c) : c.kind === "text" || c.kind === "cdata" ? escape(c.text) : "").join(""));
   const nodes: XmlElement[] = [], stack = [root];
   while (stack.length) {const node = stack.pop()!; nodes.push(node); if (node.name !== "text:note") stack.push(...node.children.slice().reverse());}
@@ -34,7 +41,7 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
       }
       paragraphStyles.set(paragraph, entry.name);
     }
-    if (!styles.some(style => style.language || style.languageAsian || style.languageCs)) continue;
+    if (!styles.some(style => style.language || style.languageAsian || style.languageCs || format === "odt" && style.fontFamily && style.fontFamily !== "Times-Roman")) continue;
     let offset = 0, cursor = 0;
     const styled = (value: string, render: (text: string, properties: string) => string): string => {
       if (source.text?.slice(offset, offset + value.length) !== value) throw new Error("HTML language text mismatch");
@@ -45,6 +52,12 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
         const style = styles[cursor], active = style && style.start <= offset ? style : undefined;
         const length = Math.min(value.length - start, (active?.end ?? style?.start ?? Infinity) - offset);
         let properties = "";
+        if (format === "odt" && active?.fontFamily && active.fontFamily !== "Times-Roman") {
+          const family = editableFontFamily(active.fontFamily)!;
+          let name = fonts.get(family);
+          if (!name) {let serial = fonts.size; do {name = `HtmlFont${++serial}`;} while (names.has(name)); names.add(name); fonts.set(family, name);}
+          properties += ` style:font-name="${name}"`;
+        }
         for (const [key, attribute, prefix, suffix] of [["language", "val", "fo:", ""], ["languageAsian", "eastAsia", "style:", "-asian"], ["languageCs", "bidi", "style:", "-complex"]] as const) {
           const value = active?.[key];
           if (!value) continue;
@@ -97,7 +110,10 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
   }
   if (format === "odt") {
     const automatic = root.children.find(n => n.name === "office:automatic-styles")!;
-    replacements.set(automatic, tag(automatic, automatic.children.map(serialize).join("") + [...formats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${properties}/></style:style>`).join("") + [...paragraphFormats.values()].map(({name, parent, indent, alignment, lineSpacing, spaceBefore, spaceAfter, paragraphFill}) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${escape(parent)}"` : ""}><style:paragraph-properties${paragraphFill === undefined ? "" : ` fo:background-color="${paragraphFill ? `#${paragraphFill}` : "transparent"}"`}${spaceBefore === undefined ? "" : ` fo:margin-top="${spaceBefore}pt"`}${spaceAfter === undefined ? "" : ` fo:margin-bottom="${spaceAfter}pt"`}${lineSpacing?.rule === "atLeast" ? ` style:line-height-at-least="${lineSpacing.line / 20}pt"` : lineSpacing?.rule === "auto" ? ` fo:line-height="${lineSpacing.line * 100 / 240}%"` : ""}${indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : ""}${indent?.right === undefined ? "" : ` fo:margin-right="${indent.right}pt"`}${alignment ? ` fo:text-align="${alignment === "both" ? "justify" : alignment}"` : ""}/></style:style>`).join("")));
+    const declarations = root.children.find(n => n.name === "office:font-face-decls");
+    const faces = [...fonts].map(([family, name]) => `<style:font-face style:name="${name}" svg:font-family="${escape(family)}"/>`).join("");
+    if (declarations) replacements.set(declarations, tag(declarations, declarations.children.map(serialize).join("") + faces));
+    replacements.set(automatic, (declarations || !faces ? "" : `<office:font-face-decls>${faces}</office:font-face-decls>`) + tag(automatic, automatic.children.map(serialize).join("") + [...formats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${properties}/></style:style>`).join("") + [...paragraphFormats.values()].map(({name, parent, indent, alignment, lineSpacing, spaceBefore, spaceAfter, paragraphFill}) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${escape(parent)}"` : ""}><style:paragraph-properties${paragraphFill === undefined ? "" : ` fo:background-color="${paragraphFill ? `#${paragraphFill}` : "transparent"}"`}${spaceBefore === undefined ? "" : ` fo:margin-top="${spaceBefore}pt"`}${spaceAfter === undefined ? "" : ` fo:margin-bottom="${spaceAfter}pt"`}${lineSpacing?.rule === "atLeast" ? ` style:line-height-at-least="${lineSpacing.line / 20}pt"` : lineSpacing?.rule === "auto" ? ` fo:line-height="${lineSpacing.line * 100 / 240}%"` : ""}${indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : ""}${indent?.right === undefined ? "" : ` fo:margin-right="${indent.right}pt"`}${alignment ? ` fo:text-align="${alignment === "both" ? "justify" : alignment}"` : ""}/></style:style>`).join("")));
   }
   parts.set(path, new TextEncoder().encode(serialize(root)));
   return createStoredZipArchive(Object.fromEntries(parts));

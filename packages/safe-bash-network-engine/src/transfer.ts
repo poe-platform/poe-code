@@ -184,6 +184,9 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
         expanded = [];
         let expandedBytes = 0;
         for (const args of operations) {
+          if (args.noProxy && transport.direct !== true) {
+            throw new CurlError(2, "Transport cannot guarantee direct routing for --noproxy");
+          }
           if (args.connectTimeoutMs !== undefined && transport.supportsConnectTimeout !== true && transport.supportsResponseHeaderTimeout !== true) {
             throw new CurlError(2, "Transport cannot enforce connection timeout");
           }

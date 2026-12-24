@@ -19,6 +19,7 @@ export interface CurlArguments {
   post302?: boolean;
   post303?: boolean;
   insecure?: boolean;
+  noProxy?: boolean;
   createDirs?: boolean;
   cookies?: string[];
   cookieJar?: string;

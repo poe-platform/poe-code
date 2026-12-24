@@ -1,6 +1,24 @@
 {
   "cases": [
     {
+      "name": "important-earlier",
+      "attrs": "",
+      "css": "text-align:center!important;text-align:right;",
+      "alignment": "right"
+    },
+    {
+      "name": "important-reset",
+      "attrs": "",
+      "css": "text-align:center!important;text-align:left;",
+      "alignment": "left"
+    },
+    {
+      "name": "important-later",
+      "attrs": "",
+      "css": "text-align:right;text-align:center!important;",
+      "alignment": "center"
+    },
+    {
       "name": "left",
       "attrs": "",
       "css": "text-align:left;",

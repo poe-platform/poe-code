@@ -11,6 +11,7 @@ import recorded from "./fixtures/html-paragraph-align.json" with {type: "json"};
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Valid p align overrides CSS,
 // including !important; middle=center, char=left. Unknown/empty keep CSS.
+// Valid text-align declarations apply in order, ignoring !important.
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -21,7 +22,7 @@ const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-to
 for (const sample of recorded.cases) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style></style></head><body><p style="${style}text-align:left;">Before</p>` +
     `<p id="target" ${sample.attrs} style="${style}${sample.css}">${text}</p><p style="${style}text-align:left;">After</p></body></html>`;
-  for (const format of ["pdf", "docx", "odt"] as const) test(`HTML p align retains Writer precedence: ${sample.name} → ${format}`, async () => {
+  for (const format of ["pdf", "docx", "odt"] as const) test(`HTML paragraph alignment retains Writer precedence: ${sample.name} → ${format}`, async () => {
     const fs = createMemoryFuseFileSystem(), input = encode(html), original = input.slice();
     try {
       await writeFuseFile(fs, "/input.html", input);

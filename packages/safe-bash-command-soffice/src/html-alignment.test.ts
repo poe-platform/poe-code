@@ -55,13 +55,19 @@ test("HTML alignment inherits through blocks and restores the containing paragra
   ]);
 });
 
-test("HTML alignment uses valid CSS declarations and importance", () => {
-  for (const style of ["text-align:right; text-align:center", "TEXT-ALIGN: /* comment */ CENTER", "text-align:center!important; text-align:left",
+test("HTML alignment applies valid CSS declarations in order regardless of importance", () => {
+  for (const style of ["text-align:right; text-align:center", "TEXT-ALIGN: /* comment */ CENTER", "text-align:right!important; text-align:center",
     "text-align:right!important; text-align:center!important", "text-align:center; text-align:invalid", "text-align:center; text-align:left extra",
+    "text-align:center!important; text-align:invalid", "text-align:center!important; text-align:left extra",
+    "text-align:invalid!important; text-align:center",
     "background-image:url('text-align:right;'); text-align:center"]) {
     assert.equal(parseHtmlBlocks(`<p style="${style}">Centered</p>`)[0]?.alignment, "center", style);
   }
   assert.equal(parseHtmlBlocks('<div style="text-align:right"><p style="text-align:invalid">Inherited</p></div>')[0]?.alignment, "right");
+  assert.equal(parseHtmlBlocks('<div style="text-align:right"><p style="text-align:center!important;text-align:left">Reset</p></div>')[0]?.alignment, undefined);
+  const block = parseHtmlBlocks('<p style="color:red!important;color:blue;text-align:center!important;text-align:right">Right red</p>')[0]!;
+  assert.equal(block.alignment, "right");
+  assert.equal(block.styles?.[0]?.color, "ff0000", "other properties retain their importance rules");
 });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const) {
@@ -81,10 +87,10 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
   });
 }
 
-test("HTML justify inherits, respects importance and allows a left reset", () => {
+test("HTML justify inherits, follows declaration order and allows a left reset", () => {
   const blocks = parseHtmlBlocks('<div style="text-align:justify"><p>Inherited</p>' +
     '<p style="text-align:left">Reset</p><p style="text-align:justify!important;text-align:right">Important</p></div>');
-  assert.deepEqual(blocks.map(block => block.alignment), ["both", undefined, "both"]);
+  assert.deepEqual(blocks.map(block => block.alignment), ["both", undefined, "right"]);
 });
 
 for (const route of ["command", "sync"] as const)

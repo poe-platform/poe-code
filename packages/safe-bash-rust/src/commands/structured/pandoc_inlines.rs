@@ -582,7 +582,11 @@ fn parse_inner(
                 } => {
                     if target.auto.is_some() {
                         let email = !target.url.contains(':') && target.url.contains('@');
-                        let url = MdqTarget::encode_uri(&target.url);
+                        let url = if defs.pandoc_link_targets {
+                            target.url
+                        } else {
+                            MdqTarget::encode_uri(&target.url)
+                        };
                         let url = if email { format!("mailto:{url}") } else { url };
                         let mut attributes = PandocAttr::default();
                         if defs.pandoc_autolink_classes {

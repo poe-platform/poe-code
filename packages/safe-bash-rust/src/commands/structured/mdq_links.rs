@@ -92,9 +92,10 @@ fn title(raw: &str) -> Result<(&str, usize), usize> {
 }
 
 impl Target {
-    fn decode(url: &str, title: &str) -> Self {
+    fn decode(url: &str, title: &str, pandoc: bool) -> Self {
+        let url = mdq_decode_syntax(url);
         Self {
-            url: Self::encode_uri(&mdq_decode_syntax(url)),
+            url: if pandoc { url } else { Self::encode_uri(&url) },
             title: mdq_decode_syntax(title),
             ..Self::default()
         }
@@ -113,19 +114,19 @@ impl Target {
     }
 
     // The input starts just after the opening parenthesis.
-    pub(super) fn inline(raw: &str) -> Option<(Self, usize)> {
+    pub(super) fn inline(raw: &str, pandoc: bool) -> Option<(Self, usize)> {
         let bytes = raw.as_bytes();
         let begin = skip_space(bytes, 0);
         let with_title = |url, at| {
             let (value, used) = title(&raw[at..]).ok()?;
             let end = skip_space(bytes, at + used);
-            (bytes.get(end) == Some(&b')')).then(|| (Self::decode(url, value), end + 1))
+            (bytes.get(end) == Some(&b')')).then(|| (Self::decode(url, value, pandoc), end + 1))
         };
         if let Some((url, used)) = destination(&raw[begin..]) {
             let after = begin + used;
             let gap = skip_space(bytes, after);
             if bytes.get(gap) == Some(&b')') {
-                return Some((Self::decode(url, ""), gap + 1));
+                return Some((Self::decode(url, "", pandoc), gap + 1));
             }
             if gap > after
                 && let Some(result) = with_title(url, gap)
@@ -158,7 +159,7 @@ impl Target {
     }
 }
 
-pub(super) fn autolink(src: &str, at: usize, in_brackets: bool) -> Option<(&str, Target, usize)> {
+pub(super) fn autolink(src: &str, at: usize, in_brackets: bool, pandoc: bool) -> Option<(&str, Target, usize)> {
     let raw = &src[at..];
     let (label, end, style) = if let Some(after) = raw.strip_prefix('<') {
         let end = after
@@ -268,7 +269,7 @@ pub(super) fn autolink(src: &str, at: usize, in_brackets: bool) -> Option<(&str,
         }
     };
     let url = if style == Auto::Www {
-        format!("http://{}", Target::encode_uri(label))
+        format!("http://{}", if pandoc { label.into() } else { Target::encode_uri(label) })
     } else {
         label.into()
     };
@@ -299,6 +300,7 @@ pub(super) struct Definitions {
     pub pandoc_auto_identifiers: bool,
     pub pandoc_gfm_auto_identifiers: bool,
     pub pandoc_bare_autolinks: bool,
+    pub pandoc_link_targets: bool,
     pub pandoc_strikeout: bool,
     pub pandoc_subscript: bool,
     pub pandoc_superscript: bool,
@@ -362,7 +364,7 @@ fn label(raw: &str) -> Option<(&str, usize)> {
     None
 }
 
-pub(super) fn definition(raw: &str, footnotes: bool) -> Option<(String, Target, usize)> {
+pub(super) fn definition(raw: &str, footnotes: bool, pandoc: bool) -> Option<(String, Target, usize)> {
     let (key, after) = label(raw)?;
     if footnotes
         && key
@@ -384,7 +386,7 @@ pub(super) fn definition(raw: &str, footnotes: bool) -> Option<(String, Target, 
     let end = raw[at..].find('\n').map_or(raw.len(), |n| at + n);
     let gap = skip_space(raw.as_bytes(), at);
     if gap == raw.len() {
-        return Some((key, Target::decode(url, ""), gap));
+        return Some((key, Target::decode(url, "", pandoc), gap));
     }
     if gap == at {
         return None;
@@ -396,7 +398,7 @@ pub(super) fn definition(raw: &str, footnotes: bool) -> Option<(String, Target, 
         if raw[tail..line_end].trim().is_empty() {
             return Some((
                 key,
-                Target::decode(url, value),
+                Target::decode(url, value, pandoc),
                 (line_end + 1).min(raw.len()),
             ));
         }
@@ -404,11 +406,11 @@ pub(super) fn definition(raw: &str, footnotes: bool) -> Option<(String, Target, 
     let scanned = match parsed {
         Ok((_, n)) | Err(n) => n,
     };
-    (gap + scanned > end).then(|| (key, Target::decode(url, ""), (end + 1).min(raw.len())))
+    (gap + scanned > end).then(|| (key, Target::decode(url, "", pandoc), (end + 1).min(raw.len())))
 }
 
 pub(super) fn extract<'a>(mut paragraph: &'a str, defs: &mut Definitions) -> &'a str {
-    while let Some((key, target, used)) = definition(paragraph, defs.footnotes) {
+    while let Some((key, target, used)) = definition(paragraph, defs.footnotes, defs.pandoc_link_targets) {
         if defs.last_link_wins { defs.links.insert(key, target); }
         else { defs.links.entry(key).or_insert(target); }
         paragraph = &paragraph[used..];

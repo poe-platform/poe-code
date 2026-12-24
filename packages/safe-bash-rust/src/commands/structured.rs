@@ -39863,7 +39863,7 @@ fn mdq_inline_atoms<'a>(
         }
         if (bytes[k] == b'<' || bytes[k].is_ascii_alphanumeric() || b".-+".contains(&bytes[k]))
             && let Some((display, target, used)) =
-                mdq_links::autolink(src, k, in_label || !brackets.is_empty())
+                mdq_links::autolink(src, k, in_label || !brackets.is_empty(), defs.pandoc_link_targets)
         {
             atoms.push((
                 k..k + used,
@@ -39922,7 +39922,7 @@ fn mdq_inline_atoms<'a>(
             let tail = &src[k + 1..];
             let parsed = tail
                 .strip_prefix('(')
-                .and_then(MdqTarget::inline)
+                .and_then(|raw| MdqTarget::inline(raw, defs.pandoc_link_targets))
                 .map(|(t, n)| (t, n + 1))
                 .or_else(|| mdq_links::reference(tail, &src[begin - 1..=k], defs));
             if let Some((target, used)) = parsed {
@@ -44741,6 +44741,21 @@ fn html_escape_pandoc(s: &str, ascii: bool) -> String {
     out
 }
 
+fn html_escape_pandoc_url(url: &str, ascii: bool) -> String {
+    let mut escaped = String::new();
+    for ch in url.chars() {
+        match ch {
+            ' ' => escaped.push_str("%20"),
+            '"' => escaped.push_str("%22"),
+            '<' => escaped.push_str("%3C"),
+            '>' => escaped.push_str("%3E"),
+            '`' => escaped.push_str("%60"),
+            _ => escaped.push(ch),
+        }
+    }
+    html_escape_pandoc(&escaped, ascii)
+}
+
 fn render_pandoc_inlines_html(
     inlines: &[PandocInline],
     ascii: bool,
@@ -44862,7 +44877,7 @@ fn render_pandoc_inlines_html(
                 out.push_str("</code>");
             }
             PandocInline::Link(attr, c, url, title) => {
-                out.push_str(&format!("<a href=\"{}\"", html_escape_pandoc(url, ascii)));
+                out.push_str(&format!("<a href=\"{}\"", html_escape_pandoc_url(url, ascii)));
                 attr.write_html_id_classes(&mut out, ascii);
                 if !title.is_empty() {
                     out.push_str(&format!(" title=\"{}\"", html_escape_pandoc(title, ascii)));
@@ -44874,7 +44889,7 @@ fn render_pandoc_inlines_html(
             PandocInline::Image(attr, c, url, title) => {
                 out.push_str(&format!(
                     "<img src=\"{}\" alt=\"{}\"",
-                    html_escape_pandoc(url, ascii),
+                    html_escape_pandoc_url(url, ascii),
                     html_escape_pandoc(&inlines_plain_text(c), ascii)
                 ));
                 attr.write_html_id_classes(&mut out, ascii);
@@ -47076,6 +47091,8 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                     extension(from_fmt.as_deref(), &in_fmt, "auto_identifiers");
                 defs.pandoc_gfm_auto_identifiers =
                     extension(from_fmt.as_deref(), &in_fmt, "gfm_auto_identifiers");
+                defs.pandoc_link_targets =
+                    matches!(in_fmt.as_str(), "commonmark" | "commonmark_x" | "gfm");
                 defs.pandoc_bare_autolinks =
                     extension(from_fmt.as_deref(), &in_fmt, "autolink_bare_uris");
                 defs.pandoc_strikeout = extension(from_fmt.as_deref(), &in_fmt, "strikeout");

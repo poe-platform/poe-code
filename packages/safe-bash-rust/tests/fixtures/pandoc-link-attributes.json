@@ -7784,7 +7784,7 @@
                 }
               ],
               [
-                "%5Bnote%5D(other)%7B#n%7D",
+                "[note](other){#n}",
                 ""
               ]
             ]
@@ -9517,7 +9517,7 @@
                 }
               ],
               [
-                "%5Bnote%5D(other)%7B#n%7D",
+                "[note](other){#n}",
                 ""
               ]
             ]
@@ -11274,7 +11274,7 @@
                 }
               ],
               [
-                "%5Bnote%5D(other)%7B#n%7D",
+                "[note](other){#n}",
                 ""
               ]
             ]

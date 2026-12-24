@@ -14,6 +14,10 @@ export function docxParagraphBorder(style: string | undefined, size: string | un
 /** Keep whole-twip PDF layout separate from mapped paint precision. */
 export function docxParagraphBorderPaint(border: DocxParagraphBorder | undefined) {
   if (!border) return undefined;
+  // Writer's hairline double has one-twip strokes around a two-twip gap.
+  // PDF paint rounds those strokes up to its 0.1pt device pixel.
+  if (border.style === "double" && border.width > 0 && border.width <= 0.2)
+    return {...border, width: 0.2, strokeWidth: 0.1};
   // HTML double borders split into two strokes and an equal gap, each rounded
   // to whole twips. Reserve all three parts in paragraph flow.
   const twips = border.style === "double" ? Math.round(border.width * 20 / 3) : Math.floor(border.width * 20);

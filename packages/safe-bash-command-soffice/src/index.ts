@@ -2367,6 +2367,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const joinsNextParagraph = (index: number) => {
     const block = blocks[index], next = blocks[index + 1];
     if (!twipSpacing || block?.kind !== "paragraph" || next?.kind !== "paragraph" || next.pageBreakBefore
+      || block.paragraphBox?.joinBorder === false || next.paragraphBox?.joinBorder === false
       || block.textFrame || next.textFrame || block.pagePosition || next.pagePosition
       || !block.bottomBorder && !Object.values(block.paragraphBox?.borders ?? {}).some(Boolean)) return false;
     for (const side of ["left", "right"] as const) {
@@ -3198,8 +3199,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const font = emptyFont;
           natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily, undefined, addExternalLeading);
           ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily, undefined, addExternalLeading) + ascentOffset;
-          // Empty ODT lines reserve their full font box at a page edge.
-          if (odtFonts && line === "") descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
+          // Empty ODT lines and bordered paragraphs reserve the full font box.
+          if ((odtFonts || block.bottomBorder) && line === "") descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
         }
         if (!natural) {
           natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily ?? defaultFamily, undefined, addExternalLeading);
@@ -4901,7 +4902,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               ]});
               borderPage.setContentAst(content);
             } else if (border.style === "double") {
-              for (const offset of [-border.width / 3, border.width / 3])
+              for (const offset of [-Math.max(0.1, border.width / 3), Math.max(0.1, border.width / 3)])
                 borderPage.drawLine({x1: borderRight, x2: borderLeft, y1: borderY + offset, y2: borderY + offset, strokeWidth: border.strokeWidth, stroke});
             } else borderPage.drawLine({x1: borderLeft, x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth, stroke});
           };

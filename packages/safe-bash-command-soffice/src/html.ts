@@ -1245,6 +1245,26 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, margins: image.imageMargins}});
         text += "\uFFFC";
       }
+    } else if (tag === "hr" && !exit) {
+      // InsertHorzRule closes bare text without paragraph spacing, then adds
+      // an empty Horizontal Line paragraph. Each rule owns its border.
+      if (text.trim()) {
+        spacing.spaceAfter = 0;
+        spacing.lineSpacing ??= {line: 276, rule: "auto"};
+      }
+      flush();
+      if (pendingBreakAfter) blocks.push({kind: "pageBreakBefore"});
+      pendingBreakAfter = false;
+      blocks.push({kind: "paragraph", text: "", spaceBefore: 0, spaceAfter: 283 / 20,
+        paragraphFont: {size: 6, bold: false, italic: false, fontFamily: "Times-Roman"},
+        lineSpacing: {line: 240, rule: "auto"},
+        paragraphBox: {borders: {}, padding: {}, joinBorder: false},
+        bottomBorder: {width: 0.15, color: "808080", space: 0, style: "double"}});
+      // The rule's next paragraph uses Text Body defaults.
+      spacing = {spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: style.lineSpacing ?? {line: 276, rule: "auto"}};
+      kind = "paragraph";
+      paragraphCss = "";
+      paragraphBreakAfter = false;
     } else if (tag === "pre") {
       flush();
       // Authored lower margins apply after each PRE line paragraph. Without

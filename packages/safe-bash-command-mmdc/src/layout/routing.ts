@@ -1,3 +1,5 @@
+import { architectureRoute } from "./architecture.js";
+import { MermaidBudget } from "../contracts.js";
 import { drainWork } from "../work.js";
 import type {
   DocumentEdge,
@@ -544,7 +546,8 @@ export function* routeGraphEdgesSteps(
   groups: readonly SceneGroup[],
   direction: FlowDirection,
   theme: MermaidThemeTokens,
-  nodeRanks: ReadonlyMap<string, number>
+  nodeRanks: ReadonlyMap<string, number>,
+  budget = new MermaidBudget()
 ): Generator<void, readonly SceneEdge[], void> {
   yield;
 
@@ -628,7 +631,7 @@ export function* routeGraphEdgesSteps(
     pairCounts.set(pairKey, pairIndex + 1);
     const pairTotal = isSelfLoop ? 1 : (pairTotals.get(pairKey) ?? 1);
 
-    const { srcFace, dstFace, isBypass } = choosePortFaces(
+    let { srcFace, dstFace, isBypass } = choosePortFaces(
       src,
       dst,
       direction,
@@ -639,6 +642,9 @@ export function* routeGraphEdgesSteps(
       bypassCounter,
       outDegree.get(edge.from) ?? 1
     );
+    srcFace = edge.sourceSide ?? srcFace;
+    dstFace = edge.targetSide ?? dstFace;
+    if (edge.sourceSide) isBypass = false;
     const currentBypassIdx = isBypass ? bypassCounter++ : 0;
 
     edgeMeta.set(edge.id, {
@@ -804,6 +810,15 @@ export function* routeGraphEdgesSteps(
     let srcAttach = pointOnNodePerimeter(src, meta.srcFace, srcOff);
     let dstAttach = pointOnNodePerimeter(dst, meta.dstFace, dstOff);
 
+    if (edge.sourceGroup && src.groupId) {
+      const group = groupById.get(src.groupId)!;
+      srcAttach = pointOnNodePerimeter({...src, ...group, shape: 'rounded', rx: group.rx}, meta.srcFace, srcOff);
+    }
+    if (edge.targetGroup && dst.groupId) {
+      const group = groupById.get(dst.groupId)!;
+      dstAttach = pointOnNodePerimeter({...dst, ...group, shape: 'rounded', rx: group.rx}, meta.dstFace, dstOff);
+    }
+
     // Anchor compositeState entry/exit transitions directly on the outer perimeter of the compositeState box
     const srcStateGroup = src.groupId ? groupById.get(src.groupId) : undefined;
     let effSrcFace = meta.srcFace;
@@ -906,7 +921,9 @@ export function* routeGraphEdgesSteps(
     const labelReserve = labelSize ? (direction === "LR" || direction === "RL" ? labelSize.width : labelSize.height) + 24 : 0;
 
     const slot = reserved.get(edge.id);
-    if (slot) {
+    if (edge.sourceSide && edge.targetSide) {
+      waypoints = [srcAttach.port, ...(yield* architectureRoute(srcAttach.stubPoint, dstAttach.stubPoint, nodes, budget)), dstAttach.port];
+    } else if (slot) {
       const sign = direction === "RL" || direction === "BT" ? -1 : 1;
       const s = horizontal ? srcAttach.stubPoint.x : srcAttach.stubPoint.y;
       const t = horizontal ? dstAttach.stubPoint.x : dstAttach.stubPoint.y;

@@ -478,7 +478,8 @@ export function* layoutGraphDocumentSteps(
     ? admitMermaidLimits(options.settings.limits)
     : undefined);
   const budget = options?.budget ?? new MermaidBudget(limits, options?.signal);
-  const { tokens: theme, backgroundColor } = resolveMermaidTheme(options);
+  const { tokens, backgroundColor } = resolveMermaidTheme(options);
+  const theme = document.family === "architecture" ? {...tokens, rankGap: Math.max(tokens.rankGap, 128)} : tokens;
 
   const originalDocument = document;
   const localScenes = new Map<string, { scene: MermaidScene; groupId: string }>();
@@ -1236,7 +1237,8 @@ export function* layoutGraphDocumentSteps(
     orderedGroups,
     document.direction,
     theme,
-    nodeRanks
+    nodeRanks,
+    budget
   ))];
 
   // Ensure no vertical edge segment crosses a group's header title text

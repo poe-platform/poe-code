@@ -361,6 +361,7 @@ pub(super) fn routes(
             groups,
             &selected,
             pairs,
+            &[],
             axes,
             edge_id,
             limit / 4,

@@ -2,6 +2,8 @@
 pub mod radar;
 // Mermaid diagram parsing and graph layout.
 use super::escape_mmdc_xml as esc;
+#[path = "mermaid/architecture.rs"]
+mod architecture;
 #[path = "mermaid/vector.rs"]
 mod vector;
 use std::{collections::BTreeMap, fmt::Write};
@@ -624,6 +626,7 @@ impl Pill {
     }
 }
 pub struct Graph<'a> {
+    connections: Vec<architecture::Connection>,
     block: Option<block::Grid>,
     edge_id: fn(usize) -> String,
     notes: Vec<state::Note>,
@@ -641,6 +644,7 @@ pub struct Graph<'a> {
 impl<'a> Graph<'a> {
     fn core(wrapping_width: f64, limit: usize) -> Self {
         Self {
+            connections: Vec::new(),
             block: None,
             notes: Vec::new(),
             endpoints: Default::default(),
@@ -691,6 +695,9 @@ pub fn parse<'a>(
         return c4::parse(
             lines, title, description, wrapping_width, secondary_size, limit,
         );
+    }
+    if matches!(keyword, "architecture" | "architecture-beta") {
+        return architecture::parse(lines, wrapping_width, secondary_size, limit);
     }
     if keyword == "classDiagram" {
         return class::parse(lines, wrapping_width, secondary_size, limit);
@@ -906,6 +913,7 @@ pub fn parse<'a>(
         return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
     }
     Ok(Graph {
+        connections: Vec::new(),
         block: None,
         notes: Vec::new(),
         endpoints: Default::default(),
@@ -931,6 +939,7 @@ pub fn layout(
     limit: usize,
 ) -> Result<Scene, String> {
     let Graph {
+        connections,
         block,
         mut notes,
         mut endpoints,
@@ -944,6 +953,12 @@ pub fn layout(
         mut remaining_lines,
         wrapping_width,
     } = graph;
+    // Leave room for explicit port stubs outside architecture group boundaries.
+    let gaps = if connections.is_empty() {
+        gaps
+    } else {
+        (gaps.0.max(128.), gaps.1)
+    };
     let mut pairs = BTreeMap::new();
     for &(a, b, _, _) in &edges {
         if a != b {
@@ -1017,6 +1032,7 @@ pub fn layout(
             &groups,
             &edges,
             &pairs,
+            &connections,
             (horizontal, reversed),
             edge_id,
             limit,

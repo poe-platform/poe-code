@@ -171,6 +171,7 @@ pub(super) fn waypoints(
     groups: &[Group],
     edges: &[Edge],
     pairs: &BTreeMap<(usize, usize), usize>,
+    connections: &[super::architecture::Connection],
     (horizontal, reverse): (bool, bool),
     edge_id: fn(usize) -> String,
     mut work: usize,
@@ -372,6 +373,10 @@ pub(super) fn waypoints(
                 }
             }
         }
+        if let Some(connection) = connections.get(i) {
+            faces = connection.sides.map(|side| Face { x: matches!(side, 'L' | 'R'), positive: matches!(side, 'R' | 'B') });
+            rails[i] = None;
+        }
         attachments.push(faces.map(|face| Attachment {
             face,
             lane: 0,
@@ -497,7 +502,31 @@ pub(super) fn waypoints(
                 (q, t) = boundary(q, original_dst, dst.face, groups[g].bounds);
             }
         }
+        if let Some(connection) = connections.get(i) {
+            for (n, face, boundary, point, stub) in [
+                (&nodes[a], src.face, connection.groups[0], &mut p, &mut s),
+                (&nodes[b], dst.face, connection.groups[1], &mut q, &mut t),
+            ] {
+                if boundary && let Some(group) = n.group {
+                    let [x, y, w, h] = groups[group].bounds;
+                    if face.x { point.0 = f64::from(if face.positive { x+w } else { x }); }
+                    else { point.1 = f64::from(if face.positive { y+h } else { y }); }
+                    *stub = *point;
+                    if face.x { stub.0 += if face.positive { 18. } else { -18. }; }
+                    else { stub.1 += if face.positive { 18. } else { -18. }; }
+                }
+            }
+        }
+        let explicit = if connections.get(i).is_some() {
+            Some(super::architecture::route(s, t, nodes, &mut work)?)
+        } else { None };
         let mut points = (|| {
+            if let Some(middle) = explicit {
+                let mut points = vec![p];
+                points.extend(middle);
+                points.push(q);
+                return points;
+            }
             if let Some(slot) = reserved.get(&i) {
                 let (start, end) = if horizontal { (s.0, t.0) } else { (s.1, t.1) };
                 let [x, y, w, h] = slot.bounds;
@@ -867,6 +896,7 @@ mod tests {
             &[],
             &edges,
             &pairs,
+            &[],
             (true, false),
             |i| i.to_string(),
             1_000_000,
@@ -904,7 +934,7 @@ mod tests {
                     (a,b,"-->",Some(super::super::Pill::new(label,200.,13.,10).unwrap()))
                 }).collect();
                 let pairs = arcs.iter().map(|&(a,b,_)|((a.min(b),a.max(b)),1)).collect();
-                let routes = waypoints(&nodes,&[],&edges,&pairs,(horizontal,reverse),|i|i.to_string(),1_000_000).unwrap();
+                let routes = waypoints(&nodes,&[],&edges,&pairs,&[],(horizontal,reverse),|i|i.to_string(),1_000_000).unwrap();
                 for (i,path) in routes.paths.iter().enumerate() {
                     for other in &routes.paths[i+1..] {
                         for a in path.windows(2) { for b in other.windows(2) {

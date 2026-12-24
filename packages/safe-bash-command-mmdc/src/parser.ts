@@ -1,3 +1,4 @@
+import { parseArchitecture } from "./parsers/architecture.js";
 import { parseRadar } from "./parsers/radar.js";
 import { parsePacket } from "./parsers/packet.js";
 import { parseKanban } from "./parsers/kanban.js";
@@ -69,6 +70,8 @@ export function* parseMermaidSteps(
   }
 
   if (headWord === "kanban") return complete(yield* parseKanban(statements, budget));
+
+  if (headWord === "architecture" || headWord === "architecture-beta") return complete(yield* parseArchitecture(statements, budget));
 
   if (headWord === "mindmap") return complete(yield* parseMindmap(statements, budget));
 

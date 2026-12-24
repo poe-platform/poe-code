@@ -1,0 +1,262 @@
+{
+  "upstream": {
+    "name": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+  },
+  "method": "Original npm JavaScript mermaid.parse and mermaid.render in Chromium. Recorded visible text and element IDs; local geometry is independent.",
+  "cases": [
+    {
+      "name": "reported",
+      "source": "architecture-beta\n service db(database)[Database]",
+      "accepted": true,
+      "text": [
+        "Database"
+      ],
+      "elements": [
+        {
+          "id": "service:db",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:db",
+          "class": "architecture-service-label"
+        }
+      ]
+    },
+    {
+      "name": "groups-and-ports",
+      "source": "architecture-beta\ngroup api(cloud)[API]\nservice db(database)[Database] in api\nservice disk(disk)[Storage] in api\nservice server(server)[Server] in api\ndb:L -- R:server\ndisk:T -- B:server",
+      "accepted": true,
+      "text": [
+        "Database",
+        "Storage",
+        "Server",
+        "API"
+      ],
+      "elements": [
+        {
+          "id": "edge:db->server",
+          "class": "edge"
+        },
+        {
+          "id": "edge:disk->server",
+          "class": "edge"
+        },
+        {
+          "id": "service:db",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:db",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "service:disk",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:disk",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "service:server",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:server",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "group:api",
+          "class": "architecture-group"
+        },
+        {
+          "id": "group:api",
+          "class": "architecture-service-label"
+        }
+      ]
+    },
+    {
+      "name": "nested-and-junction",
+      "source": "architecture\ngroup outer(cloud)[Cloud]\ngroup inner(server)[Backend] in outer\nservice db(database)[Database] in inner\nservice web(internet)[Web] in outer\njunction join in inner\ndb:R -- L:join\njoin:T --> B:web",
+      "accepted": true,
+      "text": [
+        "Database",
+        "Web",
+        "Cloud",
+        "Backend"
+      ],
+      "elements": [
+        {
+          "id": "edge:db->join",
+          "class": "edge"
+        },
+        {
+          "id": "edge:join->web",
+          "class": "edge"
+        },
+        {
+          "id": "edge:join->web",
+          "class": "arrow"
+        },
+        {
+          "id": "service:db",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:db",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "service:web",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:web",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "junction:join",
+          "class": "architecture-junction"
+        },
+        {
+          "id": "group:outer",
+          "class": "architecture-group"
+        },
+        {
+          "id": "group:outer",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "group:inner",
+          "class": "architecture-group"
+        },
+        {
+          "id": "group:inner",
+          "class": "architecture-service-label"
+        }
+      ]
+    },
+    {
+      "name": "arrows-and-label",
+      "source": "architecture-beta\nservice a(server)[API]\nservice b(database)[Store]\na:R <-[reads]-> L:b",
+      "accepted": true,
+      "text": [
+        "reads",
+        "API",
+        "Store"
+      ],
+      "elements": [
+        {
+          "id": "edge:a->b",
+          "class": "edge"
+        },
+        {
+          "id": "edge:a->b",
+          "class": "arrow"
+        },
+        {
+          "id": "edge:a->b",
+          "class": "arrow"
+        },
+        {
+          "id": "edge:a->b",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "service:a",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:a",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "service:b",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:b",
+          "class": "architecture-service-label"
+        }
+      ]
+    },
+    {
+      "name": "group-boundary",
+      "source": "architecture-beta\ngroup g(cloud)[Cloud]\nservice a(server)[API] in g\nservice b(internet)[External]\na{group}:R --> L:b",
+      "accepted": true,
+      "text": [
+        "API",
+        "External",
+        "Cloud"
+      ],
+      "elements": [
+        {
+          "id": "edge:a->b",
+          "class": "edge"
+        },
+        {
+          "id": "edge:a->b",
+          "class": "arrow"
+        },
+        {
+          "id": "service:a",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:a",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "service:b",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:b",
+          "class": "architecture-service-label"
+        },
+        {
+          "id": "group:g",
+          "class": "architecture-group"
+        },
+        {
+          "id": "group:g",
+          "class": "architecture-service-label"
+        }
+      ]
+    },
+    {
+      "name": "text-icon",
+      "source": "architecture-beta\nservice a \"API\" [Gateway]",
+      "accepted": true,
+      "text": [
+        "Gateway",
+        "API"
+      ],
+      "elements": [
+        {
+          "id": "service:a",
+          "class": "architecture-service"
+        },
+        {
+          "id": "service:a",
+          "class": "architecture-service-label"
+        }
+      ]
+    },
+    {
+      "name": "invalid-port",
+      "source": "architecture-beta\nservice a\nservice b\na:X -- L:b",
+      "accepted": false,
+      "error": "MermaidError: Error at line 4, column 3: Expected a side, `L`, `R`, `T` or `B`, got `X`; a side is one capital letter, `L`, `R`, `T` or `B`, followed by `:` and the id."
+    },
+    {
+      "name": "unclosed-label",
+      "source": "architecture-beta\nservice a(database)[Missing",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 20: Unclosed label: the `[` has no closing `]` on its line. Add `]` after the label."
+    }
+  ]
+}

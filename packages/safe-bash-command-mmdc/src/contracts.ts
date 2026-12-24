@@ -1,4 +1,4 @@
-export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "kanban" | "packet" | "radar" | "treemap";
+export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "kanban" | "packet" | "radar" | "treemap" | "architecture";
 
 export type FlowDirection = "TB" | "TD" | "BT" | "LR" | "RL";
 
@@ -369,6 +369,10 @@ export interface DocumentGroup {
 }
 
 export interface DocumentEdge {
+  readonly sourceSide?: "left" | "right" | "top" | "bottom" | undefined;
+  readonly targetSide?: "left" | "right" | "top" | "bottom" | undefined;
+  readonly sourceGroup?: boolean | undefined;
+  readonly targetGroup?: boolean | undefined;
   readonly id: string;
   readonly from: string;
   readonly to: string;

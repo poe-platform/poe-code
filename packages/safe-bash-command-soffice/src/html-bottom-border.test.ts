@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import {parseHtmlBlocks} from "./html.js";
+import samples from "./fixtures/html-bottom-border.json" with {type: "json"};
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
+// Float32 reference coordinates rounded to 0.001pt; glyph advance is 7.2pt.
+// Direct PDFs and ODT rereads had identical rasters at 72 and 144 DPI.
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const sample of route === "sync" ? samples : samples.filter(value => value.name === "bottom-red2"))
+test(`HTML bottom border matches recorded Writer geometry: ${sample.name} (${route})`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html), original = input.slice();
+  const inputPath = route === "async" ? "/input.htm" : "/input.html", files = new Map([[inputPath, input]]);
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", inputPath];
+  let diagnostic = "";
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {diagnostic += new TextDecoder().decode(bytes);}};
+  try {
+    await writeFuseFile(fs, inputPath, input);
+    const result = route === "sync" ? runSofficeCliSync(args, files)
+      : route === "async" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
+    assert.deepEqual(files.get(inputPath), original);
+    assert.deepEqual(await readFuseFile(fs, inputPath), original);
+    if (route === "file" || route === "command") {
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [inputPath.slice(1), "output"]);
+      assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["input.pdf"]);
+    }
+    const pdf = PdfDocument.load(route === "file" || route === "command" ? await readFuseFile(fs, "/output/input.pdf") : files.get("/output/input.pdf")!);
+    assert.equal(pdf.pageCount, 1);
+    const page = pdf.getPage(0), {glyphs, paths, images} = page.evaluateDisplayList();
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    assert.deepEqual(images, []);
+    assert.equal(paths.length, sample.borders.length);
+    for (const [index, expected] of sample.borders.entries()) {
+      const border = paths[index]!;
+      assert.equal(border.strokeWidth, expected.width);
+      assert.deepEqual(border.strokeColor, {r: expected.color[0], g: expected.color[1], b: expected.color[2]});
+      assert.deepEqual(border.segments, [
+        {kind: "move", x: expected.rect[0], y: page.height - expected.rect[1]!},
+        {kind: "line", x: expected.rect[2], y: page.height - expected.rect[3]!}
+      ]);
+    }
+    const lines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+    assert.equal(lines.length, sample.lines.length);
+    for (const [index, expected] of sample.lines.entries()) {
+      const line = glyphs.filter(glyph => glyph.baselineY === lines[index]);
+      // Writer retains the wrap separator in the text model; PDF glyph streams
+      // may include that trailing space even when the reference omits its paint.
+      assert.equal(line.map(glyph => glyph.unicode).join("").trimEnd(), expected.text);
+      for (const [column, glyph] of line.entries()) {
+        assert.deepEqual([glyph.fontName, glyph.fontSize, glyph.color], ["LiberationMono", 12, {r: 0, g: 0, b: 0}]);
+        assert.ok(Math.abs(glyph.matrix[4] - expected.x - column * 7.2) < 0.000001);
+        assert.ok(Math.abs(page.height - glyph.baselineY - expected.y) < 0.000001);
+      }
+    }
+  } finally {await fs.destroy();}
+});
+
+test("HTML bottom borders retain declaration order, colors, removal and paragraph scope", () => {
+  for (const [style, border] of [
+    ["border-bottom:2pt solid #cc0000", {width: 2, color: "cc0000", space: 1.4}],
+    ["BORDER-BOTTOM: /* comment */ #00c SOLID 1pt", {width: 1, color: "0000cc", space: 1.4}],
+    ["border-bottom:1pt solid rgb(0,0,204)", {width: 1, color: "0000cc", space: 1.4}],
+    ["border-bottom:2pt solid red;border-bottom:none", undefined],
+    ["border-bottom:none;border-bottom:1pt solid blue", {width: 1, color: "0000ff", space: 1.4}],
+  ] as const) assert.deepEqual(parseHtmlBlocks(`<p style="${style}">Text</p>`)[0]!.bottomBorder, border, style);
+  const blocks = parseHtmlBlocks('<p style="border-bottom:2pt solid red">A<span style="border-bottom:none">B</span></p><p>C</p><h1 style="border-bottom:2pt solid red">Heading</h1><p><span style="border-bottom:2pt solid red">D</span></p>');
+  assert.deepEqual(blocks.map(block => block.bottomBorder?.width), [2, undefined, undefined, undefined]);
+});
+
+test("HTML bottom border clearance moves the final line to the next page when necessary", () => {
+  for (const border of ["", "border-bottom:2pt solid #cc0000"]) {
+    const html = `<p style="font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:5pt;margin-bottom:0pt;widows:0;orphans:0;${border}">${Array(52).fill("Line").join("<br>")}</p>`;
+    const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.pageCount, border ? 2 : 1);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.length, (border ? 51 : 52) * 4);
+    if (border) {
+      const {glyphs, paths} = pdf.getPage(1).evaluateDisplayList();
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Line");
+      assert.equal(paths.length, 1);
+      const start = paths[0]!.segments[0]!;
+      assert.equal(start.kind, "move");
+      if (start.kind === "move") assert.ok(start.y + 1 < glyphs[0]!.baselineY);
+    }
+  }
+});
+
+for (const failure of ["input limit", "output limit", "cancel"] as const)
+test(`HTML bottom border PDF output stays atomic on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel HTML bottom border");
+  const input = new TextEncoder().encode(samples.find(sample => sample.name === "bottom-red2")!.html);
+  const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
+  const filesystem = {...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},
+    async release(...args: Parameters<typeof fs.release>) {handles.delete(args[1]); return fs.release(...args);}
+  };
+  try {
+    await writeFuseFile(fs, "/input.html", input); await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.html"], {
+      filesystem, signal: controller.signal,
+      limits: failure === "input limit" ? {maxInputBytes: input.length - 1} : failure === "output limit" ? {maxOutputBytes: 1} : {},
+      stderr: {async write() {}}, stdout: {async write() {if (failure === "cancel") controller.abort(reason);}}
+    }), failure === "cancel" ? reason : {name: "RangeError"});
+    assert.equal(handles.size, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.html", "input.pdf"]);
+  } finally {await fs.destroy();}
+});

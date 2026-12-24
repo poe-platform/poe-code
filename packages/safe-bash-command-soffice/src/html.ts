@@ -292,7 +292,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
@@ -301,6 +301,26 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
+    if (property === "border-bottom" && tag === "p") {
+      let width: number | undefined, color: string | undefined, style: string | undefined;
+      for (const value of declaration.value.children) {
+        const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
+        if (name === "solid" || name === "none") style = name;
+        else {
+          const length = cssLength(value), parsedColor = cssColor(value);
+          if (length !== undefined && length >= 0) width = length;
+          else if (parsedColor !== undefined) color = parsedColor;
+          else return;
+        }
+      }
+      if (style === "none" || width === 0) delete result.bottomBorder;
+      else if (style === "solid" && width !== undefined) {
+        // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
+        // paragraph flow and paint the rule only after its final line.
+        result.bottomBorder = {width, color: color ?? "000000", space: 1.4};
+      }
+      return;
+    }
     if (property === "widows" || property === "orphans") {
       const values = declaration.value.children.toArray(), value = values[0];
       if (values.length !== 1 || value?.type !== "Number") return;

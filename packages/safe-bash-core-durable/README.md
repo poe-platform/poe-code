@@ -677,6 +677,14 @@ has ordinary redirection boundaries with `fd: 2` and `target: "1"`. A failed
 merge skips that stage's command. Function-body redirections can replace the
 inherited merge. Both streams use the same pipe and cumulative output budget.
 
+A redirection on an entire pipeline stage closes a replaced pipe endpoint before
+the stage body runs. This includes groups, subshells, loops, branches and function
+calls. Descriptor aliases keep their endpoint open. Redirections inside a group
+or on a function's definition remain temporary, preserving the pipe for later
+commands and cleanup. Whole-stage redirections remain installed for EXIT handlers;
+a function invoked directly as a stage also keeps its locals and arguments until
+its EXIT handler finishes. Each endpoint close and file release has a pause boundary.
+
 ```text
 producer AST frames → bounded pipe → consumer AST frames
      queued write       ↑  ↓           queued read
@@ -712,7 +720,9 @@ the supplied context. Partial writes resume at their saved offsets and retain
 their existing budget charge.
 
 ```ts
-const recoveries = new Map([
+import type { InvocationContinuation } from "@poe-platform/safe-bash-core-durable";
+
+const recoveries = new Map<string, InvocationContinuation>([
   [invocationId, async (context, pending) => {
     // This command had queued its final write before the checkpoint.
     await Promise.all(pending.map(operation => operation.result));
@@ -932,7 +942,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 44. Invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 45. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

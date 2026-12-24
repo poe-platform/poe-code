@@ -1449,3 +1449,30 @@ state, fencing obsolete workers and recovering open file capabilities. Root-task
 commands still use the atomic execution path. Full syntax coverage and compound
 pipeline endpoint lifetimes remain work. The requested window ends at
 2026-12-28 04:51:24 UTC and the goal remains active.
+
+Recovery commit `df3e69a37415dcedbc0ab290038868a4b92f4c4f` was verified on
+remote main. Owning run `51615731294` succeeded; published `0.0.60` passed five
+public recovery tests plus the separate-process partial-write recovery check.
+Registry and downloaded integrity matched
+`sha512-ml0aIdKvUbMMwJptLtw9G4c49iIUiMutEZ0QoMmPad9tcgACYtPhKQrQiHEUTERthSC7+Ng/d+g9RajfTQ+VFw==`.
+Consumer, credentials and cache were removed. Tool-store verifier:
+`verifyInvocationRecovery`.
+
+A native Bash probe validated a concrete pipeline mismatch: a redirect on an
+entire group/subshell/function-call/loop/branch closes the replaced pipe before
+its body, while a temporary inner redirect or function-definition redirect
+retains the pipe. Native EXIT also sees whole-stage redirections and direct-stage
+function locals/arguments. Six new tests cover this behavior; the regression cases
+failed first, then passed with every-boundary JSON restoration. They cover early EOF,
+retained aliases/temporary redirections, EXIT routing and locals, nested pipelines
+inside EXIT, and termination interrupting an announced close. The termination
+case exposed a stale close marker; unwind now cancels it before resource release.
+
+Format 45 moves early-close progress onto the owning whole-stage redirection
+frame, replacing the limited single-external-command check. EXIT runs before
+that stage's redirect cleanup and direct function-local restoration. All 453
+package tests plus lint/typechecks and build passed. Delivery is pending at this
+note. Existing consumers remain disconnected. Root packaging checks are still
+running; the isolated root run has passed all 3256 native shell tests and is
+continuing the remaining declared workspace routes. The 96-hour goal remains
+active through 2026-12-28 04:51:24 UTC.

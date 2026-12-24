@@ -68,7 +68,7 @@ export type Frame =
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
-  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; resources: string[]; saved: Record<string, string> }
+  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; resources: string[]; saved: Record<string, string>; close?: string }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true }
@@ -81,9 +81,9 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null;
       cleanup?: { phase: 'unwind' | 'trap' | 'release'; fds: Record<string, string>; saved: Record<string, string>; positional: string[]; resources: string[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
-      close?: string; invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
+      invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 44;
+  version: 45;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -217,7 +217,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 44, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 45, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1089,6 +1089,21 @@ export class DurableExecution {
         }
         const wrapper = state.frames.at(-2);
         if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && (frame.phase === "arguments" || frame.phase === "assignments"))) {
+          const task = this.#state.tasks[this.#taskId];
+          if (task && state.frames.indexOf(wrapper) === task.scope + 3) {
+            // A redirection on the entire stage has no later shell command to restore its pipe for.
+            if (wrapper.close !== undefined) {
+              const descriptor = this.#state.descriptions[wrapper.close];
+              if (descriptor?.kind !== 'pipe') throw new Error('Invalid pipe endpoint');
+              releasePipe(this.#state.pipes[descriptor.pipe]!, descriptor.mode === 'r' ? 'read' : 'write');
+              task.endpoints.splice(task.endpoints.indexOf(wrapper.close), 1); delete wrapper.close; this.#notify();
+            }
+            const descriptor = task.endpoints.find(id => !Object.values(state.fds).includes(id));
+            if (descriptor !== undefined) {
+              wrapper.close = descriptor;
+              return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor };
+            }
+          }
           if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
           if (wrapper.phase === "targets") {
             const redirect = command.redirects[wrapper.index]!;
@@ -1309,6 +1324,10 @@ export class DurableExecution {
           if (frame.phase === "body") {
             frame.phase = "finish";
             return { kind: "function-leave", sequence: ++this.#state.sequence, offset: command.offset, name: frame.name };
+          }
+          const task = this.#state.tasks[this.#taskId];
+          if (task && (state.frames.length === task.scope + 4 || state.frames.length === task.scope + 5 && state.frames.at(-2)?.kind === 'redirect')) {
+            const event = this.#startExitTrap(); if (event) return event;
           }
           this.#leaveCall(frame);
           state.frames.pop();
@@ -1555,25 +1574,6 @@ export class DurableExecution {
           return { kind: "before-dispatch", sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
         }
         if (frame.phase === "complete") { state.frames.pop(); continue; }
-        if (this.#taskId !== '0' && !Object.hasOwn(state.functions, frame.args[0]!) && this.#options.commands.get(frame.args[0]!)) {
-          const task = this.#state.tasks[this.#taskId]!;
-          const tail = state.frames.slice(task.scope + 1);
-          // A single external stage cannot return to shell code that uses its replaced endpoint.
-          if (tail.every(entry => entry.kind === 'simple' || entry.kind === 'redirect' || entry.kind === 'and-or' || entry.kind === 'script') &&
-            !Object.values(state.traps).some(trap => trap.source !== '')) {
-            if (frame.close !== undefined) {
-              const descriptor = this.#state.descriptions[frame.close];
-              if (descriptor?.kind !== 'pipe') throw new Error('Invalid pipe endpoint');
-              releasePipe(this.#state.pipes[descriptor.pipe]!, descriptor.mode === 'r' ? 'read' : 'write');
-              task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
-            }
-            const descriptor = task.endpoints.find(id => !Object.values(state.fds).includes(id));
-            if (descriptor !== undefined) {
-              frame.close = descriptor;
-              return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor };
-            }
-          }
-        }
         this.#admitCommand();
         let exitCode = frame.args.length === 0 ? frame.substitutionStatus ?? 0 : 0;
         let unwind: Extract<Frame, { kind: "unwind" }> | undefined;
@@ -2361,7 +2361,12 @@ export class DurableExecution {
     const state = this.#task;
     this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
     const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
+    const task = this.#state.tasks[this.#taskId];
+    if (task && state.frames.indexOf(frame) === task.scope + 3 && state.frames.at(-1) === frame && frame.phase === 'body') {
+      const event = this.#startExitTrap(); if (event) return event;
+    }
     if (frame.phase !== "leave" && frame.phase !== "close" && frame.phase !== "release") {
+      delete frame.close;
       frame.phase = "leave";
       return { kind: "leave-redirections", sequence: ++this.#state.sequence, offset };
     }

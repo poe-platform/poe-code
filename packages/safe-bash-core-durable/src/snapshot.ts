@@ -76,7 +76,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 44 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 45 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -165,9 +165,13 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         if (parent.kind !== "signal" || parent.phase !== "finish" || parent.signal !== frame.signal || !record(parent.handler) ||
           parent.handler.source !== frame.source || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command) return invalid();
       } else {
+        const pipeline = value.frames.slice(0, index).findLastIndex(entry => entry.kind === 'pipeline');
         if (!(parent.kind === "unwind" && parent.phase === "before" && (parent.action === "exit" || parent.action === "return" &&
           integer(parent.target) && ["subshell", "substitution", "pipeline"].includes(value.frames[parent.target]?.kind)) ||
         parent.kind === "script" && index === 1 && parent.script === 0 && parent.list === program[0]!.lists.length ||
+        parent.kind === 'redirect' && parent.phase === 'body' && pipeline >= 0 && index === pipeline + 4 ||
+        parent.kind === 'call' && parent.phase === 'finish' && pipeline >= 0 &&
+          (index === pipeline + 4 || index === pipeline + 5 && value.frames[index - 2]?.kind === 'redirect') ||
         (parent.kind === "substitution" || parent.kind === "subshell" || parent.kind === "pipeline") && parent.phase === "body")) return invalid();
         const child = value.frames.slice(index + 1).find(entry => record(entry) &&
           ((entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline"));
@@ -466,6 +470,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             !strings(frame.resources) || typeof frame.admitted !== "boolean" || !frame.admitted && (frame.index !== 0 || frame.resources.length !== 0) ||
             frame.phase === "apply" && (frame.index === command.redirects.length || typeof frame.target !== "string") ||
             !fds(frame.saved) || frame.phase === "release" && frame.resources.length === 0) return invalid();
+          if (frame.close !== undefined && (id === '0' || index !== Number(task.scope) + 3 || frame.phase !== 'targets' || typeof frame.close !== 'string' ||
+            !strings(task.endpoints) || !task.endpoints.includes(frame.close) || Object.values(task.fds as object).includes(frame.close))) return invalid();
           for (const id of frame.resources) {
             const description = descriptions[id];
             if (!record(description) || description.kind !== "file" && description.kind !== "document" || owned.has(id) || Object.values(frame.saved as object).includes(id)) return invalid();
@@ -596,8 +602,6 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             !["arguments", "assignments", "dispatch", "invoke", "complete"].includes(String(frame.phase)) || !strings(frame.args) || !variables(frame.assignments) ||
             !integer(frame.word) || frame.word > command.words.length ||
             frame.substitutionStatus !== null && (!integer(frame.substitutionStatus) || frame.substitutionStatus > 255)) return invalid();
-          if (frame.close !== undefined && (id === '0' || frame.phase !== 'dispatch' || typeof frame.close !== 'string' ||
-            !strings(task.endpoints) || !task.endpoints.includes(frame.close) || Object.values(task.fds as object).includes(frame.close))) return invalid();
           if (frame.phase === 'invoke') {
             const invocation = frame.invocation;
             if (!record(invocation) || typeof invocation.id !== 'string' || invocation.id.length !== 36 ||

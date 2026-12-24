@@ -17,10 +17,10 @@ export function* layoutRadar(document: MermaidDocument, options?: MermaidLayoutO
     for (const value of curve.values) { yield; budget.chargeWork(); maximum = Math.max(maximum, value); }
   }
   const max = radar.max ?? maximum;
-  const center = { x: padding + widest + extent + 24, y: padding + extent + 24 };
+  const center = { x: padding + widest + extent + 24, y: padding + extent + 32 };
   const plotWidth = 2 * center.x;
   const width = plotWidth + (radar.showLegend ? legendWidth + 56 + padding : 0);
-  const height = Math.max(2 * center.y, radar.showLegend ? 2 * padding + radar.curves.length * 26 : 0);
+  const height = Math.max(2 * center.y, radar.showLegend ? 2 * padding + radar.curves.length * 26 + 8 : 0);
   const nodes: SceneNode[] = [], edges: SceneEdge[] = [];
   const position = (i: number, length: number, count = radar.axes.length): Point => {
     const angle = 2 * Math.PI * i / count - Math.PI / 2;

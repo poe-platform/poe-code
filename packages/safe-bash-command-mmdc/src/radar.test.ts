@@ -76,3 +76,15 @@ test('radar rejects malformed and active labels and keeps extreme grids bounded'
   assert.throws(() => parseMermaid('radar-beta\naxis A["<script>"]'), { code: 'E_UNSUPPORTED' });
   assert.throws(() => layoutMermaid(parseMermaid(`${source}\nticks 0.000000001`)), { code: 'E_LIMIT' });
 });
+
+import { renderMermaidSvg, renderMermaidPng } from './command.js';
+import { decodePngToRgba } from './png.js';
+
+test('public radar renderers admit the scene bounds for all recorded fixtures and tall legends', () => {
+  for (const fixture of reference.cases.filter(c => c.accepted)) {
+    assert.equal(renderMermaidSvg(fixture.source).family, 'radar');
+  }
+  const tall = `${source}\n${Array.from({ length: 30 }, (_, i) => `curve c${i}{1,2,3}`).join('\n')}`;
+  assert.equal(renderMermaidSvg(tall).family, 'radar');
+  assert.equal(decodePngToRgba(renderMermaidPng(source, { width: 160 }).png).width, 160);
+});

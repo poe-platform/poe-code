@@ -327,7 +327,7 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   const nodeById = new Map(scene.nodes.map((n) => [n.id, n]));
   const groupById = new Map(scene.groups.map((g) => [g.id, g]));
 
-  const chart = scene.family === "xy" || scene.family === "quadrant";
+  const chart = scene.family === "xy" || scene.family === "quadrant" || scene.family === "radar";
   // Gantt rows have configurable gaps and packet fields share borders; graph siblings retain 24px clearance.
   const minimumClearance = scene.family === "gantt" || scene.family === "packet" ? 0 : 24;
 

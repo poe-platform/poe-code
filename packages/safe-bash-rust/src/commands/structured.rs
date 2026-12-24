@@ -50662,6 +50662,7 @@ fn cmd_ast_grep(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut stdout = String::new();
+    let mut stderr = String::new();
     let mut run = || -> Result<i32, String> {
         let opts = parse_ast_grep_options(args)?;
         if opts.help {
@@ -50755,6 +50756,7 @@ fn cmd_ast_grep(
         };
         let mut seen = std::collections::BTreeSet::new();
         let mut count = 0usize;
+        let mut applied = 0usize;
         if let Some(ref jm) = opts.json
             && jm != "stream"
         {
@@ -50864,7 +50866,7 @@ fn cmd_ast_grep(
                         edits.push((m.node.range, repl));
                         last_end = Some(m.node.range.1);
                     }
-                    if opts.json.is_none() {
+                    if opts.json.is_none() && !(opts.update && rule.fix.is_some()) {
                         let start = m.node.start.0;
                         let end =
                             m.node.end.0 - usize::from(m.node.end.1 == 0 && m.node.end.0 > start);
@@ -50885,8 +50887,9 @@ fn cmd_ast_grep(
                 )?;
             }
             if !edits.is_empty() && (opts.json.is_none() || opts.update && maybe_path.is_some()) {
+                let edit_count = edits.len();
                 let rewritten = apply_ast_edits(&source, edits, remaining_output)?;
-                if opts.json.is_none() {
+                if opts.json.is_none() && !opts.update {
                     output(
                         &[&rewritten, if source.ends_with('\n') { "" } else { "\n" }],
                         &mut remaining_output,
@@ -50899,6 +50902,7 @@ fn cmd_ast_grep(
                         .checked_sub(rewritten.len())
                         .ok_or("output byte limit exceeded")?;
                     write_operand(fs, budget, path, rewritten.as_bytes(), FuseCreateFlag::Write)?;
+                    applied += edit_count;
                 }
             }
         }
@@ -50910,12 +50914,15 @@ fn cmd_ast_grep(
                 &mut remaining_output,
             )?;
         }
+        if applied > 0 && opts.json.is_none() {
+            stderr = format!("Applied {applied} changes\n");
+        }
         Ok(if count > 0 { 0 } else { 1 })
     };
     match run() {
         Ok(code) => BuiltinOutcome {
             stdout,
-            stderr: String::new(),
+            stderr,
             exit_code: code,
         },
         Err(msg) => BuiltinOutcome {
@@ -56702,14 +56709,56 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     }
 
     #[test]
-    fn ast_grep_counts_rewrite_previews_and_file_bytes_against_the_same_limit() {
+    fn ast_grep_applies_rewrites_with_recorded_native_output() {
+        // Recorded ast-grep 0.45.3 output; no reference process runs in tests.
+        let corpus: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../safe-bash-command-ast-grep/fixtures/native-output.json"
+        )).unwrap();
+        for name in ["rewrite update", "scan rewrite update"] {
+            let case = corpus["cases"].as_array().unwrap().iter()
+                .find(|case| case["name"] == name).unwrap();
+            let fs = MemoryVfs::new().fuse();
+            let budget = ExecutionBudget::default();
+            write_operand(&fs, &budget, "/input.ts", case["source"].as_str().unwrap().as_bytes(), FuseCreateFlag::Write).unwrap();
+            let mut argv: Vec<String> = case["args"].as_array().unwrap().iter()
+                .map(|arg| arg.as_str().unwrap().to_string()).collect();
+            argv.push("input.ts".into());
+            let result = try_run_structured_command(
+                "ast-grep", &argv, "", "/", &BTreeMap::new(), &fs, &budget,
+            ).unwrap();
+            assert_eq!(result.exit_code, case["exitCode"].as_i64().unwrap() as i32, "{name}");
+            assert_eq!(result.stdout, case["stdout"].as_str().unwrap(), "{name}");
+            assert_eq!(result.stderr, case["stderr"].as_str().unwrap(), "{name}");
+            assert_eq!(collect_operand(&fs, &budget, "/input.ts").unwrap(), case["updated"].as_str().unwrap().as_bytes(), "{name}");
+        }
+    }
+
+    #[test]
+    fn ast_grep_update_counts_edits_and_preserves_file_bytes() {
+        let fs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        let source = "// 😀\r\nf(\"é😀\");\r\nf(b);\r\n";
+        write_operand(&fs, &budget, "/a.ts", source.as_bytes(), FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &budget, "/b.ts", b"f(c);", FuseCreateFlag::Write).unwrap();
+        let argv = args(&["-p", "f($X)", "-r", "g($X)", "--update-all", "a.ts", "b.ts"]);
+        let result = try_run_structured_command("sg", &argv, "", "/", &BTreeMap::new(), &fs, &budget).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "", "Applied 3 changes\n"));
+        assert_eq!(collect_operand(&fs, &budget, "/a.ts").unwrap(), "// 😀\r\ng(\"é😀\");\r\ng(b);\r\n".as_bytes());
+        assert_eq!(collect_operand(&fs, &budget, "/b.ts").unwrap(), b"g(c);");
+        let result = try_run_structured_command("sg", &argv, "", "/", &BTreeMap::new(), &fs, &budget).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (1, "", ""));
+    }
+
+    #[test]
+    fn ast_grep_bounds_applied_file_bytes_across_files() {
         let fs = MemoryVfs::new().fuse();
         let source = b"f;f;f;";
         write_operand(&fs, &ExecutionBudget::default(), "/a.js", source, FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/b.js", source, FuseCreateFlag::Write).unwrap();
         let replacement = "x".repeat(3 * 1024 * 1024);
         let r = try_run_structured_command(
             "sg",
-            &args(&["-p", "f", "-r", &replacement, "-U", "a.js"]),
+            &args(&["-p", "f", "-r", &replacement, "-U", "a.js", "b.js"]),
             "",
             "/",
             &BTreeMap::new(),
@@ -56721,12 +56770,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (r.exit_code, r.stderr.as_str()),
             (2, "sg: output byte limit exceeded\n")
         );
-        assert!(r.stdout.starts_with("a.js:1:f;f;f;\n") && r.stdout.ends_with(";\n"));
-        assert_eq!(
-            r.stdout.len(),
-            "a.js:1:f;f;f;\n".len() + 3 * (replacement.len() + 1) + 1
-        );
-        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/a.js").unwrap(), source);
+        assert!(r.stdout.is_empty());
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/a.js").unwrap(), format!("{replacement};").repeat(3).as_bytes());
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/b.js").unwrap(), source);
     }
 
     #[test]
@@ -56749,7 +56795,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (r.exit_code, r.stderr.as_str()),
             (2, "sg: match limit exceeded\n")
         );
-        assert_eq!(r.stdout, "first.js:1:f;\ng;\n");
+        assert!(r.stdout.is_empty());
         assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/first.js").unwrap(), b"g;");
         assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/rest.js").unwrap(), source.as_bytes());
     }
@@ -56772,7 +56818,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 &ExecutionBudget::default(),
             )
             .unwrap();
-            assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
+            assert_eq!(r.exit_code, 0, "{}", r.stderr);
+            assert_eq!(r.stderr, if glob == "src/*.js" { "Applied 1 changes\n" } else { "Applied 2 changes\n" });
             assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/src/a.js").unwrap(), b"g(1);", "{glob}");
             assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/src/nested/b.js").unwrap(), deep, "{glob}");
         }
@@ -56960,7 +57007,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             &ExecutionBudget::default(),
         )
         .unwrap();
-        assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
+        assert_eq!((r.exit_code, r.stderr.as_str()), (0, "Applied 4 changes\n"));
         assert_eq!(
             collect_operand(&fs, &ExecutionBudget::default(), "/input.js").unwrap(),
             b"if (g(a)) while (b) g(c); else if (d) { g(e); } g(last);"
@@ -56982,7 +57029,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             &ExecutionBudget::default(),
         )
         .unwrap();
-        assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
+        assert_eq!((r.exit_code, r.stderr.as_str()), (0, "Applied 4 changes\n"));
         assert_eq!(
             collect_operand(&fs, &ExecutionBudget::default(), "/input.ts").unwrap(),
             b"@g(1)\nclass A extends Base { @g(2) static m(v: T) { return g(v); } } g(3);"
@@ -57006,7 +57053,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 &ExecutionBudget::default(),
             )
             .unwrap();
-            assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{ext}");
+            assert_eq!((r.exit_code, r.stderr.as_str()), (0, "Applied 3 changes\n"), "{ext}");
             assert_eq!(
                 collect_operand(&fs, &ExecutionBudget::default(), &file).unwrap(),
                 b"const x = copy<Map<string, number>>(a); copy<T[]>(b); id(c); wrap(copy<U>(v));"

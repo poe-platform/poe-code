@@ -2953,3 +2953,38 @@ empty state and closed descriptors. Format 76 validates set's argument-free
 listing mode. All 695 tests, lint/typechecks and build pass; forty native-output
 comparisons and six fresh-process recovery fixtures pass. The two new export
 locale recovery fixtures also pass, bringing that script to ten cases.
+
+Export locale publication verified as 0.0.101 at
+cd16f07987843f773de9ffa2e9b85db3d195cbb4. Owning CI 51686921001 succeeded.
+Downloaded archive passed 78 installed tests and 75 fresh-process checks.
+Integrity: sha512-sKk4XfyLcU2h/kwUm3JQLbafwOQg4bgIYQB4+5DF1kPm8ct4ofUPPB3oRgQMFo0rwbSr3RV8Dpx9/X6bT/unDg==
+
+Bare set delivered: local 86f54d8487, remote
+f587ba29b64376c50cc27ab0a11580da58cfb6e4, package tree
+0c583927f5e7f3a7261b7fc0b1b10ff684e57806. All 695 tests, lint/typechecks and build
+passed using remote dependencies. Owning CI 51687226560 succeeded; published
+0.0.102 matched gitHead and archive integrity. Downloaded archive passed 83
+installed tests and 81 fresh-process checks. Integrity:
+sha512-tVgeHNFR8FEUkoohudo+SzOBxIiMJaLzDzWDITVH/y1A3vpwUjes6psEWRlURaOoHHtNC9+YE+tq+4QZMR7x3w==
+Delivery and consumer checkouts purged. Root runs 51686920944 and 51687226608
+were cancelled by later main work; root run 51686163295 is still running and
+51687872671 is pending. Do not count cancelled runs as passing.
+
+Trap listing/operand continuations implemented after six failing-first tests.
+Native probes established that child shells retain inherited traps for display
+until the first attempted mutation, including an invalid signal mutation, while
+usage errors and listing errors preserve that display state. The interpreter now
+keeps this passive table separate from active handlers across all child scopes.
+Before-trap-change/list boundaries precede every operand. Bare/-p listings retain
+numeric order, explicit selection, quoting and raw bytes. Lone signals and valid
+initial numeric operands reset handlers. Shared option parsing binds snapshot
+continuations to the selected action; format 77 validates inherited definitions.
+Trap -l and additional signals remain unfinished.
+
+All 704 unit tests, lint/typechecks and build passed. Forty-five native comparisons
+match output bytes and statuses. Nine fresh-process fixtures pass, including
+inherited display state, eval reconstruction, reset progress, EXIT listing, raw
+source bytes and early pipe closure. The streaming fixture explicitly selects a
+checkpoint with a partially written pipe buffer. Its initial selector expected a
+second queued write from a one-entry listing; that harness assumption was corrected
+to inspect the retained write cursor, then fresh-process recovery passed.

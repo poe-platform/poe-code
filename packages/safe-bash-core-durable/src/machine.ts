@@ -4,7 +4,7 @@ import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, s
 import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, iterateFuseDirectory, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
-import { signalName, signalNumbers, type Signal } from "./signals.js";
+import { signalName, signalNumbers, trapOptions, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
 import { formatDeclaration } from './declaration.js';
 import { formatFunction } from './display.js';
@@ -55,7 +55,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number } & Expansion;
@@ -69,6 +69,8 @@ export type Frame =
       reference: number | null; name: string | null; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
   | { kind: 'export'; script: number; list: number; command: number; phase: 'apply' | 'listing' | 'finish';
       args: Value[]; index: number; remove: boolean; names: string[] | null; assignments: Variables; status: number }
+  | { kind: 'trap-command'; script: number; list: number; command: number; phase: 'apply' | 'finish';
+      args: Value[]; index: number; action: Value | null; names: (Signal | 'EXIT')[] | null; status: number }
   | { kind: 'declaration'; script: number; list: number; command: number; phase: 'next' | 'apply' | 'array' | 'error' | 'listing' | 'finish';
       args: Value[]; arrays: { argument: number; word: number; key: Value; value: Value }[]; index: number; word: number; arrayKind: 'indexed' | 'associative' | null;
       local: boolean; global: boolean; exportSet: boolean; exportUnset: boolean; options: boolean; listing: boolean; functionMode: 'body' | 'names' | null; names: { name: Value; format: 'declaration' | 'assignment' | 'function' | 'function-name' | 'function-declaration' }[] | null; assignments: Variables; pending: Variables; status: number }
@@ -113,11 +115,12 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value; value: Value }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 76;
+  version: 77;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
+  inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
   exitTrapFired: boolean;
   errexit: boolean;
@@ -161,6 +164,8 @@ type FrameBoundary = (
   | { kind: 'before-unset-element'; sequence: number; offset: number; name: string; key: Value }
   | { kind: 'before-declaration-list'; sequence: number; offset: number; name: string; argument: Value }
   | { kind: 'before-declaration'; sequence: number; offset: number; name: string; argument: Value }
+  | { kind: 'before-trap-change'; sequence: number; offset: number; signal: Value; action: Value }
+  | { kind: 'before-trap-list'; sequence: number; offset: number; signal: Value }
   | { kind: 'before-array-error'; sequence: number; offset: number; name: string; message: Value }
   | { kind: 'before-array-assignment'; sequence: number; offset: number; name: string; key: Value | null; value: Value | null }
   | { kind: 'before-conditional-operand'; sequence: number; offset: number; word: number }
@@ -268,7 +273,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 76, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 77, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -937,6 +942,40 @@ export class DurableExecution {
             state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic' }); continue;
           }
           throw new Error('Invalid unset continuation');
+        }
+        if (frame.kind === 'trap-command') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          const operand = (frame.names ?? frame.args)[frame.index]!;
+          let signal: Signal | 'EXIT' | undefined;
+          if (frame.action !== null) state.inheritedTraps = null;
+          if (typeof operand === 'string') {
+            try { signal = signalName(operand); }
+            catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
+          }
+          if (signal === undefined) {
+            await this.#diagnostic(joinValues(['trap: ', operand, ': invalid signal specification\n'])); frame.status = 1;
+          } else if (frame.action !== null) {
+            if (frame.action === '-') delete state.traps[signal];
+            else state.traps[signal] = { source: frame.action, script: frame.script, list: frame.list, command: frame.command };
+          } else {
+            const definition = (state.inheritedTraps ?? state.traps)[signal];
+            if (definition) {
+              this.#patternWork(definition.source.length + 1);
+              const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'EXIT' ? signal : 'SIG' + signal, '\n']);
+              try { await this.#write('stdout', valueBytes(output)); }
+              catch (reason) {
+                if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+                await this.#diagnostic('trap: write error: bad file descriptor\n'); frame.status = 1;
+              }
+            }
+          }
+          frame.index++;
+          if (frame.index < (frame.names ?? frame.args).length) {
+            const event = { sequence: ++this.#state.sequence, offset: command.offset, signal: (frame.names ?? frame.args)[frame.index]! };
+            return frame.action === null ? { kind: 'before-trap-list', ...event } : { kind: 'before-trap-change', ...event, action: frame.action };
+          }
+          state.status = command.negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
+          return this.#completed(frame);
         }
         if (frame.kind === 'export') {
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
@@ -2052,6 +2091,7 @@ export class DurableExecution {
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
             state.fds = { ...state.fds, "1": frame.capture };
+            state.inheritedTraps ??= state.traps;
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             state.signals = [];
@@ -2086,6 +2126,7 @@ export class DurableExecution {
           state.directoryStack = frame.saved.directoryStack;
           state.fds = frame.saved.fds;
           state.traps = frame.saved.traps;
+          state.inheritedTraps = frame.saved.inheritedTraps;
           state.exitTrapFired = frame.saved.exitTrapFired;
           state.errexit = frame.saved.errexit;
           state.pipefail = frame.saved.pipefail;
@@ -2496,6 +2537,7 @@ export class DurableExecution {
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
             state.fds = { ...state.fds };
+            state.inheritedTraps ??= state.traps;
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             state.signals = [];
@@ -2518,6 +2560,7 @@ export class DurableExecution {
           state.directoryStack = frame.saved!.directoryStack;
           state.fds = frame.saved!.fds;
           state.traps = frame.saved!.traps;
+          state.inheritedTraps = frame.saved!.inheritedTraps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
           state.errexit = frame.saved!.errexit;
           state.pipefail = frame.saved!.pipefail;
@@ -2665,20 +2708,18 @@ export class DurableExecution {
           return { kind: "function-enter", sequence: ++this.#state.sequence, offset: command.offset, name };
         }
         else if (frame.args[0] === "trap") {
-          const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
-          if (args.length < 2) throw new SyntaxError("Unsupported trap form; expected trap action signal...");
-          for (const value of args.slice(1)) {
-            let signal: Signal | 'EXIT' | undefined;
-            if (typeof value === 'string') {
-              try { signal = signalName(value); }
-              catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
+          const options = trapOptions(frame.args);
+          if ('error' in options) { await this.#diagnostic(options.error); exitCode = 2; }
+          else {
+            const names = options.action === null && options.start === frame.args.length
+              ? (Object.keys(state.inheritedTraps ?? state.traps) as (Signal | 'EXIT')[]).sort((left, right) => (left === 'EXIT' ? 0 : signalNumbers[left]) - (right === 'EXIT' ? 0 : signalNumbers[right])) : null;
+            if (names === null || names.length) {
+              const index = names ? 0 : options.start;
+              state.frames[state.frames.length - 1] = { kind: 'trap-command', script: frame.script, list: frame.list, command: frame.command,
+                phase: 'apply', args: frame.args, index, action: options.action, names, status: 0 };
+              const event = { sequence: ++this.#state.sequence, offset: command.offset, signal: (names ?? frame.args)[index]! };
+              return options.action === null ? { kind: 'before-trap-list', ...event } : { kind: 'before-trap-change', ...event, action: options.action };
             }
-            if (signal === undefined) {
-              await this.#diagnostic(joinValues(['trap: ', value, ': invalid signal specification\n']));
-              exitCode = 1; continue;
-            }
-            if (args[0] === "-") delete state.traps[signal];
-            else state.traps[signal] = { source: args[0]!, script: frame.script, list: frame.list, command: frame.command };
           }
         }
         else if (frame.args[0] === "eval") {
@@ -3112,7 +3153,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -3136,7 +3177,7 @@ export class DurableExecution {
       input, output, saved, locals: this.#inheritedLocals(scope - 1) };
     frames.push({ kind: 'script', script, list: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), fds, status: frame.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
-      traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')), exitTrapFired: false };
+      traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
     frame.stages.push({ id, status: null }); this.#notify();
   }
 

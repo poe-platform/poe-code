@@ -421,7 +421,15 @@ does not trigger a second invocation. Subshells and command substitutions reset
 inherited EXIT handlers and can install their own. Function returns alone do not
 run EXIT handlers. Host exceptions, exhausted limits, and abort signals fail the
 execution and release its files; they do not run shell exit handlers.
-Trap listing is not supported yet.
+Bare `trap` and `trap -p` print reusable handler definitions in signal-number
+order. `trap -p signal…` preserves the requested order and duplicates; signals
+without a handler produce no output. Actions retain their literal quotes,
+newlines and raw bytes. `before-trap-list` pauses before each entry is read.
+
+Child shells keep inherited handlers for display until their first attempted
+trap change. This display state never activates those handlers. It survives
+subshells, command substitutions, pipelines and restoration separately from the
+handlers that can run. Ignored signals retain their ordinary inherited behavior.
 
 `deliverSignal(name)` queues a host event for the current shell scope. Supported
 names are `HUP`, `INT`, `QUIT`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
@@ -429,6 +437,9 @@ names are `HUP`, `INT`, `QUIT`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
 these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 10, 12, 13,
 14, and 15 respectively. This API operates on the interpreter; it does not
 register listeners on the host process.
+`before-trap-change` pauses before each installation or removal. A lone signal
+operand resets that signal; an initial valid numeric signal resets all supplied
+signals. Completed operands survive restore. `trap -l` is not implemented yet.
 An invalid signal operand produces a byte-preserving diagnostic and status one;
 valid operands in the same `trap` command are still applied. That failure follows
 ordinary errexit and EXIT handling, including when the command installs EXIT.
@@ -1335,7 +1346,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 76. It includes bare `set` listing continuations,
+The current checkpoint format is version 77. It includes trap operand/listing cursors
+and inherited handler display state, bare `set` listing continuations,
 export operand and listing cursors,
 typed variable/function listing entries and selected function output modes,
 implicit global array reconstruction boundaries,

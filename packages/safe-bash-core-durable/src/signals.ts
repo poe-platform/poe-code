@@ -5,6 +5,34 @@ export function signalName(value: string): Signal | "EXIT" {
   const name = value.startsWith("SIG") ? value.slice(3) : value;
   if (name === "EXIT" || name === "0") return "EXIT";
   if (Object.hasOwn(signalNumbers, name)) return name as Signal;
-  for (const signal of Object.keys(signalNumbers) as Signal[]) if (String(signalNumbers[signal]) === name) return signal;
+  const numeric = name.length > 0 && [...name].every(character => character >= '0' && character <= '9');
+  if (numeric && Number(name) === 0) return 'EXIT';
+  for (const signal of Object.keys(signalNumbers) as Signal[]) if (numeric && signalNumbers[signal] === Number(name)) return signal;
   throw new SyntaxError(`Unsupported signal: ${value}`);
+}
+import { indexValue, joinValues, sliceValue, type Value } from './value.js';
+
+
+export function trapOptions(args: Value[]): { action: Value | null; start: number } | { error: Value } {
+  let start = 1, print = false;
+  for (; start < args.length; start++) {
+    const argument = args[start]!;
+    if (argument === '--') { start++; break; }
+    if (indexValue(argument, '-') !== 0 || argument === '-') break;
+    for (const option of sliceValue(argument, 1)) {
+      if (option === 'l') throw new SyntaxError('Unsupported trap signal listing');
+      if (option !== 'p') return { error: joinValues(['trap: ', argument, ': invalid option\n']) };
+      print = true;
+    }
+  }
+  if (print || start === args.length) return { action: null, start };
+  const first = args[start]!;
+  if (typeof first === 'string') {
+    try {
+      signalName(first);
+      if (args.length - start === 1 || [...first].every(character => character >= '0' && character <= '9')) return { action: '-', start };
+    } catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
+  }
+  if (args.length - start === 1) return { error: 'trap: expected an action and signal operands\n' };
+  return { action: first, start: start + 1 };
 }

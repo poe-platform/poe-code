@@ -2,7 +2,7 @@ import { associativeHash } from './variable.js';
 import { joinValues, valueFromBytes, valueBytes, indexValue, valueCharacters, equalValues, type Value } from './value.js';
 import { identifier, parse, wordAt, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
-import { signalNumbers } from "./signals.js";
+import { signalNumbers, trapOptions, type Signal } from "./signals.js";
 import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
 import { globComponents } from "./glob.js";
 import { validatePipe } from "./pipe.js";
@@ -56,13 +56,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const signal = (value: unknown): boolean => typeof value === "string" && Object.hasOwn(signalNumbers, value);
   const trap = (value: unknown): boolean => record(value) && shellValue(value.source) && integer(value.script) && integer(value.list) &&
     integer(value.command) && program[value.script]?.lists[value.list]?.commands[value.command]?.kind === "simple";
+  const traps = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, definition]) => (name === 'EXIT' || signal(name)) && trap(definition));
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(variable) &&
     record(value.globalWrites) && Object.entries(value.globalWrites).every(([name, saved]) => identifier(name) && record(saved) && variable(saved.value) && typeof saved.exported === 'boolean') && strings(value.exported) &&
     Array.isArray(value.signals) && value.signals.every(signal) && new Set(value.signals).size === value.signals.length &&
     strings(value.directoryStack) && value.directoryStack.every(path => !path.includes("\0")) &&
     values(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
     record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name) && fds(value.fds) &&
-    typeof value.nounset === "boolean" && typeof value.noglob === "boolean" && typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && record(value.traps) && Object.entries(value.traps).every(([name, definition]) => (name === "EXIT" || signal(name)) && trap(definition));
+    typeof value.nounset === "boolean" && typeof value.noglob === "boolean" && typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && traps(value.traps) && (value.inheritedTraps === null || traps(value.inheritedTraps));
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&
     record(previous) && (previous.value === null || variable(previous.value)) && typeof previous.exported === "boolean" && (previous.declared === undefined || previous.declared === true));
   const bytes = (value: unknown): boolean => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
@@ -177,7 +178,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 76 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 77 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -212,7 +213,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     let scope = 0;
     if (id !== '0') {
-      if (Object.keys(task).some(key => !['variables', 'globalWrites', 'exported', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'exitTrapFired',
+      if (Object.keys(task).some(key => !['variables', 'globalWrites', 'exported', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
         'errexit', 'pipefail', 'nounset', 'noglob', 'frames', 'status', 'signals', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
       if (!decimal(id) || String(Number(id)) !== id || Number(id) >= Number(root.nextTask) || typeof task.parent !== 'string' ||
         !decimal(task.parent) || Number(task.parent) >= Number(id) || !integer(task.scope) || !strings(task.endpoints) || new Set(task.endpoints).size !== task.endpoints.length) return invalid();
@@ -799,6 +800,25 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (frame.phase === 'remove' ? !shellValue(frame.key) : frame.key !== null) return invalid();
             if (frame.phase === 'subscript' ? frame.evaluation !== null || frame.expression !== '' : frame.evaluation === null ? frame.phase !== 'remove' : false) return invalid();
             if (frame.evaluation !== null) checkArithmetic(frame.evaluation, frame.expression, frame.phase === 'remove' ? 'finish' : String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
+          }
+        } else if (frame.kind === 'trap-command') {
+          if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'trap' || !['apply', 'finish'].includes(String(frame.phase)) ||
+            !integer(frame.index) || frame.action !== null && !shellValue(frame.action) || !integer(frame.status) || frame.status > 1) return invalid();
+          let options: ReturnType<typeof trapOptions>;
+          try { options = trapOptions(frame.args); } catch { return invalid(); }
+          if ('error' in options || (options.action === null ? frame.action !== null : frame.action === null || !equalValues(options.action, frame.action as Value))) return invalid();
+          if (frame.names === null) {
+            if (options.start === frame.args.length || frame.index < options.start || frame.index > frame.args.length || (frame.phase === 'finish') !== (frame.index === frame.args.length)) return invalid();
+          } else {
+            const names = frame.names;
+            if (options.action !== null || options.start !== frame.args.length || !strings(names) || !names.length || frame.index > names.length ||
+              (frame.phase === 'finish') !== (frame.index === names.length)) return invalid();
+            let previous = -1;
+            for (const name of names) {
+              if (name !== 'EXIT' && !signal(name)) return invalid();
+              const number = name === 'EXIT' ? 0 : signalNumbers[name as Signal];
+              if (number <= previous) return invalid(); previous = number;
+            }
           }
         } else if (frame.kind === 'export') {
           if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'export' || !['apply', 'listing', 'finish'].includes(String(frame.phase)) ||

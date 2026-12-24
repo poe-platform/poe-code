@@ -63,6 +63,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e76a019e91224d279006ff972f1e984179a6e9feb050adba6ce8274aef23195"
+dependencies = [
+ "alloc-no-stdlib",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -215,6 +230,27 @@ checksum = "e412e2cd0f2b2d93e02543ceae7917b3c70331573df19ee046bcbc35e45e87d7"
 dependencies = [
  "byteorder",
  "cipher",
+]
+
+[[package]]
+name = "brotli"
+version = "8.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bd8b9603c7aa97359dbd97ecf258968c95f3adddd6db2f7e7a5bef101c84560"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
+]
+
+[[package]]
+name = "brotli-decompressor"
+version = "5.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a32acac15fe1967bc3986b2a6347dffc965602354ea6f450ad07e8bfd253583"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
 ]
 
 [[package]]
@@ -814,6 +850,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
 dependencies = [
  "log",
+]
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75030f3c4f45dafd7586dd6780965a8c7e8e285a5ecb86713e63a79c5b2766f3"
+dependencies = [
+ "cfg-if",
 ]
 
 [[package]]
@@ -2071,6 +2116,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe-bash-command-node"
+version = "0.1.0"
+dependencies = [
+ "brotli",
+ "miniz_oxide",
+ "serde_json",
+ "wasmi",
+]
+
+[[package]]
 name = "safe-bash-command-numfmt"
 version = "0.1.0"
 dependencies = [
@@ -2140,6 +2195,7 @@ dependencies = [
  "document-ast-rust",
  "document-converter-rust",
  "docx-ast-rust",
+ "encoding_rs",
  "getrandom 0.3.4",
  "git-rust",
  "jpeg2000-decoder",
@@ -2154,12 +2210,14 @@ dependencies = [
  "safe-bash-checksum-engine",
  "safe-bash-command-awk",
  "safe-bash-command-gpg",
+ "safe-bash-command-node",
  "safe-bash-command-numfmt",
  "safe-bash-command-openssl",
  "safe-bash-command-printf",
  "safe-bash-command-trash",
  "safe-bash-command-truncate",
  "safe-bash-compression-engine",
+ "serde_json",
  "subtle",
  "terminal-png-rust",
  "tzdb",

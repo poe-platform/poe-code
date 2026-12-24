@@ -1,5 +1,9 @@
 /** Only serialized bytes and invocation-owned key handles cross the guest boundary. */
-export function createSubtleBridge(bound: (bytes: number, resource: 'crypto' | 'crypto work') => void) {
+export function createSubtleBridge(
+  bound: (bytes: number, resource: 'crypto' | 'crypto work') => void,
+  subtle: SubtleCrypto = globalThis.crypto.subtle,
+  isKey: (value: unknown) => value is CryptoKey = (value): value is CryptoKey => typeof CryptoKey !== 'undefined' && value instanceof CryptoKey,
+) {
   const keys = new Map<number, CryptoKey>();
   const bytes = (value: unknown): Uint8Array<ArrayBuffer> => {
     if (!Array.isArray(value) || !value.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) throw new TypeError('Expected crypto bytes');
@@ -22,7 +26,7 @@ export function createSubtleBridge(bound: (bytes: number, resource: 'crypto' | '
   const encode = (value: unknown): unknown => {
     if (value instanceof ArrayBuffer) { bound(value.byteLength, 'crypto'); return ['bytes', Array.from(new Uint8Array(value))]; }
     if (ArrayBuffer.isView(value)) { bound(value.byteLength, 'crypto'); return ['bytes', Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength))]; }
-    if (typeof CryptoKey !== 'undefined' && value instanceof CryptoKey) {
+    if (isKey(value)) {
       const id = keys.size + 1;
       keys.set(id, value);
       return ['key', id, { type: value.type, extractable: value.extractable, algorithm: encode(value.algorithm), usages: [...value.usages] }];
@@ -41,7 +45,6 @@ export function createSubtleBridge(bound: (bytes: number, resource: 'crypto' | '
         if (algorithm.iterations !== undefined) bound(algorithm.iterations * Math.max(1, Math.ceil(resultLength / 160)), 'crypto work');
         if (algorithm.modulusLength !== undefined && algorithm.modulusLength > 4096) throw new RangeError('RSA modulus exceeds 4096 bits');
       }
-      const subtle = globalThis.crypto.subtle;
       let result: unknown;
       switch (operation) {
         case 'digest': result = await subtle.digest(args[0] as AlgorithmIdentifier, args[1] as BufferSource); break;

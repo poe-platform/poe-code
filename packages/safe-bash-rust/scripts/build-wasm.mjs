@@ -104,6 +104,16 @@ for (const pkg of JSON.parse(metadata.stdout).packages) {
   }
 }
 const ghDefaults = "packages/safe-bash-command-gh/src/config-defaults.json";
+const nodeDirectory = path.join(repoRoot, "packages/safe-bash-command-node");
+const nodeSource = path.join(sourceDir, "packages/safe-bash-command-node");
+cpSync(path.join(nodeDirectory, "engine"), path.join(nodeSource, "engine"), {recursive: true});
+mkdirSync(path.join(nodeSource, "native"), {recursive: true});
+const nodeAssets = existsSync(path.join(nodeDirectory, "dist/native"))
+  ? path.join(nodeDirectory, "dist/native")
+  : path.join(repoRoot, "node_modules/safe-bash-command-node/dist/native");
+cpSync(nodeAssets, path.join(nodeSource, "native"), {recursive: true});
+copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(distDir, "LICENSE.NODE"));
+copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(nodeSource, "LICENSE.NODE"));
 mkdirSync(path.dirname(path.join(sourceDir, ghDefaults)), {recursive: true});
 copyFileSync(path.join(repoRoot, ghDefaults), path.join(sourceDir, ghDefaults));
 const vendor = spawnSync("cargo", ["vendor", "--locked", "--versioned-dirs", "--manifest-path", manifest, "vendor"], {cwd: sourceDir, encoding: "utf8"});

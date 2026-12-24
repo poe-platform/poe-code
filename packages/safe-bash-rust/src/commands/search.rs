@@ -416,6 +416,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "gpg",
     #[cfg(not(target_arch = "wasm32"))]
     "git",
+    "node",
     "mdq",
     "rg",
     "find",

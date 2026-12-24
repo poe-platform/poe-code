@@ -474,7 +474,48 @@ impl CommandContext<'_> {
         options: crate::InvokeOptions<'_>,
         stdin: &mut String,
     ) -> Result<BuiltinOutcome, String> {
-        self.invoke_with_fs(name, args, options, stdin, None)
+        self.invoke_with_fs(name, args, options, stdin, None, None)
+    }
+
+    /// Own every borrowed evaluator field before a task can suspend its parent.
+    pub(crate) fn background(
+        &self,
+        budget: ExecutionBudget,
+        run: impl FnOnce(&CommandContext<'_>) + 'static,
+    ) -> Result<crate::background::Task, String> {
+        let parent = self.caller.state();
+        let mut cwd = Box::new(self.cwd.clone());
+        let mut env = Box::new(self.env.clone());
+        let budget = Box::new(budget);
+        let commands = Box::new(parent.custom_commands.clone());
+        let middleware = Box::new(parent.middleware.cloned());
+        // The task owns these stable heap addresses until its evaluator is dropped.
+        let mut state = parent.make_child(unsafe { &mut *std::ptr::from_mut(cwd.as_mut()) },
+            unsafe { &mut *std::ptr::from_mut(env.as_mut()) });
+        state.budget = unsafe { &*std::ptr::from_ref(budget.as_ref()) };
+        state.custom_commands = unsafe { &*std::ptr::from_ref(commands.as_ref()) };
+        state.middleware = unsafe { &*std::ptr::from_ref(middleware.as_ref()) }.as_ref();
+        let state: EvalState<'static> = unsafe { std::mem::transmute(state) };
+        let command = self.command.to_owned();
+        let args = self.args.to_vec();
+        let stdin = self.stdin.to_owned();
+        let mut context_cwd = self.cwd.clone();
+        let mut context_env = self.env.clone();
+        let stdin_is_default = self.stdin_is_default;
+        crate::background::Task::new(move || {
+            let _storage = (cwd, env, budget, commands, middleware);
+            let mut state = state;
+            let fs = state.fs.clone();
+            let budget = state.budget;
+            let context = CommandContext {
+                caller: &mut DispatchFrame { state: &mut state, words: &[], next: None },
+                command: &command, argv0: None, args: &args, stdin: &stdin, stdin_is_default,
+                shared_output: false, forwarded: (0, 0), stream_access: 7,
+                failure: None, unread_stdin: None, budget,
+                cwd: &mut context_cwd, env: &mut context_env, fs: fs.as_ref(),
+            };
+            run(&context);
+        })
     }
 
     pub(crate) fn invoke_with_fs(
@@ -484,7 +525,9 @@ impl CommandContext<'_> {
         options: crate::InvokeOptions<'_>,
         stdin: &mut String,
         fs: Option<Arc<dyn FuseFileSystem>>,
+        streams: Option<(&ExecutionBudget, [FdTarget; 3])>,
     ) -> Result<BuiltinOutcome, String> {
+        let budget = streams.as_ref().map_or(self.budget, |(budget, _)| *budget);
         if name.contains('\0')
             || args.iter().any(|s| s.contains('\0'))
             || options.argv0.is_some_and(|s| s.contains('\0'))
@@ -553,6 +596,7 @@ impl CommandContext<'_> {
                 env.insert("\0argv0".into(), arg0.into());
             }
             let mut child = self.caller.state().make_child(&mut cwd, &mut env);
+            child.budget = budget;
             if let Some(fs) = &fs {
                 child.fs = fs.clone();
                 child.provided_devices = true;
@@ -589,6 +633,11 @@ impl CommandContext<'_> {
             } else {
                 child.default_input_fds.remove(&0);
             }
+            if let Some((_, streams)) = &streams {
+                for (fd, target) in streams.iter().enumerate() {
+                    child.fd_table.insert(fd as u32, target.clone());
+                }
+            }
             let words = std::iter::once(name.to_string())
                 .chain(args.iter().cloned())
                 .collect::<Vec<_>>();
@@ -611,7 +660,7 @@ impl CommandContext<'_> {
         })();
         self.budget.leave_substitution();
         result.map_err(|e| match e {
-            EvalError::Budget(m) => self.budget.record_exceeded(m),
+            EvalError::Budget(m) => if budget.cancel_token.is_cancelled() {m} else {budget.record_exceeded(m)},
             EvalError::Syntax(m) | EvalError::OutputClose(m) | EvalError::UnportedCommand(m) => m,
         })
     }
@@ -6889,6 +6938,14 @@ impl<'a> EvalState<'a> {
                     exit_code: 141,
                 });
             }
+        }
+
+        if effective_cmd == "node" {
+            if let Some(source) = self.fd_table.get(&0).and_then(|fd| fd.file_input(self.budget)) {
+                source.materialize(stdin).map_err(EvalError::Budget)?;
+            }
+            let command: RustCommand = Arc::new(crate::commands::node::run);
+            return self.dispatch_host(&command, words, stdin, None, None);
         }
 
         #[cfg(not(target_arch = "wasm32"))]

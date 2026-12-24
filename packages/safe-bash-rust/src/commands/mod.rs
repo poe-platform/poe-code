@@ -2,6 +2,7 @@ pub mod archive;
 pub mod codecs;
 mod col;
 mod colrm;
+pub(crate) mod node;
 pub mod coreutils;
 mod creation_fs;
 #[path = "../document/mod.rs"]

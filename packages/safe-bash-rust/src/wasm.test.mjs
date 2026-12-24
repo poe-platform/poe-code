@@ -1,3 +1,4 @@
+import "./node-native.wasm.test.mjs";
 import "./enable.wasm.test.mjs";
 import "./unrtf-inline.wasm.test.mjs";
 import "./colrm.wasm.test.mjs";

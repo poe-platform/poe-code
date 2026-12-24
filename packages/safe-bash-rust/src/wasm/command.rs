@@ -238,6 +238,7 @@ fn invoke_child(
         },
         input,
         fs,
+        None,
     )?;
     Ok(child_result(result, crate::vfs::stream_byte_len(input)))
 }

@@ -1,0 +1,23 @@
+[package]
+name = "safe-bash-command-node"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
+serde_json = "=1.0.157"
+miniz_oxide = "=0.8.9"
+brotli = "=8.0.2"
+
+[profile.test.package.wasmi]
+opt-level = 3
+
+[profile.test.package.wasmparser]
+opt-level = 3
+
+[profile.test]
+opt-level = 3

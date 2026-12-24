@@ -47,7 +47,7 @@ async function run(args: string[], config?: string, options: SvgoCommandsOptions
 test.each(["--version", "-v"])("reports the bundled upstream version with %s", async (flag) => {
   expect(await run([flag, "missing.svg"])).toEqual({
     exitCode: 0,
-    stdout: "4.0.0\n",
+    stdout: "4.1.0\n",
     stderr: "",
     file: source
   });

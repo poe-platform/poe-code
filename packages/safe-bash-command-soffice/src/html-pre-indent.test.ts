@@ -11,6 +11,7 @@ import cases from "./html-pre-indent-cases.json" with {type: "json"};
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. PRE source newlines
 // restart signed first-line indentation; soft wraps and ordinary P/BR do not.
+// Right margins narrow the alignment area for PRE as well as ordinary P.
 // Compare positions relative to Before to exclude the page-origin rounding.
 for (const sample of cases) test(`HTML pre indentation matches recorded Writer output: ${sample.name}`, async () => {
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();

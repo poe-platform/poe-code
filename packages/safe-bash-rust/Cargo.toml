@@ -30,6 +30,7 @@ ogg = "=0.8.0"
 lewton = { version = "=0.10.2", default-features = false }
 rusty_aac = { version = "=2.3.1", default-features = false }
 unicode-normalization = "=0.1.26"
+paltoquet = "=0.12.0"
 zlib-rs = { version = "=0.6.8", default-features = false, features = ["std"] }
 moxcms = { version = "=0.8.1", default-features = false, features = ["lut", "in_place"] }
 jpeg2000-decoder = { version = "=0.3.2", features = ["cooperative-deadlines"] }

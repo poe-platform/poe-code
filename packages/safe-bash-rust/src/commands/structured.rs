@@ -58,6 +58,7 @@ mod jq_index;
 mod jq_input;
 mod jq_json;
 mod xan_fill;
+mod xan_tokenize;
 mod xan_window;
 mod xq_serialize;
 pub(super) mod xml;
@@ -15733,6 +15734,9 @@ fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget
 }
 
 fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    if args.first().is_some_and(|arg| arg == "tokenize") {
+        return xan_tokenize::run(&args[1..], stdin, cwd, fs, budget);
+    }
     if args.first().is_some_and(|arg| arg == "window") {
         return xan_window::run(&args[1..], stdin, cwd, fs, budget);
     }

@@ -1,6 +1,6 @@
 # sqlite3
 
-Answer questions about a dataset with SQL inside the shell. `sqlite3` combines queries, imports, and formatted output over a virtual database, so an agent can join records or compute summaries without writing a separate data-analysis program.
+Answer questions about a dataset with SQL inside the shell. `sqlite3` combines queries, imports, and formatted output over a virtual database, so an agent can join records or compute summaries without writing a separate data-analysis program. Store JSON as SQLite-compatible binary blobs with `jsonb(value)` and convert it back with `json(value)`; JSON paths and table functions also accept these blobs.
 
 Use JSON or CSV output to pass the result to another tool, and transactions when several database edits belong together.
 

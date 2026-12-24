@@ -1,0 +1,158 @@
+[
+  {
+    "name": "round trip",
+    "sql": "SELECT json(jsonb('{\"a\":1}'));",
+    "stdout": "{\"a\":1}\n",
+    "error": ""
+  },
+  {
+    "name": "binary representation",
+    "sql": "SELECT typeof(jsonb('{\"a\":1}')),hex(jsonb('{\"a\":1}')),length(jsonb('{\"a\":1}'));",
+    "stdout": "blob|4C17611331|5\n",
+    "error": ""
+  },
+  {
+    "name": "scalars",
+    "sql": "SELECT hex(jsonb('null')),hex(jsonb('true')),hex(jsonb('false')),hex(jsonb('123')),hex(jsonb('-1.25')),hex(jsonb('\"hello\"')),jsonb(NULL) IS NULL;",
+    "stdout": "00|01|02|33313233|552D312E3235|5768656C6C6F|1\n",
+    "error": ""
+  },
+  {
+    "name": "ordered duplicate members",
+    "sql": "SELECT json(jsonb('{\"z\":1,\"a\":2,\"z\":3}'));",
+    "stdout": "{\"z\":1,\"a\":2,\"z\":3}\n",
+    "error": ""
+  },
+  {
+    "name": "number spelling",
+    "sql": "SELECT json(jsonb('[1.00,1e2,9007199254740993,-0]'));",
+    "stdout": "[1.00,1e2,9007199254740993,-0]\n",
+    "error": ""
+  },
+  {
+    "name": "escaped strings",
+    "sql": "SELECT json(jsonb('[\"é\",\"a\\\\b\",\"x\\ny\",\"\\u0000\"]'));",
+    "stdout": "[\"é\",\"a\\\\b\",\"x\\ny\",\"\\u0000\"]\n",
+    "error": ""
+  },
+  {
+    "name": "json5",
+    "sql": "SELECT json(jsonb('{a:0x10,b:.5,c:\"ok\",}'));",
+    "stdout": "{\"a\":16,\"b\":0.5,\"c\":\"ok\"}\n",
+    "error": ""
+  },
+  {
+    "name": "external binary",
+    "sql": "SELECT json(x'4C17611331'),json(x'CB051331133200'),json(x'C70161'),json(x'D7000161'),json(x'E70000000161'),json(x'F7000000000000000161');",
+    "stdout": "{\"a\":1}|[1,2,null]|\"a\"|\"a\"|\"a\"|\"a\"\n",
+    "error": ""
+  },
+  {
+    "name": "external json5 binary",
+    "sql": "SELECT json(x'4430783130'),json(x'262E35'),json(x'495C783431'),json(x'3A610A62');",
+    "stdout": "16|0.5|\"\\u0041\"|\"a\\nb\"\n",
+    "error": ""
+  },
+  {
+    "name": "validity flags",
+    "sql": "SELECT json_valid(jsonb('{\"a\":1}')),json_valid(jsonb('{\"a\":1}'),4),json_valid(jsonb('{\"a\":1}'),8),json_valid(x'1BFF',4),json_valid(x'1BFF',8),json_valid(x'FF',8),json_valid(x'7B7D',8);",
+    "stdout": "0|1|1|1|0|0|0\n",
+    "error": ""
+  },
+  {
+    "name": "binary idempotence",
+    "sql": "SELECT hex(jsonb(x'4C17611331')),hex(jsonb(x'C70161'));",
+    "stdout": "4C17611331|C70161\n",
+    "error": ""
+  },
+  {
+    "name": "json consumers",
+    "sql": "SELECT json_extract(jsonb('{\"a\":[1,2]}'),'$.a[1]'),json_type(jsonb('[]')),json_array_length(jsonb('[1,2]')),json_set(jsonb('{\"a\":1}'),'$.a',2),json_remove(jsonb('[1,2]'),'$[0]'),json_patch(jsonb('{\"a\":1}'),jsonb('{\"b\":2}'));",
+    "stdout": "2|array|2|{\"a\":2}|[2]|{\"a\":1,\"b\":2}\n",
+    "error": ""
+  },
+  {
+    "name": "table functions",
+    "sql": "SELECT value FROM json_each(jsonb('[1,2]'));",
+    "stdout": "1\n2\n",
+    "error": ""
+  },
+  {
+    "name": "constructors",
+    "sql": "SELECT json_array(jsonb('[1,2]')),json_object('a',jsonb('{\"b\":1}')),json_quote(jsonb('[1,2]'));",
+    "stdout": "[[1,2]]|{\"a\":{\"b\":1}}|[1,2]\n",
+    "error": ""
+  },
+  {
+    "name": "stored binary",
+    "sql": "CREATE TABLE t(v BLOB); INSERT INTO t VALUES(jsonb('{\"a\":1}')); SELECT typeof(v),hex(v),json(v),json_extract(v,'$.a') FROM t;",
+    "stdout": "blob|4C17611331|{\"a\":1}|1\n",
+    "error": ""
+  },
+  {
+    "name": "invalid empty",
+    "sql": "SELECT jsonb(x'');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "invalid type",
+    "sql": "SELECT jsonb(x'0F');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "truncated header",
+    "sql": "SELECT jsonb(x'DC01');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "oversized length",
+    "sql": "SELECT json(x'FCFFFFFFFFFFFFFFFF');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "truncated child",
+    "sql": "SELECT json(x'1B13');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "invalid object key",
+    "sql": "SELECT json_valid(x'2C0000',8);",
+    "stdout": "0\n",
+    "error": ""
+  },
+  {
+    "name": "odd object members",
+    "sql": "SELECT json(x'2C1761');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "invalid text blob",
+    "sql": "SELECT json(x'7B7D');",
+    "stdout": "",
+    "error": "malformed JSON"
+  },
+  {
+    "name": "invalid number",
+    "sql": "SELECT json_valid(x'1378',8);",
+    "stdout": "0\n",
+    "error": ""
+  },
+  {
+    "name": "invalid JSON5 string",
+    "sql": "SELECT json_valid(x'190A',8);",
+    "stdout": "0\n",
+    "error": ""
+  },
+  {
+    "name": "invalid escape",
+    "sql": "SELECT json_valid(x'285C71',8);",
+    "stdout": "0\n",
+    "error": ""
+  }
+]

@@ -1,3 +1,4 @@
+import {decodeJsonb, encodeJsonb, isJsonb} from "./jsonb.js";
 import { schemaIdentifier } from "./schema.js";
 import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
@@ -22,6 +23,7 @@ function nextSqlTextOffset(bytes: Uint8Array, offset: number): number {
 }
 
 export function serializeSqlJson(value: unknown, preserveRealType = true): string {
+  if (value instanceof Uint8Array) return decodeJsonb(value);
   if (value instanceof JsonNumber) return value.source;
   if (value instanceof JsonText && preserveRealType) return value.valueOf();
   if (value instanceof String) return JSON.stringify(value.valueOf());
@@ -45,6 +47,10 @@ export function serializeSqlJson(value: unknown, preserveRealType = true): strin
 export type { SqlValue };
 
 export class JsonText extends String {}
+
+function jsonDocumentText(value: SqlValue): string {
+  return value instanceof Uint8Array ? decodeJsonb(value) : toSqlString(value);
+}
 
 export interface QueryResultSet {
   columns: string[];
@@ -526,7 +532,7 @@ const functionArgumentCounts: Record<string, number | readonly [number, number]>
   LIKELIHOOD: 2, LIKELY: 1, UNLIKELY: 1, GLOB: 2, LIKE: [2, 3],
   DATE: [0, Infinity], TIME: [0, Infinity], DATETIME: [0, Infinity],
   JULIANDAY: [0, Infinity], UNIXEPOCH: [0, Infinity], STRFTIME: [0, Infinity],
-  JSON: 1, JSON_VALID: [1, 2], JSON_QUOTE: 1,
+  JSON: 1, JSONB: 1, JSON_VALID: [1, 2], JSON_QUOTE: 1,
   JSON_ARRAY: [0, Infinity], JSON_OBJECT: [0, Infinity], JSON_EXTRACT: [0, Infinity],
   JSON_TYPE: [1, 2], JSON_ARRAY_LENGTH: [1, 2], JSON_SET: [0, Infinity],
   JSON_INSERT: [0, Infinity], JSON_REPLACE: [0, Infinity], JSON_REMOVE: [0, Infinity], JSON_PATCH: 2,
@@ -7681,7 +7687,7 @@ export class SqliteDatabase {
     if (lower === "json_each" || lower === "json_tree") {
       const cols = ["key", "value", "type", "atom", "id", "parent", "fullkey", "path"];
       if (this.preparing || args.length === 0 || args[0] === null) return { columns: cols, rows: [] };
-      const rawJson = toSqlString(args[0] ?? "");
+      const rawJson = jsonDocumentText(args[0] ?? "");
       const rootPath = args[1] !== undefined ? toSqlString(args[1]) : "$";
       let parsed: unknown;
       try {
@@ -9071,7 +9077,7 @@ export class SqliteDatabase {
       if (l === null || r === null) {
         return null;
       }
-      const parsed = parseSqlJson(toSqlString(l));
+      const parsed = parseSqlJson(jsonDocumentText(l));
       try {
         let extracted: unknown;
         if (typeof r === "bigint" || (typeof r === "number" && Number.isInteger(r))) {
@@ -9685,7 +9691,16 @@ export class SqliteDatabase {
         if (a0 === null) {
           return null;
         }
-        return canonicalizeJson(toSqlString(a0));
+        return canonicalizeJson(jsonDocumentText(a0));
+      }
+      case "JSONB": {
+        if (a0 === null) return null;
+        if (a0 instanceof Uint8Array) {
+          if (!isJsonb(a0)) throw new SyntaxError("stepping, malformed JSON");
+          if (a0.length > this.maxOutputBytes) throw new RangeError("maxOutputBytes limit exceeded");
+          return a0.slice();
+        }
+        return encodeJsonb(canonicalizeJson(toSqlString(a0)), this.maxOutputBytes);
       }
       case "JSON_VALID": {
         const flags = args.length > 1 ? Math.trunc(toSqlNumber(a1)) : 1;
@@ -9694,7 +9709,13 @@ export class SqliteDatabase {
         }
         if (a0 === null) return null;
         try {
-          if (flags & 2) parseSqlJson(toSqlString(a0));
+          if (a0 instanceof Uint8Array) {
+            if (flags & 4 && isJsonb(a0)) return 1;
+            if (!(flags & 8)) return 0;
+            decodeJsonb(a0);
+            return 1;
+          }
+          if (flags & 2) parseSqlJson(jsonDocumentText(a0));
           else if (flags & 1) JSON.parse(toSqlString(a0));
           else return 0;
           return 1;
@@ -9726,7 +9747,7 @@ export class SqliteDatabase {
           return null;
         }
         try {
-          const parsed = parseSqlJson(toSqlString(a0));
+          const parsed = parseSqlJson(jsonDocumentText(a0));
           if (args.length <= 2) {
             if (a1 === null) return null;
             const extracted = extractByJsonPath(parsed, toSqlString(a1));
@@ -9751,7 +9772,7 @@ export class SqliteDatabase {
           return null;
         }
         try {
-          const parsed = parseSqlJson(toSqlString(a0));
+          const parsed = parseSqlJson(jsonDocumentText(a0));
           if (args.length > 1 && a1 === null) return null;
           const target =
             a1 !== null && a1 !== undefined ? extractByJsonPath(parsed, toSqlString(a1)) : parsed;
@@ -9787,7 +9808,7 @@ export class SqliteDatabase {
           return null;
         }
         try {
-          const parsed = parseSqlJson(toSqlString(a0));
+          const parsed = parseSqlJson(jsonDocumentText(a0));
           if (args.length > 1 && a1 === null) return null;
           const target =
             a1 !== null && a1 !== undefined ? extractByJsonPath(parsed, toSqlString(a1)) : parsed;
@@ -9809,7 +9830,7 @@ export class SqliteDatabase {
           return null;
         }
         try {
-          let cur = parseSqlJson(toSqlString(a0));
+          let cur = parseSqlJson(jsonDocumentText(a0));
           const mode = u === "JSON_SET" ? "set" : u === "JSON_INSERT" ? "insert" : "replace";
           for (let i = 1; i + 1 < args.length; i += 2) {
             yield;
@@ -9820,6 +9841,7 @@ export class SqliteDatabase {
             // Mutations encode SQL infinity differently from the text constructors.
             const v = number === Infinity || number === -Infinity
               ? new JsonNumber(number < 0 ? "-9e999" : "9e999")
+              : value instanceof Uint8Array ? parseSqlJson(decodeJsonb(value))
               : value instanceof JsonText ? parseSqlJson(value.valueOf()) : value;
             cur = setByJsonPath(cur, p, v, mode);
           }
@@ -9836,7 +9858,7 @@ export class SqliteDatabase {
           return null;
         }
         try {
-          let cur = parseSqlJson(toSqlString(a0));
+          let cur = parseSqlJson(jsonDocumentText(a0));
           for (let i = 1; i < args.length; i += 1) {
             yield;
             if (args[i] === null) return null;
@@ -9856,11 +9878,11 @@ export class SqliteDatabase {
           return null;
         }
         try {
-          const target = parseSqlJson(toSqlString(a0));
+          const target = parseSqlJson(jsonDocumentText(a0));
           if (a1 === null) {
             return null;
           }
-          const patch = parseSqlJson(toSqlString(a1));
+          const patch = parseSqlJson(jsonDocumentText(a1));
           const applyMergePatch = (t: any, p: any): any => {
             if (p === null || typeof p !== "object" || p instanceof JsonNumber || Array.isArray(p)) {
               return p;

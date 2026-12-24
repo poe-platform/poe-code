@@ -16,7 +16,11 @@ pub(super) fn canonicalize(input: &str, json5: bool, decode: bool) -> Result<Str
 }
 
 pub(super) fn parse(input: &str) -> Result<Vec<JVal>, String> {
-    let text = canonicalize(sql_value_text(input), true, true)?;
+    let text = if let Some(bytes) = sql_blob_bytes(input) {
+        sqlite_jsonb::decode(&bytes)?
+    } else {
+        canonicalize(sql_value_text(input), true, true)?
+    };
     sqlite_json5::parse(&text, false)
         .map(|value| vec![value])
         .map_err(|_| "Error: stepping, malformed JSON\n".into())

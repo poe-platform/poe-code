@@ -34,6 +34,7 @@ export interface RetainedTextFrame {
 }
 
 export interface RetainedParagraphBox {
+  joinBorder?: boolean;
   borders: import("./odp-cell-borders.js").OdpCellBorders;
   padding: Partial<Record<"top" | "right" | "bottom" | "left", number>>;
 }

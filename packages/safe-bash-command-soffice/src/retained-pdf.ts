@@ -182,6 +182,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const footnoteNumbers = text.renumberFootnotes ? new IntegerTable(storage) : undefined;
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine<RetainedImage>[] = [];
+  let pendingParagraphBorder: {bottom: number; finish: (joined: boolean) => Promise<void>} | undefined;
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0, imageLineOffset = 0;
   const physicalColumn = () => stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - column : column;
@@ -456,6 +457,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     floatingPictureCount++;
   };
   const finishPage = async () => {
+    await pendingParagraphBorder?.finish(false);
+    pendingParagraphBorder = undefined;
     await currentReferences?.finishPage(stories, page, page + 1 - sectionStart);
     if (pdf.tags) await pdf.append(pdf.tags.end());
     await finishColumnSeparators();
@@ -501,6 +504,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (currentSize.lineNumbering?.restart === "newPage") lineNumber = 0;
   };
   const nextColumn = async () => {
+    await pendingParagraphBorder?.finish(false);
+    pendingParagraphBorder = undefined;
     columnBottom = Math.min(columnBottom, y);
     if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; contentWidth = layout.columns?.[physicalColumn()]?.width ?? layout.contentWidth; y = columnTop; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
@@ -1824,6 +1829,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       ? bodyFit && !alignment && (!bidi || rtfLigatures) : bodyPaint) ? text.bodyGlyphOriginOffset ?? 0 : 0);
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const paragraphBox = await text.paragraphBox?.(snapshot, block);
+    const joinsNext = async () => {
+      if (!paragraphBox?.joinBorder || !Object.values(paragraphBox.borders).some(Boolean) || frame || block + 1 >= snapshot.count
+        || await text.pageBreak?.(snapshot, block + 1) || await text.pageBreakBefore?.(snapshot, block + 1)
+        || await text.textFrame?.(snapshot, block + 1)) return false;
+      const next = await text.paragraphBox?.(snapshot, block + 1);
+      if (!next) return false;
+      const nextIndent = await text.indent?.(snapshot, block + 1);
+      for (const side of ["left", "right"] as const) {
+        if ((indent?.[side] ?? 0) !== (nextIndent?.[side] ?? 0)
+          || (paragraphBox.padding[side] ?? 0) !== (next.padding[side] ?? 0)) return false;
+      }
+      return (["top", "right", "bottom", "left"] as const).every(side => {
+        const a = paragraphBox.borders[side], b = next.borders[side];
+        return a?.width === b?.width && a?.style === b?.style && a?.color === b?.color;
+      });
+    };
+    const joinNext = await joinsNext();
+    let joinPrevious = !!pendingParagraphBorder;
     // Retain only two side runs so dashes stay continuous across text lines.
     const dashedSides = new Map<"left" | "right", {x: number; top: number; bottom: number}>();
     const paintParagraphBorder = async (edge: "top" | "right" | "bottom" | "left", fromX: number, fromY: number, toX: number, toY: number) => {
@@ -2760,7 +2783,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
-      const topInset = firstLine ? inset("top") : 0, bottomInset = end === count ? inset("bottom") : 0;
+      const topInset = firstLine && !joinPrevious ? inset("top") : 0, bottomInset = end === count && !joinNext ? inset("bottom") : 0;
       const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
         : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
       // y is the default-font baseline, not the top of the line box. Reserve
@@ -2769,7 +2792,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Exact spacing also reserves the complete authored line box.
       // A bottom border extends the painted descent, not the next line advance.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity) + borderHeight + topInset + bottomInset;
+      // A joined paragraph may still end its page. Keep room to close that box,
+      // but consume the bottom inset only when the following paragraph separates.
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity) + borderHeight + topInset + (end === count ? inset("bottom") : 0);
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       if (!frame && measuredLines && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
@@ -2981,6 +3006,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await nextColumn();
         if (!hasTopAndBottomPictures || contentWidth !== previousWidth) break;
       }
+      if (firstLine && joinPrevious && !pendingParagraphBorder) {
+        joinPrevious = false;
+        currentLine = await measureLine(first, firstLine);
+        continue;
+      }
       if (contentWidth !== previousWidth || hasSideWrappingPictures && !frame && (page !== previousPage || column !== previousColumn || y !== previousY)) {
         if (page === previousPage && column === previousColumn) y += leadingChange;
         wrappedRow = undefined; lineSpan = undefined;
@@ -3032,30 +3062,42 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`q\n${color} rg\n${x} ${bottom} ${right - x} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
         }
       }
+      const joinedTop = firstLine && joinPrevious ? pendingParagraphBorder?.bottom : undefined;
+      if (firstLine && pendingParagraphBorder) {
+        await pendingParagraphBorder.finish(true);
+        pendingParagraphBorder = undefined;
+      }
       if (paragraphBox) {
         const x1 = columnLeft() + (indent?.left ?? 0), x2 = columnLeft() + contentWidth - (indent?.right ?? 0);
-        // Horizontal borders occur only at paragraph ends; side strokes follow
-        // each line box, including padding, without spanning the page height.
-        for (const [edge, fromX, fromY, toX, toY] of [
-          ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
-          ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxTop, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxBottom],
-          ["bottom", x1, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
-          ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxTop, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxBottom]
-        ] as const) {
-          const border = paragraphBox.borders[edge];
-          if (!border || edge === "top" && !firstLine || edge === "bottom" && end !== count) continue;
-          if (border.style === "double") {
-            const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
-            for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
-              {x1: fromX, y1: fromY, x2: toX, y2: toY}, firstLine, end === count, height)) {
-              await pdf.append(`q\n${color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
-            }
-          } else if ((border.style === "dashed" || border.style === "dotted") && (edge === "left" || edge === "right")) {
-            const top = dashedSides.get(edge)?.top ?? fromY;
-            if (following) dashedSides.set(edge, {x: fromX, top, bottom: toY});
-            else await paintParagraphBorder(edge, fromX, top, toX, toY);
-          } else await paintParagraphBorder(edge, fromX, fromY, toX, toY);
-        }
+        // Defer only the final box while the next paragraph's page is unknown.
+        // A page/column break closes it; a joined boundary drops its clearance.
+        const paintFirst = firstLine;
+        const paintBox = async (joined: boolean) => {
+          const bottom = boxBottom - (joinNext && end === count && !joined ? inset("bottom") : 0);
+          const top = joinedTop ?? boxTop;
+          for (const [edge, fromX, fromY, toX, toY] of [
+            ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
+            ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, top, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, bottom],
+            ["bottom", x1, bottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, bottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
+            ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, top, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, bottom]
+          ] as const) {
+            const border = paragraphBox.borders[edge];
+            if (!border || edge === "top" && (!paintFirst || joinPrevious) || edge === "bottom" && (end !== count || joined)) continue;
+            if (border.style === "double") {
+              const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
+              for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
+                {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst && !joinPrevious, end === count && !joined, height)) {
+                await pdf.append(`q\n${color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
+              }
+            } else if ((border.style === "dashed" || border.style === "dotted") && (edge === "left" || edge === "right")) {
+              const top = dashedSides.get(edge)?.top ?? fromY;
+              if (following) dashedSides.set(edge, {x: fromX, top, bottom: toY});
+              else await paintParagraphBorder(edge, fromX, top, toX, toY);
+            } else await paintParagraphBorder(edge, fromX, fromY, toX, toY);
+          }
+        };
+        if (joinNext && end === count) pendingParagraphBorder = {bottom: boxBottom, finish: paintBox};
+        else await paintBox(false);
       }
       // Minimum leading belongs above the natural line; exact lines use a
       // four-fifths ascent. Restore this displacement after painting so the

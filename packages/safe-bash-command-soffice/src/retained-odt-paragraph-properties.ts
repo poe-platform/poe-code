@@ -11,7 +11,7 @@ import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 export async function retainOdtParagraphProperties(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, noteDefaults?: (name: {position: number; size: number}) => Promise<boolean>) {
   const named = new SpanMap(storage, signal), alignments = new IntegerTable(storage), breaks = new IntegerTable(storage), indents = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
   const snapping = new IntegerTable(storage), textAlignments = new IntegerTable(storage), boxes = new IntegerTable(storage), lastAlignments = new IntegerTable(storage), keeps = new IntegerTable(storage), keepLines = new IntegerTable(storage), widows = new IntegerTable(storage), hyphenation = new IntegerTable(storage);
-  let defaultBox: RetainedParagraphBox = {borders: {}, padding: {}};
+  let defaultBox: RetainedParagraphBox = {borders: {}, padding: {}, joinBorder: true};
   const pageLayout = styles ? await retainOdfPageLayouts(styles, storage, signal) : undefined;
   const masterBreaks = new IntegerTable(storage), pageStarts = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
@@ -46,6 +46,9 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
           box.padding[edge] = points;
         }
       }
+      const join = await small(owner, properties, "join-border");
+      if (join === "true" || join === "1") box.joinBorder = true;
+      else if (join === "false" || join === "0") box.joinBorder = false;
       const grid = await small(owner, properties, "snap-to-layout-grid");
       if (grid === "true" || grid === "1") snap = 1n;
       else if (grid === "false" || grid === "0") snap = 0n;
@@ -92,7 +95,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       if (await small(owner, style, "family") !== "paragraph") continue;
       if (await owner.name(style.name) === "default-style") {
         const value = await properties(owner, style);
-        defaultBox = {borders: {...defaultBox.borders, ...value.box.borders}, padding: {...defaultBox.padding, ...value.box.padding}};
+        defaultBox = {...defaultBox, ...value.box, borders: {...defaultBox.borders, ...value.box.borders}, padding: {...defaultBox.padding, ...value.box.padding}};
         defaultSnap = value.snap ?? defaultSnap;
         defaultBackground = value.background ?? defaultBackground;
         defaultAlignment = value.alignment ?? defaultAlignment;
@@ -133,7 +136,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         const size = Number(await boxes.get(BigInt(span.position * 2 + 1)));
         if (size) {
           const cached: RetainedParagraphBox = JSON.parse(new TextDecoder().decode(await storage.read(Number(await boxes.get(BigInt(span.position * 2))), size)));
-          box = {borders: {...cached.borders, ...box.borders}, padding: {...cached.padding, ...box.padding}};
+          box = {...cached, ...box, borders: {...cached.borders, ...box.borders}, padding: {...cached.padding, ...box.padding}};
           boxResolved = true;
         }
       }
@@ -160,7 +163,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       name = undefined;
       for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
         const direct = await properties(owner, style);
-        if (!boxResolved) box = {borders: {...direct.box.borders, ...box.borders}, padding: {...direct.box.padding, ...box.padding}};
+        if (!boxResolved) box = {...direct.box, ...box, borders: {...direct.box.borders, ...box.borders}, padding: {...direct.box.padding, ...box.padding}};
         // A valid page-style assignment breaks even when break-before is auto.
         if (masterBreak === undefined) {
           const master = await key(owner, style, "master-page-name");
@@ -185,7 +188,7 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       }
       if (snap !== undefined && boxResolved && value !== undefined && textAlignment !== undefined && lastAlignment !== undefined && pageBreak !== undefined && pageStart !== undefined && keepNext !== undefined && together !== undefined && widow !== undefined && hyphenate !== undefined && left !== undefined && right !== undefined && firstLine !== undefined && background !== undefined && masterBreak !== undefined) break;
     }
-    box = {borders: {...defaultBox.borders, ...box.borders}, padding: {...defaultBox.padding, ...box.padding}};
+    box = {...defaultBox, ...box, borders: {...defaultBox.borders, ...box.borders}, padding: {...defaultBox.padding, ...box.padding}};
     snap ??= defaultSnap;
     background ??= defaultBackground;
     value ??= defaultAlignment;

@@ -84,7 +84,7 @@ for (const [name, width, color, x, y, expected] of [
   });
 });
 it("retains inherited dashed sides across lines and cached overrides without leaking into solid strokes", async () => {
-  const parent = style("Parent", 'fo:border="2pt dashed #ff0000" fo:padding="6pt"');
+  const parent = style("Parent", 'fo:border="2pt dashed #ff0000" fo:padding="6pt" style:join-border="false"');
   const child = style("Child", 'fo:border-bottom="3pt solid #0000ff" fo:border-right="none"', "Parent");
   const off = style("Off", 'fo:border="none" fo:padding="0pt"', "Parent");
   const body = '<text:p text:style-name="Parent">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Child">C</text:p><text:p text:style-name="Child">D</text:p><text:p text:style-name="Off">After</text:p>';
@@ -129,7 +129,7 @@ it("wraps inside inherited default padding and borders", async () => {
 });
 
 it("reuses cached styles without losing explicit border and padding resets", async () => {
-  const styles = style("Parent", 'fo:border="2pt solid #ff0000" fo:padding="6pt"') + style("Child", 'fo:border-left="none" fo:padding-left="0pt"', "Parent");
+  const styles = style("Parent", 'fo:border="2pt solid #ff0000" fo:padding="6pt" style:join-border="false"') + style("Child", 'fo:border-left="none" fo:padding-left="0pt"', "Parent");
   const page = (await convert(document('<text:p text:style-name="Parent">P</text:p><text:p text:style-name="Child">C</text:p><text:p text:style-name="Child">C</text:p>', styles)))[0]!;
   near(page.glyphs[0]!.matrix[4], 62);
   near(page.glyphs[1]!.matrix[4], 54); near(page.glyphs[2]!.matrix[4], 54);
@@ -176,6 +176,17 @@ for (const borderStyle of ["solid", "dashed", "double"]) it(`keeps the last line
   assert.ok(bottom[0]!.y1 < pages[1]!.height - pages[1]!.glyphs.at(-1)!.baselineY);
 });
 
+it("reserves the closing border at a natural page break between joined paragraphs", async () => {
+  const body = Array.from({length: 55}, (_, i) => `<text:p text:style-name="Border">Line${i}</text:p>`).join("");
+  const pages = await convert(document(body, style("Border", 'fo:border="2pt solid #ff0000" fo:padding="1.4pt" fo:padding-bottom="30pt" fo:margin-top="0pt" fo:margin-bottom="0pt"')));
+  assert.equal(pages.length, 2);
+  assert.equal(pages.flatMap(page => page.glyphs.map(g => g.unicode)).join(""), Array.from({length: 55}, (_, i) => `Line${i}`).join(""));
+  for (const page of pages) {
+    assert.equal(lines(page).filter(line => line.y1 === line.y2).length, 2);
+    for (const line of lines(page)) assert.ok(Math.max(line.y1, line.y2) <= page.height - 54, JSON.stringify(line));
+  }
+});
+
 for (const [name, width, color, x, y, expected] of [
   ["paragraph-double", 0.65, {r: 1, g: 0, b: 0}, 62.05, 73.2, [
     [54, 54.35, 557.95, 54.35], [55.3, 55.65, 556.65, 55.65],
@@ -205,7 +216,7 @@ for (const [name, width, color, x, y, expected] of [
   });
 });
 it("inherits double bands through cached styles, side resets and multiline paragraphs", async () => {
-  const parent = style("Double", 'fo:border="2pt double #ff0000" fo:padding="6pt"');
+  const parent = style("Double", 'fo:border="2pt double #ff0000" fo:padding="6pt" style:join-border="false"');
   const child = style("ChildDouble", 'fo:border-bottom="3pt solid #0000ff" fo:border-right="none"', "Double");
   const off = style("OffDouble", 'fo:border="none" fo:padding="0pt"', "Double");
   const body = '<text:p text:style-name="Double">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="ChildDouble">C</text:p><text:p text:style-name="ChildDouble">D</text:p><text:p text:style-name="OffDouble">After</text:p>';

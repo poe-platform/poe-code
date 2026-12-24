@@ -9136,6 +9136,15 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
         |r| archive_input.read(r),
     ) {
         Ok(index) => index,
+        Err(e) if e == "ZIP missing end record" => return BuiltinOutcome {
+            stdout: out,
+            stderr: format!(concat!("[{}]\n",
+                "  End-of-central-directory signature not found.  Either this file is not\n",
+                "  a zipfile, or it constitutes one disk of a multi-part archive.  In the\n",
+                "  latter case the central directory and zipfile comment will be found on\n",
+                "  the last disk(s) of this archive.\n"), unzip_filtered(&arch)),
+            exit_code: 9,
+        },
         Err(e) => return failure(out, &e),
     };
     if let Err(e) = archive_input.validate() {

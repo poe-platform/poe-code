@@ -1960,3 +1960,26 @@ The full-shell goal remains active. Source-file path operands and directory APIs
 still require UTF-8; arrays, jobs, brace expansion, conditional commands and the
 remaining builtins/options/transforms are outstanding. Keep implementing/testing
 through 2026-12-28 04:51:24 UTC.
+
+Raw-source delivery: local `8be6193ebdfa825f8309e3177e1f3f16bbce02a3`
+was pushed as `1da2ba094b5afcf3e221847941d8583fb884fa45`; remote ancestry
+and package tree `885387862cacc7e6fba64924b9c50378d25923a4` were verified.
+Owning workflow `51645529599` succeeded and published `0.0.80`. Its exact archive
+passed 18 byte-value tests, nine raw-source tests and six fresh-process recovery
+checks at format 58. Integrity matched:
+`sha512-mOlbDw6t9x2gEi+qhNAAlA1o4ERET+x51jtkaM50GGKjkCxKxeXOkVANZ+5cHW2Wup2Uqp7z3KlkmYgSL6D+hw==`.
+Verifier is stored as `verifyRawSource`; the delivery and consumer checkouts were
+purged.
+
+Raw source-file paths are now implemented locally at format 59. Two failing-first
+tests reproduced UTF-8 exceptions for source operands and missing-file diagnostics.
+Source frames now retain Value paths, split PATH entries without decoding bytes,
+and pass BytePath to the borrowed filesystem. Missing-file diagnostics retain
+original bytes and status one. Restore validates canonical and absolute retained
+paths; boundary copies cannot mutate them. All 548 tests, lint, both typechecks
+and build passed. A native filesystem audit sourced FF and replacement-character
+filenames separately and searched an FE directory, matched native Bash output,
+and restored all 46 boundaries with exactly three command invocations. Ordinary
+and raw-source root/streaming fresh-process recovery passed at format 59.
+Delivery/installed verification of this follow-up remain pending. Raw working-
+directory APIs and full-shell features listed above remain open.

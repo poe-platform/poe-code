@@ -81,7 +81,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 58 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 59 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -527,12 +527,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               : frame.body === null ? frame.phase !== "finish" : !integer(frame.body) || sources.get(JSON.stringify(frame.source)) !== frame.body)) return invalid();
         } else if (frame.kind === "source") {
           if (command.kind !== "simple" || !["read", "enter", "body", "finish"].includes(String(frame.phase)) ||
-            typeof frame.path !== "string" || !values(frame.args) || !variables(frame.assignments) || !locals(frame.locals) ||
+            !shellValue(frame.path) || !values(frame.args) || !variables(frame.assignments) || !locals(frame.locals) ||
             frame.positional !== null && !values(frame.positional) || frame.args.length === 0 && frame.positional !== null ||
             (frame.phase === "read" || frame.phase === "enter") && (frame.body !== null || frame.positional !== null || Object.keys(frame.locals as object).length !== 0) ||
             (frame.phase === "read" ? frame.source !== null : frame.source === null
               ? frame.phase !== "finish" || frame.body !== null || frame.positional !== null || Object.keys(frame.locals as object).length !== 0
-              : !shellValue(frame.source) || !frame.path.startsWith("/") || frame.path.includes("\0") ||
+              : !shellValue(frame.source) || indexValue(frame.path, '/') !== 0 || indexValue(frame.path, '\0') !== -1 ||
                 frame.phase === "body" && frame.body === null || frame.body !== null && (!integer(frame.body) || sources.get(JSON.stringify(frame.source)) !== frame.body) ||
                 frame.phase !== "enter" && frame.args.length > 0 && frame.positional === null)) return invalid();
         } else if (frame.kind === 'directory-stack') {

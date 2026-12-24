@@ -63,7 +63,7 @@ export type Frame =
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Record<string, Value>; positional: Value[]; locals: Record<string, { value: Value | null; exported: boolean }> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Record<string, Value>; locals: Record<string, { value: Value | null; exported: boolean }> }
-  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: string; source: Value | null; body: number | null; args: Value[]; assignments: Record<string, Value>; positional: Value[] | null; locals: Record<string, { value: Value | null; exported: boolean }> }
+  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Record<string, Value>; positional: Value[] | null; locals: Record<string, { value: Value | null; exported: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish'; appendUnset?: true } & WordFrame)
@@ -88,7 +88,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Record<string, Value>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 58;
+  version: 59;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -231,7 +231,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 58, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 59, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1419,7 +1419,7 @@ export class DurableExecution {
           catch (reason) {
             this.#options.signal?.throwIfAborted();
             if (this.#failure || !(reason instanceof FsError) && !(reason instanceof SyntaxError)) throw reason;
-            await this.#diagnostic(`source: ${frame.path}: ${reason.message}\n`);
+            await this.#diagnostic(joinValues(['source: ', frame.path, `: ${reason.message}\n`]));
             state.status = reason instanceof SyntaxError ? 2 : 1;
             frame.phase = "finish";
             return { kind: "source-leave", sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
@@ -1771,8 +1771,8 @@ export class DurableExecution {
             exitCode = 2;
           } else {
             state.frames[state.frames.length - 1] = { kind: "source", script: frame.script, list: frame.list, command: frame.command,
-              phase: "read", path: valueString(args[0]!), source: null, body: null, args: args.slice(1), assignments: frame.assignments, positional: null, locals: {} };
-            return { kind: "before-source-read", sequence: ++this.#state.sequence, offset: command.offset, path: valueString(args[0]!) };
+              phase: "read", path: args[0]!, source: null, body: null, args: args.slice(1), assignments: frame.assignments, positional: null, locals: {} };
+            return { kind: "before-source-read", sequence: ++this.#state.sequence, offset: command.offset, path: args[0]! };
           }
         }
         else if (frame.args[0] === "read") {
@@ -2046,18 +2046,29 @@ export class DurableExecution {
     const state = this.#task;
     const fs = this.#options.fs;
     const options = this.#options.signal ? { signal: this.#options.signal } : {};
-    validatePath(frame.path);
-    if (!frame.path) throw new FsError("ENOENT");
+    if (typeof frame.path === 'string') validatePath(frame.path);
+    else new BytePath(valueBytes(frame.path));
+    if (!frame.path.length) throw new FsError("ENOENT");
     const variables = { ...state.variables, ...frame.assignments };
-    const paths = !frame.path.includes("/") && Object.hasOwn(variables, "PATH")
-      ? valueString(variables.PATH!).split(":").map(prefix => prefix ? `${prefix}/${frame.path}` : frame.path) : [];
-    if (!paths.includes(frame.path)) paths.push(frame.path);
+    const paths: Value[] = [];
+    if (indexValue(frame.path, '/') === -1 && Object.hasOwn(variables, 'PATH')) {
+      const search = variables.PATH!;
+      let start = 0;
+      while (start <= search.length) {
+        const colon = indexValue(search, ':', start);
+        const prefix = sliceValue(search, start, colon === -1 ? undefined : colon);
+        paths.push(prefix.length ? joinValues([prefix, '/', frame.path]) : frame.path);
+        if (colon === -1) break;
+        start = colon + 1;
+      }
+    }
+    if (!paths.some(path => equalValues(path, frame.path))) paths.push(frame.path);
     let last: FsError | undefined;
     for (const candidate of paths) {
-      const path = candidate.startsWith("/") ? candidate : `${state.cwd}/${candidate}`;
+      const path = indexValue(candidate, '/') === 0 ? candidate : joinValues([state.cwd, '/', candidate]);
       const cleanupFailures: unknown[] = [];
       let file: FileBinding["file"];
-      try { file = await openFuseFile(fs, path, { flag: "r", ...options, cleanupFailures }); }
+      try { file = await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures }); }
       catch (reason) {
         if (cleanupFailures.length) {
           const failure = new AggregateError([reason, ...cleanupFailures], "Source acquisition and cleanup failed");

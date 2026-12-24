@@ -1111,8 +1111,9 @@ before execution continues.
 `eval`, sourced files, trap handlers, backticks and here-document delimiters/bodies
 preserve raw source bytes. Source reads join chunks before decoding, so a UTF-8
 character split across reads stays intact. Restoring a sourced script uses its
-captured contents even if the file has since changed. Working-directory APIs and
-source-file path operands still require UTF-8.
+captured contents even if the file has since changed. Source-file operands and
+`PATH` entries retain raw filenames, including in source events and missing-file
+diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects background jobs, arrays, brace expansion,
 and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -1126,8 +1127,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 58. It retains byte source identities
-for dynamic AST frames, traps, scheduler boundaries and queued shell output.
+The current checkpoint format is version 59. It retains byte source identities
+for dynamic AST frames, traps, scheduler boundaries and queued shell output,
+plus raw source-file paths.
 It includes extended multibyte read progress and distinguishes snapshots made
 under earlier character-counting rules.
 It retains byte-valued shell data, selected read/slice locales, parameter-transform inputs,

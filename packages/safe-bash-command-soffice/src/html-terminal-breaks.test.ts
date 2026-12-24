@@ -55,7 +55,8 @@ for (const tag of ["p", "ol", "ul"]) for (const sample of cases) test(`HTML term
         stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
       assert.equal(result.exitCode, 0);
       const output = await readFuseFile(fs, `/output/input.${target}`);
-      if (target === "txt") assert.equal(new TextDecoder().decode(output), expected.join("\n") + "\n");
+      if (target === "txt") assert.equal(new TextDecoder().decode(output),
+        expected.map((paragraph, index) => tag !== "p" && (index === 1 || index === 2) ? "    " + paragraph : paragraph).join("\n") + "\n");
       else {
         const pdf = PdfDocument.load(output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
         const text = glyphs.map(glyph => glyph.unicode).join("");

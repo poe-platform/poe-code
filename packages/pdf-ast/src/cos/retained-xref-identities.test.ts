@@ -91,3 +91,28 @@ for (const mode of ["backing", "limit", "cancel"] as const) {
     }
   });
 }
+
+for (const root of ["missing", "free"] as const) {
+  it(`preserves QPDF's ${root} root rejection before repairing other object identities`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const original = new TextDecoder().decode(input("generation"));
+    const previous = original.slice(original.lastIndexOf("startxref\n") + 10).split("\n")[0];
+    const bytes = new TextEncoder().encode(original + `xref\n${root === "free" ? "1 1\n0000000000 00001 f" : "5 1\n0000000001 00000 n"} \ntrailer << /Size 6 /Prev ${previous}${root === "free" ? " /Root 1 0 R" : ""} >>\nstartxref\n${original.length}\n%%EOF\n`);
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input");
+    const warnings: string[] = [];
+    let document: PdfRetainedDocument | undefined;
+    try {
+      document = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, {
+        recovery: "repair", xref: { xrefMode: "qpdf" }, onWarning: message => warnings.push(message),
+      });
+      expect(document.crossReference.revisionCount).toBe(2);
+      expect((await document.objects.get(1, 0))?.value.kind).toBe(root === "free" ? undefined : "dict");
+      expect(warnings).toEqual([]);
+    } finally {
+      await document?.close(); await source.close();
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    }
+  });
+}

@@ -465,10 +465,14 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
   let repaired = false;
   try {
     crossReference = await openPdfCrossReference(source, storage, xrefOptions);
+    const rootEntry = options.recovery === "repair" && options.xref?.xrefMode === "qpdf"
+      ? await crossReference.index.get(crossReference.rootRef.objectNumber).catch(error => { onBackingError(error); throw error; }) : undefined;
     // Reconstruct membership before handing the index to consumers. Repairing
     // only an object's offset cannot fix a stale generation during iteration.
     // Check headers only: values and stream payloads remain lazy.
-    if (options.recovery === "repair") {
+    // QPDF rejects an unavailable catalog before trying to repair other objects.
+    if (options.recovery === "repair" && (options.xref?.xrefMode !== "qpdf" ||
+        dictGet(crossReference.trailer, "Root")?.kind === "ref" && rootEntry && rootEntry.type !== "free")) {
       const entries = crossReference.index.entries(options.signal);
       let checked = 0;
       try {

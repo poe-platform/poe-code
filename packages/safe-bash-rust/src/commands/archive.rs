@@ -6794,12 +6794,33 @@ pub(super) fn cmd_gzip(
             false
         };
         if pass {
-            return Ok(data.to_vec());
+            return Ok((data.to_vec(), false));
+        }
+        if is_gzip {
+            let mut remaining = data;
+            let mut output = Vec::new();
+            loop {
+                budget.check_cancelled()?;
+                let consumed = super::codecs::visit_gzip_member(remaining, usize::MAX, &mut |member| {
+                    output.extend_from_slice(member);
+                    true
+                })?.expect("gzip collector consumes the complete member");
+                remaining = &remaining[consumed..];
+                // GNU gzip accepts zero padding, but validates anything with gzip
+                // magic as another member, including truncated or corrupt members.
+                if remaining.iter().all(|&byte| byte == 0) {
+                    return Ok((output, false));
+                }
+                if remaining.len() >= 2 && !remaining.starts_with(&[0x1f, 0x8b]) {
+                    return Ok((output, true));
+                }
+            }
         }
         if is_bzip2 && !super::codecs::bzip2_header_prefix(data) {
             return Err("bad magic number (file not created by bzip2)".into());
         }
         decompress_for_invoked(invoked, data, &xz_format, verify_check)
+            .map(|output| (output, false))
     };
     let decode_error = |error: &str, source: &str| {
         let mut display = String::new();
@@ -7124,7 +7145,7 @@ pub(super) fn cmd_gzip(
             };
             check_source().map_err(failure)?;
             let data = read(None, plan.as_ref().map(|p| &p.input))?;
-            let output = if decompress || test_mode {
+            let (output, trailing_garbage) = if decompress || test_mode {
                 decode(
                     &data,
                     plan.as_ref().is_some_and(|p| p.destination.is_some()),
@@ -7140,7 +7161,7 @@ pub(super) fn cmd_gzip(
                     )
                 })?
             } else {
-                compress_for_invoked(invoked, &data, level, &xz_format, xz_check, zstd_check)
+                (compress_for_invoked(invoked, &data, level, &xz_format, xz_check, zstd_check), false)
             };
             check_source().map_err(failure)?;
             if is_zstd && test_mode {
@@ -7183,11 +7204,22 @@ pub(super) fn cmd_gzip(
                     .stdout
                     .push_str(&crate::vfs::bytes_to_stream_string(&output));
             }
+            if trailing_garbage {
+                if result.exit_code == 0 {
+                    result.exit_code = 2;
+                }
+                if quiet == 0 {
+                    let source = plan.as_ref().map_or("stdin", |p| p.name.as_str());
+                    result.stderr.push_str(&format!(
+                        "\n{invoked}: {source}: decompression OK, trailing garbage ignored\n"
+                    ));
+                }
+            }
             Ok(())
         })();
         if let Err(e) = run {
             if !is_zstd || quiet < 2 { result.stderr.push_str(&e.stderr); }
-            result.exit_code = result.exit_code.max(e.exit_code);
+            result.exit_code = if is_gzip { 1 } else { result.exit_code.max(e.exit_code) };
             if stop_on_corruption || e.stderr
                 .starts_with("Execution aborted: Shell limit exceeded:")
             {

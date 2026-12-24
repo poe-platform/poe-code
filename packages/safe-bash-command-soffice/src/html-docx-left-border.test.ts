@@ -63,9 +63,9 @@ test("HTML DOCX left borders preserve the rest of the document and reset to the 
   assert.deepEqual(positive, control);
 });
 
-test("HTML DOCX top, left and bottom borders share paragraph properties and reset independently", () => {
-  for (const reset of ["", "border-top:none;", "border-left:none;", "border-bottom:none;"]) {
-    const html = samples[0]!.html.replace("border-left:2pt solid #cc0000;", `border-top:3pt solid #00cc00;border-left:2pt solid #cc0000;border-bottom:1pt solid #0000cc;${reset}`);
+test("HTML DOCX borders share paragraph properties and reset independently", () => {
+  for (const reset of ["", "border-top:none;", "border-left:none;", "border-bottom:none;", "border-right:none;"]) {
+    const html = samples[0]!.html.replace("border-left:2pt solid #cc0000;", `border-top:3pt solid #00cc00;border-left:2pt solid #cc0000;border-bottom:1pt solid #0000cc;border-right:4pt solid #cccc00;${reset}`);
     const files = new Map([["/input.html", encode(html)]]);
     assert.equal(runSofficeCliSync(["--convert-to", "docx", "/input.html"], files).exitCode, 0);
     const document = parseXml(decode(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")));
@@ -74,7 +74,8 @@ test("HTML DOCX top, left and bottom borders share paragraph properties and rese
     assert.deepEqual(borders[0]!.children.map(node => ({side: node.localName, ...Object.fromEntries(node.attributes.map(attribute => [attribute.localName, attribute.value]))})), [
       ...reset.includes("border-top") ? [] : [{side: "top", val: "single", sz: "24", space: "1", color: "00CC00"}],
       ...reset.includes("border-left") ? [] : [{side: "left", val: "single", sz: "16", space: "1", color: "CC0000"}],
-      ...reset.includes("border-bottom") ? [] : [{side: "bottom", val: "single", sz: "8", space: "1", color: "0000CC"}]
+      ...reset.includes("border-bottom") ? [] : [{side: "bottom", val: "single", sz: "8", space: "1", color: "0000CC"}],
+      ...reset.includes("border-right") ? [] : [{side: "right", val: "single", sz: "32", space: "1", color: "CCCC00"}]
     ]);
   }
 });

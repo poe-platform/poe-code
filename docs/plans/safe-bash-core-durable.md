@@ -1024,6 +1024,21 @@ All 371 tests, lint/typechecks and build pass. A separate native Bash comparison
 matched 528 cases across 10,393 fresh restores (`substringBoundsAudit` in tool
 store). The previous syntax-rejection fixtures now use still-unsupported forms;
 `${x:#word}`/`${x:%word}` are valid lazy substring expressions whose arithmetic
-errors occur only when the variable is set. Publication verification is next.
+errors occur only when the variable is set.
+
+Delivered as `f367ec78418b8be997df3d6d6c211a33a5eadef6`, verified on remote main.
+Owning CI/publication `51588303413` and root CI `51588303387` succeeded. Published
+`0.0.47` passed fresh installation and 388 boundary restores, plus live arithmetic,
+append and substring pauses. The substring scenario retained mutated source,
+selected text, pending writes, skipped effects, nounset and EXIT cleanup through
+139 boundaries: exactly seven host effects, 21 commands, 290 input bytes,
+60 output bytes and 148 arithmetic work units. All file bindings were released;
+larger restore requests preserved ceilings and a tightened slice quota failed.
+Tarball integrity matched
+`sha512-MQWGHyioXFHbUuzDCngt9Bh2ewPsryuUjW9r5QmoeG3xkFtbkKpY081/7LI5VOoT6OyYAgQL580rm9oQ62QUwA==`.
+Temporary consumer, credentials and cache were removed. Additional sweeps passed
+260 signal-timing runs / 9,145 restores and 68 line-continuation variants / 2,622
+restores. Tool-store entries: `verifySubstring`, `substringInstalledCheck`,
+`substringBoundsAudit`, `substringSignalAudit`, `substringContinuationAudit`.
 
 The 96-hour window remains active; keep this package disconnected from consumers.

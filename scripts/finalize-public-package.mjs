@@ -9,6 +9,8 @@ export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map"
 // These specific development paths are unused by runtime and public exports.
 // Do not remove test-named directories generally: Ruby's lib/test is runtime.
 export const developmentArtifactPaths = [
+  // Rust links this prepared image at build time; the JavaScript bundle uses platform/.
+  "node_modules/safe-bash-command-node/dist/native",
   // Not exported by SheetJS; its CommonJS, ESM and browser runtimes remain.
   "node_modules/@e965/xlsx/dist/xlsx.extendscript.js",
   "node_modules/@e965/xlsx/dist/xlsx.full.min.map",

@@ -489,7 +489,7 @@
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.2",
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.2",
     "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.2",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.2",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.69",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.2",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.2",
@@ -621,7 +621,10 @@
     "@poe-code/agent-harness-tools": {
       "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.40"
     },
-    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server"
+    "tiny-stdio-mcp-server": "$tiny-stdio-mcp-server",
+    "safe-bash-command-node": {
+      "@poe-platform/safe-fs@1.0.115": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
+    }
   },
   "name": "poe-code",
   "types": "./dist/index.d.ts",

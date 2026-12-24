@@ -5,6 +5,20 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it("omits Node's Rust build image while retaining its JavaScript runtime", () => {
+    const root = "/package", command = root + "/dist/node_modules/safe-bash-command-node";
+    vol.reset();
+    vol.fromJSON({
+      [root + "/package.json"]: JSON.stringify({name: "@poe-platform/safe-bash"}),
+      [command + "/dist/native/snapshot.bin"]: "Rust build image",
+      [command + "/dist/platform/index.js"]: "JavaScript runtime",
+      [command + "/dist/platform/LICENSES.txt"]: "runtime licenses",
+    });
+    removeDevelopmentArtifacts(root);
+    expect(fs.existsSync(command + "/dist/native")).toBe(false);
+    expect(fs.readFileSync(command + "/dist/platform/index.js", "utf8")).toBe("JavaScript runtime");
+    expect(fs.readFileSync(command + "/dist/platform/LICENSES.txt", "utf8")).toBe("runtime licenses");
+  });
   it("makes CSS-tree JSON data available to standalone ESM bundles", () => {
     const root = "/package", css = root + "/dist/node_modules/css-tree";
     const loader = "import { createRequire } from 'module';\n\nconst require = createRequire(import.meta.url);\n";

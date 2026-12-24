@@ -17864,6 +17864,11 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         if is_effect(arg) {
             break;
         }
+        if matches!(arg, "-D" | "--no-dither") {
+            // Native PCM encoding already rounds without adding dither.
+            index += 1;
+            continue;
+        }
         if matches!(arg, "-r" | "-c" | "-b" | "-e" | "-t") {
             index += 1;
             let Some(val) = args.get(index) else {

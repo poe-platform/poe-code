@@ -235,11 +235,17 @@ fn raw_limits_cancellation_and_invalid_formats_preserve_destinations() {
     .unwrap();
     for output in ["output.raw", "-"] {
         for (options, limit, memory, cancelled, error) in [
-            ("-t raw", 8, usize::MAX, false, ""),
-            ("-t raw", 7, usize::MAX, false, "maxOutputBytes"),
+            ("-D -t raw", 8, usize::MAX, false, ""),
+            ("--no-dither -t raw", 7, usize::MAX, false, "maxOutputBytes"),
             ("-t raw", 0, usize::MAX, false, "maxOutputBytes"),
-            ("-t raw", usize::MAX, 1, false, "Memory budget"),
-            ("-t raw", usize::MAX, usize::MAX, true, "cancelled"),
+            ("-D -t raw", usize::MAX, 1, false, "Memory budget"),
+            (
+                "--no-dither -t raw",
+                usize::MAX,
+                usize::MAX,
+                true,
+                "cancelled",
+            ),
             (
                 "-t raw -e floating-point -b 16",
                 usize::MAX,
@@ -316,5 +322,76 @@ fn raw_limits_cancellation_and_invalid_formats_preserve_destinations() {
                 assert!(result.stdout.is_empty());
             }
         }
+    }
+}
+
+#[test]
+fn no_dither_aliases_round_pcm_reduction_repeatably_without_a_bridge() {
+    let fs = MemoryVfs::new();
+    // Fractions of one 16-bit step, plus clipping boundaries, in 24-bit PCM.
+    let data: Vec<u8> = [
+        0i32, 64, 127, 129, 192, -64, -127, -129, -192, 8388607, -8388608,
+    ]
+    .into_iter()
+    .flat_map(|sample| {
+        let bytes = sample.to_le_bytes();
+        [bytes[0], bytes[1], bytes[2]]
+    })
+    .collect();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &wave(24, 1, false, &data),
+        &Default::default(),
+    ))
+    .unwrap();
+    let expected: Vec<u8> = [0i16, 0, 0, 1, 1, 0, 0, -1, -1, 32767, -32768]
+        .into_iter()
+        .flat_map(i16::to_le_bytes)
+        .collect();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for flag in ["-D", "--no-dither"] {
+        for command in [
+            format!("sox {flag} tone.wav -b 16 output.wav"),
+            format!("sox tone.wav -b 16 {flag} output.wav"),
+            format!("sox tone.wav -b 16 output.wav {flag}"),
+        ] {
+            for _ in 0..2 {
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+                assert!(!result.used_typescript_bridge);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/output.wav",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                    wave(16, 1, false, &expected),
+                    "{command}",
+                );
+            }
+        }
+        let result = shell
+            .exec(&format!(
+                "sox {flag} -n -r 8000 -t wav synth.wav synth 0.01 sine 440"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{flag}: {}", result.stderr);
+        assert!(!result.used_typescript_bridge);
+        let wav = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/synth.wav",
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(wav.len(), 44 + 80 * 2);
     }
 }

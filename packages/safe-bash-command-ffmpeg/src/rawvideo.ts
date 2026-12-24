@@ -184,8 +184,8 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       rgba[pixel * 4 + 3] = pixelFormat === "ya8" ? data[pixel * 2 + 1]! : 255;
     }
     const frame: MediaVideoFrame = { width, height, data: rgba, offset: index * frameBytes,
-      ...(floatFormat !== undefined || rgb16 || yuv || gray16 || gray || pixelFormat === "gbrp" ? { native: { rgba, pixels: data, width, height,
-        format: pixelFormat === "gbrp" ? 71 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : yuvj422 ? 13 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: fullRange ? 1 : 0 } } : {}),
+      ...(floatFormat !== undefined || rgb16 || yuv || gray16 || gray || pixelFormat === "gbrp" || pixelFormat === "gbrap" ? { native: { rgba, pixels: data, width, height,
+        format: pixelFormat === "gbrp" ? 71 : pixelFormat === "gbrap" ? 111 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : yuvj422 ? 13 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: fullRange ? 1 : 0 } } : {}),
       ptsSeconds: index / timescale,
       durationSeconds: 1 / timescale, keyframe: true, pictureType: 1 };
     frames.push(frame);

@@ -50461,6 +50461,7 @@ fn ast_json_record(
     file: &str,
     lines: &[&str],
     rule: &AstSearchRule,
+    opts: &AstGrepOptions,
 ) -> Result<(JVal, Option<String>), String> {
     let node = &m.node;
     let sc = ast_unicode_col(lines.get(node.start.0).copied().unwrap_or(""), node.start.1);
@@ -50489,11 +50490,27 @@ fn ast_json_record(
             multi.push((name.clone(), JVal::Array(items)));
         }
     }
-    let end_line_incl = (node.end.0 + 1).min(lines.len());
-    let matched_lines = lines
-        .get(node.start.0..end_line_incl)
-        .unwrap_or(&[])
-        .join("\n");
+    let context = opts.json.is_some() && !opts.scan;
+    let first = node
+        .start
+        .0
+        .saturating_sub(if context { opts.before } else { 0 });
+    let last = node
+        .end
+        .0
+        .saturating_add(if context { opts.after } else { 0 })
+        .min(lines.len().saturating_sub(1));
+    let leading = sc
+        + lines[first..node.start.0]
+            .iter()
+            .map(|line| line.chars().count() + 1)
+            .sum::<usize>();
+    let trailing = lines[node.end.0].chars().count() - ec
+        + lines[node.end.0 + 1..=last]
+            .iter()
+            .map(|line| line.chars().count() + 1)
+            .sum::<usize>();
+    let matched_lines = lines.get(first..=last).unwrap_or(&[]).join("\n");
     let mut fields = vec![
         ("text".to_string(), JVal::Str(node.text.clone())),
         (
@@ -50524,16 +50541,36 @@ fn ast_json_record(
         ),
         ("file".to_string(), JVal::Str(file.to_string())),
         ("lines".to_string(), JVal::Str(matched_lines)),
-        ("language".to_string(), JVal::Str(node.language.clone())),
         (
+            "charCount".to_string(),
+            JVal::Object(vec![
+                ("leading".to_string(), JVal::Number(leading as f64, None)),
+                ("trailing".to_string(), JVal::Number(trailing as f64, None)),
+            ]),
+        ),
+        (
+            "language".to_string(),
+            JVal::Str(match node.language.as_str() {
+                "typescript" => "TypeScript".to_string(),
+                "javascript" | "jsx" => "JavaScript".to_string(),
+                language => {
+                    let mut name = language.to_string();
+                    name[..1].make_ascii_uppercase();
+                    name
+                }
+            }),
+        ),
+    ];
+    if !m.captures.is_empty() {
+        fields.push((
             "metaVariables".to_string(),
             JVal::Object(vec![
                 ("single".to_string(), JVal::Object(single)),
                 ("multi".to_string(), JVal::Object(multi)),
                 ("transformed".to_string(), JVal::Object(Vec::new())),
             ]),
-        ),
-    ];
+        ));
+    }
     if let Some(ref rid) = rule.id {
         fields.push(("ruleId".to_string(), JVal::Str(rid.clone())));
         fields.push((
@@ -50846,7 +50883,7 @@ fn cmd_ast_grep(
                     }
                     count += 1;
                     let (row_jval, repl_opt) =
-                        ast_json_record(&tree, &m, &file_label, &lines, rule)?;
+                        ast_json_record(&tree, &m, &file_label, &lines, rule, &opts)?;
                     if let Some(ref jm) = opts.json {
                         let separator = if jm == "stream" || count == 1 {
                             ""

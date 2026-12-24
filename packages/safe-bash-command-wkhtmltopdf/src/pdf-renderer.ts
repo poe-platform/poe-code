@@ -965,7 +965,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const fontSize = textSize(cell.textStyle.fontSize ?? 9.5);
                     const lineHeight = fontSize * 13 / 9.5;
                     memoryBudget?.reserve(256);
-                    currentActions.push(function* (page, doc, grayscale) {
+                    currentActions.push(function* (page, _doc, grayscale, embedImage) {
                         page.drawRect({
                             x: cellX,
                             y: rowBottom,
@@ -991,7 +991,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                               contentY -= lineHeight;
                             }
                           } else {
-                            page.drawImage(doc.embedPng(part.pngBytes), {
+                            page.drawImage(yield* embedImage(part.pngBytes), {
                               x: cellX + 5, y: contentY - part.displayHeight,
                               width: part.displayWidth, height: part.displayHeight,
                             });
@@ -1030,8 +1030,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const drawY = cursorY - h;
             const pngBytes = block.pngBytes;
             memoryBudget?.reserve(256);
-            currentActions.push((page, doc) => {
-                const imgRef = doc.embedPng(pngBytes);
+            currentActions.push(function* (page, _doc, _grayscale, embedImage) {
+                const imgRef = yield* embedImage(pngBytes);
                 page.drawImage(imgRef, {
                     x: contentLeft,
                     y: drawY,

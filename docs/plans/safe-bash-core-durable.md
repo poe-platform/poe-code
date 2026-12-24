@@ -426,19 +426,41 @@ prefix assignments, lazy skipped substitutions, patterns and retained-file clean
 A separate output-limit check failed as expected. Tarball integrity matched
 metadata; temporary consumer, credentials and cache were removed.
 
-Next priority: assignment and error parameter forms, with continued snapshot,
-scope and resource audits. Keep the package isolated from existing consumers.
-Manual Bash investigation for the next slice (no implementation yet): := expands
-its fallback as a scalar, assigns that exact text, then expands the resulting
-scalar using the outer parameter's quoting. Thus unquoted pre${x:="a b"}post
-produces [prea, bpost], storing x="a b". Unlike :-, inner fallback quotes do not
-prevent that final splitting. Both "${x:=$@}" and "${x:="$@"}" join arguments into
-one scalar, including one empty value for no arguments. Preserve leading/repeated
-spaces in the stored value. Special parameters cannot be assigned when their
-fallback is selected; the resulting error must use shell-scope unwind/EXIT cleanup.
-Current frames can expand assignment fallbacks with scalar mode and apply the
-assignment plus outer expansion after parameter-leave. Error forms need resumable
-scope termination from for/case/redirection words as well as simple commands.
+Parameter assignment and error forms now use explicit pending-effect phases.
+Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;
+parameter-leave precedes applying the assignment and expanding that scalar using
+the outer quoting. Export attributes, locals and previous prefix bindings persist
+correctly. Special parameters reject assignment before evaluating the fallback.
+
+Error words have independent quoting and message-field semantics. They preserve
+literal/quoted whitespace, split unquoted expansion results, and do not perform
+pathname expansion. parameter-leave precedes the single diagnostic and shell-scope
+exit. Unwind frames now distinguish parameter failures from command/signal origins,
+including for/case/redirection words. EXIT handlers see active locals and file
+bindings before cleanup, may override status, and do not replay. Child errors stop
+at the installed substitution/subshell/pipeline scope. Format 16 stores explicit
+expansion modes and validates pending assignment/error phases and unwind origins.
+
+Twelve new tests cover exact scalars, nested effects, quoting/messages, prefix and
+local/export behavior, case patterns, every expansion owner, signals, live pauses
+before assignment/diagnostics, malformed modes, dynamic eval, EXIT overrides,
+special parameters and persistent quotas. All 219 tests, lint/typechecks and build
+pass. Delivered as 73ee431f65, verified on remote main. Owning CI/publication
+51548918360 and root CI 51548918560 passed. Published 0.0.25 passed fresh installation
+and 71 checkpoint restores through four effects and two pending parameter effects.
+The installed check changed a sourced file after reading, delivered a signal before
+assignment, preserved locals through the error, emitted one diagnostic, applied
+EXIT status 9 and released all retained files. A separate diagnostic output ceiling
+failed as expected. Tarball integrity matched metadata. Temporary consumer,
+credentials and cache were removed.
+
+Next priority: here-documents, including quoted delimiters, deferred body parsing,
+expansion checkpoints and retained input cursors. The parser currently rejects <<
+in redirect(); newline consumption occurs in several script/compound paths and
+must consume queued bodies in declaration order. Nested substitutions need their
+own pending-body context. The existing word/parameter frames can retain body
+expansion progress; descriptor cleanup must release buffered inputs and aliases
+alongside file scopes. Keep the package isolated from existing consumers.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

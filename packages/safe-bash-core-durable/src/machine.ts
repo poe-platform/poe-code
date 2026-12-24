@@ -59,7 +59,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 18;
+  version: 19;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -151,7 +151,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 18, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 19, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -490,7 +490,7 @@ export class DurableExecution {
               continue;
             }
             if (frame.phase === "finish") {
-              parent.fields = frame.fields; parent.value = frame.value; parent.present = frame.present;
+              parent.fields = frame.fields; parent.value = frame.value; parent.present = frame.present; parent.whitespace = frame.whitespace;
               parent.part++;
               state.frames.pop();
               continue;
@@ -502,9 +502,13 @@ export class DurableExecution {
                   : identifier(name) ? Object.hasOwn(variables, name) : Number(name) <= state.positional.length;
               let available = set;
               if (set && parameter.colon) {
-                const sample: Expansion = { fields: [], value: "", present: false };
-                expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
-                available = sample.value !== "";
+                if (name === "@" || name === "*" && !parameter.quoted && frame.mode !== "scalar" && frame.mode !== "pattern") {
+                  available = state.positional.length > 1 || state.positional[0] !== "";
+                } else {
+                  const sample: Expansion = { fields: [], value: "", present: false, whitespace: false };
+                  expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
+                  available = sample.value !== "";
+                }
               }
               if (parameter.operator === "+" ? available : !available) {
                 if (parameter.operator === "=" && !identifier(name)) {
@@ -514,9 +518,9 @@ export class DurableExecution {
                 frame.phase = "expand";
                 if (parameter.operator === "=" || parameter.operator === "?") {
                   frame.mode = parameter.operator === "=" ? "scalar" : "message";
-                  frame.fields = []; frame.value = ""; frame.present = false;
+                  frame.fields = []; frame.value = ""; frame.present = false; frame.whitespace = false;
                 }
-                if (parameter.quoted && parameter.operator !== "?") frame.present = true;
+                if (parameter.quoted && parameter.operator !== "?") { frame.present = true; frame.whitespace = false; }
               } else {
                 if (parameter.operator !== "+" || name !== "@" || set || frame.mode === "scalar" || frame.mode === "pattern") {
                   expand({ kind: parameter.operator !== "+" ? "variable" : "value", value: parameter.operator !== "+" ? name : "", quoted: parameter.quoted },
@@ -641,7 +645,7 @@ export class DurableExecution {
             const redirect = command.redirects[wrapper.index]!;
             const here = redirect.operator === "<<" || redirect.operator === "<<-";
             state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-              word: wrapper.index, part: 0, prefix: false, mode: here ? "scalar" : "fields", redirect: true, fields: [], value: "", present: false });
+              word: wrapper.index, part: 0, prefix: false, mode: here ? "scalar" : "fields", redirect: true, fields: [], value: "", present: false, whitespace: false });
             if (here) return { kind: "before-here-document", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, delimiter: redirect.delimiter };
             continue;
           }
@@ -705,7 +709,7 @@ export class DurableExecution {
           if (frame.phase === "subject" || frame.phase === "expand") {
             if (frame.phase === "subject") this.#admitCommand();
             state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-              word: frame.word, part: 0, prefix: false, mode: frame.word === 0 ? "scalar" : "pattern", redirect: false, fields: [], value: "", present: false });
+              word: frame.word, part: 0, prefix: false, mode: frame.word === 0 ? "scalar" : "pattern", redirect: false, fields: [], value: "", present: false, whitespace: false });
             continue;
           }
           if (frame.phase === "patterns") {
@@ -883,7 +887,7 @@ export class DurableExecution {
             if (frame.word === command.words!.length) frame.phase = "iterate";
             else {
               state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
-                word: frame.word, part: 0, prefix: false, mode: "fields", redirect: false, fields: [], value: "", present: false });
+                word: frame.word, part: 0, prefix: false, mode: "fields", redirect: false, fields: [], value: "", present: false, whitespace: false });
               continue;
             }
           }
@@ -1046,7 +1050,7 @@ export class DurableExecution {
             if (!prefix) frame.assigning = false;
             state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
               word: frame.word, part: 0, prefix, mode: prefix || (frame.args[0] === "local" || frame.args[0] === "export") && word.assignment !== null ? "scalar" : "fields",
-              redirect: false, fields: [], value: "", present: false });
+              redirect: false, fields: [], value: "", present: false, whitespace: false });
             continue;
           }
           frame.phase = "dispatch";

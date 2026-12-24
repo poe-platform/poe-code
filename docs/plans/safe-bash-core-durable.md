@@ -516,10 +516,28 @@ character across the 65,536-byte boundary; another exceeded the read buffer ceil
 All file bindings were released. Tarball integrity matched registry metadata;
 temporary consumer, credentials and cache were removed.
 
-Next priority after read delivery: audit field expansion and word splitting,
-including how custom IFS interacts with existing scalar/parameter/positional modes.
-Keep the package isolated from existing consumers and continue restoring fresh
-instances at every boundary in execution fixtures.
+Custom IFS now splits unquoted variables, substitutions and selected parameter
+words, preserving non-whitespace empty fields and whitespace grouping. Word frames
+retain whether whitespace just ended a field so adjacent expansion parts combine
+their separators correctly across pauses. Quoted and scalar modes stay distinct;
+positional joining uses the first Unicode IFS character, while scalar @ joins with
+spaces. Snapshot format 19 validates the added pending-separator state.
+
+Seven new tests replace the previous unsupported-IFS test and cover boundary
+restoration, Unicode/empty IFS, adjacent substitutions and defaults, quoted empty
+strings, positional vectors, assignments, loops, patterns, redirects, documents,
+error messages, signals, malformed snapshots and cumulative quotas. Recorded Bash
+checks exposed different colon-selection behavior for unquoted versus quoted/scalar
+* with empty IFS and multiple empty arguments. A further failing regression ensures
+wildcard characters consumed as IFS delimiters do not trigger pathname expansion.
+All 252 tests, lint/typechecks and build pass. Package dependencies disappeared
+externally during testing and were restored from its exact lockfile, without a
+shared node_modules symlink; temporary credentials were removed. Delivery and
+installed-publication verification are pending.
+
+Next priority after splitting delivery: audit shell option/control behavior and
+choose the next independent interpreter slice. Keep the package isolated from
+existing consumers and continue restoring fresh instances at every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

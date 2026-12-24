@@ -213,7 +213,7 @@ test("parameter frames preserve cumulative capture limits and lazy unsupported e
     assert.equal(effects, 2);
     await new DurableExecution('x=present; : ${x:-*} ${missing:+*}', { commands, fs }).run();
     await assert.rejects(new DurableExecution(': ${missing:-*}', { commands, fs }).run(), /pathname expansion/i);
-    await assert.rejects(new DurableExecution('IFS=:; : ${missing:-a:b}', { commands, fs }).run(), /IFS/i);
+    await new DurableExecution('IFS=:; : ${missing:-a:b}', { commands, fs }).run();
     await new DurableExecution('IFS=:; : "${missing:-a:b}"', { commands, fs }).run();
     assert.equal(effects, 2);
   } finally { await fs.destroy(); }

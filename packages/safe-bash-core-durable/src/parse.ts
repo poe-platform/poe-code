@@ -1,7 +1,7 @@
 export type WordPart = { kind: "text" | "variable"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?"; colon: boolean; quoted: boolean; word: Word };
-export interface Expansion { fields: string[]; value: string; present: boolean }
+export interface Expansion { fields: string[]; value: string; present: boolean; whitespace: boolean }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
 export interface Word {
   parts: WordPart[];
@@ -543,30 +543,42 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" }> | { kind: "value"; value: string; quoted: boolean },
   variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion): void {
-    const fields = state.fields;
-    let { value, present } = state;
-    const assignment = mode === "scalar" || mode === "pattern";
-    if (part.kind === "variable" && part.value === "*" && Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS joining");
-    const values = part.kind === "text" || part.kind === "value" ? [part.value] : part.value === "@" ? assignment ? [positional.join(" ")] : positional
-      : [part.value === "*" ? positional.join(" ") : part.value === "#" ? String(positional.length)
+  const fields = state.fields;
+  let { value, present, whitespace } = state;
+  const assignment = mode === "scalar" || mode === "pattern";
+  const ifs = variables.IFS ?? " \t\n";
+  const join = [...ifs][0] ?? "";
+  const vector = part.kind === "variable" && (part.value === "@" || part.value === "*");
+  const values = vector
+    ? part.quoted && part.value === "@" && !assignment ? positional
+      : !part.quoted && !assignment && !ifs.length ? positional
+        : [positional.join(part.value === "@" && assignment ? " " : join)]
+    : part.kind === "text" || part.kind === "value" ? [part.value]
+      : [part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? positional[Number(part.value) - 1] ?? ""
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
-    for (let index = 0; index < values.length; index++) {
-      if (index > 0 && present) { fields.push(value); value = ""; present = false; }
-      const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;
-      if (part.kind === "text" || part.quoted || assignment) {
-        value += text;
-        present = true;
-      } else {
-        if (Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS splitting");
-        if (mode !== "message" && [...text].some(character => "*?[".includes(character))) throw new SyntaxError("Unsupported pathname expansion");
-        for (const character of text) {
+  for (let index = 0; index < values.length; index++) {
+    if (index > 0 && present) { fields.push(value); value = ""; present = false; whitespace = false; }
+    const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;
+    if (part.kind === "text" || part.quoted || assignment) {
+      value += text;
+      present = true;
+      whitespace = false;
+    } else {
+      if (mode !== "message" && [...text].some(character => "*?[".includes(character) && !ifs.includes(character))) throw new SyntaxError("Unsupported pathname expansion");
+      for (const character of text) {
+        if (ifs.includes(character)) {
           if (" \t\n".includes(character)) {
-            if (present) { fields.push(value); value = ""; present = false; }
-          } else { value += character; present = true; }
-        }
+            if (present) { fields.push(value); value = ""; present = false; whitespace = true; }
+          } else {
+            if (!whitespace) fields.push(value);
+            value = ""; present = false; whitespace = false;
+          }
+        } else { value += character; present = true; whitespace = false; }
       }
     }
-    state.value = value;
-    state.present = present;
+  }
+  state.value = value;
+  state.present = present;
+  state.whitespace = whitespace;
 }

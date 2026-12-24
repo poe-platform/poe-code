@@ -58,13 +58,3 @@ test("syntax errors and unsupported expansions are rejected rather than approxim
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }
 });
-
-test("word splitting refuses a custom IFS until its semantics are implemented", async () => {
-  const fs = createMemoryFuseFileSystem();
-  let calls = 0;
-  const commands = new CommandRegistry([{ name: "record", execute: () => { calls++; return { exitCode: 0 }; } }]);
-  const execution = new DurableExecution('IFS=:; x=a:b; record $x', { commands, fs });
-  await assert.rejects(execution.run(), /unsupported.*IFS/i);
-  assert.equal(calls, 0);
-  await fs.destroy();
-});

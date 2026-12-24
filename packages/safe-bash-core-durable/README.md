@@ -15,6 +15,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Parameter expansion | Lazy defaults (`-`, `:-`), alternatives (`+`, `:+`), assignments (`=`, `:=`) and errors (`?`, `:?`) retain nested progress |
@@ -337,6 +338,21 @@ parameter-leave → assign saved scalar → continue parent word
         └──────→ emit saved diagnostic → EXIT handler → resumable unwind
 ```
 
+Unquoted variable, substitution and selected parameter-word expansions split on
+`IFS`. An unset IFS uses space, tab and newline; an empty value disables splitting.
+IFS whitespace is trimmed and grouped, while other separators create empty fields
+between adjacent delimiters. Literal and quoted text stays intact. Word frames
+retain completed fields and pending separator state across nested expansion
+boundaries, so resuming midway through a word neither repeats expansion nor adds
+an empty field between whitespace and a following separator.
+
+Quoted `"$*"` joins positional arguments with the first Unicode character of IFS
+(a space when unset); `"$@"` retains its argument vector. Unquoted forms undergo
+splitting; with empty IFS they retain argument boundaries while dropping unquoted
+empty arguments. Scalar `$@` assignments join with spaces, while scalar `$*`
+assignments use the IFS join character. Prefix assignments affect subsequent
+prefix values but do not change the command's ordinary argument expansion.
+
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
 across snapshots, including names that shell assignment syntax cannot express.
@@ -548,7 +564,7 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
-background jobs, arrays, arithmetic, pathname expansion, custom IFS word splitting outside `read`,
+background jobs, arrays, arithmetic, pathname expansion,
 and other parameter operators such as substring and pattern removal. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
@@ -558,8 +574,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 18. It records original and dynamic source,
+The current checkpoint format is version 19. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
-partial words, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words and pending separators, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

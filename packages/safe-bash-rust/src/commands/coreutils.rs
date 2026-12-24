@@ -8846,10 +8846,11 @@ fn cmd_numfmt(
             }
             let w = width as usize;
             if w > rendered.len() {
+                let spaces = " ".repeat(w - rendered.chars().count());
                 if pad < 0 {
-                    format!("{rendered:<w$}")
+                    format!("{rendered}{spaces}")
                 } else {
-                    format!("{rendered:>w$}")
+                    format!("{spaces}{rendered}")
                 }
             } else {
                 rendered
@@ -8904,10 +8905,20 @@ fn cmd_numfmt(
                             && (token.len() != text.len() || field > 1)
                         {
                             let width = text.len();
-                            out.push_str(&format!("{value:>width$}"));
-                        } else {
-                            out.push_str(&value);
+                            if width > budget.remaining_output_bytes().saturating_sub(out.len()) {
+                                err.push_str(&budget.record_exceeded(crate::ShellLimits::limit_error(
+                                    "maxOutputBytes",
+                                    budget.limits.max_output_bytes,
+                                )));
+                                fatal_format = true;
+                                return false;
+                            }
+                            out.extend(std::iter::repeat_n(
+                                ' ',
+                                width.saturating_sub(value.chars().count()),
+                            ));
                         }
+                        out.push_str(&value);
                     }
                     Err(error) => {
                         if error.exit_code == 1 {

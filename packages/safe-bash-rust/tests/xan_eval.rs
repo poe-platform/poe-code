@@ -227,7 +227,7 @@ fn eval_cannot_write_through_a_read_only_mount() {
 fn shared_csv_expressions_keep_valid_literals_and_select_rejects_malformed_ones() {
     let mut shell = shell(Arc::new(MemoryVfs::new().fuse()));
     let result = shell
-        .exec("printf 'name\nbob\n' | xan map 'upper(name)' loud")
+        .exec("printf 'name\nbob\n' | xan map 'upper(name) as loud'")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "name,loud\nbob,BOB\n");

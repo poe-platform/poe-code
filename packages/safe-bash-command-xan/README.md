@@ -46,6 +46,8 @@ Aggregations accept arithmetic and nested scalar calls, such as `sum(a+b)` and `
 
 `stats -q` adds quartiles and a distribution sparkline; `-c` adds cardinality and mode; `-A` enables both. Use `-g category` for grouped statistics and `-R --color never` for a readable report. `-a` estimates cardinality and quartiles with fixed memory using 1,024 cardinality registers and a 2,048-value numeric sample; estimates can differ from upstream's sketches. Exact quartiles and cardinality retain values within the configured memory limit.
 
+Map appends computed columns with `xan map 'n * 2 as double, upper(name) as label' [input]`. Aliases can be quoted; without an alias, the expression becomes the column name. The operand after the expression is always an input file, including names without extensions.
+
 Filter, slice conditions, `select -e`, and map share the same expression language: arithmetic (`+ - * / %`), numeric comparisons (`== != < <= > >=`), string comparisons (`eq ne lt le gt ge`), short-circuit `and`/`or` (`&&`/`||`), `!`, and parentheses. Use `col(0)` or `col(-1)` with headerless input, or `col("Column name", 1)` for the second occurrence of a header.
 
 For example, `xan filter 'abs(score) > threshold and name in ["alice", "bob"]'` combines computed values, column comparisons, and list membership. Lists support indexing (including negative indices), `in`/`not in`, `contains`, `get`, and `len`. String functions include `upper`, `lower`, `trim`, and `split`. `date` parses strict ISO `YYYY-MM-DD` dates for comparison; `year` and `month` extract their components. Custom date formats, datetime/timezone parsing, maps, lambdas, regexes, and IO functions are unsupported.

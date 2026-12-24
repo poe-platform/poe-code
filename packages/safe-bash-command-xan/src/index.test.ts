@@ -90,7 +90,7 @@ test('arithmetic rejects invalid values and honors expression and output budgets
 
 for (const [args, stdout] of [
  [['select', '-e', 'name, score * 2 as double_score'], 'name,double_score\nbob,4\nalice,20\ncarol,4\n'],
- [['map', 'score * (2 + 1)', 'triple'], 'name,score,triple\nbob,2,6\nalice,10,30\ncarol,2,6\n'],
+ [['map', 'score * (2 + 1) as triple'], 'name,score,triple\nbob,2,6\nalice,10,30\ncarol,2,6\n'],
  [['top', '-l', '2', 'score'], 'name,score\nalice,10\nbob,2\n'],
  [['table'], 'name   score\n-----  -----\nbob    2    \nalice  10   \ncarol  2    \n'],
 ] as [string[], string][]) test(`CSV feature ${args.join(' ')}`, async () => {

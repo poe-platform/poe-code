@@ -213,30 +213,8 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   if (values.has("evaluate") && values.has("evaluate-file")) throw new XanError("conflicting expression modes");
   let rightSelection: string | undefined;
   let operand: string | undefined;
-  if (command === "map") {
-    operand = operands.shift();
-    const inlineAs = operand?.match(/^(.*)\s+[aA][sS]\s+([A-Za-z_][A-Za-z0-9_]*)$/s);
-    if (
-      inlineAs &&
-      (operands.length === 0 ||
-        (operands.length === 1 &&
-          (operands[0] === "-" ||
-            operands[0]!.includes("/") ||
-            /\.(csv|tsv|txt)$/iu.test(operands[0]!))))
-    ) {
-      if (operand!.includes(",")) {
-        rightSelection = "__INLINE_MULTI__";
-      } else {
-        operand = inlineAs[1]!.trim();
-        rightSelection = inlineAs[2]!;
-      }
-    } else {
-      rightSelection = operands.shift();
-    }
-    if ((!operand || !rightSelection) && !help) throw new XanError("map requires an expression and a new column name");
-  }
   if (command === "groupby") rightSelection = operands.shift();
-  if (["tokenize", "vocab", "matrix", "network", "sample", "window", "eval", "run", "filter", "rename", "agg", "groupby", "to", "cat"].includes(command) || command === "search" && !["empty", "non-empty", "patterns", "pattern-file"].some(name => values.has(name))) {
+  if (["map", "tokenize", "vocab", "matrix", "network", "sample", "window", "eval", "run", "filter", "rename", "agg", "groupby", "to", "cat"].includes(command) || command === "search" && !["empty", "non-empty", "patterns", "pattern-file"].some(name => values.has(name))) {
     operand = operands.shift();
     if (operand === undefined && !help) throw new XanError(`${command} requires an argument`);
   }
@@ -351,7 +329,7 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
 
 export function commandHelp(command: Subcommand): string {
   const operands: Partial<Record<Subcommand, string>> = {
-    select: "<selection>", drop: "<selection>", filter: "<expression>", map: "<expression> <name>",
+    select: "<selection>", drop: "<selection>", filter: "<expression>", map: "<expression>",
     rename: "<names>", agg: "<expression>", groupby: "<columns> <expression>",
     join: "<columns> <left> [<right-columns>] <right>", to: "<format>", cat: "<rows|columns>",
     sample: "<size>", top: "<column>", transform: "<columns> <expression>",

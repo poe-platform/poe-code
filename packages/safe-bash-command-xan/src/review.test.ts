@@ -146,7 +146,7 @@ for (const [args, input, output] of [
   [['select', '-e', 'col("name") as name'], 'name\na\n', 'name\na\n'],
   [['filter', '-n', 'col(0) > col(-1)'], '3,2\n1,2\n', '3,2\n'],
   [['slice', '-S', 'score >= 2 and name ne "skip"'], 'name,score\nskip,2\nkeep,3\nlast,1\n', 'name,score\nkeep,3\nlast,1\n'],
-  [['map', 'abs(score) > 2', 'large'], 'score\n-3\n1\n', 'score,large\n-3,true\n1,false\n'],
+  [['map', 'abs(score) > 2 as large'], 'score\n-3\n1\n', 'score,large\n-3,true\n1,false\n'],
   [['filter', 'score > 2'], 'score\n3\n1\n', 'score\n3\n'],
   [['select', '-e', 'upper(name) as name, score * 2 + 1 as score'], 'name,score\na,3\n', 'name,score\nA,7\n'],
 ] as const) test(`Moonblade ${args.join(' ')}`, async () => {

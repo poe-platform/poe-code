@@ -296,7 +296,7 @@ export class RetainedCommonMarkBlocks {
           await inline(leaf.node, line, offset + await line.spaces(offset)); await end(leaf.node, line);
           for await (const container of containers(this)) await end(container.fields[2]!, line); continue;
         }
-        await finish(); await truncate(matchedStack, matched);
+        await finish(failed && kinds[failed[3]!] === "quote"); await truncate(matchedStack, matched);
       }
       for await (const container of containers(this)) {
         if (kinds[container.fields[3]!] !== "list" || container.position !== lastStack) await end(container.fields[2]!, line);

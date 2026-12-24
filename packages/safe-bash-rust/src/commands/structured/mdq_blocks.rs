@@ -478,6 +478,11 @@ fn parse_inner(
                     s.push_str(&line.raw_from(offset + indent));
                     break 'line;
                 }
+                if matches!(stack[matched].kind, Container::Quote)
+                    && let Some(Leaf::Fence { closed, .. }) = &mut leaf
+                {
+                    *closed = true;
+                }
                 finish(
                     &mut leaf,
                     stack.last_mut().unwrap(),

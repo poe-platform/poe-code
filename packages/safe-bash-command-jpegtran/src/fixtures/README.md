@@ -29,3 +29,21 @@ inputs: 48×16 and 17×16 4:2:2, 13×21 grayscale, and 16×16 4:2:0.
 Their RGB pattern is R=(7*x+3*y)%256, G=(2*x+11*y)%256,
 B=((x//3+y//5)%2)*180+30. The independent Huffman reader in the test recorded
 the native output digests. Native tools are only used to record fixtures.
+
+The compact progressive fixtures use libjpeg-turbo 2.1.5. `progressive.jpg` is
+16×16 RGB, quality 90, 4:2:0, with the standard progressive scan script;
+`progressive-reference.jpg` is native `jpegtran -copy all -rotate 90 -perfect`.
+`progressive-restart.jpg` losslessly rewrites that input using native
+`jpegtran -copy all -progressive -restart 1B` and shares its rotation reference.
+
+`progressive-gray.jpg` (24×32, grayscale) and `progressive-422.jpg` (48×16,
+RGB 4:2:2) encode `(17*x + 11*y + 53*channel) % 256` using
+`cjpeg -quality 90 -sample 1x1` or `-sample 2x1`, with
+`-progressive -restart 1B`. Their `-reference.jpg` files are native
+`jpegtran -copy all -rotate 90 -perfect` outputs. Tests compare every coefficient
+through the independent reader's digests, every DQT entry, dimensions and sampling.
+No test invokes native tools.
+
+`progressive-partial.jpg` uses the same RGB pattern at 17×19 with default 4:2:0
+sampling and no restart interval. Its reference uses `-rotate 90 -trim`, covering
+visible noninterleaved block grids and removal of the incomplete bottom MCU row.

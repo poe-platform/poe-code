@@ -93,3 +93,16 @@ test("180-degree perfect rejects a partial right edge even with a complete botto
   const entry = halfTurns.find(entry => entry.name === "right-edge")!;
   await assert.rejects(rotateJpeg(Buffer.from(entry.input!, "base64"), "180", true, limits, new AbortController().signal), /incomplete right MCU edge/);
 });
+
+test("progressive scans and restarts match native coefficients, sampling and transposed DQT", async () => {
+  for (const [source, reference, perfect] of [
+    ["progressive", "progressive-reference", true],
+    ["progressive-restart", "progressive-reference", true],
+    ["progressive-gray", "progressive-gray-reference", true],
+    ["progressive-422", "progressive-422-reference", true],
+    ["progressive-partial", "progressive-partial-reference", false],
+  ] as const) {
+    const output = await rotateJpeg(fixture(source), "90", perfect, limits, new AbortController().signal);
+    assert.deepEqual(read(output), read(fixture(reference)), source);
+  }
+});

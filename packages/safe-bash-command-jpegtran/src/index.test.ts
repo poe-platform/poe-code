@@ -110,3 +110,74 @@ test("180-degree cancellation during decoding and encoding preserves the destina
     assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
   }
 });
+
+const progressive = readFileSync(new URL("./fixtures/progressive.jpg", import.meta.url));
+const perfectArgs = args.map(arg => arg === "-trim" ? "-perfect" : arg);
+test("progressive command rotation preserves all APP/COM payloads", async () => {
+  const segments = metadata(new Uint8Array(source));
+  const input = Buffer.concat([progressive.subarray(0, 2), ...segments, progressive.subarray(2)]);
+  const result = await run(perfectArgs, {}, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(input)));
+});
+test("progressive resource limits and cancellation during later scans preserve the destination", async () => {
+  for (const key of ["maxInputBytes", "maxCoefficientBytes", "maxOutputBytes", "maxBlocks"] as const) {
+    const result = await run(perfectArgs, { limits: { [key]: 1 } }, progressive);
+    assert.equal(result.exitCode, 1, key);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  const controller = new AbortController();
+  const reason = new Error("cancel progressive refinement");
+  let checkpoints = 0;
+  registerYieldCheckpoint(controller.signal, () => { if (++checkpoints === 4) controller.abort(reason); });
+  const result = await run(perfectArgs, {}, progressive, controller.signal);
+  assert.equal(checkpoints, 4);
+  assert.equal("error" in result && result.error, reason);
+  assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+});
+test("invalid progressive scan sequences and truncation never replace output", async () => {
+  const scans: number[] = [];
+  for (let i = 0; i < progressive.length - 1; i++) if (progressive[i] === 255 && progressive[i + 1] === 0xda) scans.push(i);
+  const headerEnd = (offset: number) => offset + 2 + progressive[offset + 2]! * 256 + progressive[offset + 3]!;
+  const badRange = Buffer.from(progressive);
+  badRange[headerEnd(scans[1]!) - 2] = 64;
+  const badRefinement = Buffer.from(progressive);
+  badRefinement[headerEnd(scans.at(-1)!) - 1] = 0x30;
+  const duplicate = Buffer.concat([progressive.subarray(0, scans[1]), progressive.subarray(scans[0], scans[1]), progressive.subarray(scans[1])]);
+  const badRestart = readFileSync(new URL("./fixtures/progressive-restart.jpg", import.meta.url));
+  const restart = badRestart.findIndex((byte, index) => byte === 255 && badRestart[index + 1] === 0xd0);
+  assert.ok(restart > 0);
+  badRestart[restart + 1] = 0xd7;
+  for (const input of [badRange, badRefinement, duplicate, badRestart, progressive.subarray(0, -2), progressive.subarray(0, headerEnd(scans[3]!) + 2)]) {
+    const result = await run(perfectArgs, {}, input);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+test("out-of-range progressive refinement coefficients never replace output", async () => {
+  const segment = (marker: number, payload: number[]) => [255, marker, (payload.length + 2) >>> 8, (payload.length + 2) & 255, ...payload];
+  const counts = [1, 1, ...new Array<number>(14).fill(0)];
+  const input = Uint8Array.from([
+    255, 0xd8,
+    ...segment(0xdb, [0, ...new Array<number>(64).fill(1)]),
+    ...segment(0xc2, [8, 0, 8, 0, 8, 1, 1, 0x11, 0]),
+    ...segment(0xc4, [0, 1, ...new Array<number>(15).fill(0), 0, 16, ...counts, 0, 1]),
+    ...segment(0xda, [1, 1, 0, 0, 0, 0]), 0x7f,
+    ...segment(0xda, [1, 1, 0, 1, 1, 12]), 0x7f,
+    ...segment(0xda, [1, 1, 0, 1, 1, 0xcb]), 0xbf,
+    255, 0xd9,
+  ]);
+  const result = await run(perfectArgs, {}, input);
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+});
+test("changing quantization after a component has started never replaces output", async () => {
+  const offset = progressive.indexOf(Buffer.from([255, 0xdb]));
+  const length = progressive[offset + 2]! * 256 + progressive[offset + 3]!;
+  const quant = Buffer.from(progressive.subarray(offset, offset + 2 + length));
+  quant[5] = quant[5]! + 1;
+  const input = Buffer.concat([progressive.subarray(0, -2), quant, progressive.subarray(-2)]);
+  const result = await run(perfectArgs, {}, input);
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+});

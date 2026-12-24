@@ -7,10 +7,10 @@ export interface JpegtranCommandsOptions {
   readonly replace?: boolean;
 }
 const help = `Usage: jpegtran -copy all -rotate (90 | 180) (-trim | -perfect) -outfile OUTPUT INPUT
-Rotate baseline JPEG coefficients 90 or 180 degrees clockwise without raster decoding.
+Rotate baseline or progressive JPEG coefficients 90 or 180 degrees clockwise without raster decoding.
 -trim removes incomplete bottom MCU edges (also right for 180); -perfect rejects them.
 -copy all retains ICC, EXIF Orientation and the embedded thumbnail unchanged.
-Only 8-bit baseline, single interleaved scans are supported.
+8-bit Huffman baseline and progressive inputs are supported; output is baseline.
 -help, --help       Show help
 -version, --version Show version
 `;

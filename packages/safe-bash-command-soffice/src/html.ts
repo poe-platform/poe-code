@@ -479,6 +479,8 @@ function paragraphStyle(style: string | Block, tag = "p", idStyles: Block[] = []
         (result.quotationMargins ??= {}).left = property === "margin" ? values[3] ?? values[1] ?? values[0]! : values[0]!;
       if (property === "margin" || property === "margin-right")
         (result.quotationMargins ??= {}).right = property === "margin" ? values[1] ?? values[0]! : values[0]!;
+      if (property === "margin" || property === "margin-bottom")
+        result.spaceAfter = Math.max(0, property === "margin" ? values[2] ?? values[0]! : values[0]!);
       return;
     }
     const values = declaration.value.children.toArray().map(value => {
@@ -863,6 +865,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         block.indent = {...block.indent, left: (block.indent?.left ?? 0) + lists.length * 709 / 20,
           firstLine: marker ? -283 / 20 : 0};
       }
+      // Bare quotation paragraphs keep Quotations' lower margin at every
+      // nested boundary. Explicit paragraph and list spacing takes precedence.
+      if (quotations.length && kind === "paragraph") block.spaceAfter ??= 283 / 20;
       if (styles.length || bookmarks.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         const marks: NonNullable<DocBlock["bookmarks"]> = [];
@@ -1303,6 +1308,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      if (tag === "blockquote" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Inner definition paragraphs retain Standard leading instead of Text Body.
       if (tag === "p" && !exit && definitionDepth && !style.lineSpacing) spacing.lineSpacing = {line: 240, rule: "auto"};
       if ((tag === "dt" || tag === "dd") && !exit) {

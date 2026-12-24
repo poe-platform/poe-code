@@ -61,7 +61,7 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
 });
 
 const unsupportedRendererOptions = new Set([
-  "--zoom", "--minimum-font-size", "--disable-smart-shrinking", "--enable-smart-shrinking",
+  "--zoom", "--disable-smart-shrinking", "--enable-smart-shrinking",
   "--viewport-size", "--no-print-media-type",
   "--image-dpi", "--no-pdf-compression", "--enable-forms",
 ]);
@@ -596,6 +596,10 @@ function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal
 }
 
 function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget, font?: PdfFontHandle): Generator<void, LaidOutPageSpec[], void> {
+    // Qt's HTML minimum is in CSS pixels (96/in), independent of output DPI.
+    // Explicit zero-sized text stays hidden; SVG and page furniture are exempt.
+    const minimumFontSize = Math.max(0, settings.web.minimumFontSize) * 72 / 96;
+    const textSize = (size: number) => size === 0 ? 0 : Math.max(size, minimumFontSize);
     let cooperativeWork = 0;
     const pages: LaidOutPageSpec[] = [];
     let currentActions: DrawAction[] = [];
@@ -694,9 +698,16 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             flushPage();
             continue;
         }
+        const level = block.level ?? 1;
+        const defaultFontSize = block.kind === "heading" ? (level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12) : 11;
+        if (minimumFontSize > 0) for (const run of block.runs ?? []) {
+            signal.throwIfAborted();
+            if (++cooperativeWork % 64 === 0) yield;
+            const size = run.style.fontSize ?? defaultFontSize;
+            if (size > 0 && size < minimumFontSize) run.style = { ...run.style, fontSize: minimumFontSize };
+        }
         if (block.kind === "heading") {
-            const level = block.level ?? 1;
-            const fontSize = block.textStyle?.fontSize ?? (level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12);
+            const fontSize = textSize(block.textStyle?.fontSize ?? defaultFontSize);
             const lineHeight = fontSize * 1.35;
             const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica-Bold", fontSize, signal);
             ensureHeight(lines.length * lineHeight + 10);
@@ -727,7 +738,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "paragraph") {
-            const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica", 11, signal);
+            const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica", textSize(11), signal);
             for (const line of lines) {
                 signal.throwIfAborted();
                 if (++cooperativeWork % 64 === 0) yield;
@@ -749,7 +760,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     signal.throwIfAborted();
                     if (++cooperativeWork % 64 === 0) yield;
                     const drawX = x;
-                    const size = run.style.fontSize ?? 11;
+                    const size = run.style.fontSize ?? textSize(11);
                     const color = run.style.color ?? (run.href ? { r: 0.05, g: 0.28, b: 0.72 } : { r: 0.12, g: 0.12, b: 0.12 });
                     placeRun(run, x, drawY, size);
                     if (size > 0) memoryBudget?.reserve(256);
@@ -767,7 +778,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "code") {
-            const fontSize = block.textStyle?.fontSize ?? 9.5;
+            const fontSize = textSize(block.textStyle?.fontSize ?? 9.5);
             const lineHeight = fontSize * 13 / 9.5;
             const rawLines = (block.text ?? "").split("\n");
             const totalHeight = rawLines.length * lineHeight + 12;
@@ -808,7 +819,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "list") {
-            const fontSize = block.textStyle?.fontSize ?? 11;
+            const fontSize = textSize(block.textStyle?.fontSize ?? 11);
             const lineHeight = fontSize * 15 / 11;
             const items = block.items ?? [];
             for (let idx = 0; idx < items.length; idx++) {
@@ -841,7 +852,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "blockquote") {
-            const fontSize = block.textStyle?.fontSize ?? 10.5;
+            const fontSize = textSize(block.textStyle?.fontSize ?? 10.5);
             const lineHeight = fontSize * 14.5 / 10.5;
             const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth - 18, font ?? "Helvetica-Oblique", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
             const totalH = lines.length * lineHeight + 6;
@@ -923,7 +934,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const rowHeight = Math.max(20, ...row.cells.map(cell => {
-                    const lineHeight = (cell.textStyle.fontSize ?? 9.5) * 13 / 9.5;
+                    const lineHeight = textSize(cell.textStyle.fontSize ?? 9.5) * 13 / 9.5;
                     return cell.content.reduce((height, part) =>
                         height + (typeof part === "string" ? part.split("\n").length * lineHeight : part.displayHeight + 4), 7);
                 }));
@@ -947,10 +958,10 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         }
                     }
                     const isHeader = row.header;
-                    const fontSize = cell.textStyle.fontSize ?? 9.5;
+                    const fontSize = textSize(cell.textStyle.fontSize ?? 9.5);
                     const lineHeight = fontSize * 13 / 9.5;
                     memoryBudget?.reserve(256);
-                    currentActions.push(function* (page, _doc, grayscale, embedImage) {
+                    currentActions.push(function* (page, doc, grayscale) {
                         page.drawRect({
                             x: cellX,
                             y: rowBottom,
@@ -976,7 +987,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                               contentY -= lineHeight;
                             }
                           } else {
-                            page.drawImage(yield* embedImage(part.pngBytes), {
+                            page.drawImage(doc.embedPng(part.pngBytes), {
                               x: cellX + 5, y: contentY - part.displayHeight,
                               width: part.displayWidth, height: part.displayHeight,
                             });
@@ -1015,8 +1026,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const drawY = cursorY - h;
             const pngBytes = block.pngBytes;
             memoryBudget?.reserve(256);
-            currentActions.push(function* (page, _doc, _grayscale, embedImage) {
-                const imgRef = yield* embedImage(pngBytes);
+            currentActions.push((page, doc) => {
+                const imgRef = doc.embedPng(pngBytes);
                 page.drawImage(imgRef, {
                     x: contentLeft,
                     y: drawY,

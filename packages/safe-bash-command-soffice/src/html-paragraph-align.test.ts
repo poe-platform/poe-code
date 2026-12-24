@@ -12,6 +12,7 @@ import recorded from "./fixtures/html-paragraph-align.json" with {type: "json"};
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Valid p align overrides CSS,
 // including !important; middle=center, char=left. Unknown/empty keep CSS.
 // Valid text-align declarations apply in order, ignoring !important.
+// Quoted left/center/right/justify match the unquoted controls; unknown strings are ignored.
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -100,4 +101,17 @@ test("HTML p align stays local, inherits into text and leaves other attributes a
   const blocks = parseHtmlBlocks('<div style="text-align:right"><p align="CENTER">Center <span align="right">span</span></p>' +
     '<p align="left">Left</p><p>Inherited</p></div><p>Default</p><div align="center">Div</div>');
   assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [["Center span", "center"], ["Left", undefined], ["Inherited", "right"], ["Default", undefined], ["Div", undefined]]);
+});
+
+test("HTML quoted text-align uses CSS strings without coercing other properties", () => {
+  const blocks = parseHtmlBlocks('<div style="text-align:right"><p style="text-align:&quot;CENTER&quot;">Double quoted</p>' +
+    '<p style="text-align:\'c\\65 nter\'">Escaped</p>' +
+    '<p style="text-align:center!important;text-align:\'left\'">Reset</p>' +
+    '<p style="text-align:\'invalid\';text-align:\'center\' extra">Inherited</p></div>' +
+    '<p style="color:red;color:\'blue\';font-weight:\'bold\';text-align:\'right\'">Right red</p>');
+  assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [
+    ["Double quoted", "center"], ["Escaped", "center"], ["Reset", undefined], ["Inherited", "right"], ["Right red", "right"]
+  ]);
+  assert.equal(blocks.at(-1)?.styles?.[0]?.color, "ff0000");
+  assert.ok(!blocks.at(-1)?.styles?.[0]?.bold);
 });

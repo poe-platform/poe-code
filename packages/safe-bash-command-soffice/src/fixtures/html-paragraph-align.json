@@ -107,6 +107,36 @@
       "attrs": "align=\"char\"",
       "css": "text-align:center;",
       "alignment": "left"
+    },
+    {
+      "name": "quoted-center",
+      "attrs": "",
+      "css": "text-align:'center';",
+      "alignment": "center"
+    },
+    {
+      "name": "quoted-right",
+      "attrs": "",
+      "css": "text-align:'right';",
+      "alignment": "right"
+    },
+    {
+      "name": "quoted-justify",
+      "attrs": "",
+      "css": "text-align:'justify';",
+      "alignment": "justify"
+    },
+    {
+      "name": "quoted-left-reset",
+      "attrs": "",
+      "css": "text-align:center;text-align:'left';",
+      "alignment": "left"
+    },
+    {
+      "name": "quoted-invalid",
+      "attrs": "",
+      "css": "text-align:center;text-align:'invalid';",
+      "alignment": "center"
     }
   ],
   "lines": {

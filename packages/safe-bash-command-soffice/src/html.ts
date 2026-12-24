@@ -286,8 +286,8 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       if (length === undefined) return;
       result.firstLine = length;
     } else if (property === "text-align") {
-      if (value?.type !== "Identifier") return;
-      const alignment = ident.decode(value.name).toLowerCase();
+      if (value?.type !== "Identifier" && value?.type !== "String") return;
+      const alignment = (value.type === "String" ? value.value : ident.decode(value.name)).toLowerCase();
       if (alignment !== "left" && alignment !== "center" && alignment !== "right" && alignment !== "justify") return;
       result.alignment = alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment;
     } else return;

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "first table",
+    "input": "x: {a: 1}\n",
+    "stdout": "[x]\na = 1\n"
+  },
+  {
+    "name": "later table",
+    "input": "x: {a: 1}\ny: {b: 2}\n",
+    "stdout": "[x]\na = 1\n\n[y]\nb = 2\n"
+  },
+  {
+    "name": "root value before table",
+    "input": "root: 0\nx: {a: 1}\n",
+    "stdout": "root = 0\n\n[x]\na = 1\n"
+  },
+  {
+    "name": "quoted table name",
+    "input": "\"a b\": {c: 1}\n",
+    "stdout": "[\"a b\"]\nc = 1\n"
+  },
+  {
+    "name": "root values only",
+    "input": "a: 1\nb: 2\n",
+    "stdout": "a = 1\nb = 2\n"
+  },
+  {
+    "name": "empty document",
+    "input": "{}\n",
+    "stdout": ""
+  }
+]

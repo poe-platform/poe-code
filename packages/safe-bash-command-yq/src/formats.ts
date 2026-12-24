@@ -298,7 +298,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
         const width = Math.max(0, ...leaves.map(([key]) => key.length));
         if (path.length) append(`[${path.map(key => format === "toml" ? tomlKey(key) : key).join(".")}]\n`);
         for (const [key, child] of leaves) append(`${format === "toml" ? tomlKey(key) : key}${format === "ini" ? " ".repeat(width - key.length) : ""} = ${format === "toml" ? await tomlValue(child, depth + 1) : primitive(child)}\n`);
-        for (const [key, child] of Object.entries(item)) if (mapping(child)) { append("\n"); await write(child, [...path, key], depth + 1); }
+        for (const [key, child] of Object.entries(item)) if (mapping(child)) { if (format !== "toml" || size > 0) append("\n"); await write(child, [...path, key], depth + 1); }
       };
       await write(value, [], 0);
     } else {

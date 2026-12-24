@@ -3,7 +3,7 @@ name = "safe-bash-rust"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-license = "MIT AND MPL-2.0 AND LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause"
+license = "MIT AND MPL-2.0 AND LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause AND Python-2.0"
 description = "Zero-dependency Rust @poe-platform/safe-bash runtime with Wasm and poe-agent-rust integration"
 
 [lib]
@@ -52,3 +52,12 @@ debug = "line-tables-only"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 git-rust = { path = "../git-rust" }
 corosensei = "=0.3.4"
+wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
+getrandom = "=0.3.4"
+
+# The interpreter must remain fast in the maintained native regression suite.
+[profile.test.package.wasmi]
+opt-level = 3
+
+[profile.test.package.wasmparser]
+opt-level = 3

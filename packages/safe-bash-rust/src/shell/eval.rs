@@ -6704,6 +6704,13 @@ impl<'a> EvalState<'a> {
             );
         }
 
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(effective_cmd, "python" | "python3") && !self.allow_unported_fallback {
+            return crate::backend::python::execute(
+                effective_cmd, args, stdin, self.cwd, self.env, self.fs.as_ref(), self.budget,
+            ).map_err(EvalError::Budget);
+        }
+
         // Keep the host bridge at the individual command boundary.
         let bridge_only = matches!(effective_cmd, "python" | "python3");
         if bridge_only

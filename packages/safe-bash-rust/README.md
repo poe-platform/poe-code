@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+On native hosts, `BackendMode::NativeOnly` runs `python` and `python3` with the bundled CPython 3.12 WASI interpreter: `python -c 'print(sum(range(10000)))'`, script files, and stdin all work without a TypeScript bridge. Python sees the supplied Fuse filesystem and exported shell environment. Its frozen standard library is included; third-party wheels, interactive mode, guest subprocesses, and sockets are outside this profile. Fuel checkpoints enforce cancellation, the shell deadline, and the iteration budget even in CPU-only loops. Guest memory shares the shell memory budget (also capped at 256 MiB); output is capped at 1 MiB, file growth and writes at 32 MiB, open descriptors at 256, and execution at 30 seconds. Tighter shell limits still apply.
+
 Native `colrm 2 4` removes inclusive display columns from stdin, turning `abcdef` into `aef`. Tabs, backspaces, and wide or combining characters use the portable Unicode width profile regardless of locale. With no operands, `colrm` passes arbitrary bytes through unchanged; column removal rejects malformed UTF-8 after preserving valid preceding output. Input, output, work, and cancellation limits apply.
 
 Native `zless` and `zmore` read gzip-compressed or plain files and stdin without a TypeScript companion. They preserve binary bytes in noninteractive output and share the shell's input and decoded-memory budgets. `zless` accepts the native `less` options; `zmore` treats operands literally, searches `.gz`, `.z`, and `.Z` suffixes for missing filenames, and prints headings for multiple files. Damaged gzip trailers retain decoded output and the pager's status, with diagnostics on stderr for `zless` and in the output for `zmore`.

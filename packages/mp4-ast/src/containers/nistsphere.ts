@@ -78,18 +78,20 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, pro
   if (!ended) throw new Error("Missing NIST SPHERE end_head");
   const sampleRate = Number(fields.get("sample_rate"));
   const channels = Number(fields.get("channel_count"));
-  const duration = fields.has("sample_count") ? Number(fields.get("sample_count"))
-    : Math.floor((size - offset) / (channels * 2));
   const order = fields.get("sample_byte_format") ?? "01";
   const bits = fields.has("sample_sig_bits")
     ? Number(fields.get("sample_sig_bits")) : Number(fields.get("sample_n_bytes")) * 8;
-  if ((fields.get("sample_coding") ?? "pcm").toLowerCase() !== "pcm" || bits !== 16 ||
-      (order !== "01" && order !== "10")) {
-    throw new Error("Unsupported NIST SPHERE audio encoding (requires PCM16)");
+  const coding = (fields.get("sample_coding") ?? "pcm").toLowerCase();
+  const companded = coding === "alaw" || coding === "ulaw" || coding === "mu-law";
+  if (companded ? bits !== 8 || !["1", "01", "10"].includes(order)
+    : coding !== "pcm" || bits !== 16 || (order !== "01" && order !== "10")) {
+    throw new Error("Unsupported NIST SPHERE audio encoding (requires PCM16, A-law or mu-law)");
   }
+  const duration = fields.has("sample_count") ? Number(fields.get("sample_count"))
+    : Math.floor((size - offset) / (channels * bits / 8));
   if (!Number.isSafeInteger(duration) || duration < 0) throw new Error("Invalid NIST SPHERE sample count");
   budget.checkDuration(duration / sampleRate);
-  const format = order === "01" ? "s16le" : "s16be";
+  const format = companded ? coding === "alaw" ? "alaw" : "mulaw" : order === "01" ? "s16le" : "s16be";
   const doc = raw.find(plugin => plugin.id === format)!.parse(bytes.subarray(offset),
     { ...options, budget, sampleRate, channels });
   const custom = Object.fromEntries(Array.from(tags.values(), ({ name, values }) => {
@@ -103,7 +105,7 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, pro
     })) };
 }
 
-/** Probe the header using the complete file size, without reading PCM samples. */
+/** Probe the header using the complete file size, without reading audio samples. */
 export async function probeNistSphereMetadata(source: MediaProbeSource, options: ParseMediaOptions = {}) {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   budget.checkInputBytes(source.size);
@@ -118,7 +120,7 @@ export async function probeNistSphereMetadata(source: MediaProbeSource, options:
     { ...options, budget, formatName: "nistsphere", formatLongName: "NIST SPeech HEader REsources" });
   const stream = result.streams[0]!;
   const sampleRate = Number(stream.sample_rate);
-  const frameBytes = stream.channels! * 2;
+  const frameBytes = stream.channels! * stream.bits_per_sample! / 8;
   const payloadBytes = source.size - headerSize;
   const packetFrames = 2 ** Math.floor(Math.log2(Math.max(1, Math.min(
     Math.floor(sampleRate / 10), Math.floor(0x7fffffff / frameBytes)
@@ -135,7 +137,7 @@ export function nistSphereAst(): MediaAstPlugin {
   return {
     id: "nistsphere", formatName: "nistsphere", formatLongName: "NIST SPeech HEader REsources",
     extensions: ["sph"], mimeTypes: [], canDemux: true, canMux: false,
-    supportedVideoCodecs: [], supportedAudioCodecs: ["pcm_s16le", "pcm_s16be"],
+    supportedVideoCodecs: [], supportedAudioCodecs: ["pcm_s16le", "pcm_s16be", "pcm_alaw", "pcm_mulaw"],
     detect: bytes => new TextDecoder().decode(bytes.subarray(0, 8)) === "NIST_1A\n",
     parse: parseNistSphere,
     probe(bytes, options = {}) {

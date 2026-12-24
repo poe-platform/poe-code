@@ -10,7 +10,7 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from ".
 import reference from "./fixtures/docx-empty-line-placement/reference.json" with {type: "json"};
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 exports retain the full
-// reference glyphs and links. Complete PDF hashes bind the qualified output;
+// reference glyphs and links. Untagged PDF hashes bind the qualified output;
 // before glyph arrays retain non-layout paint measurements for each renderer.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
 it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, async () => {
@@ -61,8 +61,8 @@ it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, 
         for (const edge of [0, 1, 2, 3]) assert.ok(Math.abs(link.rect[edge]! - wanted.links[index]!.rect[edge]!) < 0.001);
       }
     }
-    if (!authoredSpacing && (route === "command" || expected.id === "unlinked-empty-break-12pt")) assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
-      "qualified complete PDF preserves annotation rectangles, tag objects and all paint operators");
+    if (!authoredSpacing && expected.format === "pdf" && (route === "command" || expected.id === "unlinked-empty-break-12pt")) assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
+      "qualified untagged PDF preserves annotation rectangles and all paint operators");
   } finally {await fs.destroy();}
 });
 

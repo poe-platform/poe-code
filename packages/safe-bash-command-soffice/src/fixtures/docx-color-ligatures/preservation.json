@@ -160,6 +160,205 @@
           [0.0,0.0,-0.032,-0.032,-0.032,-0.032]
         ]
       }
+    },
+    {
+      "id": "endnote-Calibri-avatar-kern0-black-red",
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 reference: text, fonts, sizes, colors, baselines and within-color advances match. Retain measured portion-origin residuals instead of an obsolete complete-PDF hash.",
+      "inputSha256": "6b751ee764352839f6a9d9dc0b52ccc7ff228f709c1fe26e871b35a0afddd0f4",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {
+              "text": "B",
+              "font": "BAAAAA+Carlito",
+              "size": 11,
+              "x": 72.1,
+              "y": 82.70000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "o",
+              "font": "BAAAAA+Carlito",
+              "size": 11,
+              "x": 78.073,
+              "y": 82.70000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "d",
+              "font": "BAAAAA+Carlito",
+              "size": 11,
+              "x": 83.86999999999999,
+              "y": 82.70000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "y",
+              "font": "BAAAAA+Carlito",
+              "size": 11,
+              "x": 89.645,
+              "y": 82.70000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "i",
+              "font": "BAAAAA+Carlito",
+              "size": 6.4,
+              "x": 94.65,
+              "y": 78.14999999999998,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "i",
+              "font": "BAAAAA+Carlito",
+              "size": 11,
+              "x": 72.1,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "a",
+              "font": "BAAAAA+Carlito",
+              "size": 24,
+              "x": 74.6,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "v",
+              "font": "BAAAAA+Carlito",
+              "size": 24,
+              "x": 86.09599999999999,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "a",
+              "font": "BAAAAA+Carlito",
+              "size": 24,
+              "x": 96.95,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 1,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "t",
+              "font": "BAAAAA+Carlito",
+              "size": 24,
+              "x": 108.446,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 1,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "a",
+              "font": "BAAAAA+Carlito",
+              "size": 24,
+              "x": 116.462,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 1,
+                "g": 0,
+                "b": 0
+              }
+            },
+            {
+              "text": "r",
+              "font": "BAAAAA+Carlito",
+              "size": 24,
+              "x": 127.958,
+              "y": 122.20000000000005,
+              "color": {
+                "r": 1,
+                "g": 0,
+                "b": 0
+              }
+            }
+          ]
+        }
+      ],
+      "before": {
+        "command": {
+          "sha256": "a61aaeb46cc6edf862f3957e70c2ba058cadd08cda7fa1eb1bfc0c2c98ef218d"
+        },
+        "sync": {
+          "sha256": "77252bcea14d6422506b9fb05be4bcef40f40f7477520e84d49177b57538f112"
+        }
+      },
+      "xResiduals": {
+        "command": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.033,
+            0,
+            0.019,
+            0.019,
+            0.013,
+            0.013,
+            0.013,
+            0.013
+          ]
+        ],
+        "sync": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.00752,
+            0,
+            0.024414,
+            0.024414,
+            0.010352,
+            0.010352,
+            0.010352,
+            0.010352
+          ]
+        ]
+      }
     }
   ]
 }

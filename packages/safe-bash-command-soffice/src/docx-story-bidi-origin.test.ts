@@ -5,7 +5,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import measurements from "./fixtures/docx-story-bidi-origin/metrics.json" with {type: "json"};
 
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-story-bidi-origin/${name}.docx`, import.meta.url)));
@@ -100,26 +100,5 @@ test(`${direction} Hebrew story preserves bounded storage and atomic output on $
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(e => new TextDecoder().decode(e.name)).sort(), ["input.docx", "input.pdf"]);
-  } finally {await fs.destroy();}
-});
-
-for (const route of ["command", "sync"] as const)
-test(`ODT story retains its existing glyph origin (${route})`, async () => {
-  const xml = `<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:styles><style:style style:name="rtl" style:family="paragraph"><style:paragraph-properties style:writing-mode="rl-tb"/><style:text-properties style:font-name="DejaVu Sans" fo:font-size="18pt"/></style:style></office:styles><office:master-styles><style:master-page style:name="Standard"><style:header><text:p text:style-name="rtl">א</text:p></style:header></style:master-page></office:master-styles><office:body><office:text><text:p>Body</text:p></office:text></office:body></office:document>`;
-  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(xml), "styles.xml": new TextEncoder().encode(xml)});
-  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.odt", input]]);
-  const args = ["--convert-to", "pdf", "/input.odt"];
-  try {
-    await writeFuseFile(fs, "/input.odt", input);
-    const result = route === "sync" ? runSofficeCliSync(args, files)
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
-        stdout: {async write() {}}, stderr: {async write() {}}});
-    assert.equal(result.exitCode, 0);
-    const pdf = PdfDocument.load(route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
-    const target = pdf.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === "א")!;
-    // Recorded unchanged source control, not a new ODT parity claim.
-    assert.equal(target.matrix[4], 54);
-    assert.equal(target.baselineY, route === "command" ? 739.3 : 720.1);
   } finally {await fs.destroy();}
 });

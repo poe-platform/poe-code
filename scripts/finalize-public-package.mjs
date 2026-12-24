@@ -83,6 +83,7 @@ export const developmentArtifactPaths = [
   "node_modules/hyperdyperid/lib/__tests__",
   "node_modules/@poe-code/safe-js/dist/node_modules/hyperdyperid/lib/__tests__",
   "node_modules/isexe/test",
+  "node_modules/isexe/.npmignore",
   "node_modules/json-schema-traverse/spec",
   "node_modules/@poe-code/safe-js/dist/node_modules/json-schema-traverse/spec",
   "node_modules/linebreak/node_modules/base64-js/test",

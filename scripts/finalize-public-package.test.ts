@@ -144,9 +144,45 @@ describe("standalone public npm artifacts", () => {
     expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching" && condition !== "different write mode");
     expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching" && condition !== "different write mode");
   });
+  it.each(["matching", "different dependency", "shadowed dependency", "missing dependency"])("shares the MCP dependency closure only when runtime resolution agrees (%s)", condition => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const nested = modules + "/@poe-code/safe-js/dist/node_modules";
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
+    for (const parent of [modules, nested]) for (const [name, version, dependencies, optionalDependencies] of [
+      ["@modelcontextprotocol/sdk", "1.32.3", { ajv: "^8", common: "1.0.0" }, { absent: "1.0.0" }],
+      ["ajv", "8.20.0", { child: "1.0.0" }, {}],
+      ["child", "1.0.0", { ajv: "^8", grandchild: "1.0.0" }, {}]
+    ] as const) vol.fromJSON({
+      [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version, dependencies, optionalDependencies }),
+      [parent + "/" + name + "/index.js"]: "exports.value = 42;",
+      [parent + "/" + name + "/index.d.ts"]: "export declare const value: number;",
+      [parent + "/" + name + "/LICENSE"]: name + " license"
+    });
+    for (const parent of [modules, nested]) vol.fromJSON({
+      [parent + "/child/node_modules/grandchild/package.json"]: JSON.stringify({ name: "grandchild", version: "1.0.0" }),
+      [parent + "/child/node_modules/grandchild/index.js"]: "exports.value = 1;"
+    });
+    vol.fromJSON({ [modules + "/common/package.json"]: JSON.stringify({ name: "common", version: "1.0.0" }) });
+    if (condition === "different dependency") fs.writeFileSync(nested + "/child/index.js", "different runtime");
+    if (condition === "shadowed dependency") vol.fromJSON({
+      [modules + "/@poe-code/safe-js/node_modules/child/package.json"]: JSON.stringify({ name: "child", version: "1.0.0" })
+    });
+    if (condition === "missing dependency") fs.rmSync(modules + "/child", { recursive: true });
+    const before = vol.toJSON();
+    removeDevelopmentArtifacts(root);
+    removeDevelopmentArtifacts(root);
+    const expected = { ...before };
+    if (condition === "matching") {
+      for (const filename of Object.keys(expected)) if (filename.startsWith(nested + "/")) delete expected[filename];
+      expected[nested + "/@modelcontextprotocol"] = null;
+    }
+    expect(vol.toJSON()).toEqual(expected);
+    expect(fs.existsSync(nested + "/@modelcontextprotocol/sdk")).toBe(condition !== "matching");
+  });
   for (const [name, version, publishedName = name] of [
-    ["zod", "4.1.8"], ["hyperdyperid", "1.2.0"], ["hono", "4.12.34"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"],
-    ["eventsource-parser", "3.1.0"], ["fast-uri", "3.1.9"], ["ip-address", "10.3.1"], ["json-schema-typed", "8.0.2"],
+    ["zod", "4.6.7"], ["hyperdyperid", "1.2.0"], ["hono", "4.13.28"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"],
+    ["eventsource-parser", "3.1.0"], ["fast-uri", "3.1.9"], ["ip-address", "10.7.8"], ["json-schema-typed", "8.0.2"],
     ["jsonc-parser", "3.3.1"], ["mime-db", "1.54.0"], ["object-inspect", "1.13.4"], ["tslib", "2.8.1"],
     ["toolcraft-schema", "0.0.1", "@poe-platform/toolcraft-schema"]
   ]) {
@@ -563,6 +599,7 @@ describe("standalone public npm artifacts", () => {
       "dist/node_modules/@lezer/json/test/test-json.js",
       "dist/node_modules/object-inspect/test/inspect.js",
       "dist/node_modules/@bjorn3/browser_wasi_shim/dist/tsconfig.tsbuildinfo",
+      "dist/node_modules/isexe/.npmignore",
       "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/ruby/gems/4.0.0/gems/minitest-6.0.0/test/minitest/test_minitest_assertions.rb",
     ];
     vol.reset();

@@ -31,7 +31,7 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz"
   },
   "devDependencies": {
-    "tsx": "https://registry.npmjs.org/tsx/-/tsx-4.21.0.tgz",
+    "tsx": "https://registry.npmjs.org/tsx/-/tsx-4.23.16.tgz",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.2.2.tgz",
     "eslint": "https://registry.npmjs.org/eslint/-/eslint-9.39.5.tgz",

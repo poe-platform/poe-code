@@ -683,6 +683,13 @@ inspect the resulting state before repeating the action.
         kind: "grep", patterns: effectivePatterns, fixed: parsed.flags.has("F"), extended: effectiveExtended,
         insensitive: ignoreCase, whole: parsed.flags.has("x"), word: parsed.flags.has("w"),
       };
+      // ASCII patterns and subjects have identical byte and UTF-8 semantics.
+      // Keep finite-budget and third-party providers on their original descriptor.
+      const asciiDescriptor = !vmMatcher && descriptor.unicode && !descriptor.fixed &&
+        unlimitedRegexProviders.has(session.executor.provider) && effectivePatterns.every(pattern => {
+          for (let i = 0; i < pattern.length; i++) if (pattern.charCodeAt(i) >= 128) return false;
+          return true;
+        }) ? { ...descriptor, unicode: false } : undefined;
       if (needsMatcher) {
         const initRes = session.runSync(descriptor, EMPTY_GREP_ROWS);
         if (initRes instanceof Promise) await initRes;
@@ -803,7 +810,10 @@ inspect the resulting state before repeating the action.
           let earlyExitZero = false;
           let binary = false;
           const runGrepBatch = (batch: GrepLine[]) => {
-            if (binaryFiles.mode !== "text" && !binary && batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length))) return (async () => {
+            const needsSubjectCheck = (asciiDescriptor !== undefined || binaryFiles.mode !== "text" && !binary) &&
+              batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length));
+            if (asciiDescriptor && !needsSubjectCheck) return session.runSync(asciiDescriptor, batch);
+            if (binaryFiles.mode !== "text" && !binary && needsSubjectCheck) return (async () => {
               subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
               for (const line of batch) {
                 if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) {

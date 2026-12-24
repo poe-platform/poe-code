@@ -400,5 +400,149 @@
     "exitCode": 0,
     "stdout": "%C3%A9%20%3A%25.txt:8:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD:\n",
     "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA3-224"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":312:E642824C3F8CF24AD09234EE7D3C766FC9A3A5168D0C94AD73B46FDF:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA3-256"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":313:3A985DA74FE225B2045C172D6BD390BD855F086E3E9D525B46BFE24511431532:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA3-384"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":314:EC01498288516FC926459F58E2C6AD8DF9B473CB0FC08C2596DA7CF0E49BE4B298D88CEA927AC7F539F1EDF228376D25:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA3-512"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":315:B751850B1A57168A5693CD924B6B096E08F621827444F70D884F5D0240D2712E10E116E9192AF3C91A7EC57647E3934057340B4CF408D5A56592F8274EEC53F0:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "BLAKE2B_512"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":318:BA80A53F981C4D0D6A2797B69F12F6E94C212F14685AC4B74B12BB6FDBFFA2D17D87C5392AAB792DC252D5DE4533CC9518D38AA8DBF1925AB92386EDD4009923:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "BLAKE2B_384"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":319:6F56A82C8E7EF526DFE182EB5212F7DB9DF1317E57815DBDA46083FC30F54EE6C66BA83BE64B302D7CBA6CE15BB556F4:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "BLAKE2B_256"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":320:BDDD813C634239723171EF3FEE98579B94964E3BB1CB3E427262C8C068D52319:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "BLAKE2B_160"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":321:384264F676F39536840523F284921CDC68B6846B:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SM3"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":326:66C7F0F462EEEDD9D1F2D46BDC10E4E24167C4875CF2F7A2297DA02B8F4BA8E0:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA512_224"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":328:4634270F707B6A54DAAE7530460842E20E37ED265CEEE9A43E8924AA:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "SHA512_256"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":327:53048E2681941EF99B2E29B76B4C7DABE4C2D0C634FC6D46E0E2F13107E7AF23:\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--with-colons",
+      "--print-md",
+      "CRC32"
+    ],
+    "files": {},
+    "stdin": "abc",
+    "exitCode": 0,
+    "stdout": ":302:352441C2:\n",
+    "stderr": ""
   }
 ]

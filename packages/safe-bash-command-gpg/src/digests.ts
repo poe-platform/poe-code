@@ -1,6 +1,6 @@
 import {FsError, readBytes, writeText, type CommandContext} from "safe-bash-contracts";
 import {readFuseFileStream} from "safe-bash-contracts/filesystem";
-import {RustHash, type HashAlgorithm} from "safe-bash-checksum-engine/hash";
+import {RustHash, type ChecksumAlgorithm} from "safe-bash-checksum-engine/hash";
 import {PublicDiagnostic} from "safe-bash-contracts/diagnostics";
 import {yieldTurn} from "safe-bash-contracts/yield";
 
@@ -10,9 +10,15 @@ export async function printDigests(context: CommandContext, args: string[], colo
     await writeText(context.stderr, "usage: gpg [options] --print-md algo [files]\n");
     return {exitCode: 2};
   }
-  const algorithms: Partial<Record<string, [HashAlgorithm, number]>> = {
+  const algorithms: Partial<Record<string, [ChecksumAlgorithm, number, number?]>> = {
     md5: ["md5", 1], sha1: ["sha1", 2], ripemd160: ["ripemd160", 3],
     sha256: ["sha256", 8], sha384: ["sha384", 9], sha512: ["sha512", 10], sha224: ["sha224", 11],
+    "sha3-224": ["sha3", 312, 224], "sha3-256": ["sha3", 313, 256],
+    "sha3-384": ["sha3", 314, 384], "sha3-512": ["sha3", 315, 512],
+    blake2b_512: ["blake2b", 318, 512], blake2b_384: ["blake2b", 319, 384],
+    blake2b_256: ["blake2b", 320, 256], blake2b_160: ["blake2b", 321, 160],
+    sm3: ["sm3", 326], sha512_256: ["sha512/256", 327], sha512_224: ["sha512/224", 328],
+    crc32: ["crc32b", 302],
   };
   const selected = Object.hasOwn(algorithms, name.toLowerCase()) ? algorithms[name.toLowerCase()] : undefined;
   if (!selected) {
@@ -21,7 +27,7 @@ export async function printDigests(context: CommandContext, args: string[], colo
   }
   let exitCode = 0, total = 0;
   for (const file of files.length ? files : [undefined]) {
-    const hash = new RustHash(selected[0]);
+    const hash = new RustHash(selected[0], selected[2]);
     let hex: string;
     try {
       const source = file === undefined ? readBytes(context.stdin, context.signal)

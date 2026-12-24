@@ -333,7 +333,7 @@ export function imageMap(
   }
   for (const [index, edge] of graph.edges.entries()) {
     checkBudget?.();
-    if (edge.attributes.style?.includes("invis")) continue;
+    if (!edge.points.length || edge.attributes.style?.includes("invis")) continue;
     const a = edge.attributes;
     const id = a.id || `edge${index + 1}`;
     // Endpoint/label links take precedence over the general edge link.

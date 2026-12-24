@@ -463,8 +463,8 @@ export function structuredOutput(
       a.arrowhead !== "none";
     const tail = (a.dir === "back" || a.dir === "both") && a.arrowtail !== "none";
     const pos = [
-      ...(head ? ["e," + point(edge.points.at(-1)!)] : []),
-      ...(tail ? ["s," + point(edge.points[0]!)] : []),
+      ...(head && edge.points.length ? ["e," + point(edge.points.at(-1)!)] : []),
+      ...(tail && edge.points.length ? ["s," + point(edge.points[0]!)] : []),
       ...curve.map((p) => p.map(format).join(","))
     ].join(" ");
     return {
@@ -497,7 +497,7 @@ export function structuredOutput(
                 : pos
           }
         : {}),
-      ...(a.label ? { lp: point(edge.label) } : {})
+      ...(a.label && edge.points.length ? { lp: point(edge.label) } : {})
     };
   });
   let visibleEdge = 0;
@@ -506,7 +506,7 @@ export function structuredOutput(
       ? []
       : graph.edges.map((edge, index) => {
           const children =
-            formatName === "json0" || edge.attributes.style?.includes("invis")
+            formatName === "json0" || !edge.points.length || edge.attributes.style?.includes("invis")
               ? []
               : edgeGroups[visibleEdge++]!.children;
           const arrows = (kind: string) =>

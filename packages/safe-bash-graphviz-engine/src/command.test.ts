@@ -38,6 +38,24 @@ async function run(
 const read = async (result: Awaited<ReturnType<typeof run>>, name: string) =>
   new TextDecoder().decode(await readFuseFile(result.fs, `/${name}`));
 
+test.each(["-Kpatchwork", "-K", "-Glayout=patchwork"])("selects patchwork with %s", async selector => {
+  const result = await run([selector, ...(selector === "-K" ? ["patchwork"] : []), "-Tjson"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const graph = JSON.parse(result.stdout);
+  expect(graph.bb).toBe("0,0,44.722,44.722");
+  expect(graph.objects.map((node: { shape: string }) => node.shape)).toEqual(["box", "box"]);
+  expect(graph.edges).toEqual([{ _gvid: 0, tail: 0, head: 1 }]);
+});
+
+test("patchwork refuses graph and output limits before replacing a file", async () => {
+  for (const limits of [{ maxNodes: 1 }, { maxEdges: 0 }, { maxLayoutCost: 1 }, { maxOutputBytes: 1 }]) {
+    const result = await run(["-Kpatchwork", "-Tjson", "-o", "a.gv"], { limits });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("limit exceeded");
+    expect(await read(result, "a.gv")).toBe("digraph { a -> b }");
+  }
+});
+
 // https://graphviz.org/doc/info/command.html: default attributed DOT, nth -T/-o pairing.
 test("defaults to attributed DOT and preserves explicit SVG output", async () => {
   const result = await run([]);

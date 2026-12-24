@@ -235,8 +235,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
-  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2"].includes(layout))
-    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1 or nop2)`);
+  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2", "patchwork"].includes(layout))
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1, nop2 or patchwork)`);
   const ast =
     typeof source === "string"
       ? parseDot(source, options)
@@ -249,8 +249,8 @@ export async function renderGraph(
     if (statement.kind === "attributes" && statement.target === "graph")
       Object.assign(attributes, statement.attributes);
   layout = attributes.layout || layout;
-  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2"].includes(layout))
-    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1 or nop2)`);
+  if (!["sfdp", "dot", "neato", "circo", "osage", "twopi", "nop", "nop1", "nop2", "patchwork"].includes(layout))
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo, osage, twopi, nop, nop1, nop2 or patchwork)`);
   // Graphviz's nop engines select neato's point-input modes, never its solver.
   if (layout === "nop" || layout === "nop1" || layout === "nop2") {
     noLayout = layout === "nop2" ? 2 : 1;
@@ -289,7 +289,15 @@ export async function renderGraph(
       : limits.maxOutputBytes,
     maxLayoutCost: limits.maxLayoutCost - layoutCost
   };
-  let graph = layoutGraph(ast, layoutOptions);
+  const inputOnly = format === "dot_json" || format === "xdot_json";
+  // Input-only formats retain original node shapes and attributes, before patchwork replaces them.
+  const layoutAst = inputOnly && layout === "patchwork"
+    ? { ...ast, statements: [...ast.statements, { kind: "attributes" as const, target: "graph" as const, attributes: { layout: "dot" } }] }
+    : ast;
+  let graph = layoutGraph(layoutAst, {
+    ...layoutOptions,
+    ...(layout === "patchwork" && !inputOnly ? { graph: { layout } } : {})
+  });
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
   if (layout === "sfdp")

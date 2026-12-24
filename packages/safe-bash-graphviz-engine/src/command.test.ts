@@ -320,3 +320,15 @@ test.each([["-Kosage"], ["-K", "osage"], ["-Glayout=osage"]])(
     expect(graph.objects.map((node: { pos: string }) => node.pos)).toEqual(["36,58", "112,58", "36,18"]);
   }
 );
+
+test("selects the Tcl/Tk canvas device through the CLI", async () => {
+  const basic = await run(["-Ttk"]);
+  expect(basic.exitCode, basic.stderr).toBe(0);
+  expect(basic.stdout).toContain("$c create oval ");
+  expect(basic.stdout).toContain("-smooth bezier");
+  expect(basic.stdout).not.toContain("<svg");
+  expect((await run(["-Ttk:tk:core"])).stdout).toBe(basic.stdout);
+  expect((await run(["-Ttk:"])).stderr).toContain("tk:tk:core");
+  expect((await run(["-Ttk:svg:core"])).exitCode).toBe(1);
+  expect((await run(["--help"])).stdout).toContain("tk");
+});

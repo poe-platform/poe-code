@@ -93,7 +93,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               if (!end && (arg === "--help" || arg === "-?")) {
                 await writeText(
                   context.stdout,
-                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname[=value]] [-Nname[=value]] [-Ename[=value]] [-Kdot|neato|fdp|circo|sfdp|osage|twopi|nop|nop1|nop2|patchwork]\n       [-n[1|2]] [-s[scale]] [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, svg_inline, pdf, png, jpg, jpeg, webp, json, json0, dot_json, xdot_json, dot, gv, xdot, canon, plain, plain-ext, fig, ps, ps2, eps, pic, cmap, cmapx, cmapx_np, imap, imap_np, ismap.\nOnly the listed formats and dot/neato/fdp/circo/sfdp/osage/twopi/nop/nop1/nop2/patchwork layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
+                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname[=value]] [-Nname[=value]] [-Ename[=value]] [-Kdot|neato|fdp|circo|sfdp|osage|twopi|nop|nop1|nop2|patchwork]\n       [-n[1|2]] [-s[scale]] [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, svg_inline, pdf, png, jpg, jpeg, webp, json, json0, dot_json, xdot_json, dot, gv, xdot, canon, plain, plain-ext, tk, fig, ps, ps2, eps, pic, cmap, cmapx, cmapx_np, imap, imap_np, ismap.\nOnly the listed formats and dot/neato/fdp/circo/sfdp/osage/twopi/nop/nop1/nop2/patchwork layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
                 );
                 return { exitCode: 0 };
               }
@@ -154,6 +154,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                     "json0",
                     "dot_json",
                     "xdot_json",
+                    "tk",
                     "fig",
                     "pov",
                     "ps",
@@ -184,7 +185,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                   "plain-ext"
                 ].includes(format!)
                   ? "dot"
-                  : ["fig", "pov", "pic"].includes(format!)
+                  : ["tk", "fig", "pov", "pic"].includes(format!)
                     ? format
                     : ["json", "json0", "dot_json", "xdot_json"].includes(format!)
                       ? "json"

@@ -21,6 +21,7 @@ import { fdpPositions } from "./fdp.js";
 import { osageGraph } from "./osage.js";
 import { twopiPositions } from "./twopi.js";
 import { postscript, imageMap, pic } from "./vector-output.js";
+import { tk } from "./tk.js";
 import { structuredOutput } from "./structured-output.js";
 import { fig } from "./fig.js";
 import { pov } from "./pov.js";
@@ -279,7 +280,7 @@ export async function renderGraph(
   // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
   reserve?.(
     6 *
-      (["pov", "fig", "pdf", "png", "jpg", "jpeg", "webp"].includes(format)
+      (["tk", "pov", "fig", "pdf", "png", "jpg", "jpeg", "webp"].includes(format)
         ? 16777216 + limits.maxOutputBytes
         : limits.maxOutputBytes)
   );
@@ -364,6 +365,8 @@ export async function renderGraph(
     );
   if (format === "pov")
     return output(new TextEncoder().encode(pov(graph, limits.maxOutputBytes, checkBudget, reserve)));
+  if (format === "tk")
+    return output(new TextEncoder().encode(tk(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (format === "fig")
     return output(new TextEncoder().encode(fig(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))

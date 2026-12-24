@@ -535,7 +535,22 @@ opening/reading/releasing failures after resolution fail execution, even for tho
 errno codes. Lookup paths that are missing, non-directory, inaccessible or cyclic
 still contribute no matches. Both ownership releases are attempted once, and the
 original read error survives secondary cleanup failures. Three regressions and
-all 338 tests pass with lint/typechecks. Delivery pending.
+all 338 tests pass with lint/typechecks and build. Delivered as 337de8fc7b, verified
+on remote main. Owning CI/publication 51577061449 and root CI 51577061536 passed.
+Published 0.0.40 passed the fresh-install 48-boundary glob scenario above, plus
+directory-release, suffix-forget and combined primary/cleanup failure checks.
+Neither commands nor failed cleanup operations repeated. Tarball SHA-512 matched
+metadata; temporary consumers, credentials and caches removed.
+
+An additional recovery audit composed functions/locals, parameters, arithmetic
+loops, case, source/eval, substitutions, globbing, here-document/read, pipelines
+and retained redirections. It compared uninterrupted stepping with restoration at
+every boundary, injecting one USR1 handler at each of 39 distinct boundary kinds.
+All 80 runs and 5,677 restores had identical events, effects, output, filesystem
+contents and counters; every file binding released. The executable audit is kept
+in the session tool store as globRecoveryAudit, with no generated repository file.
+The next slice should continue shell compatibility and recovery hardening; do not
+mark the 96-hour goal complete after this delivery.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

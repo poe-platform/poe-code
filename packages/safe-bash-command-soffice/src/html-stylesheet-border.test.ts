@@ -5,10 +5,10 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
-import recorded from "./fixtures/html-class-border.json" with {type: "json"};
+import recorded from "./fixtures/html-stylesheet-border.json" with {type: "json"};
 
 const near = (actual: number, expected: number, tolerance = 0.06) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
-for (const sample of recorded.cases) test(`HTML class paragraph borders match recorded WASM: ${sample.name}`, async () => {
+for (const sample of recorded.cases) test(`HTML stylesheet paragraph borders match recorded WASM: ${sample.name}`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
   try {
     await writeFuseFile(fs, "/input.html", input);
@@ -84,13 +84,44 @@ test("class boxes preserve CSS parsing, selector scope and rule boundaries", () 
   assert.equal(laterRule!.bottomBorder, undefined);
 });
 
-test("class border output limits preserve files and release scratch handles", async () => {
+test("plain paragraph boxes preserve selector scope, rule order and inline resets", () => {
+  const blocks = parseHtmlBlocks(String.raw`<style>
+    @import "https://example.com/borders.css";
+    \70 {border:2pt solid red !important;border:3pt solid blue}
+    p:hover {border:none} p span {border:none} p, div {border:none}
+    @media all {p {border:none}} div {border:4pt solid green}
+    </style><style>P {color:green}</style>
+    <p>Plain<span style="border:none"> span</span></p>
+    <p style="border:none">Clear</p><p style="border-color:red">Component</p>
+    <p style="border-left:1pt solid green">Side</p><p>Next</p>
+    <h1>Heading</h1><div>Div</div>`);
+  assert.deepEqual(blocks.map(block => block.bottomBorder?.width), [3, undefined, undefined, undefined, 3, undefined, undefined]);
+  assert.deepEqual(blocks.map(block => block.paragraphBox?.borders.left), [
+    {width: 3, color: "0000ff"}, undefined, undefined, {width: 1, color: "008000"},
+    {width: 3, color: "0000ff"}, undefined, undefined
+  ]);
+  for (const sheet of ["p {border:2pt solid red} p {border:none}", "p {border:2pt solid red} p {border-color:blue}"]) {
+    const block = parseHtmlBlocks(`<style>${sheet}</style><p>Clear</p>`)[0]!;
+    assert.equal(block.paragraphBox, undefined);
+    assert.equal(block.bottomBorder, undefined);
+  }
+  const [later] = parseHtmlBlocks('<style>p {border:none !important}</style><style>p {border-bottom:1pt solid blue}</style><p>Later</p>');
+  assert.deepEqual(later!.bottomBorder, {width: 1, color: "0000ff", space: 1.4});
+  for (const sheet of ["p {border:2pt solid red} .box {border-left:1pt solid blue}", ".box {border-left:1pt solid blue} p {border:2pt solid red}"]) {
+    const [plain, boxed] = parseHtmlBlocks(`<style>${sheet}</style><p class="unknown">Plain</p><p class="box">Boxed</p>`);
+    assert.equal(plain!.bottomBorder?.width, 2);
+    assert.deepEqual(boxed!.paragraphBox, {borders: {left: {width: 1, color: "0000ff"}}, padding: {left: 1.4}});
+    assert.equal(boxed!.bottomBorder, undefined);
+  }
+});
+
+test("stylesheet border output limits preserve files and release scratch handles", async () => {
   const fs = createMemoryFuseFileSystem(), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof fs.release>) {handles.delete(args[1]); return fs.release(...args);}
   };
-  const input = new TextEncoder().encode(recorded.cases.find(sample => sample.name === "class")!.html);
+  const input = new TextEncoder().encode(recorded.cases.find(sample => sample.name === "tag")!.html);
   const previous = new TextEncoder().encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.html", input);

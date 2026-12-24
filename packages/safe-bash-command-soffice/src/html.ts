@@ -519,6 +519,13 @@ function htmlStyles(document: Node) {
         const selector = rule.prelude.children.first;
         if (selector?.type !== "Selector") return;
         const first = selector.children.first, name = selector.children.last;
+        if (selector.children.size === 1 && name?.type === "TypeSelector" && ident.decode(name.name).toLowerCase() === "p") {
+          const paragraph = paragraphStyle(rule.block);
+          if ("paragraphBox" in paragraph) paragraphBoxes.set("p", {
+            paragraphBox: paragraph.paragraphBox, bottomBorder: paragraph.bottomBorder
+          });
+          return;
+        }
         const id = selector.children.size === 1 && name?.type === "IdSelector";
         const body = selector.children.size === 1 && name?.type === "TypeSelector" && ident.decode(name.name).toLowerCase() === "body";
         if (name?.type !== "ClassSelector" && !id && !body) return;
@@ -774,7 +781,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     // Writer looks up the complete class attribute, rather than splitting class tokens.
     const className = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "class")?.value ?? "" : "";
     const {pageBreakBefore, pageBreakAfter, ...paragraph} = !exit && boundaries.has(tag) ? {
-      ...(tag === "p" ? sheet.paragraphBoxes.get(`p.${className}`) ?? sheet.paragraphBoxes.get(`.${className}`) : undefined),
+      ...(tag === "p" ? sheet.paragraphBoxes.get(`p.${className}`) ?? sheet.paragraphBoxes.get(`.${className}`) ?? sheet.paragraphBoxes.get("p") : undefined),
       ...paragraphStyle(attribute ?? "", tag)
     } : {};
     const margin = left + (paragraph.indent?.left ?? 0);

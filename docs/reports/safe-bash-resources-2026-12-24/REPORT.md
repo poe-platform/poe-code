@@ -4,7 +4,7 @@ Measured 24 December 2026. [Interactive matrix](report.html) · [CSV](commands.c
 
 ## Decision summary
 
-- **Keep the new engines opt-in.** LibreOffice is the largest of the seven additions: about 1.35 GiB on the small fresh-process conversion and 1.68 GiB across 20 calls. Its 1 GiB linear memory is only part of its process cost.
+- **Keep the new engines opt-in.** LibreOffice is the largest of the seven additions: about 1.35 GiB on the small fresh-process conversion and 1.64 GiB (1,681 MiB) across 20 calls. Its 1 GiB linear memory is only part of its process cost.
 - **Use the command-free shell entry when composing a small toolset.** On the same 1,000-iteration script, `safe-bash/shell` peaked at 136 MiB; the full root import peaked at 264 MiB. These are different import graphs around the same shell.
 - **Small text utilities favor individual TypeScript frontends for cold memory.** The Rust-only shell pays for its combined runtime even for one small command. Rust becomes more attractive when that runtime is already loaded or for the image/document operations where its measured CPU cost is lower.
 - **Compare the requested operation, not the package name.** The TypeScript Pandoc path loaded a Rust/WASM document converter. The installed Tesseract engine used a native Rust `.node` addon; its published browser export is disabled. Neither belongs under a “pure TypeScript” label.

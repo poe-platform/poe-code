@@ -13,7 +13,7 @@ here-document delimiter remains literal and never runs a command.
 
 | Available now | Behavior |
 | --- | --- |
-| `step()` | Stop before a command, before dispatch, after completion, or at the end |
+| `step()` | Stop before commands, invocation launch, queued I/O, completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments and `+=`, single/double/ANSI-C quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
@@ -55,7 +55,7 @@ const execution = new DurableExecution(source, { commands, fs });
 
 await execution.step(); // before-command: first has not run
 await execution.step(); // before-dispatch: arguments are available
-await execution.step(); // after-command: first has completed
+while ((await execution.step()).kind !== "after-command") {}
 const checkpoint = execution.snapshot();
 
 // Persist checkpoint using your storage. Restore with the same filesystem state.
@@ -361,8 +361,9 @@ these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 10, 12, 13,
 14, and 15 respectively. This API operates on the interpreter; it does not
 register listeners on the host process.
 
-Delivery waits for an opaque command to settle and occurs at a checkpoint
-boundary. The `signal` event names its disposition: `trap`, `ignore`, or `exit`.
+Caught signals wait for a running host command to settle. Ignored signals and
+default termination can be processed at its invocation or I/O boundaries. The
+`signal` event names its disposition: `trap`, `ignore`, or `exit`.
 A caught signal then emits `trap-enter` before running its handler and
 `trap-leave` afterward. The handler sees the interrupted status in `$?` and
 normal completion restores that status. Variable changes persist, while already
@@ -693,7 +694,7 @@ producer AST frames → bounded pipe → consumer AST frames
        retained invocations or explicit continuations
 ```
 
-Host commands in pipeline stages yield `before-invocation` with a stable UUID
+All registered host commands yield `before-invocation` with a stable UUID
 before the handler starts, then `command-started` and boundaries before
 and after their queued reads and writes. Persist the first boundary when the host
 needs an identity for external-effect reconciliation. Shell diagnostics also pause around
@@ -910,12 +911,15 @@ redirected or supplied by a pipeline. The filesystem and registry are borrowed a
 destroyed. Published Contracts 0.0.32 uses SafeFS 1.0.148; use that matching
 filesystem runtime when composing this initial package.
 
-Outside pipeline tasks, a pause requested during a command waits for that command
-to settle, and snapshotting while that command runs is rejected. Pipeline task
-commands use the retained invocation and queued-I/O model described above. Command handlers must finish their asynchronous
+Registered commands use the retained invocation and queued-I/O model described
+above, both inside and outside pipelines. A pause can stop scheduling while a
+command waits on external work. Snapshot only after that pause is acknowledged
+or `step()` returns. Command handlers must finish their asynchronous
 work before returning and must not await their own execution's `pause()` request.
 After a command settles, its input and output close to new operations. Already
-admitted file I/O settles before the next boundary. Aliased descriptors serialize
+dispatched file I/O settles before the next boundary, including when its command
+fails while the operation is in flight. Queued operations that have not started
+are rejected on command failure. Aliased descriptors serialize
 I/O against their shared position. Backend I/O failures fail the execution even
 if a command catches them, and handle release is never implicitly retried.
 Exceptions fail the
@@ -942,7 +946,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 45. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 46. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

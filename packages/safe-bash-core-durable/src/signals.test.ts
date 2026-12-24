@@ -31,7 +31,7 @@ test('a signal queued for a parent handler does not migrate into its later child
       const event = await execution.step();
       if (event.kind === 'before-dispatch' && event.args[1] === 'ready') execution.deliverSignal('USR1');
       if (event.kind === 'before-dispatch' && event.args[1] === 'handler') execution.deliverSignal('USR2');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, ['handler', 'child', 'parent', 'ready', 'done']);

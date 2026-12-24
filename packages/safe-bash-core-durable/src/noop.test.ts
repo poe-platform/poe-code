@@ -19,7 +19,7 @@ test("colon expands its arguments once and returns success without invoking a re
   try {
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -41,7 +41,7 @@ test("colon applies and releases redirections before the next command without re
   try {
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -61,7 +61,7 @@ test("colon loop conditions use the same cumulative command budget across restor
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
         assert.notEqual(event.kind, "finished");
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 50 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 50 } });
       }
     }, /command limit/i);
   } finally { await fs.destroy(); }

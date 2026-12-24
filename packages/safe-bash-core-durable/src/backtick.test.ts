@@ -42,7 +42,7 @@ test('backtick words preserve recorded quote removal, nested expansion and empty
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -65,7 +65,7 @@ test('nested backticks retain original offsets, completed captures and lazy bran
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
       if (event.kind === 'before-command' && source.startsWith('emit', event.offset)) { assert.equal(event.source, source); offsets.push(event.offset); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -89,7 +89,7 @@ test('backtick bodies have independent here-document queues and delimiters remai
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -115,7 +115,7 @@ test('backticks retain sourced code, child EXIT handlers and word progress acros
       const event = await execution.step();
       if (event.kind === 'source-enter') { await writeFuseFile(fs, '/program', new TextEncoder().encode('exit 77')); retained = true; }
       if (event.kind === 'substitution-enter' && effects.at(-1) === 'one' && !sent) { execution.deliverSignal('USR1'); sent = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(retained && sent, true);

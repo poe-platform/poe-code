@@ -10,6 +10,7 @@ type Outcome = { ok: true; value: Uint8Array | null } | { ok: false; reason: unk
 /** Live host capability. Its IO receipts are serializable; its JavaScript stack is not. */
 export class Invocation {
   readonly #requests: IORequest[] = [];
+  readonly #active = new Set<number>();
   readonly #waiting = new Map<number, {
     resolve: (value: Uint8Array | null | void) => void;
     reject: (reason: unknown) => void;
@@ -75,11 +76,22 @@ export class Invocation {
       checkpoint.requests.every((request, index) => JSON.stringify(request) === JSON.stringify(this.#requests[index]));
   }
 
+  begin(id: number): void {
+    if (!this.#waiting.has(id) || this.#active.has(id)) throw new Error('Unknown or active command IO request');
+    this.#active.add(id);
+  }
+
+  defer(id: number): void {
+    if (!this.#active.delete(id)) throw new Error('Command IO request is not active');
+    if (this.#failure) this.settle(id, { ok: false, reason: this.#failure.reason });
+  }
+
   settle(id: number, outcome: Outcome): void {
     const index = this.#requests.findIndex(request => request.id === id);
     const request = this.#requests[index], waiting = this.#waiting.get(id);
     if (!request || !waiting) throw new Error('Unknown command IO request');
     if (outcome.ok && request.kind === 'write' && request.offset !== request.bytes.length) throw new Error('Incomplete command write');
+    this.#active.delete(id);
     this.#requests.splice(index, 1); this.#waiting.delete(id); this.#completed++;
     try { waiting.release(); }
     catch (reason) { waiting.reject(reason); this.#fail(reason); return; }
@@ -141,11 +153,13 @@ export class Invocation {
     if (this.#failure) return;
     this.#failure = { reason };
     const errors = [reason];
-    for (const waiting of this.#waiting.values()) {
+    for (const [id, waiting] of this.#waiting) {
+      if (this.#active.has(id)) continue;
       waiting.reject(reason);
       try { waiting.release(); } catch (cleanup) { errors.push(cleanup); }
+      this.#waiting.delete(id);
     }
-    this.#waiting.clear(); this.#requests.length = 0;
+    for (let index = this.#requests.length - 1; index >= 0; index--) if (!this.#active.has(this.#requests[index]!.id)) this.#requests.splice(index, 1);
     if (errors.length > 1) this.#failure.reason = new AggregateError(errors, 'Command and cleanup failed');
     this.#finish();
   }

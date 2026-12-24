@@ -1476,3 +1476,40 @@ note. Existing consumers remain disconnected. Root packaging checks are still
 running; the isolated root run has passed all 3256 native shell tests and is
 continuing the remaining declared workspace routes. The 96-hour goal remains
 active through 2026-12-28 04:51:24 UTC.
+
+Stage redirection commit `b421f875551e469af4e4ac64bef23282dc979288` was verified
+on remote main. Owning CI/publication `51617029787` succeeded; published `0.0.62`
+passed all six stage-lifetime public API tests and the separate-process pipeline
+recovery check. Downloaded integrity matched
+`sha512-M+LqQYHKBfOv/ZLwNwm8ugnpDivjhWcA3vp6W87Ak4NVxAdza2pS0fSbxAQJYKC+ciyGhaY5/dClAfHYUv4Msg==`.
+Tool-store verifier: `verifyStageRedirections`.
+
+All registered commands now use the same invocation scheduler, including root
+commands and calls inside non-pipeline substitutions/functions. The duplicate
+atomic handler path was removed. Two new tests failed first for root launch and
+pause behavior, then passed. Existing every-boundary fixtures now explicitly
+transfer their invocation capabilities, preserving the original semantic checks.
+Format 46 records this changed boundary contract. Stable IDs, queued IO and
+explicit continuation/reconciliation now apply to every registered command.
+
+The broader tests exposed real common-path defects: synchronous handler errors
+lost their original identity, and command failure during an accepted backend
+write discarded its waiter before the write completed. Invocations now protect
+an in-flight request until its backend outcome settles; queued requests are
+rejected, accepted writes drain before handle release, and original errors remain
+observable. Caught signal handlers wait for the host command's completed status;
+default termination can still unwind an active invocation. A new failing-first
+dynamic-source test found completed calls could report the outer source after
+restore; invocation events now select their owning source explicitly.
+
+All 456 package tests, lint, both typechecks and build pass. Ad hoc producer and
+recovery Node processes passed both plain-command and partial-pipeline recovery
+using JSON only plus explicit new continuations/host capabilities. Delivery is
+pending. Existing consumers remain disconnected; this does not claim complete
+Bash coverage or completion of the requested multiday work.
+
+The root full test run reached a stale jq diagnostic fixture in the isolated
+checkout. Main had already corrected it in `b9bdb00cb1`; that exact committed
+fixture was copied into the verification checkout, and npm test is rerunning.
+The two staging-fix source files remain uncommitted pending the full gate.
+Continue the 96-hour goal through 2026-12-28 04:51:24 UTC.

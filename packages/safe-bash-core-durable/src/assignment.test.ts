@@ -18,7 +18,7 @@ test('arguments expand before prefix assignments, which retain left-to-right loo
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -103,7 +103,7 @@ test('argument, prefix and redirect substitutions run in order exactly once thro
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

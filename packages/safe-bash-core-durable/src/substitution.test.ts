@@ -19,7 +19,7 @@ test("mid-word substitutions retain completed results across every checkpoint", 
       for (let count = 0; count < 80; count++) {
         const event = await execution.step();
         if (event.kind === "substitution-enter" || event.kind === "substitution-leave") boundaries.push(event.kind);
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -42,7 +42,7 @@ test("nested substitution scopes isolate variables and functions while preservin
   try {
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -63,7 +63,7 @@ test("substitution status flows through expansion and assignment-only commands",
   try {
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -83,7 +83,7 @@ test("substitution splitting, prefix assignments and for values share saved expa
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -103,7 +103,7 @@ test("captured output consumes the cumulative output budget across resumes", asy
     await assert.rejects(async () => {
       for (let count = 0; count < 70; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxOutputBytes: 50 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxOutputBytes: 50 } });
       }
     }, /output byte limit/i);
     assert.equal(calls, 2);
@@ -122,7 +122,7 @@ test("child exits and inherited loop transfers cannot unwind the parent shell", 
   try {
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -165,7 +165,7 @@ test("captured UTF-8 preserves BOMs, strips final newlines and diagnoses NUL onc
   try {
     for (let count = 0; count < 40; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -193,7 +193,7 @@ test("a live pause before a second substitution retains the first captured resul
     await reached.promise;
     await execution.pause();
     assert.deepEqual(emitted, ["a"]);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     await restored.run();
     assert.deepEqual(emitted, ["a", "b"]);
     assert.deepEqual(recorded, ["ab"]);
@@ -250,7 +250,7 @@ test("restoring substitutions preserves filesystem effects and rejects invalid U
   try {
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

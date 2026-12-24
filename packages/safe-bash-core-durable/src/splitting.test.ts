@@ -30,7 +30,7 @@ test("custom IFS splitting preserves empty fields, adjacent expansions and quote
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 50; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -59,7 +59,7 @@ test("positional vectors and joined values obey IFS in arguments and scalar assi
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 200; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -81,7 +81,7 @@ test("split progress crosses nested parameters and substitutions without repeati
   try {
     for (let count = 0; count < 170; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -102,7 +102,7 @@ test("IFS modes remain distinct in loops, patterns, redirections, documents and 
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -127,7 +127,7 @@ test("signals during split words preserve completed fields and selected prefixes
     for (let count = 0; count < 70; count++) {
       const event = await execution.step();
       if (event.kind === 'substitution-enter') execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -149,7 +149,7 @@ test("split words cannot bypass command and captured-output limits through resto
       await assert.rejects(async () => {
         for (let count = 0; count < 60; count++) {
           assert.notEqual((await execution.step()).kind, 'finished');
-          execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 100, maxOutputBytes: 1000 } });
+          execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 100, maxOutputBytes: 1000 } });
         }
       }, /limit/i);
       assert.equal(effects, limits.maxCommands ? 1 : 2);

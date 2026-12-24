@@ -80,7 +80,7 @@ test("command output is closed when the command settles", async () => {
     return { exitCode: 0 };
   } }]);
   const execution = new DurableExecution("capture", { commands, fs });
-  await execution.step(); await execution.step(); await execution.step();
+  await execution.run();
   const snapshot = execution.snapshot();
   await assert.rejects(output!.write(new Uint8Array([1])), /closed/i);
   assert.equal(execution.snapshot(), snapshot);
@@ -92,7 +92,7 @@ test("missing variable names cannot read inherited JavaScript object properties"
   let args: readonly string[] = [];
   const commands = new CommandRegistry([{ name: "record", execute: context => { args = context.args; return { exitCode: 0 }; } }]);
   const execution = new DurableExecution('record "$constructor" "$toString" "$__proto__"', { commands, fs });
-  await execution.step(); await execution.step(); await execution.step();
+  await execution.run();
   assert.deepEqual(args, ["", "", ""]);
   await fs.destroy();
 });

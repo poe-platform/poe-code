@@ -25,7 +25,7 @@ test("continued compound keywords restore every boundary with original command o
       const event = await execution.step();
       assert.equal(event.source, source);
       if (event.kind === 'before-command' && source.startsWith('record', event.offset)) offsets.push(event.offset);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -44,7 +44,7 @@ test("continued keyword prefixes and quoted words remain ordinary command names"
     let execution = new DurableExecution(source, { commands, fs });
     for (let index = 0; index < 80; index++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -68,7 +68,7 @@ test("keyword continuation does not rewrite quoted document bodies or checkpoint
       const event = await execution.step();
       assert.equal(event.source, source);
       if (event.kind === 'before-command' && source.startsWith('copy', event.offset)) assert.equal(event.offset, source.indexOf('copy'));
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -86,7 +86,7 @@ test("continued braces and negation retain compound boundaries", async () => {
     let execution = new DurableExecution(source, { commands, fs });
     for (let index = 0; index < 140; index++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -112,7 +112,7 @@ test("continued keywords survive saved source, eval, signals and retained redire
       if (event.kind === 'source-enter') { await writeFuseFile(fs, '/program', new TextEncoder().encode('exit 77')); mutated = true; }
       if (event.kind === 'loop-iteration' && !signalled) { execution.deliverSignal('USR1'); signalled = true; }
       if (event.kind === 'before-command' && event.source === body && body.startsWith('record', event.offset)) assert.equal(event.offset, body.indexOf('record'));
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -135,7 +135,7 @@ test("continued list and case operators preserve selected branches across every 
     let execution = new DurableExecution(source, { commands, fs });
     for (let index = 0; index < 90; index++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -163,7 +163,7 @@ test("continued expansion tokens run substitutions once and retain parameter and
     for (let index = 0; index < 180; index++) {
       const event = await execution.step();
       if (event.kind === 'before-command' && source.startsWith('emit', event.offset)) assert.ok([source.indexOf('emit one'), source.indexOf('emit fallback')].includes(event.offset));
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -185,7 +185,7 @@ test("continued redirection operators and descriptor numbers retain file ownersh
     let execution = new DurableExecution(source, { commands, fs });
     for (let index = 0; index < 100; index++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -224,7 +224,7 @@ test("continued substitution-shaped document delimiters remain literal and never
     let execution = new DurableExecution(source, { commands, fs });
     for (let index = 0; index < 100; index++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -244,7 +244,7 @@ test("snapshots from the old continuation grammar reject before execution", asyn
     const state = JSON.parse(execution.snapshot());
     state.version = 28;
     assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs }), /Invalid durable shell snapshot/);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     assert.equal((await restored.run()).exitCode, 0);
     assert.equal(restored.result.stderr.length, 0);
   } finally { await fs.destroy(); }

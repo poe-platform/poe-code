@@ -20,7 +20,7 @@ test("nested subshells restore every boundary while isolating variables, functio
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
       if (event.kind === "subshell-enter" || event.kind === "subshell-leave") events.push(event.kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -50,7 +50,7 @@ test("subshell loop controls use child loops and child exit and return stop at t
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -74,7 +74,7 @@ test("subshells share retained file descriptions but restore descriptor mappings
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -99,7 +99,7 @@ test("subshell stdout stays binary and nested substitutions retain their capture
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -122,7 +122,7 @@ test("live pause before subshell cleanup retains its pending outer scope restora
     await reached.promise;
     await execution.pause();
     assert.deepEqual(calls, [["child"]]);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     await restored.run();
     assert.deepEqual(calls, [["child"], ["outer"]]);
     execution.resume();

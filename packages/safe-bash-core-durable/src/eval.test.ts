@@ -15,7 +15,7 @@ test("eval restores dynamic AST frames and functions without repeating completed
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
       if (event.kind === "eval-enter" || event.kind === "eval-leave") events.push(event.kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -36,7 +36,7 @@ test("eval shares locals and positional shifts while restoring prefix assignment
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -61,7 +61,7 @@ test("local declarations inside eval use temporary bindings without leaking into
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -82,7 +82,7 @@ test("dynamic control transfers unwind eval assignments and redirection scopes",
   try {
     for (let count = 0; count < 220; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -101,7 +101,7 @@ test("eval syntax failures run no partial body, restore assignments, and return 
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -122,7 +122,7 @@ test("dynamic-source depth and command ceilings survive every checkpoint", async
       await assert.rejects(async () => {
         for (let count = 0; count < 100; count++) {
           await execution.step();
-          execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 200, maxCallDepth: 200 } });
+          execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 200, maxCallDepth: 200 } });
         }
       }, /limit/i);
       assert.equal(effects, 2);

@@ -20,7 +20,7 @@ test("restoring every nested boundary neither repeats nor loses filesystem write
   let execution = new DurableExecution(source, { commands, fs });
   for (let count = 0; count < 100; count++) {
     const event = await execution.step();
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     if (event.kind === "finished") break;
   }
   assert.equal(execution.executionState, "finished");

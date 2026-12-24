@@ -15,7 +15,7 @@ test("implicit for lists capture arguments once while shifts survive restoration
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 90; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -49,7 +49,7 @@ test("shift status, count parsing and invalid arguments match recorded shell beh
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 70; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -70,7 +70,7 @@ test("nested shifting restores the caller's already-shifted argument vector", as
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

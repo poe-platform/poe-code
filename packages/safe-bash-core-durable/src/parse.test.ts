@@ -73,7 +73,7 @@ test("array assignments reject before effects while bracket patterns remain ordi
     let execution = new DurableExecution(source, { commands, fs });
     for (let index = 0; index < 60; index++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -97,7 +97,7 @@ test("continued assignment and function names keep their lexical meaning across 
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

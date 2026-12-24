@@ -19,7 +19,7 @@ test("parameter defaults and alternatives select lazily and restore nested effec
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
       boundaries.push(event.kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -50,7 +50,7 @@ test("parameter words preserve field splitting, inherited quotes and positional 
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 250; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -76,7 +76,7 @@ test("parameter frames work in scalar assignments, case patterns, for lists and 
   try {
     for (let count = 0; count < 240; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -95,7 +95,7 @@ test("parameter frames reject malformed cursors and retain nested syntax ceiling
   try {
     for (let count = 0; count < 15; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "substitution-enter") break;
     }
     const snapshot = execution.snapshot();
@@ -133,7 +133,7 @@ test("parameter selection and completed output survive signal handlers at their 
       const event = await execution.step();
       if (event.kind === "parameter-enter") execution.deliverSignal("USR1");
       if (event.kind === "parameter-leave") execution.deliverSignal("USR2");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -158,13 +158,13 @@ test("a live parameter pause precedes fallback effects and restoration retains t
     await reached.promise;
     await execution.pause();
     assert.equal(effects, 0);
-    let restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 20 } });
+    let restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 20 } });
     controller.abort();
     await stopped;
     await assert.rejects(async () => {
       for (let count = 0; count < 70; count++) {
         await restored.step();
-        restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs, limits: { maxCommands: 20 } });
+        restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, limits: { maxCommands: 20 } });
       }
     }, /command limit/i);
     assert.equal(effects, 2);
@@ -184,7 +184,7 @@ test("default termination during a parameter unwinds retained files and runs EXI
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
       if (event.kind === "parameter-enter") execution.deliverSignal("TERM");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -210,7 +210,7 @@ test("parameter frames preserve cumulative capture limits and lazy pathname expa
     await assert.rejects(async () => {
       for (let count = 0; count < 60; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxOutputBytes: 20 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxOutputBytes: 20 } });
       }
     }, /output.*limit/i);
     assert.equal(effects, 2);
@@ -237,7 +237,7 @@ test("parameter decisions remain selected while nested substitutions inherit pre
     for (let count = 0; count < 90; count++) {
       const event = await execution.step();
       if (event.kind === "substitution-enter") execution.deliverSignal("USR1");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -246,7 +246,7 @@ test("parameter decisions remain selected while nested substitutions inherit pre
     execution = new DurableExecution(nested, { commands, fs, limits: { maxSyntaxDepth: 20 } });
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(nested, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(nested, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

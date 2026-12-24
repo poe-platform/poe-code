@@ -21,7 +21,7 @@ test("case resumes subject and pattern substitutions exactly once and skips unne
       const event = await execution.step();
       if (event.kind === "before-case-pattern") patterns.push([event.clause, event.pattern]);
       if (event.kind === "case-selected") branches.push(event.clause);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -49,7 +49,7 @@ test("case expansion preserves quoting, spaces and wildcard provenance", async (
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -69,7 +69,7 @@ test("case fallthrough skips patterns while retesting expands each later clause 
   try {
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -94,7 +94,7 @@ test("case status tracks the last executed body while expansions preserve incomi
   try {
     for (let count = 0; count < 220; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -115,7 +115,7 @@ test("case bodies nest in functions and loops and unwind retained redirections",
   try {
     for (let count = 0; count < 210; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -147,7 +147,7 @@ test("case retains its expanded subject and selected branch while signal handler
       const event = await execution.step();
       if (event.kind === "before-case-pattern" && event.clause === 0) execution.deliverSignal("USR1");
       if (event.kind === "case-selected") execution.deliverSignal("USR2");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -172,7 +172,7 @@ test("case matching work survives checkpoints and cannot be raised on restore", 
           assert.ok(spent > 0);
           assert.throws(() => DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxPatternSteps: spent - 1 } }), /snapshot/i);
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxPatternSteps: 1000 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxPatternSteps: 1000 } });
       }
     }, /pattern work limit/i);
     assert.ok(spent > 0);

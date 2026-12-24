@@ -16,7 +16,7 @@ test("parameter lengths count Unicode characters and preserve positional length 
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -36,7 +36,7 @@ test("length output uses normal splitting and scalar expansion in assignments, l
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -59,7 +59,7 @@ test("nounset lengths checkpoint missing names while safe positional vectors and
       for (let count = 0; count < 140; count++) {
         const event = await execution.step();
         if (event.kind === 'before-unbound-variable') errors++;
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -85,7 +85,7 @@ test("length values already expanded before a substitution remain fixed through 
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
       if (event.kind === 'substitution-enter') execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -108,7 +108,7 @@ test("length syntax rejects unsupported combinations before any effects and rest
     await assert.rejects(async () => {
       for (let count = 0; count < 40; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxOutputBytes: 100 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxOutputBytes: 100 } });
       }
     }, /output.*limit/i);
     assert.equal(effects, 2);

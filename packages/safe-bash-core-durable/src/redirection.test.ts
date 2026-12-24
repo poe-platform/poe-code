@@ -22,7 +22,7 @@ test("file redirections restore every boundary without truncating or invoking tw
       const event = await execution.step();
       events.push(event.kind);
       if (event.kind === "before-redirection" && calls.length === 0) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "old");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -50,7 +50,7 @@ test("a restored group keeps its open inode across rename and path replacement",
   try {
     for (let count = 0; count < 70; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -75,7 +75,7 @@ test("descriptor duplication preserves ordering and shared file offsets", async 
       let execution = new DurableExecution(source, { commands, fs, files });
       for (let count = 0; count < 70; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -98,7 +98,7 @@ test("return restores redirection scopes and closes retained handles", async () 
   try {
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -143,7 +143,7 @@ test("a failed redirection skips the command while retaining earlier file effect
   try {
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -234,7 +234,7 @@ test("substitutions and target expansions keep the enclosing descriptor scope", 
   try {
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -262,7 +262,7 @@ test("retained input positions and input ceilings survive interpreter replacemen
       const finish = async (): Promise<void> => {
         for (let count = 0; count < 70; count++) {
           const event = await execution.step();
-          execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+          execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
           if (event.kind === "finished") break;
         }
       };
@@ -447,7 +447,7 @@ test("redirected control constructs restore each boundary and unwind their descr
       let execution = new DurableExecution(source, { commands, fs, files });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);

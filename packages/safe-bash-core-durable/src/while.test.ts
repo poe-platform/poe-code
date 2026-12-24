@@ -22,7 +22,7 @@ test("while and until resume conditions and bodies at every boundary", async () 
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
       if (event.kind === "loop-body") iterations.push(event.index);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -57,7 +57,7 @@ test("while-loop admission uses the restored ceiling at the body boundary", asyn
     const event = await execution.step();
     if (event.kind === "loop-body") break;
   }
-  execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxLoopIterations: 0 } });
+  execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxLoopIterations: 0 } });
   await assert.rejects(execution.run(), /iteration limit/i);
   assert.deepEqual(calls, ["yes"]);
   await fs.destroy();
@@ -72,7 +72,7 @@ test("nested for/while execution shares one cumulative iteration budget", async 
   await assert.rejects(async () => {
     for (let count = 0; count < 60; count++) {
       await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     }
   }, /iteration limit/i);
   assert.equal(calls, 5); // Three conditions, two completed inner bodies.

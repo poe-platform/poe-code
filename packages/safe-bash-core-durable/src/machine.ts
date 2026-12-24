@@ -83,7 +83,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 45;
+  version: 46;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -217,7 +217,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 45, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 46, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -443,9 +443,15 @@ export class DurableExecution {
         return { ...event, sequence: ++this.#state.sequence };
       }
       while (state.frames.length) {
+        const active = state.frames.at(-1);
+        const invocation = active?.kind === 'simple' && active.invocation?.started ? this.invocations.get(active.invocation.id)?.invocation : undefined;
+        if (active?.kind === 'simple' && (invocation?.result || invocation?.failure)) {
+          return this.#advanceInvocation(active, this.#program[active.script]!.lists[active.list]!.commands[active.command]!.offset);
+        }
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline');
-        if (state.signals.length && !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
+        const deferredSignal = active?.kind === 'simple' && active.invocation?.started && state.signals[0] && state.traps[state.signals[0]]?.source;
+        if (state.signals.length && !deferredSignal && !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
           const signal = state.signals.shift()!;
           const handler = state.traps[signal] ?? null;
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
@@ -1670,36 +1676,12 @@ export class DurableExecution {
             await this.#diagnostic(`${name}: command not found\n`);
             exitCode = 127;
           } else {
-            if (this.#taskId !== '0') {
-              const id = crypto.randomUUID();
-              const env = Object.fromEntries(state.exported.filter(key => Object.hasOwn(state.variables, key)).map(key => [key, state.variables[key]!]));
-              frame.phase = 'invoke';
-              frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [] }, announced: [],
-                context: { cwd: state.cwd, env: { ...env, ...frame.assignments }, fds: { ...state.fds } } };
-              return { kind: 'before-invocation', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
-            }
-            let open = true;
+            const id = crypto.randomUUID();
             const env = Object.fromEntries(state.exported.filter(key => Object.hasOwn(state.variables, key)).map(key => [key, state.variables[key]!]));
-            const context: CommandContext = {
-              command: name, args: frame.args.slice(1), argumentValues: createCommandArguments(frame.args.slice(1)),
-              cwd: state.cwd, env: { ...env, ...frame.assignments }, fs: this.#options.fs,
-              signal: this.#options.signal ?? new AbortController().signal,
-              checkBudget: () => {
-                this.#options.signal?.throwIfAborted();
-                if (this.#failure) throw this.#failure.reason;
-              },
-              stdin: this.#read(() => open),
-              stdout: { write: async bytes => { if (!open) throw new Error("Command output is closed"); await this.#write("stdout", bytes); } },
-              stderr: { write: async bytes => { if (!open) throw new Error("Command output is closed"); await this.#write("stderr", bytes); } },
-            };
-            try {
-              const result = await definition.execute(context);
-              open = false;
-              await Promise.all(this.#io.values());
-              context.checkBudget?.();
-              if (!Number.isInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255) throw new RangeError("Invalid command exit status");
-              exitCode = result.exitCode;
-            } finally { open = false; }
+            frame.phase = 'invoke';
+            frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [] }, announced: [],
+              context: { cwd: state.cwd, env: { ...env, ...frame.assignments }, fds: { ...state.fds } } };
+            return { kind: 'before-invocation', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
           }
         }
         state.status = command.negate && unwind?.action !== "exit" && unwind?.action !== "return" ? Number(exitCode === 0) : exitCode;
@@ -2242,12 +2224,14 @@ export class DurableExecution {
     DurableExecution.#invocationHosts.set(invocation, this);
     const binding = { fs: this.#options.fs, command: definition, invocation, controller, fds: { ...saved.fds } };
     this.invocations.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
+    if (invocation.failure) throw invocation.failure.reason;
     frame.phase = 'invoke';
     frame.invocation = { id, started: true, checkpoint: invocation.checkpoint(), announced: pending.announced, context: saved };
     this.#recoveries.delete(id);
   }
 
   async #advanceInvocation(frame: Extract<Frame, { kind: 'simple' }>, offset: number): Promise<FrameBoundary | undefined> {
+    this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
     if (!frame.invocation!.started) {
       this.#startInvocation(frame, this.#options.commands.get(frame.args[0]!)!, this.#recoveries.get(frame.invocation!.id));
       return { kind: 'command-started', sequence: ++this.#state.sequence, offset, invocation: frame.invocation!.id };
@@ -2258,7 +2242,8 @@ export class DurableExecution {
     const binding = this.invocations.get(pending.id);
     if (!binding || binding.fs !== this.#options.fs || DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Missing or transferred invocation: ${pending.id}`);
     const invocation = binding.invocation;
-    if (invocation.failure) throw invocation.failure.reason;
+    let failure = invocation.failure;
+    if (failure) throw failure.reason;
     if (invocation.result) {
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
       this.#task.status = command.negate ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
@@ -2274,11 +2259,12 @@ export class DurableExecution {
         pending.announced.push(request.id); pending.checkpoint = invocation.checkpoint();
         return { kind: request.kind === 'read' ? 'before-command-read' : 'before-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
       }
+      invocation.begin(request.id);
       try {
         if (request.kind === 'read') {
           let bytes: Uint8Array | null = null;
           const consumed = await this.#input(0, (input, start, end) => { bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start; });
-          if (consumed < 0) { if (id !== undefined) blocked.add(id); continue; }
+          if (consumed < 0) { invocation.defer(request.id); if (id !== undefined) blocked.add(id); continue; }
           invocation.settle(request.id, { ok: true, value: bytes });
         } else {
           const description = id === undefined ? undefined : this.#state.descriptions[id];
@@ -2289,10 +2275,11 @@ export class DurableExecution {
             }
             const written = writePipe(pipe, Uint8Array.from(request.bytes), request.offset);
             if (written.kind === 'broken') throw new FsError('EPIPE');
-            if (written.kind === 'blocked') { blocked.add(id!); continue; }
+            if (written.kind === 'blocked') { invocation.defer(request.id); blocked.add(id!); continue; }
             if (written.kind !== 'written') throw new Error('Invalid pipe write result');
             request.offset += written.count; this.#notify();
             if (request.offset !== request.bytes.length) {
+              invocation.defer(request.id);
               pending.checkpoint = invocation.checkpoint();
               return { kind: 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
             }
@@ -2303,9 +2290,13 @@ export class DurableExecution {
           invocation.settle(request.id, { ok: true, value: null });
         }
       } catch (reason) {
-        if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF' && reason.code !== 'EPIPE') throw reason;
+        if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF' && reason.code !== 'EPIPE') {
+          invocation.defer(request.id); failure = invocation.failure; throw failure?.reason ?? reason;
+        }
         invocation.settle(request.id, { ok: false, reason });
       }
+      failure = invocation.failure;
+      if (failure) throw failure.reason;
       pending.announced = pending.announced.filter(id => id !== request.id);
       pending.checkpoint = invocation.checkpoint();
       return { kind: request.kind === 'read' ? 'after-command-read' : 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
@@ -2381,16 +2372,6 @@ export class DurableExecution {
     if (frame.resources.length) {
       frame.phase = "release";
       return { kind: "before-close", sequence: ++this.#state.sequence, offset, binding: frame.resources.at(-1)! };
-    }
-  }
-
-  async *#read(open: () => boolean): AsyncGenerator<Uint8Array> {
-    while (true) {
-      if (!open()) throw new Error("Command input is closed");
-      let chunk: Uint8Array = new Uint8Array();
-      const consumed = await this.#input(0, (bytes, start, end) => { chunk = Uint8Array.from(bytes.slice(start, end)); return chunk.length; });
-      if (!consumed) return;
-      yield chunk;
     }
   }
 

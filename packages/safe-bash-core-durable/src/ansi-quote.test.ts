@@ -33,7 +33,7 @@ test('ANSI-C quoted literals decode recorded Bash escapes and retain exact Unico
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 20; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -58,7 +58,7 @@ test('double-quoted parameter words parse decoded ANSI-C text while unquoted wor
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
       if (event.kind === 'before-command' && event.source === source && (event.offset === source.indexOf('$(emit)', source.indexOf('"${missing')) + 2 || event.offset === source.indexOf('\\x65'))) offsets.push(event.offset);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -101,7 +101,7 @@ test('decoded ANSI-C continuations retain expansion token boundaries across rest
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 80; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -123,7 +123,7 @@ test('ANSI-C quoting stays literal inside here-document parameter fallbacks', as
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 60; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -150,7 +150,7 @@ test('ANSI-C literals survive retained source, signal delivery and dynamically d
       if (event.kind === 'source-enter') await writeFuseFile(fs, '/body', new TextEncoder().encode('exit 77'));
       if (event.kind === 'substitution-enter') execution.deliverSignal('USR1');
       if (event.kind === 'before-command' && event.source === body && event.offset === body.indexOf('emit')) offsets++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -209,7 +209,7 @@ test('ANSI-C quoting preserves lexical words, concatenation and literal expansio
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -228,7 +228,7 @@ test('ANSI-C parameter words and patterns retain quote provenance through nested
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -244,7 +244,7 @@ test('ANSI-C here-document delimiters are quoted while bodies retain dollar-sing
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

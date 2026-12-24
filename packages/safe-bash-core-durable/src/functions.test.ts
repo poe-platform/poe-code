@@ -20,7 +20,7 @@ test("nested function scopes and positional arguments survive every boundary", a
         const event = await execution.step();
         if (event.kind === "function-enter") entered.push(event.name);
         if (event.kind === "function-leave") left.push(event.name);
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -41,7 +41,7 @@ test("active calls retain their original body when a function is redefined", asy
   try {
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -59,7 +59,7 @@ test("function prefix assignments and local declarations restore prior values an
   try {
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -103,7 +103,7 @@ test("return skips inner negation while the caller retains normal conditional st
       let execution = new DurableExecution(fixture.source, { commands, fs });
       for (let count = 0; count < 80; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(fixture.source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -133,7 +133,7 @@ test("recursion uses durable frames and preserves call-depth ceilings", async ()
     await assert.rejects(async () => {
       for (let count = 0; count < 100; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), {commands, fs, limits:{maxCallDepth:30}});
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations,commands, fs, limits:{maxCallDepth:30}});
       }
     }, /call depth limit/i);
   } finally { await fs.destroy(); }
@@ -151,7 +151,7 @@ test("recursive returns restore each local scope and the caller's arguments", as
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), {commands, fs});
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations,commands, fs});
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState,"finished");
@@ -168,7 +168,7 @@ test("unset exported locals and exit cleanup remain valid across checkpoints", a
   try {
     for (let count=0; count<100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source,execution.snapshot(),{commands,fs});
+      execution = DurableExecution.restore(source,execution.snapshot(),{ invocations: execution.invocations,commands,fs});
       if(event.kind === "finished") break;
     }
     assert.equal(execution.executionState,"finished");
@@ -188,7 +188,7 @@ test("tightening call depth at function entry prevents scope and body effects", 
   try {
     for(let count=0;count<10;count++) if((await execution.step()).kind === "function-enter") break;
     assert.equal(JSON.parse(execution.snapshot()).variables.x,"original");
-    const restored = DurableExecution.restore(source, execution.snapshot(), {commands,fs,limits:{maxCallDepth:0}});
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations,commands,fs,limits:{maxCallDepth:0}});
     await assert.rejects(restored.run(),/call depth limit/i);
   } finally { await fs.destroy(); }
 });
@@ -238,7 +238,7 @@ test("a live pause before function cleanup can resume or restore the same scope"
     await execution.pause();
     assert.deepEqual(calls, ["inside"]);
     assert.equal(JSON.parse(execution.snapshot()).variables.x, "inside");
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     await restored.run();
     assert.deepEqual(calls, ["inside", "global 7"]);
     execution.resume();

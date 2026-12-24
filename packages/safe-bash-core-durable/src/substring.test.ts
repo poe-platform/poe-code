@@ -16,7 +16,7 @@ test('scalar substrings preserve arithmetic indices, Unicode and negative bounds
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 250; count++) {
         const event = await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -39,7 +39,7 @@ test('signals preserve selected substring text, pending arithmetic writes and co
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-assignment' && event.name === 'i') { writes++; execution.deliverSignal('USR1'); }
       if (event.kind === 'before-parameter-slice' && slices++ === 0) execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -127,7 +127,7 @@ test('substring parsing retains nested arithmetic, source offsets, continued del
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
       if (event.kind === 'before-command' && event.offset === source.indexOf('emit')) observed++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -155,7 +155,7 @@ test('substring selects its original value and evaluates only reachable offset a
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 240; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -174,7 +174,7 @@ test('substring results use the parent quoting, splitting, globbing and prefix e
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 220; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -201,7 +201,7 @@ test('substring errors retain earlier writes and EXIT status while nounset prece
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 150; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -217,7 +217,7 @@ test('substring errors retain earlier writes and EXIT status while nounset prece
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.result.exitCode, status);

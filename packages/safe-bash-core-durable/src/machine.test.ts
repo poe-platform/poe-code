@@ -17,17 +17,17 @@ test("stops before each command and restores every boundary without repeating ef
   const source = "record first; record 'second item'\nrecord third";
   let execution = new DurableExecution(source, { commands, fs });
   const events: string[] = [];
-  for (let index = 0; index < 20; index++) {
+  for (let index = 0; index < 30; index++) {
     const event = await execution.step();
     events.push(event.kind);
-    if (event.kind === "before-command") assert.equal(calls.length, Math.floor(events.length / 3));
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    if (event.kind === "before-command") assert.equal(calls.length, Math.floor(events.length / 7));
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     if (event.kind === "finished") break;
   }
   assert.deepEqual(events, [
-    "before-command", "before-dispatch", "after-command",
-    "before-command", "before-dispatch", "after-command",
-    "before-command", "before-dispatch", "after-command", "finished",
+    "before-command", "before-dispatch", "before-invocation", "command-started", "before-command-write", "after-command-write", "after-command",
+    "before-command", "before-dispatch", "before-invocation", "command-started", "before-command-write", "after-command-write", "after-command",
+    "before-command", "before-dispatch", "before-invocation", "command-started", "before-command-write", "after-command-write", "after-command", "finished",
   ]);
   assert.deepEqual(calls, [["first"], ["second item"], ["third"]]);
   assert.equal(new TextDecoder().decode(execution.result.stdout), "first\nsecond item\nthird\n");
@@ -47,7 +47,7 @@ test("retains assignments, quoted expansion, exit status and conditional-list po
   let execution = new DurableExecution(source, { commands, fs });
   for (let count = 0; count < 30; count++) {
     const event = await execution.step();
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     if (event.kind === "finished") break;
   }
   assert.deepEqual(calls, [["two words", "7"], ["$name"]]);
@@ -63,7 +63,7 @@ test("rejects unsupported syntax before any command can run", () => {
   }
 });
 
-test("does not snapshot or allow another step during an opaque async command", async () => {
+test("rejects simultaneous scheduler steps and snapshots only after the current boundary", async () => {
   const fs = createMemoryFuseFileSystem();
   const deferred = Promise.withResolvers<{ exitCode: number }>();
   const commands = new CommandRegistry([{ name: "wait", execute: () => deferred.promise }]);
@@ -73,10 +73,11 @@ test("does not snapshot or allow another step during an opaque async command", a
   const pending = execution.step();
   assert.throws(() => execution.snapshot(), /running/i);
   await assert.rejects(execution.step(), /running/i);
+  assert.equal((await pending).kind, "before-invocation");
+  assert.equal((await execution.step()).kind, "command-started");
+  const restored = DurableExecution.restore("wait", execution.snapshot(), { invocations: execution.invocations, commands, fs });
   deferred.resolve({ exitCode: 4 });
-  assert.equal((await pending).kind, "after-command");
-  const restored = DurableExecution.restore("wait", execution.snapshot(), { commands, fs });
-  assert.equal((await restored.step()).kind, "finished");
+  await restored.run();
   assert.equal(restored.result.exitCode, 4);
   await fs.destroy();
 });
@@ -92,10 +93,9 @@ test("carries cumulative command and output budgets across restoration", async (
   for (const limits of [{ maxCommands: 1 }, { maxOutputBytes: 3 }]) {
     const source = "record; record";
     let execution = new DurableExecution(source, { commands, fs, limits });
-    await execution.step(); await execution.step(); await execution.step();
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
-    await execution.step(); await execution.step();
-    await assert.rejects(execution.step(), /limit/i);
+    while ((await execution.step()).kind !== 'after-command') { /* Save the first completed command. */ }
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+    await assert.rejects(execution.run(), /limit/i);
   }
   assert.equal(calls, 3);
   await fs.destroy();
@@ -127,8 +127,7 @@ test("a rejected command cannot be retried by stepping the same execution", asyn
   const failure = new Error("external effect completion unknown");
   const commands = new CommandRegistry([{ name: "effect", execute: () => { calls++; throw failure; } }]);
   const execution = new DurableExecution("effect", { commands, fs });
-  await execution.step(); await execution.step();
-  await assert.rejects(execution.step(), error => error === failure);
+  await assert.rejects(execution.run(), error => error === failure);
   await assert.rejects(execution.step(), error => error === failure);
   assert.throws(() => execution.snapshot(), /failed/i);
   assert.equal(calls, 1);

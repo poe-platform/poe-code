@@ -19,7 +19,7 @@ test("EXIT handlers restore every boundary and run once on completion or explici
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
         if (event.kind === "trap-enter" || event.kind === "trap-leave") events.push(event.kind);
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -44,7 +44,7 @@ test("explicit exit runs the handler before function locals, eval bindings, and 
   try {
     for (let count = 0; count < 170; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -69,7 +69,7 @@ test("child shells reset inherited EXIT traps and keep their own handlers and st
   try {
     for (let count = 0; count < 190; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -96,7 +96,7 @@ test("handler exit and inherited return override status without reentering the t
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -115,7 +115,7 @@ test("trap reset, ignored actions and invalid handler syntax preserve exit statu
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 80; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -141,7 +141,7 @@ test("live pause at trap entry happens before any handler effects", async () => 
     assert.equal(execution.executionState, "paused");
     await execution.pause();
     assert.equal(effects, 0);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     await restored.run();
     assert.equal(effects, 1);
     assert.equal(restored.result.exitCode, 4);
@@ -160,7 +160,7 @@ test("trap commands consume the original cumulative budgets", async () => {
     await assert.rejects(async () => {
       for (let count = 0; count < 60; count++) {
         await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 200 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 200 } });
       }
     }, /command limit/i);
     assert.equal(effects, 1);
@@ -207,7 +207,7 @@ test("a dynamically installed trap retains its source and child handlers cannot 
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
       if (event.kind === "trap-enter") origins.push(event.source);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

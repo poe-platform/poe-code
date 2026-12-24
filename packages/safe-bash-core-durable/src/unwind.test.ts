@@ -37,7 +37,7 @@ test("control transfers survive every boundary across nested loops and groups", 
       for (let count = 0; count < 300; count++) {
         const event = await execution.step();
         events.push(event);
-        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { commands, fs });
+        if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", fixture.source);
@@ -63,7 +63,7 @@ test("continue returns to while and until conditions with saved body progress", 
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -88,7 +88,7 @@ test("exit saves its status while unwinding and never dispatches a registry over
       for (let count = 0; count < 80; count++) {
         const event = await execution.step();
         if (event.kind === "before-unwind") transfers++;
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -122,7 +122,7 @@ test("invalid control arguments preserve recorded noninteractive shell behavior"
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 150; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -148,7 +148,7 @@ test("a live run can pause before unwinding and restore without repeating comple
     await reached.promise;
     await execution.pause();
     assert.deepEqual(calls, ["a"]);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     await restored.run();
     assert.deepEqual(calls, ["a", "end"]);
     execution.resume();
@@ -200,7 +200,7 @@ test("continue in a while condition charges loop entry once across restores", as
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

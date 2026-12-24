@@ -17,7 +17,7 @@ test("if and elif resume condition and selected-body frames without repeating co
   for (let count = 0; count < 70; count++) {
     const event = await execution.step();
     if (event.kind === "branch-selected") branches.push(event.branch);
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     if (event.kind === "finished") break;
   }
   assert.equal(execution.executionState, "finished");

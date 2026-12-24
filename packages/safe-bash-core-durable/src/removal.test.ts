@@ -30,7 +30,7 @@ test("prefix and suffix removal preserve shortest/longest matching, quoting and 
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 150; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -52,7 +52,7 @@ test("removal skips empty scalar patterns but evaluates a positional vector patt
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -73,7 +73,7 @@ test("removal results use parent splitting and scalar modes in assignments, loop
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -106,7 +106,7 @@ test("selected operands and completed patterns remain fixed across signals and d
         assert.equal(event.offset, body.indexOf('record'));
         assert.equal(effects, 1); execution.deliverSignal('USR2'); matched = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.ok(matched);
@@ -133,7 +133,7 @@ test("nounset removal diagnoses before pattern effects and retains its selected 
       for (let count = 0; count < 170; count++) {
         const event = await execution.step();
         if (event.kind === 'before-unbound-variable') { assert.equal(event.name, 'missing'); errors++; execution.deliverSignal('USR1'); }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
@@ -171,7 +171,7 @@ test("live removal pauses retain selected patterns and cumulative work limits", 
     let restored = DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxPatternSteps: 10000 } });
     for (let count = 0; count < 40; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished');

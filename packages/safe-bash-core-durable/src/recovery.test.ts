@@ -17,14 +17,75 @@ test('the invocation identity is checkpointed before the first host effect', asy
       if (event.kind === 'before-invocation') id = event.invocation;
     }
     assert.equal(calls, 0); assert.ok(id);
-    const restored = DurableExecution.restore(source, original.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, original.snapshot(), { invocations: original.invocations, commands, fs });
     const started: string[] = [];
     await restored.run({ onBoundary: event => { if (event.kind === 'command-started') started.push(event.invocation); } });
     assert.deepEqual(started, [id]); assert.equal(calls, 1);
-    const reconciled = DurableExecution.restore(source, original.snapshot(), { commands, fs,
+    const reconciled = DurableExecution.restore(source, original.snapshot(), { invocations: original.invocations, commands, fs,
       recoveries: new Map([[id, () => ({ exitCode: 0 })]]) });
     await reconciled.run();
     assert.equal(calls, 1, 'the host may reconcile a call whose outcome was not checkpointed');
+  } finally { await fs.destroy(); }
+});
+
+test('commands outside pipelines expose the same durable launch and recovery boundaries', async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  let effects = 0;
+  const commands = new CommandRegistry([{ name: 'effect', execute: async context => {
+    effects++; await context.stdout.write(new TextEncoder().encode('saved')); return { exitCode: 0 };
+  } }]);
+  const source = 'effect';
+  const original = new DurableExecution(source, { commands, fs, signal: controller.signal });
+  try {
+    assert.equal((await original.step()).kind, 'before-command');
+    assert.equal((await original.step()).kind, 'before-dispatch');
+    const before = await original.step();
+    assert.equal(before.kind, 'before-invocation'); assert.equal(effects, 0);
+    assert.equal((await original.step()).kind, 'command-started');
+    const checkpoint = original.snapshot();
+    controller.abort(); await assert.rejects(original.step());
+    const execution = DurableExecution.restore(source, checkpoint, { commands, fs,
+      recoveries: new Map([[before.invocation, async (_context, pending) => {
+        await Promise.all(pending.map(operation => operation.result)); return { exitCode: 0 };
+      }]]) });
+    await execution.run();
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'saved'); assert.equal(effects, 1);
+  } finally { controller.abort(); await fs.destroy(); }
+});
+
+test('a non-pipeline host call can pause while external work is outstanding', async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const ready = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+  const commands = new CommandRegistry([{ name: 'hold', execute: async context => {
+    ready.resolve(); await finish.promise; await context.stdout.write(Uint8Array.of(65)); return { exitCode: 0 };
+  } }]);
+  const original = new DurableExecution('hold', { commands, fs, signal: controller.signal });
+  const running = original.run(); void running.catch(() => {});
+  try {
+    await ready.promise;
+    const paused = original.pause(); void paused.catch(() => {});
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(original.executionState, 'paused'); await paused;
+    const execution = DurableExecution.restore('hold', original.snapshot(), { commands, fs, invocations: original.invocations });
+    controller.abort(); await assert.rejects(running);
+    finish.resolve(); await execution.run();
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'A');
+  } finally { finish.resolve(); controller.abort(); await running.catch(() => {}); await fs.destroy(); }
+});
+
+test('completed invocations retain dynamic-source identity when restoration resets the scheduler', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const commands = new CommandRegistry([{ name: 'effect', execute: () => ({ exitCode: 0 }) }]);
+  const source = 'eval "effect"';
+  let execution = new DurableExecution(source, { commands, fs });
+  const completed: string[] = [];
+  try {
+    for (let count = 0; count < 50 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (event.kind === 'after-command') completed.push(event.source);
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(completed, ['effect', source]);
   } finally { await fs.destroy(); }
 });
 
@@ -96,7 +157,7 @@ test('recovered reads consume saved pipe bytes and the continuation can transfer
     }]]);
     let execution = DurableExecution.restore(source, checkpoint, { commands, fs, recoveries });
     // Recovery itself can be persisted again without starting a continuation.
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, recoveries });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, recoveries });
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
       execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs,

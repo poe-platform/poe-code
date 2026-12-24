@@ -31,7 +31,7 @@ test('combined redirects truncate or append once and retain binary write order a
           if (event.fd === 1) { opens++; assert.deepEqual([...await readFuseFile(fs, '/out')], [65]); }
           else { merges++; assert.equal(event.fd, 2); assert.equal(event.target, '1'); }
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
@@ -63,7 +63,7 @@ test('combined redirects preserve descriptor ordering and numeric arguments', as
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 90; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished'); assert.deepEqual(calls, [args]);
@@ -92,11 +92,11 @@ test('pausing between the combined open and duplication retains its inode after 
     await reached.promise; await execution.pause();
     assert.equal(targets, 1); assert.equal(effects, 0); assert.equal(execution.files.size, 1);
     await renameFusePath(fs, '/out', '/moved'); await writeFuseFile(fs, '/out', new TextEncoder().encode('replacement'));
-    let restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+    let restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
     controller.abort(); await stopped;
     for (let count = 0; count < 100; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs, files: restored.files });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, files: restored.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(targets, 1); assert.equal(effects, 2);
@@ -125,7 +125,7 @@ test('function combined targets expand on calls and sourced redirects retain EXI
       if (event.kind === 'before-command' && event.source === body && event.offset === body.indexOf('; f;') + 2) {
         assert.equal(targets, 0); assert.equal(effects, 0); definition = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 9);
@@ -162,7 +162,7 @@ test('combined redirects retain command ceilings before truncation and reject ol
     await assert.rejects(async () => {
       for (let count = 0; count < 50; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 1000 }, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 1000 }, files: execution.files });
         if (event.kind === 'finished') break;
       }
     }, /command limit/i);

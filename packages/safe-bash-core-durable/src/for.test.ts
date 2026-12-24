@@ -18,7 +18,7 @@ test("for loops expand their values once and resume before every iteration", asy
       values.push(event.value);
       assert.equal(calls.length, values.length - 1);
     }
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     if (event.kind === "finished") break;
   }
   assert.equal(execution.executionState, "finished");
@@ -37,7 +37,7 @@ test("nested loops retain outer and inner iteration positions", async () => {
   let execution = new DurableExecution(source, { commands, fs });
   for (let count = 0; count < 100; count++) {
     const event = await execution.step();
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     if (event.kind === "finished") break;
   }
   assert.deepEqual(calls, ["a1", "a2", "b1", "b2"]);
@@ -66,7 +66,7 @@ test("loop iteration budgets survive repeated restoration", async () => {
   await assert.rejects(async () => {
     for (let count = 0; count < 30; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxLoopIterations: 20 } });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxLoopIterations: 20 } });
       if (event.kind === "finished") assert.fail("Expected iteration limit");
     }
   }, /iteration limit/i);
@@ -108,7 +108,7 @@ test("tightening a limit at the iteration boundary prevents the pending iteratio
   const execution = new DurableExecution(source, { commands, fs });
   await execution.step();
   assert.equal((await execution.step()).kind, "loop-iteration");
-  const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxLoopIterations: 0 } });
+  const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxLoopIterations: 0 } });
   await assert.rejects(restored.run(), /iteration limit/i);
   assert.equal(calls, 0);
   await fs.destroy();

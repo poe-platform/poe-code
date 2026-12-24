@@ -33,6 +33,10 @@ impl Runtime {
         }
         for (name, functions) in [
             (
+                "coroutine",
+                &["coroutine.create", "coroutine.resume", "coroutine.yield"][..],
+            ),
+            (
                 "string",
                 &[
                     "string.dump",
@@ -223,6 +227,26 @@ impl Runtime {
             )),
         };
         let result = match name {
+            "coroutine.create" => {
+                let function = a(0);
+                if !matches!(function, Value::Function(_) | Value::Native(_)) {
+                    return Err(Error::unlocated("Expected Lua function"));
+                }
+                let id = self.threads.len();
+                self.threads.push(crate::machine::Thread::New(function));
+                return Ok(vec![Value::Thread(id)]);
+            }
+            "coroutine.resume" => {
+                let Value::Thread(id) = a(0) else {
+                    return Err(Error::unlocated("Expected Lua thread"));
+                };
+                return self.resume(id, args.into_iter().skip(1).collect());
+            }
+            "coroutine.yield" => {
+                return Err(Error::unlocated(
+                    "attempt to yield across a native-call boundary",
+                ));
+            }
             "pcall" => {
                 // Only explicit script errors are protected. Host and resource
                 // failures never acquire a script value.
@@ -247,7 +271,10 @@ impl Runtime {
                 ));
             }
             "__pandoc_unsupported" | "__pandoc_invalid" => {
-                return Err(Error::new(a(0).text()));
+                return Err(Error {
+                    fatal: name == "__pandoc_unsupported",
+                    ..Error::new(a(0).text())
+                });
             }
             "error" => {
                 let level = if a(1) == Value::Nil { 1 } else { integer(1)? };

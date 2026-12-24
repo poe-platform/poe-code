@@ -8,7 +8,7 @@ import {applyRetainedLuaFilter} from "./lua-retained-filter.js";
 
 const document={"pandoc-api-version":[1,23,1],meta:{},blocks:[{t:"Para",c:[{t:"Str",c:"hello"}]}]};
 async function apply(source:string | AsyncIterable<Uint8Array>,signal?:AbortSignal,setup?:(context:ExecutionContext)=>void):Promise<unknown> {
-  const fs=createMemoryFuseFileSystem(),context=new ExecutionContext("convert",signal?{signal}:{});
+  const fs=createMemoryFuseFileSystem(),context=new ExecutionContext("convert",{...(signal?{signal}:{}),limits:{work:100_000_000}});
   const owner={fs,cwd:"/",env:{},signal:signal??new AbortController().signal};
   const stores=Array.from({length:3},()=>new PagedStorage(owner,64));
   const cooperate=(units?:number)=>context.cooperate(units),input=new BackedJson(stores[0]!,cooperate),output=new BackedJson(stores[1]!,cooperate);
@@ -62,4 +62,37 @@ it("keeps unsupported host operations fatal inside pcall",async()=>{
 });
 it("rejects bytecode filter sources at the retained compiler boundary",async()=>{
   await expect(apply((async function*(){yield Uint8Array.of(27,76,117,97);})())).rejects.toMatchObject({code:"E_UNSUPPORTED_FEATURE"});
+});
+
+it.each([
+  ["local n=0;local function f(x) n=n+1;coroutine.yield(x);return n end;local a,b=coroutine.create(f),coroutine.create(f);local _,x=coroutine.resume(a,'a');local _,y=coroutine.resume(b,'b');local _,z=coroutine.resume(a);return x..y..z", "ab2"],
+  ["local t={};local c=coroutine.create(function() error(t,0) end);local ok,v=coroutine.resume(c);return tostring(ok)..':'..tostring(v==t)", "false:true"],
+  ["local c=coroutine.create(function() coroutine.yield();error('broken') end);coroutine.resume(c);local ok,msg=coroutine.resume(c);return tostring(ok)..':'..msg", 'false:[string "/filter.lua"]:1: broken'],
+  ["local c=coroutine.create(function() return coroutine.yield('one',nil) end);local a,b,d=coroutine.resume(c);local x,y,z=coroutine.resume(c,'two',nil);return tostring(a)..':'..b..':'..tostring(d)..':'..tostring(x)..':'..y..':'..tostring(z)", "true:one:nil:true:two:nil"],
+  ["local a=coroutine.create(function() local b=coroutine.create(function() coroutine.yield('inner');return 'done' end);local _,v=coroutine.resume(b);coroutine.yield(v);return coroutine.resume(b) end);local x,y=coroutine.resume(a);local z,w,v=coroutine.resume(a);return tostring(x)..':'..y..':'..tostring(z)..':'..tostring(w)..':'..v", "true:inner:true:true:done"],
+  ["local c=coroutine.create(function() coroutine.yield('one'); return 'two' end); local a,b=coroutine.resume(c); local x,y=coroutine.resume(c); return tostring(a)..':'..b..':'..tostring(x)..':'..y", "true:one:true:two"],
+  ["local n=0; local function nested(x) n=n+1; local a,b=coroutine.yield(x,nil); return a,b,n end; local c=coroutine.create(function(x) return nested(x) end); local a,b,d=coroutine.resume(c,'one'); local x,y,z,n=coroutine.resume(c,'two',nil); return tostring(a)..':'..b..':'..tostring(d)..':'..tostring(x)..':'..y..':'..tostring(z)..':'..n", "true:one:nil:true:two:nil:1"],
+  ["local c=coroutine.create(function() return 'done' end); coroutine.resume(c); local ok,msg=coroutine.resume(c); return tostring(ok)..':'..msg..':'..type(c)", "false:cannot resume dead coroutine:thread"],
+  ["local c=coroutine.create(function() coroutine.yield(); error('broken',0) end); coroutine.resume(c); local ok,msg=coroutine.resume(c); local again=coroutine.resume(c); return tostring(ok)..':'..msg..':'..tostring(again)", "false:broken:false"],
+  ["local c; c=coroutine.create(function() local ok=coroutine.resume(c); return tostring(ok) end); local ok,v=coroutine.resume(c); return tostring(ok)..':'..v", "true:false"],
+  ["local c=coroutine.create(function() local n=0; for i=1,3 do n=n+1; coroutine.yield(n) end; return n end); local _,a=coroutine.resume(c); local _,b=coroutine.resume(c); local _,d=coroutine.resume(c); local _,e=coroutine.resume(c); return a..':'..b..':'..d..':'..e", "1:2:3:3"]
+])("resumes computation-only Lua coroutines: %s",async(body,text)=>{
+  expect(await apply(`local function audit() ${body} end; function Str(el) return pandoc.Str(audit()) end`)).toEqual({...document,blocks:[{t:"Para",c:[{t:"Str",c:text}]}]});
+});
+it("cancels repeated coroutine suspensions and closes their backing storage",async()=>{
+  const controller=new AbortController();let resumptions=0;
+  await expect(apply("function Str(el) local c=coroutine.create(function() while true do __pandoc_depth(123); coroutine.yield('one') end end); while true do coroutine.resume(c) end end",controller.signal,context=>{
+    const bound=context.bound.bind(context);
+    vi.spyOn(context,"bound").mockImplementation((key,value)=>{bound(key,value);if(key==="depth" && value===123 && ++resumptions===3)controller.abort();});
+  })).rejects.toMatchObject({code:"E_CANCELLED"});
+  expect(resumptions).toBe(3);
+});
+
+it("does not hide the invocation work limit inside coroutine.resume",async()=>{
+  let resumptions=0;
+  await expect(apply("function Str(el) local c=coroutine.create(function() while true do __pandoc_depth(123); coroutine.yield() end end); while true do coroutine.resume(c) end end",undefined,context=>{
+    const bound=context.bound.bind(context);
+    vi.spyOn(context,"bound").mockImplementation((key,value)=>{bound(key,value);if(key==="depth" && value===123){resumptions++;context.charge("work",40_000_000);}});
+  })).rejects.toMatchObject({code:"E_LIMIT"});
+  expect(resumptions).toBe(3);
 });

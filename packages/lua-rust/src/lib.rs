@@ -2,15 +2,15 @@
 mod dump;
 mod format;
 mod library;
+mod machine;
 mod numbers;
 mod pack;
 mod pattern;
 mod syntax;
 mod table;
 mod utf8;
-use std::collections::{HashMap, hash_map::RandomState};
+use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
-use syntax::{Block, Expr, Node, Stmt};
 
 #[derive(Clone, Debug, Default)]
 pub enum Value {
@@ -23,6 +23,7 @@ pub enum Value {
     Table(usize),
     Function(usize),
     Native(&'static str),
+    Thread(usize),
 }
 impl Value {
     fn truth(&self) -> bool {
@@ -30,6 +31,7 @@ impl Value {
     }
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::Thread(_) => "thread",
             Self::Nil => "nil",
             Self::Bool(_) => "boolean",
             Self::Integer(_) | Self::Number(_) => "number",
@@ -40,6 +42,7 @@ impl Value {
     }
     pub fn text(&self) -> String {
         match self {
+            Self::Thread(n) => format!("thread: {n:x}"),
             Self::Nil => "nil".into(),
             Self::Bool(v) => v.to_string(),
             Self::Integer(v) => v.to_string(),
@@ -89,7 +92,9 @@ impl PartialEq for Value {
                 numbers::integral(*b).is_ok_and(|b| *a == b)
             }
             (Self::String(a), Self::String(b)) => a == b,
-            (Self::Table(a), Self::Table(b)) | (Self::Function(a), Self::Function(b)) => a == b,
+            (Self::Table(a), Self::Table(b))
+            | (Self::Function(a), Self::Function(b))
+            | (Self::Thread(a), Self::Thread(b)) => a == b,
             (Self::Native(a), Self::Native(b)) => a == b,
             _ => false,
         }
@@ -100,6 +105,7 @@ pub struct Error {
     pub message: String,
     pub location: Option<(String, usize)>,
     unlocated: bool,
+    fatal: bool,
     script_value: Option<Value>,
 }
 impl Error {
@@ -108,6 +114,7 @@ impl Error {
             message: message.into(),
             location: None,
             unlocated: false,
+            fatal: false,
             script_value: None,
         }
     }
@@ -164,30 +171,13 @@ struct Table {
     entries: Vec<(Value, Value)>,
     meta: Value,
 }
-struct Environment {
-    parent: Option<usize>,
-    bindings: HashMap<Vec<u8>, usize>,
-    varargs: Option<Vec<Value>>,
-}
 #[derive(Clone)]
 struct Function {
-    names: Vec<Vec<u8>>,
-    vararg: bool,
-    body: Block,
     prototype: std::sync::Arc<dump::Prototype>,
-    env: usize,
+    captures: Vec<usize>,
     source: String,
 }
-enum Flow {
-    Next(usize),
-    Return(Vec<Value>),
-    Break,
-    Goto(Vec<u8>),
-}
-enum Target {
-    Cell(usize),
-    Index(Value, Value),
-}
+#[derive(Clone)]
 struct Frame {
     source: Option<String>,
     line: usize,
@@ -196,12 +186,11 @@ struct Frame {
 pub struct Runtime {
     tables: Vec<Table>,
     functions: Vec<Function>,
-    environments: Vec<Environment>,
+    threads: Vec<machine::Thread>,
     cells: Vec<Value>,
     globals: Value,
     environment_cell: usize,
     string_meta: Value,
-    source: String,
     steps: usize,
     depth: usize,
     frames: Vec<Frame>,
@@ -212,12 +201,11 @@ impl Runtime {
         let mut vm = Self {
             tables: Vec::new(),
             functions: Vec::new(),
-            environments: Vec::new(),
+            threads: Vec::new(),
             cells: Vec::new(),
             globals: Value::Nil,
             environment_cell: 0,
             string_meta: Value::Nil,
-            source: String::new(),
             steps: usize::MAX,
             depth: 0,
             frames: Vec::new(),
@@ -234,10 +222,10 @@ impl Runtime {
         vm
     }
     fn tick(&mut self) -> Result<()> {
-        self.steps = self
-            .steps
-            .checked_sub(1)
-            .ok_or_else(|| Error::new("Lua instruction limit exceeded"))?;
+        self.steps = self.steps.checked_sub(1).ok_or_else(|| Error {
+            fatal: true,
+            ..Error::new("Lua instruction limit exceeded")
+        })?;
         Ok(())
     }
     pub fn table(&mut self) -> Value {
@@ -380,274 +368,6 @@ impl Runtime {
             _ => Err(Error::unlocated("Expected Lua table")),
         }
     }
-    fn env(&mut self, parent: Option<usize>, varargs: Option<Vec<Value>>) -> usize {
-        let n = self.environments.len();
-        self.environments.push(Environment {
-            parent,
-            bindings: HashMap::new(),
-            varargs,
-        });
-        n
-    }
-    fn bind(&mut self, env: usize, name: &[u8], value: Value) {
-        let cell = self.cells.len();
-        self.cells.push(value);
-        self.environments[env].bindings.insert(name.into(), cell);
-    }
-    fn lookup(&self, mut env: usize, name: &[u8]) -> Option<usize> {
-        loop {
-            let e = &self.environments[env];
-            if let Some(c) = e.bindings.get(name) {
-                return Some(*c);
-            }
-            env = e.parent?;
-        }
-    }
-    fn variable(&mut self, env: usize, name: &[u8]) -> Result<Value> {
-        if let Some(cell) = self.lookup(env, name) {
-            return Ok(self.cells[cell].clone());
-        }
-        let environment = self.variable(env, b"_ENV")?;
-        self.get(&environment, &Value::String(name.to_vec()))
-    }
-    pub fn run(&mut self, source: impl AsRef<[u8]>, path: &str) -> Result<Vec<Value>> {
-        let mut body = syntax::parse(source.as_ref())?;
-        dump::compile(&mut body)?;
-        let old = std::mem::replace(&mut self.source, path.into());
-        self.frames.push(Frame {
-            source: Some(path.into()),
-            line: 1,
-            tail: false,
-        });
-        let env = self.env(None, Some(Vec::new()));
-        self.environments[env]
-            .bindings
-            .insert(b"_ENV".to_vec(), self.environment_cell);
-        let result = self.block(&body, env).and_then(|flow| match flow {
-            Flow::Return(v) => Ok(v),
-            Flow::Next(_) => Ok(Vec::new()),
-            Flow::Break => Err(Error::new("break outside loop")),
-            Flow::Goto(n) => Err(Error::new(format!(
-                "no visible label '{}'",
-                String::from_utf8_lossy(&n)
-            ))),
-        });
-        self.source = old;
-        self.frames.pop();
-        result
-    }
-    pub fn call(&mut self, function: Value, mut args: Vec<Value>) -> Result<Vec<Value>> {
-        self.tick()?;
-        self.depth += 1;
-        if self.depth > 200 {
-            self.depth -= 1;
-            return Err(Error::new("Lua call depth exceeded"));
-        }
-        let tracked = matches!(function, Value::Native(_) | Value::Function(_));
-        if tracked {
-            self.frames.push(Frame {
-                source: match &function {
-                    Value::Function(n) => Some(self.functions[*n].source.clone()),
-                    _ => None,
-                },
-                line: 1,
-                tail: false,
-            });
-        }
-        let result = (|| match function {
-            Value::Native(name) => self.native(name, args),
-            Value::Function(n) => {
-                let f = self.functions[n].clone();
-                let varargs = if f.vararg {
-                    args.get(f.names.len()..).unwrap_or_default().to_vec()
-                } else {
-                    Vec::new()
-                };
-                let env = self.env(Some(f.env), Some(varargs));
-                for (i, name) in f.names.iter().enumerate() {
-                    self.bind(env, name, args.get(i).cloned().unwrap_or_default());
-                }
-                let old = std::mem::replace(&mut self.source, f.source);
-                let result = self.block(&f.body, env);
-                self.source = old;
-                match result? {
-                    Flow::Return(values) => Ok(values),
-                    Flow::Next(_) => Ok(Vec::new()),
-                    Flow::Break => Err(Error::new("break outside loop")),
-                    Flow::Goto(n) => Err(Error::new(format!(
-                        "no visible label '{}'",
-                        String::from_utf8_lossy(&n)
-                    ))),
-                }
-            }
-            _ => {
-                let callback = self.meta(&function, "__call");
-                if !matches!(callback, Value::Function(_) | Value::Native(_)) {
-                    return Err(Error::unlocated("Expected Lua function"));
-                }
-                args.insert(0, function);
-                self.call(callback, args)
-            }
-        })();
-        if tracked {
-            self.frames.pop();
-        }
-        self.depth -= 1;
-        result
-    }
-    fn eval_list(&mut self, expressions: &[Expr], env: usize) -> Result<Vec<Value>> {
-        let mut values = Vec::new();
-        for (i, e) in expressions.iter().enumerate() {
-            let v = self.eval(e, env, false)?;
-            if i + 1 == expressions.len() {
-                values.extend(v);
-            } else {
-                values.push(first(v));
-            }
-        }
-        Ok(values)
-    }
-    fn one(&mut self, expr: &Expr, env: usize) -> Result<Value> {
-        Ok(first(self.eval(expr, env, false)?))
-    }
-    fn eval(&mut self, expr: &Expr, env: usize, tail: bool) -> Result<Vec<Value>> {
-        self.tick()?;
-        let frame = self.frames.len() - 1;
-        let old_line = std::mem::replace(&mut self.frames[frame].line, expr.0);
-        let result = (|| {
-            let value = match &expr.1 {
-                Node::Literal(v) => v.clone(),
-                Node::Name(n) => self.variable(env, n)?,
-                Node::Vararg => {
-                    let mut e = env;
-                    loop {
-                        if let Some(values) = &self.environments[e].varargs {
-                            return Ok(values.clone());
-                        }
-                        match self.environments[e].parent {
-                            Some(p) => e = p,
-                            None => return Ok(Vec::new()),
-                        }
-                    }
-                }
-                Node::Paren(e) => self.one(e, env)?,
-                Node::Function(names, vararg, body, prototype) => {
-                    let n = self.functions.len();
-                    self.functions.push(Function {
-                        names: names.clone(),
-                        vararg: *vararg,
-                        body: body.clone(),
-                        prototype: prototype.as_ref().unwrap().clone(),
-                        env,
-                        source: self.source.clone(),
-                    });
-                    Value::Function(n)
-                }
-                Node::Table(fields) => {
-                    let table = self.table();
-                    let mut index = 1;
-                    let mut pending = Vec::new();
-                    for (i, (key, e)) in fields.iter().enumerate() {
-                        if let Some(key) = key {
-                            let key = self.one(key, env)?;
-                            let value = self.one(e, env)?;
-                            self.raw_set(&table, key, value)?;
-                        } else {
-                            let values = self.eval(e, env, false)?;
-                            if i + 1 == fields.len() {
-                                pending.extend(values);
-                            } else {
-                                pending.push(first(values));
-                            }
-                        }
-                        // SETLIST writes each batch backwards, after intervening
-                        // keyed fields. A final call can supply an open batch.
-                        if pending.len() == 50 || i + 1 == fields.len() {
-                            let count = pending.len();
-                            for (offset, value) in pending.drain(..).enumerate().rev() {
-                                self.raw_set(&table, Value::Integer(index + offset as i64), value)?;
-                            }
-                            index += count as i64;
-                        }
-                    }
-                    table
-                }
-                Node::Index(base, key) => {
-                    let base = self.one(base, env)?;
-                    let key = self.one(key, env)?;
-                    self.get(&base, &key)?
-                }
-                Node::Call(callee, args) => {
-                    let function = self.one(callee, env)?;
-                    let args = self.eval_list(args, env)?;
-                    self.frames[frame].tail = tail;
-                    return self.call(function, args);
-                }
-                Node::Method(base, name, args) => {
-                    let base = self.one(base, env)?;
-                    let function = self.get(&base, &Value::String(name.clone()))?;
-                    let mut values = vec![base];
-                    values.extend(self.eval_list(args, env)?);
-                    self.frames[frame].tail = tail;
-                    return self.call(function, values);
-                }
-                Node::Unary(op, e) => {
-                    let value = self.one(e, env)?;
-                    match op.as_str() {
-                        "not" => Value::Bool(!value.truth()),
-                        "#" if matches!(value, Value::String(_)) => {
-                            Value::Integer(self.length(&value)?)
-                        }
-                        "#" => {
-                            let method = self.meta(&value, "__len");
-                            if method != Value::Nil {
-                                first(self.call(method, vec![value.clone(), value])?)
-                            } else {
-                                Value::Integer(self.length(&value)?)
-                            }
-                        }
-                        "-" | "~" => {
-                            let result = match (&value, op.as_str()) {
-                                (Value::Integer(n), "-") => Ok(Value::Integer(n.wrapping_neg())),
-                                (_, "-") => value.number().map(|n| Value::Number(-n)),
-                                _ => value.integer().map(|n| Value::Integer(!n)),
-                            };
-                            match result {
-                                Ok(value) => value,
-                                Err(error) => {
-                                    let method = self
-                                        .meta(&value, if op == "-" { "__unm" } else { "__bnot" });
-                                    if method == Value::Nil {
-                                        return Err(error);
-                                    }
-                                    first(self.call(method, vec![value.clone(), value])?)
-                                }
-                            }
-                        }
-                        _ => unreachable!(),
-                    }
-                }
-                Node::Binary(op, left, right) => {
-                    let left = self.one(left, env)?;
-                    if op == "and" && !left.truth() || op == "or" && left.truth() {
-                        left
-                    } else {
-                        let right = self.one(right, env)?;
-                        self.binary(op, left, right)?
-                    }
-                }
-            };
-            Ok(vec![value])
-        })();
-        self.frames[frame].line = old_line;
-        self.frames[frame].tail = false;
-        result.map_err(|mut error: Error| {
-            if !error.unlocated && error.location.is_none() {
-                error.location = Some((self.source.clone(), expr.0));
-            }
-            error
-        })
-    }
     fn binary(&mut self, op: &str, left: Value, right: Value) -> Result<Value> {
         if matches!(op, "and" | "or") {
             return Ok(right);
@@ -754,251 +474,6 @@ impl Runtime {
             }
         }
         Err(error)
-    }
-    fn target(&mut self, expr: &Expr, env: usize) -> Result<Target> {
-        match &expr.1 {
-            Node::Name(n) => Ok(if let Some(c) = self.lookup(env, n) {
-                Target::Cell(c)
-            } else {
-                Target::Index(self.variable(env, b"_ENV")?, Value::String(n.clone()))
-            }),
-            Node::Index(base, key) => Ok(Target::Index(self.one(base, env)?, self.one(key, env)?)),
-            _ => Err(Error::new("Invalid assignment target")),
-        }
-    }
-    fn block(&mut self, body: &Block, mut env: usize) -> Result<Flow> {
-        let body = &body.statements;
-        let mut pc = 0;
-        let mut label_environments = HashMap::new();
-        while pc < body.len() {
-            self.tick()?;
-            let (line, stmt) = &body[pc];
-            pc += 1;
-            let flow = match stmt {
-                Stmt::Assign(targets, expressions) => {
-                    let line = targets[0].0;
-                    self.frames.last_mut().unwrap().line = line;
-                    let targets = targets
-                        .iter()
-                        .map(|e| self.target(e, env))
-                        .collect::<Result<Vec<_>>>()?;
-                    let values = self.eval_list(expressions, env)?;
-                    for (i, t) in targets.into_iter().enumerate() {
-                        let value = values.get(i).cloned().unwrap_or_default();
-                        match t {
-                            Target::Cell(c) => self.cells[c] = value,
-                            Target::Index(t, k) => self.set(t, k, value)?,
-                        }
-                    }
-                    Flow::Next(env)
-                }
-                Stmt::Local(names, expressions) => {
-                    let values = self.eval_list(expressions, env)?;
-                    env = self.env(Some(env), None);
-                    for (i, n) in names.iter().enumerate() {
-                        self.bind(env, n, values.get(i).cloned().unwrap_or_default());
-                    }
-                    Flow::Next(env)
-                }
-                Stmt::LocalFunction(name, e) => {
-                    env = self.env(Some(env), None);
-                    self.bind(env, name, Value::Nil);
-                    let value = self.one(e, env)?;
-                    let cell = self.lookup(env, name).unwrap();
-                    self.cells[cell] = value;
-                    Flow::Next(env)
-                }
-                Stmt::Call(e) => {
-                    self.eval(e, env, false)?;
-                    Flow::Next(env)
-                }
-                Stmt::Do(body) => self.block(body, env)?,
-                Stmt::If(clauses) => {
-                    let mut flow = Flow::Next(env);
-                    for (cond, body) in clauses {
-                        if cond
-                            .as_ref()
-                            .map(|c| self.one(c, env))
-                            .transpose()?
-                            .is_none_or(|v| v.truth())
-                        {
-                            flow = self.block(body, env)?;
-                            break;
-                        }
-                    }
-                    flow
-                }
-                Stmt::While(cond, body) => {
-                    let mut result = Flow::Next(env);
-                    while self.one(cond, env)?.truth() {
-                        match self.block(body, env)? {
-                            Flow::Next(_) => (),
-                            Flow::Break => break,
-                            f => {
-                                result = f;
-                                break;
-                            }
-                        }
-                    }
-                    result
-                }
-                Stmt::Repeat(body, cond) => {
-                    let mut result = Flow::Next(env);
-                    loop {
-                        let mut scope = self.env(Some(env), None);
-                        match self.block(body, scope)? {
-                            Flow::Next(end) => scope = end,
-                            Flow::Break => break,
-                            f => {
-                                result = f;
-                                break;
-                            }
-                        }
-                        if self.one(cond, scope)?.truth() {
-                            break;
-                        }
-                    }
-                    result
-                }
-                Stmt::For(name, start, limit, step, body) => {
-                    let initial = self.one(start, env)?;
-                    let limit = self.one(limit, env)?;
-                    let step = if let Some(s) = step {
-                        self.one(s, env)?
-                    } else {
-                        Value::Integer(1)
-                    };
-                    let mut n = initial.clone();
-                    let end;
-                    let mut stop = false;
-                    let integer =
-                        matches!((&initial, &step), (Value::Integer(_), Value::Integer(_)));
-                    if integer {
-                        end = match limit {
-                            Value::Integer(_) => limit,
-                            _ => {
-                                let limit = limit.number()?;
-                                let rounded = if step.integer()? < 0 {
-                                    limit.ceil()
-                                } else {
-                                    limit.floor()
-                                };
-                                match numbers::integral(rounded) {
-                                    Ok(value) => Value::Integer(value),
-                                    Err(_) => {
-                                        stop = if limit > 0.0 {
-                                            step.integer()? < 0
-                                        } else {
-                                            step.integer()? >= 0
-                                        };
-                                        Value::Integer(if limit > 0.0 {
-                                            i64::MAX
-                                        } else {
-                                            i64::MIN
-                                        })
-                                    }
-                                }
-                            }
-                        };
-                    } else {
-                        n = Value::Number(initial.number()?);
-                        end = Value::Number(limit.number()?);
-                    }
-                    let mut result = Flow::Next(env);
-                    loop {
-                        if stop {
-                            break;
-                        }
-                        if !(if step.number()? > 0.0 {
-                            numbers::compare(&n, &end).is_some_and(|o| o.is_le())
-                        } else {
-                            numbers::compare(&n, &end).is_some_and(|o| o.is_ge())
-                        }) {
-                            break;
-                        }
-                        self.tick()?;
-                        let scope = self.env(Some(env), None);
-                        self.bind(scope, name, n.clone());
-                        match self.block(body, scope)? {
-                            Flow::Next(_) => (),
-                            Flow::Break => break,
-                            f => {
-                                result = f;
-                                break;
-                            }
-                        }
-                        n = if integer {
-                            match n.integer()?.checked_add(step.integer()?) {
-                                Some(next) => Value::Integer(next),
-                                None => break,
-                            }
-                        } else {
-                            Value::Number(n.number()? + step.number()?)
-                        };
-                    }
-                    result
-                }
-                Stmt::ForIn(names, expressions, body) => {
-                    let values = self.eval_list(expressions, env)?;
-                    let iter = values.first().cloned().unwrap_or_default();
-                    let state = values.get(1).cloned().unwrap_or_default();
-                    let mut control = values.get(2).cloned().unwrap_or_default();
-                    let mut result = Flow::Next(env);
-                    loop {
-                        self.frames.last_mut().unwrap().line = *line;
-                        let row = self.call(iter.clone(), vec![state.clone(), control])?;
-                        control = row.first().cloned().unwrap_or_default();
-                        if control == Value::Nil {
-                            break;
-                        }
-                        let scope = self.env(Some(env), None);
-                        for (i, n) in names.iter().enumerate() {
-                            self.bind(scope, n, row.get(i).cloned().unwrap_or_default());
-                        }
-                        match self.block(body, scope)? {
-                            Flow::Next(_) => (),
-                            Flow::Break => break,
-                            f => {
-                                result = f;
-                                break;
-                            }
-                        }
-                    }
-                    result
-                }
-                Stmt::Return(values) => Flow::Return(if let [value] = values.as_slice() {
-                    self.eval(value, env, true)?
-                } else {
-                    self.eval_list(values, env)?
-                }),
-                Stmt::Break => Flow::Break,
-                Stmt::Goto(n) => Flow::Goto(n.clone()),
-                Stmt::Label(_) => {
-                    label_environments.insert(pc - 1, env);
-                    Flow::Next(env)
-                }
-            };
-            match flow {
-                Flow::Next(_) => (),
-                Flow::Goto(ref name) => {
-                    if let Some(index) = body
-                        .iter()
-                        .position(|(_, s)| matches!(s,Stmt::Label(n) if n==name))
-                    {
-                        if index < pc
-                            && let Some(target) = label_environments.get(&index)
-                        {
-                            env = *target;
-                        }
-                        pc = index;
-                    } else {
-                        return Ok(flow);
-                    }
-                }
-                _ => return Ok(flow),
-            }
-        }
-        Ok(Flow::Next(env))
     }
 }
 fn first(values: Vec<Value>) -> Value {

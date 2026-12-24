@@ -72,30 +72,27 @@ fn protected_calls_preserve_script_errors_and_results() {
 
 #[test]
 fn protected_calls_cannot_swallow_resource_or_host_failures() {
-    std::thread::Builder::new()
-        .stack_size(8 * 1024 * 1024)
-        .spawn(|| {
-            for (source, message) in [
-                (
-                    "return pcall(function() while true do end end)",
-                    "Lua instruction limit exceeded",
-                ),
-                (
-                    "local function f() return f() end; return pcall(f)",
-                    "Lua call depth exceeded",
-                ),
-                (
-                    "return pcall(function() __pandoc_unsupported('capability denied') end)",
-                    "capability denied",
-                ),
-            ] {
-                let error = Runtime::new(10_000).run(source, "errors.lua").unwrap_err();
-                assert_eq!(error.message, message, "{source}");
-            }
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+    for (source, message) in [
+        (
+            "return pcall(function() while true do end end)",
+            "Lua instruction limit exceeded",
+        ),
+        (
+            "local function f() return 1+f() end; return pcall(f)",
+            "Lua call depth exceeded",
+        ),
+        (
+            "return pcall(function() __pandoc_unsupported('capability denied') end)",
+            "capability denied",
+        ),
+        (
+            "local function f() return f() end; return pcall(f)",
+            "Lua instruction limit exceeded",
+        ),
+    ] {
+        let error = Runtime::new(10_000).run(source, "errors.lua").unwrap_err();
+        assert_eq!(error.message, message, "{source}");
+    }
 }
 
 #[test]

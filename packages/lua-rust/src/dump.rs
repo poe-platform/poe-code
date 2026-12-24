@@ -8,13 +8,13 @@ use std::{collections::HashMap, sync::Arc};
 
 #[derive(Debug)]
 pub(crate) struct Prototype {
-    parameters: usize,
-    vararg: bool,
-    registers: usize,
-    code: Vec<(u32, usize)>,
-    constants: Vec<Value>,
-    captures: Vec<(bool, usize)>,
-    children: Vec<Arc<Prototype>>,
+    pub(crate) parameters: usize,
+    pub(crate) vararg: bool,
+    pub(crate) registers: usize,
+    pub(crate) code: Vec<(u32, usize)>,
+    pub(crate) constants: Vec<Value>,
+    pub(crate) captures: Vec<(bool, usize)>,
+    pub(crate) children: Vec<Arc<Prototype>>,
 }
 #[derive(Clone, Copy)]
 struct Binding {
@@ -55,9 +55,8 @@ struct Compiler {
     declarations: Vec<Declaration>,
 }
 
-pub(crate) fn compile(body: &mut Block) -> Result<()> {
-    Compiler::default().function(body, &[], true, None)?;
-    Ok(())
+pub(crate) fn compile(body: &mut Block) -> Result<Arc<Prototype>> {
+    Compiler::default().function(body, &[], true, None)
 }
 impl Compiler {
     fn reserve(&mut self, f: usize, end: usize) -> Result<()> {

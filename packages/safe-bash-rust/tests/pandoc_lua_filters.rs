@@ -4,6 +4,8 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 mod lua_base;
 #[path = "../../lua-rust/tests/bytes.rs"]
 mod lua_bytes;
+#[path = "../../lua-rust/tests/coroutines.rs"]
+mod lua_coroutines;
 #[path = "../../lua-rust/tests/dump.rs"]
 mod lua_dump;
 #[path = "../../lua-rust/tests/environments.rs"]
@@ -116,7 +118,7 @@ fn invalid_utf8_document_values_match_javascript_output_errors() {
 }
 
 #[test]
-fn lua_filters_match_javascript() {
+fn lua_command_wiring_matches_recorded_outputs() {
     let Value::Array(cases) = json::parse(
         include_bytes!("fixtures/pandoc-lua-filters.json"),
         Default::default(),
@@ -130,7 +132,81 @@ fn lua_filters_match_javascript() {
         };
         String::from_utf16(value).unwrap()
     };
+    // Command wiring mirrors the focused TypeScript command coverage. Evaluator
+    // behavior is tested in lua-rust above, including the current 64-bit profile;
+    // the remaining legacy corpus records the retired 32-bit evaluator.
     for case in cases {
+        if !matches!(
+            text(case.get("id").unwrap()).as_str(),
+            "long"
+                | "short"
+                | "equals"
+                | "attached"
+                | "relative"
+                | "missing"
+                | "malformed"
+                | "runtime-error"
+                | "closure"
+                | "generic-loop"
+                | "metatable"
+                | "returned-filter-list"
+                | "inline-fallback"
+                | "list-callback"
+                | "block-callback"
+                | "pandoc-callback"
+                | "walk"
+                | "format"
+                | "list-splice"
+                | "nil-keeps-original"
+                | "empty-removes"
+                | "ordered-paths"
+                | "pattern-utf8-offset"
+                | "operand-long-missing"
+                | "operand-short-missing"
+                | "operand-long-equals-empty"
+                | "operand-short-equals-empty"
+                | "operand-long-empty"
+                | "operand-short-empty"
+                | "operand-long-option-operand"
+                | "operand-short-option-operand"
+                | "operand-long-equals-option"
+                | "operand-short-equals-option"
+                | "operand-short-attached-option"
+                | "operand-short-equals-path"
+                | "bytes-raw-source"
+                | "numeric-tags"
+                | "math-reset"
+                | "goto-closed-upvalues"
+                | "key-float-tag"
+                | "next-delete-pandoc-attributes"
+                | "next-delete-pandoc-metadata"
+                | "error-no-value"
+                | "error-float"
+                | "error-binary"
+                | "table-frames-sort-level4"
+                | "source-name-plain-short"
+                | "source-name-plain-unicode"
+                | "source-name-file-short"
+                | "source-name-file-long"
+                | "source-name-literal-short"
+                | "source-name-relative"
+                | "source-name-working-directory"
+                | "source-name-relative-success"
+                | "source-name-relative-missing"
+                | "filter-path-missing-directory"
+                | "filter-path-non-directory"
+                | "filter-path-trailing-slash"
+                | "filter-path-trailing-dot"
+                | "filter-path-existing-directory"
+                | "filter-path-parent-directory"
+                | "filter-path-absolute-missing-directory"
+                | "filter-path-absolute-trailing-slash"
+                | "lua-dump-presence"
+                | "lua-lexer-unicode-ascii"
+                | "lua-lexer-unicode-no-close"
+        ) {
+            continue;
+        }
         let fs = Arc::new(MemoryVfs::new());
         let path = case
             .get("path")
@@ -353,4 +429,38 @@ fn filters_receive_and_update_json_metadata() {
         document.get("meta").unwrap().get("empty").unwrap().get("c"),
         Some(&Value::Object(Vec::new()))
     );
+}
+
+#[test]
+fn recorded_pandoc_coroutine_filter() {
+    let fs = Arc::new(MemoryVfs::new());
+    for (path, content) in [
+        (b"/input.md".as_slice(), "input\n"),
+        (
+            b"/filter.lua".as_slice(),
+            "local function audit() local c=coroutine.create(function()coroutine.yield('one');return 'two'end); local a,b=coroutine.resume(c);local x,y=coroutine.resume(c);return tostring(a)..':'..b..':'..tostring(x)..':'..y end\nfunction Str(el) return pandoc.Str(tostring(audit())) end",
+        ),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            path,
+            content.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let result = shell
+        .exec("pandoc -f markdown -t plain --lua-filter /filter.lua /input.md")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "true:one:true:two\n");
+    assert_eq!(result.stderr, "");
 }

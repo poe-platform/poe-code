@@ -27,11 +27,9 @@ export type LuaNativeOutput=Iterable<StoredLuaValue> | AsyncIterable<StoredLuaVa
  * arguments, private state and result count, including nil slots. */
 export type LuaNative = (prototype: number, args: LuaArguments, context: LuaNativeContext) => LuaNativeOutput | Promise<LuaNativeOutput>;
 
-/** Internal retained execution core. Calls use linked backing records, including
- * tail-call replacement and captured cells; results retain their nil-slot count.
- * This is not yet selected by public filters. Complete native libraries and
- * the Pandoc bridge must be integrated before it can replace the supported
- * public interpreter. */
+/** Calls and suspended coroutines use linked backing records, including tail
+ * calls and captured cells. All frames share the invocation's storage and budget;
+ * results retain their nil-slot count. */
 export class LuaMachine {
   private closures: Promise<LuaReference> | undefined;
   private readonly strings: LuaStrings;
@@ -78,7 +76,7 @@ export class LuaMachine {
     }
   }
   async run(closure: LuaReference, args: Iterable<StoredLuaValue> | AsyncIterable<StoredLuaValue>): Promise<LuaResults> {
-    let frame=0;
+    let frame=0,thread:LuaReference | undefined;
     for (;;) {
       try {
         if(!frame) {
@@ -93,7 +91,42 @@ export class LuaMachine {
           if(current.errorContinuation>=0)await this.frames.protect(frame,-1);
           if (!this.native) throw new PandocError("E_UNSUPPORTED_FEATURE", "convert", "Native Lua library is not installed");
           const nativeFrame=frame,resultRegisters=current.registers,resultCount=current.top;
-          const output=await this.native(prototype,{count:current.argumentCount,get:index=>this.frames.argument(nativeFrame,index)}, {
+          const nativeArgs:LuaArguments={count:current.argumentCount,get:index=>this.frames.argument(nativeFrame,index)};
+          const range=async function*(start=0):AsyncGenerator<StoredLuaValue>{for(let i=start;i<nativeArgs.count;i++)yield await nativeArgs.get(i);};
+          let output:LuaNativeOutput;
+          // Thread records: initial closure, suspended frame, status (running=1,
+          // dead=2), resuming frame, resuming thread. Drop activation links on
+          // completion/failure; backing pages share the invocation's lifetime.
+          if(prototype===-600) {
+            const callee=this.function(await nativeArgs.get(0)),state=await this.heap.table();
+            await this.heap.set(state,0,callee);
+            output=[{kind:"thread",id:state.id}];
+          } else if((prototype===-601 || prototype===-602) && current.pc===1) output=range();
+          else if(prototype===-601) {
+            const value=await nativeArgs.get(0);
+            if(typeof value!=="object" || value.kind!=="thread")fail("Expected Lua thread");
+            const state:LuaReference={kind:"table",id:value.id},status=await this.heap.get(state,2);
+            if(status) output=[false,await this.heap.string([new TextEncoder().encode(status===1?"cannot resume non-suspended coroutine":"cannot resume dead coroutine")])];
+            else {
+              let suspended=await this.heap.get(state,1) as number | undefined;
+              if(suspended)await this.frames.arguments(suspended,range(1));
+              else {
+                const callee=await this.heap.get(state,0) as LuaReference;
+                suspended=await this.frames.push(0,callee,0,-1);
+                await this.initialize(suspended,callee,range(1));
+                await this.heap.set(state,0,undefined);
+              }
+              await this.heap.set(state,2,1);await this.heap.set(state,3,frame);await this.heap.set(state,4,thread);
+              thread=state;frame=suspended;continue;
+            }
+          } else if(prototype===-602) {
+            if(!thread)fail("attempt to yield from outside a coroutine");
+            await this.frames.pc(frame,1);await this.heap.set(thread,1,frame);await this.heap.set(thread,2,undefined);
+            const caller=await this.heap.get(thread,3) as number,parent=await this.heap.get(thread,4) as LuaReference | undefined;
+            await this.heap.set(thread,3,undefined);await this.heap.set(thread,4,undefined);
+            await this.frames.arguments(caller,(async function*(){yield true;yield* range();})());
+            await this.frames.pc(caller,1);frame=caller;thread=parent;continue;
+          } else output=await this.native(prototype,nativeArgs, {
             continuation:current.pc,state:await this.frames.state(frame),results:{count:resultCount,get:async index=>{
               if(index<0 || index>=resultCount) return undefined;
               const cell=await this.heap.get(resultRegisters,index) as number | undefined;
@@ -273,6 +306,14 @@ export class LuaMachine {
           case 38: {
             const count = b ? b - 1 : current.top - a;
             if (!current.parent) {
+              if(thread) {
+                const caller=await this.heap.get(thread,3) as number,parent=await this.heap.get(thread,4) as LuaReference | undefined;
+                const values=this.arguments(current.registers,a,count);
+                await this.frames.arguments(caller,(async function*(){yield true;yield* values;})());
+                for(const key of [0,1,3,4])await this.heap.set(thread,key,undefined);
+                await this.heap.set(thread,2,2);await this.frames.pc(caller,1);
+                thread=parent;frame=caller;continue;
+              }
               const values = await this.heap.table();
               for (let i = 0; i < count; i++) await this.heap.set(values, i, await get(a + i));
               return {values, count};
@@ -404,6 +445,15 @@ export class LuaMachine {
             handler=current.parent;
           }
           if(handler)continue;
+        }
+        if(thread && error instanceof PandocError && error.code==="E_AST") {
+          const caller=await this.heap.get(thread,3) as number,parent=await this.heap.get(thread,4) as LuaReference | undefined;
+          const message=error instanceof LuaError?(error.source?await this.heap.string((async function*(heap:LuaStorage){
+            yield* error.prefix(heap);yield* heap.bytes(error.value as LuaReference);
+          })(this.heap)):error.value):await this.heap.string([new TextEncoder().encode(error.message)]);
+          for(const key of [0,1,3,4])await this.heap.set(thread,key,undefined);
+          await this.heap.set(thread,2,2);await this.frames.arguments(caller,[false,message]);await this.frames.pc(caller,1);
+          frame=caller;thread=parent;continue;
         }
         throw error;
       }

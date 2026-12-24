@@ -173,3 +173,12 @@ it("encodes long Lua source names with bounded scratch and intact Unicode",async
 });
 
 vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));
+
+it("runs the recorded Pandoc coroutine filter through the command stream",async()=>{
+  const {createPandocCommand}=await import("./command.js");
+  const fs=createMemoryFuseFileSystem();
+  await writeFuseFile(fs,"/filter.lua",encoder.encode("local function audit() local c=coroutine.create(function()coroutine.yield('one');return 'two'end); local a,b=coroutine.resume(c);local x,y=coroutine.resume(c);return tostring(a)..':'..b..':'..tostring(x)..':'..y end\nfunction Str(el) return pandoc.Str(tostring(audit())) end"));
+  let stdout="",stderr="";
+  const result=await createPandocCommand().execute({command:"pandoc",args:["-f","markdown","-t","plain","--lua-filter","/filter.lua"],cwd:"/",env:{},fs,signal:new AbortController().signal,stdin:(async function*(){yield encoder.encode("input\n");})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+  expect({code:result.exitCode,stdout,stderr}).toEqual({code:0,stdout:"true:one:true:two\n",stderr:""});
+});

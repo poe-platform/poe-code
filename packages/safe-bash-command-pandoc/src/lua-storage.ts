@@ -1,10 +1,10 @@
 import {PandocError} from "./errors.js";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 
-export type LuaReference = {readonly kind: "string" | "table" | "function"; readonly id: number};
+export type LuaReference = {readonly kind: "string" | "table" | "function" | "thread"; readonly id: number};
 export type LuaInteger = {readonly kind: "integer"; readonly value: bigint};
 export type StoredLuaValue = undefined | boolean | number | LuaInteger | LuaReference;
-const tags = ["nil", "boolean", "number", "string", "table", "function", "integer"] as const;
+const tags = ["nil", "boolean", "number", "string", "table", "function", "integer", "thread"] as const;
 
 function encode(value: StoredLuaValue): Uint8Array {
   if (typeof value === "object" && value.kind === "integer" && BigInt.asIntN(64, value.value) !== value.value)
@@ -23,7 +23,7 @@ function decode(bytes: Uint8Array): StoredLuaValue {
   if (tag === 1) return Boolean(value);
   if (tag === 2) return value;
   if (tag === 6) return {kind: "integer", value: view.getBigInt64(8, true)};
-  return {kind: tag === 3 ? "string" : tag === 4 ? "table" : "function", id: value};
+  return {kind: tag === 3 ? "string" : tag === 4 ? "table" : tag === 7 ? "thread" : "function", id: value};
 }
 function hash(bytes: Uint8Array, initial = 2166136261): number {
   let value = initial;

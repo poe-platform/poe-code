@@ -37,6 +37,10 @@ export class LuaBase {
       const key = await this.heap.string([new TextEncoder().encode(names[i]!)]);
       await this.heap.set(environment, key, await this.closure(-i - 1));
     }
+    const coroutine=await this.heap.table();
+    for(const [name,id] of [["create",-600],["resume",-601],["yield",-602]] as const)
+      await this.heap.set(coroutine,await this.heap.string([new TextEncoder().encode(name)]),await this.closure(id));
+    await this.heap.set(environment,await this.heap.string([new TextEncoder().encode("coroutine")]),coroutine);
     await this.heap.set(environment,await this.heap.string([new TextEncoder().encode("_G")]),environment);
     await this.heap.set(environment,await this.heap.string([new TextEncoder().encode("_VERSION")]),await this.heap.string([new TextEncoder().encode("Lua 5.3")]));
   }

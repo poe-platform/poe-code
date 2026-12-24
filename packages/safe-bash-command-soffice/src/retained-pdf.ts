@@ -3350,12 +3350,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           bottom = currentSize.height - band.left - height;
         }
         if (background && sameDocxRunProperties(background.active, active) && background.bottom === bottom && background.height === height
-          && width >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
-          // Snap the whole equivalent portion from its original layout origin.
-          const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
+          && width >= 0 && background.right >= background.left && left >= background.left && left <= background.right + 1e-9) {
+          // Kerning can overlap adjacent painted words. Keep one background
+          // across that overlap and snap from the original portion origin.
+          const bounds = snap ? docxHighlightBounds(background.left, Math.max(background.right, right) - background.left) : {left: background.left, width: Math.max(background.right, right) - background.left};
           await background.extend(bounds.left + bounds.width - background.paintedLeft);
           background.active = active;
-          background.right = right;
+          background.right = Math.max(background.right, right);
         } else {
           const bounds = snap ? docxHighlightBounds(left, width) : {left, width};
           const extend = await pdf.textBackground(bounds.left, bottom, bounds.width, height, active.highlight!);

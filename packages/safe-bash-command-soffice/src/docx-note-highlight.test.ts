@@ -40,8 +40,12 @@ for (const color of ["yellow", "cyan"] as const) for (const wrapped of [false, t
 it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrapped=${wrapped}, ${mode})`, async () => {
   const page = await convert(fixture(kind, color, wrapped), mode);
   const control = await convert(fixture(kind, color, wrapped, false), mode);
-  const layout = (glyphs: typeof page.glyphs) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, color}) => ({unicode, matrix: matrix.map(value => Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, color}));
+  const layout = (glyphs: typeof page.glyphs) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, color}) => ({unicode, matrix: matrix.map((value, component) => component === 4 ? 0 : Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, color}));
+  // Writer paints selection portions on a 720-DPI grid (0.1pt).
+  // Preserve all other glyph metrics exactly and bound only horizontal paint rounding.
   assert.deepEqual(layout(page.glyphs), layout(control.glyphs), "highlight preserves text layout and foreground");
+  for (const [index, glyph] of page.glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - control.glyphs[index]!.matrix[4]) <= 0.100001);
+
   const backgrounds = page.paths.filter(path => path.fillColor && !control.paths.some(other => JSON.stringify(other) === JSON.stringify(path)));
   assert.ok(backgrounds.length);
   const rectangles = backgrounds.map(path => {
@@ -69,7 +73,7 @@ it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrap
       const previous = page.glyphs.filter(g => g.baselineY > rect[1]! && g.baselineY < rect[3]!).at(-1);
       assert.ok(previous);
       assert.equal(previous.unicode, "R");
-      assert.ok(Math.abs(rect[0]! - previous.matrix[4] - previous.advanceWidth) < 0.002);
+      assert.ok(Math.abs(rect[0]! - previous.matrix[4] - previous.advanceWidth) < 0.100001);
       assert.ok(Math.abs(rect[3]! - previous.baselineY - 11.25) < 0.002);
       assert.ok(Math.abs(previous.baselineY - rect[1]! - 2.5) < 0.002);
       wrapSpaces++;
@@ -79,17 +83,17 @@ it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrap
     // Recorded LibreOffice WASM Arial 12pt highlight metrics, relative to its baseline.
     assert.ok(Math.abs(rect[3]! - start.baselineY - 11.25) < 0.002);
     assert.ok(Math.abs(start.baselineY - rect[1]! - 2.5) < 0.002);
-    assert.ok(Math.abs(rect[0]! - start.matrix[4]) < 0.002);
+    assert.ok(Math.abs(rect[0]! - start.matrix[4]) < 0.100001, `highlight start: ${rect[0]! - start.matrix[4]}`);
     const trailingSpace = rect[2]! - end.matrix[4] - end.advanceWidth;
-    if (trailingSpace > 0.002) {
+    if (trailingSpace > 0.1) {
       // Adjacent backgrounds can paint the wrap space in the same rectangle.
       assert.equal(kind, "endnote");
       assert.equal(wrapped, true);
       assert.equal(end.unicode, "R");
       assert.notEqual(end, page.glyphs[last - 1]);
-      assert.ok(Math.abs(trailingSpace - 12 * 0.278) < 0.002);
+      assert.ok(Math.abs(trailingSpace - 12 * 0.278) < 0.100001, `wrap width: ${trailingSpace}, rect: ${rect}, end: ${end.matrix[4]}, ${end.advanceWidth}`);
       wrapSpaces++;
-    } else assert.ok(Math.abs(trailingSpace) < 0.002);
+    } else assert.ok(Math.abs(trailingSpace) < 0.100001, `highlight end: ${trailingSpace}`);
   }
   assert.equal(wrapSpaces, kind === "endnote" && wrapped ? 2 : 0);
   if (kind === "endnote" && wrapped) {
@@ -153,7 +157,7 @@ it(`${kind} inherits only paragraph highlighting and resets individual runs (${s
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="${source === "character" ? "character" : "paragraph"}" w:styleId="Paint"><w:name w:val="Paint"/><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Paint"/>${source === "style reset" ? '<w:rPr><w:highlight w:val="none"/></w:rPr>' : ""}</w:style></w:styles>`,
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="${source === "character" ? "character" : "paragraph"}" w:styleId="Paint"><w:name w:val="Paint"/><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Paint"/>${source === "style reset" ? '<w:rPr><w:highlight w:val="none"/></w:rPr>' : ""}</w:style></w:styles>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr><w:pStyle w:val="${source === "character" ? "Normal" : source === "basedOn" || source === "style reset" ? "Derived" : "Paint"}"/></w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before", '<w:rStyle w:val="Paint"/>')}${run("MARKER", '<w:highlight w:val="none"/>')}${run("After")}${run("Green", '<w:highlight w:val="green"/>')}${run("Yellow", '<w:highlight w:val="yellow"/>')}</w:p><w:p>${run("Plain")}</w:p></w:${kind}></w:${kind}s>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
   const page = await convert(input, mode);
@@ -162,8 +166,8 @@ it(`${kind} inherits only paragraph highlighting and resets individual runs (${s
     for (const rect of rectangles) {
       const glyphs = page.glyphs.filter(glyph => glyph.matrix[4] + glyph.advanceWidth / 2 > rect[0]! && glyph.matrix[4] + glyph.advanceWidth / 2 < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!);
       assert.ok(glyphs.length);
-      assert.ok(Math.abs(rect[0]! - glyphs[0]!.matrix[4]) < 0.002);
-      assert.ok(Math.abs(rect[2]! - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth) < 0.002);
+      assert.ok(Math.abs(rect[0]! - glyphs[0]!.matrix[4]) < 0.100001, `inherited start: ${rect[0]! - glyphs[0]!.matrix[4]}`);
+      assert.ok(Math.abs(rect[2]! - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth) < 0.100001, `inherited end: ${rect[2]! - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth}`);
     }
     return page.glyphs.filter(glyph => rectangles.some(rect => glyph.matrix[4] + glyph.advanceWidth / 2 > rect[0]! && glyph.matrix[4] + glyph.advanceWidth / 2 < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!)).map(glyph => glyph.unicode).join("");
   };

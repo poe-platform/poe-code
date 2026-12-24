@@ -3687,6 +3687,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               }
             }
           }
+          // The endnote breaker omits a wrap separator from glyphs, but its
+          // highlight still belongs to the preceding line, as in retained PDF.
+          if (block.endnoteSeparator !== undefined && !lastLine && !manualBreaks.has(lineIndex) && text[end] === " "
+            && !alignment && !odtFonts && !rtf && block.direction !== "rtl") {
+            const gap = bidi!.line(byteOffsets[end]!, byteOffsets[end + 1]!).glyphs[0];
+            const active = gap?.style;
+            if (gap && active?.highlight) {
+              const portionSize = active.escapementSize ?? active.size ?? size;
+              const rise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : textRise(active);
+              const metrics = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
+                : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              const descent = metrics.descent - (active.position === undefined ? 0 : 0.05);
+              const width = Math.max(0, docxRunWidth(" ", gap.size, !!active.bold, !!active.italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100
+                + Math.min(0, docxCharacterSpacing(active.characterSpacing, gap.size)));
+              const paint = typeof active.highlight === "string" ? active.highlight : "ffff00";
+              if (shaped.width + width <= lineWidth(lineIndex === 0)) page.drawRect({x: lineLeft + shaped.width, y: y + rise - descent,
+                width, height: metrics.ascent + descent, fill: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255)});
+            }
+          }
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
             for (const checkbox of segment.line.checkboxes) paintCheckbox(lineLeft + segment.left + checkbox.x, checkbox.checked, checkbox.size, checkbox.style.bold ?? heading, !!checkbox.style.italic, checkbox.style.fontFamily);
             if (block.textAlignment) segment.line.glyphs = segment.line.glyphs.map(glyph => ({...glyph, baselineRise: textRise(glyph.style) + (glyph.baselineRise ?? glyph.style?.baselineRise ?? docxScript(glyph.style?.size ?? size, glyph.style?.verticalAlign, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.style?.emphasis).baselineRise)}));
@@ -3953,12 +3972,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               y = page.height - band.left - height;
             }
             if (background && sameDocxRunProperties(background.active, active) && background.rect.y === y && background.rect.height === height
-              && width >= 0 && background.rect.width >= 0 && Math.abs(background.right - x) < 1e-9) {
-              // Snap the whole equivalent portion from its original layout origin.
-              const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
+              && width >= 0 && background.rect.width >= 0 && x >= background.left && x <= background.right + 1e-9) {
+              // Kerning can overlap adjacent painted words. Keep one background
+              // across that overlap and snap from the original portion origin.
+              const bounds = snap ? docxHighlightBounds(background.left, Math.max(background.right, right) - background.left) : {left: background.left, width: Math.max(background.right, right) - background.left};
               background.rect.width = bounds.left + bounds.width - background.rect.x;
               background.active = active;
-              background.right = right;
+              background.right = Math.max(background.right, right);
               page.setContentAst(page.getContentAst());
             } else {
               const bounds = snap ? docxHighlightBounds(x, width) : {left: x, width};

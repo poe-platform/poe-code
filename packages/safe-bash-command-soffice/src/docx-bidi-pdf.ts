@@ -11,7 +11,7 @@ import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {runKerning} from "./pptx-kerning.js";
 import {docxShadowColor} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
-import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
+import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript, docxPosition} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfCosDict, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph, DocxShapedTab} from "./docx-bidi.js";
@@ -143,11 +143,13 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
     selectionX += glyph.advance;
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {
-      const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+      const positioned = style.position === undefined ? undefined : docxPosition(style.position, glyph.size, !!style.bold, !!style.italic, style.fontFamily);
+      const {ascent, descent: portionDescent} = positioned ?? docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+      const descent = portionDescent - (positioned ? 0.05 : 0);
       const highlight = style.highlight;
       const coalesce = latinBody && style.autoKerning && !glyph.rotation;
       const snap = coalesce && style.position === undefined && !style.verticalAlign && style.escapementSize === undefined;
-      let backgroundY = bottom - descent, height = ascent + descent;
+      let backgroundY = (positioned ? y + glyph.y : bottom) - descent, height = ascent + descent;
       if (snap) {
         // Use the ordinary body band in page coordinates without moving glyphs.
         const band = docxHighlightBounds(page.height - bottom - ascent,

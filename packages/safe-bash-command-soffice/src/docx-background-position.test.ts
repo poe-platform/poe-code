@@ -81,8 +81,9 @@ it(`18pt positioned text retains wrapped glyphs and full backgrounds (${route}, 
   for (const rect of rects) assert.ok(Math.abs(rect.height - 24.15) < 0.001);
 });
 
+for (const route of ["command", "sync"] as const)
 for (const properties of ["", '<w:spacing w:val="40"/><w:w w:val="80"/>', '<w:vertAlign w:val="superscript"/>'])
-it(`keeps background and style changes separate without moving glyphs (${properties || "ordinary"})`, async () => {
+it(`keeps background and style changes separate without moving glyphs (${route}, ${properties || "ordinary"})`, async () => {
   // Keep formatting boundaries in the unshaded control too: each new portion
   // starts at the full layout advance, independent of its PDF glyph rounding.
   const runs = [
@@ -96,7 +97,7 @@ it(`keeps background and style changes separate without moving glyphs (${propert
   const document = (background: boolean) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs.map(run =>
       `<w:r><w:rPr><w:rFonts w:ascii="Arial"/>${properties}${run.style}${background && run.color ? `<w:shd w:fill="${run.color}"/>` : ""}</w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)});
-  const page = await convert(document(true)), plain = await convert(document(false));
+  const page = await convert(document(true), route), plain = await convert(document(false), route);
   assert.equal(page.glyphs.length, plain.glyphs.length);
   page.glyphs.forEach((glyph, index) => {
     const control = plain.glyphs[index]!;

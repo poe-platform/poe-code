@@ -82,7 +82,7 @@ test('completed invocations retain dynamic-source identity when restoration rese
   try {
     for (let count = 0; count < 50 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
-      if (event.kind === 'after-command') completed.push(event.source);
+      if (event.kind === 'after-command') { assert.equal(typeof event.source, "string"); completed.push(event.source as string); }
       execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(completed, ['effect', source]);

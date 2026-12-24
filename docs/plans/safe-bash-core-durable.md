@@ -1937,3 +1937,26 @@ ANSI-C decoded source splicing must follow the same parser path. Maintain every-
 boundary recovery and no-repeat invocation assertions. Raw working-directory
 APIs and the remaining full-shell features are still outstanding. The 96-hour
 goal remains active through 2026-12-28 04:51:24 UTC.
+
+Raw-source implementation now passes locally at format 58. Constructor and
+restore accept strings or owned Uint8Array input. The parser consumes actual text
+or byte units, keeps original UTF-16/byte offsets, and retains raw bytes through
+ANSI-C decoded syntax, backticks, dynamic eval/source/trap frames and here-documents.
+Canonical Value identities are checked in dynamic source maps, trap frames,
+scheduler boundaries and queued output. No placeholder encoding or replay was
+introduced. Sourced bytes are joined before decoding, preserving characters split
+across the 65536-byte read boundary; captured contents survive later file changes.
+
+All 546 package tests passed, alongside lint, production/test type checks and
+build. Nine raw-source tests cover ownership, offsets, dynamic deduplication,
+forged identities, signal traps, nested functions/backticks, bounded streaming
+and split reads. Additional trap tampering/input-budget assertions passed focused
+verification. An ad hoc 160-case native Bash comparison passed with every-boundary
+restoration. Fresh-process recovery passed for ordinary and raw data, plus raw
+root/pipeline source at format 58. Documentation reflects the public input and
+event shapes. Delivery and installed-archive verification are next.
+
+The full-shell goal remains active. Source-file path operands and directory APIs
+still require UTF-8; arrays, jobs, brace expansion, conditional commands and the
+remaining builtins/options/transforms are outstanding. Keep implementing/testing
+through 2026-12-28 04:51:24 UTC.

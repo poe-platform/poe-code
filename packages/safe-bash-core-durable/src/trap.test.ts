@@ -206,7 +206,7 @@ test("a dynamically installed trap retains its source and child handlers cannot 
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      if (event.kind === "trap-enter") origins.push(event.source);
+      if (event.kind === "trap-enter") { assert.equal(typeof event.source, "string"); origins.push(event.source as string); }
       execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }

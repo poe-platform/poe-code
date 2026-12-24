@@ -161,7 +161,7 @@ test("dynamic boundaries identify their source and malformed source references r
     }
     const restored = DurableExecution.restore(source, checkpoint, { commands, fs });
     const sources: string[] = [];
-    await restored.run({ onBoundary: event => { if (event.kind === "before-dispatch" && event.args[0] === "effect") sources.push(event.source); } });
+    await restored.run({ onBoundary: event => { if (event.kind === "before-dispatch" && event.args[0] === "effect") { assert.equal(typeof event.source, "string"); sources.push(event.source as string); } } });
     assert.equal(effects, 2);
     assert.deepEqual(sources, ['f() { effect; }; effect']);
   } finally { await fs.destroy(); }

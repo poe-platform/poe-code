@@ -1,5 +1,5 @@
 import { BytePath } from '@poe-code/safe-fs/contracts';
-import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, type Value } from './value.js';
+import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, type Value } from './value.js';
 import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, iterateFuseDirectory, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
@@ -33,7 +33,7 @@ export interface Limits {
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
 export interface InvocationBinding { fs: CommandContext['fs']; command: CommandDefinition; invocation: Invocation; controller: AbortController; fds: Record<string, string> }
-export interface TrapDefinition { source: string; script: number; list: number; command: number }
+export interface TrapDefinition { source: Value; script: number; list: number; command: number }
 export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
@@ -62,8 +62,8 @@ export type Frame =
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Record<string, Value>; positional: Value[]; locals: Record<string, { value: Value | null; exported: boolean }> }
-  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: string; body: number | null; assignments: Record<string, Value>; locals: Record<string, { value: Value | null; exported: boolean }> }
-  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: string; source: string | null; body: number | null; args: Value[]; assignments: Record<string, Value>; positional: Value[] | null; locals: Record<string, { value: Value | null; exported: boolean }> }
+  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Record<string, Value>; locals: Record<string, { value: Value | null; exported: boolean }> }
+  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: string; source: Value | null; body: number | null; args: Value[]; assignments: Record<string, Value>; positional: Value[] | null; locals: Record<string, { value: Value | null; exported: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish'; appendUnset?: true } & WordFrame)
@@ -88,10 +88,10 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Record<string, Value>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 57;
+  version: 58;
   argv0: string;
-  source: string;
-  sources: { source: string; script: number }[];
+  source: Value;
+  sources: { source: Value; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   signals: Signal[];
   exitTrapFired: boolean;
@@ -128,7 +128,7 @@ export interface Snapshot {
   cursor: string;
   pendingBytes: number;
   pendingOperations: number;
-  writes: { descriptor: string; bytes: number[]; offset: number; announced: boolean; source: string }[];
+  writes: { descriptor: string; bytes: number[]; offset: number; announced: boolean; source: Value }[];
   boundary: Boundary | null;
 }
 type FrameBoundary = (
@@ -167,14 +167,14 @@ type FrameBoundary = (
   | { kind: 'before-invocation' | 'command-started'; sequence: number; offset: number; invocation: string }
   | { kind: 'before-shell-write' | 'after-shell-write'; sequence: number; descriptor: string }
   | { kind: 'waiting'; sequence: number }
-  | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: string }
+  | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: Value }
   | { kind: "before-here-string"; sequence: number; offset: number; fd: number }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: Value }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number }) & { task?: string };
-export type Boundary = FrameBoundary & { source: string };
+export type Boundary = FrameBoundary & { source: Value };
 
 export interface RunOptions {
   onBoundary?: (event: Boundary) => "pause" | void;
@@ -197,7 +197,7 @@ export class DurableExecution {
   #wakeVersion = 0;
   #wakeResume: (() => void) | undefined;
   readonly #abortWake = (): void => { this.#notify(); };
-  #eventSource: string;
+  #eventSource: Value;
   #running = false;
   #runActive = false;
   #pauseRequest: {
@@ -212,7 +212,9 @@ export class DurableExecution {
   #transferred = false;
   readonly #recoveries = new Map<string, InvocationContinuation>();
 
-  constructor(source: string, options: ExecutionOptions) {
+  constructor(input: string | Uint8Array, options: ExecutionOptions) {
+    if (typeof input !== 'string' && !(input instanceof Uint8Array)) throw new TypeError('Invalid shell source');
+    const source = typeof input === 'string' ? input : valueFromBytes(input);
     const cwd = options.cwd ?? "/";
     const argv0 = options.argv0 ?? 'safe-bash-core-durable';
     if (typeof argv0 !== 'string' || argv0.includes('\0')) throw new TypeError('Invalid zeroth shell argument');
@@ -229,7 +231,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 57, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 58, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -242,9 +244,9 @@ export class DurableExecution {
     options.signal?.addEventListener('abort', this.#abortWake, { once: true });
   }
 
-  static restore(source: string, snapshot: string, options: ExecutionOptions): DurableExecution {
+  static restore(source: string | Uint8Array, snapshot: string, options: ExecutionOptions): DurableExecution {
     const execution = new DurableExecution(source, options);
-    execution.#state = readSnapshot(source, snapshot, execution.#program, options.limits);
+    execution.#state = readSnapshot(execution.#state.source, snapshot, execution.#program, options.limits);
     execution.#task = execution.#state;
     const bindings = Object.entries(execution.#state.descriptions).filter(([, value]) => value.kind === "file").map(([id]) => {
       const binding = execution.files.get(id);
@@ -1748,7 +1750,7 @@ export class DurableExecution {
           const signals = args.slice(1).map(value => signalName(valueString(value)));
           for (const signal of signals) {
             if (args[0] === "-") delete state.traps[signal];
-            else state.traps[signal] = { source: valueString(args[0]!), script: frame.script, list: frame.list, command: frame.command };
+            else state.traps[signal] = { source: args[0]!, script: frame.script, list: frame.list, command: frame.command };
           }
         }
         else if (frame.args[0] === "eval") {
@@ -1758,7 +1760,7 @@ export class DurableExecution {
             exitCode = 2;
           } else {
             state.frames[state.frames.length - 1] = { kind: "eval", script: frame.script, list: frame.list, command: frame.command,
-              phase: "enter", source: valueString(joinValues(args, " ")), body: null, assignments: frame.assignments, locals: {} };
+              phase: "enter", source: joinValues(args, " "), body: null, assignments: frame.assignments, locals: {} };
             return { kind: "eval-enter", sequence: ++this.#state.sequence, offset: command.offset };
           }
         }
@@ -2068,8 +2070,7 @@ export class DurableExecution {
       }
       try {
         if (file.attr.type !== "file") throw new FsError(file.attr.type === "directory" ? "EISDIR" : "ENOTSUP");
-        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-        let source = "";
+        const chunks: Value[] = [];
         let position = 0n;
         while (true) {
           this.#options.signal?.throwIfAborted();
@@ -2082,13 +2083,12 @@ export class DurableExecution {
           }
           this.#state.inputBytes += bytes.length;
           position += BigInt(bytes.length);
-          try { source += decoder.decode(bytes, { stream: bytes.length !== 0 }); }
-          catch { throw new SyntaxError("Source input is not valid UTF-8"); }
+          if (bytes.length) chunks.push(Array.from(bytes));
           if (!bytes.length) break;
         }
         this.#options.signal?.throwIfAborted();
         frame.path = path;
-        frame.source = source;
+        frame.source = joinValues(chunks);
         return;
       } finally {
         try { await file.release(); }
@@ -2098,8 +2098,8 @@ export class DurableExecution {
     throw last!;
   }
 
-  #compile(source: string): number {
-    const existing = this.#state.sources.find(entry => entry.source === source);
+  #compile(source: Value): number {
+    const existing = this.#state.sources.find(entry => equalValues(entry.source, source));
     if (existing) return existing.script;
     const script = this.#program.length;
     parse(source, this.#state.limits.maxSyntaxDepth, this.#program);

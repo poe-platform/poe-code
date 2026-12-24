@@ -80,7 +80,7 @@ await completed;
 
 `run({ onBoundary })` accepts a synchronous callback. Return `"pause"` to stop
 at that boundary. Events carry a monotonically increasing `sequence` and their
-owning `source` text; command events also carry an `offset` within that source.
+owning `source`; command events also carry an `offset` within that source.
 This identifies commands inside evaluated code and functions it defines.
 `before-dispatch` includes expanded
 arguments, and `after-command` includes the resulting exit code. The `finished`
@@ -1102,7 +1102,17 @@ accepted by Bash/libc. They remain byte values. Pattern matching falls back to
 bytes when an operand is malformed; global replacement can resume multibyte
 matching after consuming the last malformed byte in its remaining input.
 
-Raw `eval`/source/trap text and working-directory operations still require UTF-8.
+Script input accepts a string or `Uint8Array`. The interpreter owns a copy of
+byte input. Valid UTF-8 becomes text; other input retains its exact bytes in
+events and snapshots. Offsets count UTF-16 units for text sources and bytes for
+byte sources. Pass the original input to `restore()`; source identity is checked
+before execution continues.
+
+`eval`, sourced files, trap handlers, backticks and here-document delimiters/bodies
+preserve raw source bytes. Source reads join chunks before decoding, so a UTF-8
+character split across reads stays intact. Restoring a sourced script uses its
+captured contents even if the file has since changed. Working-directory APIs and
+source-file path operands still require UTF-8.
 This experimental core rejects background jobs, arrays, brace expansion,
 and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -1116,8 +1126,10 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 57. It includes extended multibyte read
-progress and distinguishes snapshots made under earlier character-counting rules.
+The current checkpoint format is version 58. It retains byte source identities
+for dynamic AST frames, traps, scheduler boundaries and queued shell output.
+It includes extended multibyte read progress and distinguishes snapshots made
+under earlier character-counting rules.
 It retains byte-valued shell data, selected read/slice locales, parameter-transform inputs,
 resolved indirect targets, assignment expansion modes, the zeroth shell argument,
 selected positional slice operands, selected variable names and each scope's noglob setting.

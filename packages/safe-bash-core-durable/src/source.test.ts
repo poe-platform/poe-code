@@ -280,7 +280,7 @@ test("malformed source phase, argument and dynamic-body snapshots reject before 
   } finally { await fs.destroy(); }
 });
 
-test("source rejects malformed text without executing it and never retries failed handle release", async () => {
+test("source rejects NUL text, preserves raw command failures and never retries failed handle release", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/nul", new Uint8Array([58, 0]));
   await writeFuseFile(fs, "/invalid", new Uint8Array([255]));
@@ -288,10 +288,10 @@ test("source rejects malformed text without executing it and never retries faile
   let effects = 0;
   const commands = new CommandRegistry([{ name: "effect", execute: () => { effects++; return { exitCode: 0 }; } }]);
   try {
-    for (const path of ["/nul", "/invalid"]) {
+    for (const [path, status] of [["/nul", 2], ["/invalid", 127]] as const) {
       const execution = new DurableExecution(`source ${path}`, { commands, fs });
       await execution.run();
-      assert.equal(execution.result.exitCode, 2);
+      assert.equal(execution.result.exitCode, status);
     }
     const release = fs.release.bind(fs);
     let releases = 0;

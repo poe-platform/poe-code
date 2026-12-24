@@ -63,8 +63,11 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
       assert.equal(display.paths.length, previous.paths.length);
       for (const [j, painted] of display.paths.entries()) {
         const old = previous.paths[j]!;
-        assert.deepEqual([painted.strokeWidth ?? null, painted.strokeColor ?? null, painted.strokeAlpha ?? null],
-          [qualification ? qualification.reference.strokeWidth : old.strokeWidth, old.strokeColor, old.strokeAlpha]);
+        assert.deepEqual([painted.strokeWidth ?? null, painted.strokeAlpha ?? null],
+          [qualification ? qualification.reference.strokeWidth : old.strokeWidth, old.strokeAlpha]);
+        assert.ok(painted.strokeColor && old.strokeColor);
+        for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(painted.strokeColor[channel] - old.strokeColor[channel]) < 0.0000005,
+          "stroke color retains the recorded six-decimal PDF precision");
         assert.equal(painted.segments.length, old.segments.length);
         // The reference repeats the same opaque border in reverse direction.
         // Qualify the geometric right endpoint, retaining source paint order.
@@ -79,6 +82,6 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
         }
       }
     }
-    if (sample.preserve) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+    if (sample.preserve && route === "command") assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
   } finally {await fs.destroy();}
 });

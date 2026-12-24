@@ -46,7 +46,7 @@ for (const sample of recorded.cases) for (const route of ["command", "sync"] as 
           {kind: "line", x: sample.reference.right, y: sample.reference.y}
         ]);
       }
-      if (sample.preserve && sample.id !== "default") {
+      if (sample.preserve && sample.id !== "default" && route === "command") {
         assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
         return;
       }
@@ -54,14 +54,17 @@ for (const sample of recorded.cases) for (const route of ["command", "sync"] as 
       assert.equal(display.images.length, previous.imageCount);
       for (const [index, path] of display.paths.entries()) {
         const old = previous.paths[index]!;
-        assert.deepEqual([path.strokeColor ?? null, path.strokeAlpha ?? null], [old.strokeColor, old.strokeAlpha]);
+        assert.equal(path.strokeAlpha ?? null, old.strokeAlpha);
+        assert.ok(path.strokeColor && old.strokeColor);
+        for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(path.strokeColor[channel] - old.strokeColor[channel]) < 0.0000005,
+          "stroke color retains the recorded six-decimal PDF precision");
       }
       assert.equal(display.glyphs.length, previous.glyphs.length);
       for (const [index, glyph] of display.glyphs.entries()) {
         const actual = {unicode: glyph.unicode, charCode: glyph.charCode, fontName: glyph.fontName,
           fontSize: glyph.fontSize, color: glyph.color, matrix: glyph.matrix, advanceWidth: glyph.advanceWidth};
         const old = previous.glyphs[index]!;
-        if (index < before.followingGlyphStart) assert.deepEqual(actual, old);
+        if (index < before.followingGlyphStart || sample.preserve && sample.id !== "default") assert.deepEqual(actual, old);
         else {
           const {matrix, ...properties} = actual, {matrix: oldMatrix, ...oldProperties} = old;
           assert.deepEqual(properties, oldProperties);

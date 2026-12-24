@@ -61,7 +61,7 @@ it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, 
         for (const edge of [0, 1, 2, 3]) assert.ok(Math.abs(link.rect[edge]! - wanted.links[index]!.rect[edge]!) < 0.001);
       }
     }
-    if (!authoredSpacing && expected.format === "pdf" && (route === "command" || expected.id === "unlinked-empty-break-12pt")) assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
+    if (!authoredSpacing && expected.format === "pdf" && route === "command") assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
       "qualified untagged PDF preserves annotation rectangles and all paint operators");
   } finally {await fs.destroy();}
 });

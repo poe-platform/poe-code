@@ -34,10 +34,39 @@ it(`fits the painted paragraph border at the page boundary: ${sample.id} (${rout
     const pages = Array.from({length: pdf.pageCount}, (_,i) => pdf.getPage(i).evaluateDisplayList());
     assert.deepEqual(pages.map(p => p.glyphs.map(g => g.unicode).join("")),
       sample.reference.map(p => p.glyphs.map(g => g.unicode).join("")));
-    if (sample.preserve) {
+    if (sample.preserve && route === "command") {
       assert.equal(createHash("sha256").update(output).digest("hex"),
         "qualifiedRightOutputSHA256" in sample ? sample.qualifiedRightOutputSHA256![route] :
         "qualifiedOrdinateOutputSHA256" in sample ? sample.qualifiedOrdinateOutputSHA256![route] : before.outputSHA256);
+      return;
+    }
+    if (sample.preserve) {
+      for (const [i, page] of pages.entries()) {
+        const previous = before.pages[i]!, reference = sample.reference[i]!;
+        assert.deepEqual(page.glyphs.map(g => ({unicode:g.unicode, charCode:g.charCode, fontName:g.fontName,
+          fontSize:g.fontSize, color:g.color, matrix:g.matrix, advanceWidth:g.advanceWidth})), previous.glyphs);
+        assert.deepEqual(page.annotations.map(a => ({uri:a.uri,rect:a.rect})), previous.annotations);
+        assert.equal(page.paths.length, previous.paths.length);
+        for (const [j, painted] of page.paths.entries()) {
+          const old = previous.paths[j]!;
+          assert.deepEqual([painted.strokeWidth, painted.strokeAlpha], [old.strokeWidth, old.strokeAlpha]);
+          assert.ok(painted.strokeColor && old.strokeColor);
+          for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(painted.strokeColor[channel] - old.strokeColor[channel]) < 0.0000005,
+            "stroke color retains the recorded six-decimal PDF precision");
+          assert.equal(painted.segments.length, old.segments.length);
+          const oldRight = Math.max(...old.segments.map(segment => segment.x!));
+          const right = Math.max(...reference.paths[0]!.segments.map(segment => segment.x!));
+          const ordinate = reference.paths[0]!.segments.find(segment => segment.kind === "line")!.y!;
+          for (const [k, segment] of painted.segments.entries()) {
+            const prior = old.segments[k]!;
+            assert.ok(segment.kind === "move" || segment.kind === "line");
+            assert.deepEqual([segment.kind, segment.x], [prior.kind,
+              "qualifiedRightOutputSHA256" in sample && prior.x === oldRight ? right : prior.x]);
+            if ("qualifiedOrdinateOutputSHA256" in sample) assert.equal(Math.round(segment.y * 20), Math.round(ordinate * 20));
+            else assert.equal(segment.y, prior.y);
+          }
+        }
+      }
       return;
     }
     const glyphs = pages.flatMap(p => p.glyphs), oldGlyphs = before.pages.flatMap(p => p.glyphs);

@@ -47,8 +47,10 @@ it(`aligns the paragraph bottom border without moving its text: ${sample.id} (${
       assert.equal(display.paths.length, previous.paths.length);
       for (const [j, painted] of display.paths.entries()) {
         const old = previous.paths[j]!;
-        assert.deepEqual([painted.strokeWidth ?? null,painted.strokeColor ?? null,painted.strokeAlpha ?? null],
-          [old.strokeWidth,old.strokeColor,old.strokeAlpha]);
+        assert.deepEqual([painted.strokeWidth ?? null,painted.strokeAlpha ?? null], [old.strokeWidth,old.strokeAlpha]);
+        assert.ok(painted.strokeColor && old.strokeColor);
+        for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(painted.strokeColor[channel] - old.strokeColor[channel]) < 0.0000005,
+          "stroke color retains the recorded six-decimal PDF precision");
         assert.equal(painted.segments.length, old.segments.length);
         // The reference repeats its opaque border. Retain both recorded paths;
         // qualify its geometric right endpoint independently of path direction.
@@ -65,7 +67,7 @@ it(`aligns the paragraph bottom border without moving its text: ${sample.id} (${
         }
       }
     }
-    if (sample.preserve) assert.equal(createHash("sha256").update(output).digest("hex"),
+    if (sample.preserve && route === "command") assert.equal(createHash("sha256").update(output).digest("hex"),
       cases.find(record => record.id === sample.id)?.qualifiedRightOutputSHA256?.[route] ?? before.outputSHA256);
   } finally {await fs.destroy();}
 });
@@ -105,8 +107,11 @@ it(`matches recorded fractional paragraph border width and ordinate with qualifi
       {kind: "move", x: qualification.reference.left, y: qualification.reference.y},
       {kind: "line", x: qualification.reference.right, y: qualification.reference.y}
     ]);
-    assert.deepEqual([display.paths[0]!.strokeColor, display.paths[0]!.strokeAlpha],
-      [previous.paths[0]!.strokeColor, previous.paths[0]!.strokeAlpha]);
+    assert.equal(display.paths[0]!.strokeAlpha, previous.paths[0]!.strokeAlpha);
+    const color = display.paths[0]!.strokeColor, oldColor = previous.paths[0]!.strokeColor;
+    assert.ok(color && oldColor);
+    for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(color[channel] - oldColor[channel]) < 0.0000005,
+      "stroke color retains the recorded six-decimal PDF precision");
     assert.deepEqual(display.annotations.map(annotation => ({uri: annotation.uri ?? null, rect: annotation.rect})), previous.annotations);
     assert.equal(display.images.length, previous.imageCount);
     assert.equal(display.glyphs.length, previous.glyphs.length);

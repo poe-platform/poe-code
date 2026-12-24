@@ -8520,7 +8520,6 @@ pub(super) fn cmd_zip(
     let mut moving_paths = std::collections::BTreeSet::new();
     let mut moves = Vec::new();
     let suffixes: Vec<_> = suffixes.split(':').filter(|s| !s.is_empty()).collect();
-    let mut skipped_archive = false;
     // Keep the original source spelling separate from the name stored in the ZIP.
     let mut members: BTreeMap<_, _> = entries
         .iter()
@@ -8581,7 +8580,6 @@ pub(super) fn cmd_zip(
                                 archive.identity.is_some() && archive.identity == stat.identity
                             })
                     {
-                        skipped_archive = true;
                         return Ok(false);
                     }
                     let receipt = if move_mode {
@@ -8849,7 +8847,7 @@ pub(super) fn cmd_zip(
             exit_code: 12,
         };
     }
-    if skipped_archive && unchanged && !read_comment {
+    if unchanged && !read_comment {
         return BuiltinOutcome {
             stdout: format!(
                 "\nzip error: Nothing to do! ({})\n",

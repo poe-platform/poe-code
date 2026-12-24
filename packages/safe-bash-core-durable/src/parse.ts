@@ -1,0 +1,185 @@
+export type WordPart = { kind: "text" | "variable"; value: string; quoted: boolean };
+export interface Word {
+  parts: WordPart[];
+  assignment: string | null;
+  plain: string | null;
+}
+export interface Command {
+  words: Word[];
+  offset: number;
+  negate: boolean;
+}
+export interface AndOr {
+  commands: Command[];
+  operators: ("&&" | "||")[];
+}
+export interface Script { lists: AndOr[] }
+
+export function identifier(value: string): boolean {
+  return value.length > 0 && [...value].every((character, index) =>
+    character === "_" || character >= "a" && character <= "z" ||
+    character >= "A" && character <= "Z" || index > 0 && character >= "0" && character <= "9");
+}
+
+/** Parse the supported subset completely before allowing any command to run. */
+export function parse(source: string): Script {
+  let position = 0;
+  const lists: AndOr[] = [];
+  const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${position}`); };
+  const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${position}`); };
+  if (source.includes("\0")) syntax("NUL in source");
+
+  function whitespace(): void {
+    while (position < source.length) {
+      if (source[position] === " " || source[position] === "\t" || source[position] === "\r") position++;
+      else if (source[position] === "\\" && source[position + 1] === "\n") position += 2;
+      else if (source[position] === "#") {
+        while (position < source.length && source[position] !== "\n") position++;
+      } else break;
+    }
+  }
+
+  function word(): Word {
+    const start = position;
+    const parts: WordPart[] = [];
+    let quote: "'" | '"' | undefined;
+    let plain = true;
+    function text(value: string, quoted: boolean): void {
+      const last = parts.at(-1);
+      if (last?.kind === "text" && last.quoted === quoted) last.value += value;
+      else parts.push({ kind: "text", value, quoted });
+    }
+    while (position < source.length) {
+      const character = source[position]!;
+      if (quote === "'") {
+        position++;
+        if (character === "'") quote = undefined;
+        else text(character, true);
+        continue;
+      }
+      if (character === '"') {
+        position++;
+        plain = false;
+        if (quote === '"') quote = undefined;
+        else { quote = '"'; text("", true); }
+        continue;
+      }
+      if (quote === undefined && character === "'") {
+        position++;
+        plain = false;
+        quote = "'";
+        text("", true);
+        continue;
+      }
+      if (character === "\\") {
+        plain = false;
+        const next = source[position + 1];
+        if (next === undefined) syntax("Trailing escape");
+        if (quote === '"' && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n") {
+          text("\\", true); position++; continue;
+        }
+        position += 2;
+        if (next !== "\n") text(next!, true);
+        continue;
+      }
+      if (character === "`") unsupported("command substitution");
+      if (character === "$") {
+        plain = false;
+        position++;
+        if (source[position] === "(") unsupported("command substitution or arithmetic expansion");
+        if (quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
+        let name = "";
+        if (source[position] === "{") {
+          position++;
+          while (position < source.length && source[position] !== "}") name += source[position++];
+          if (source[position] !== "}") syntax("Unclosed parameter expansion");
+          position++;
+          if (!identifier(name) && name !== "?") unsupported("parameter expansion");
+        } else if (source[position] === "?") { name = "?"; position++; }
+        else {
+          while (position < source.length && identifier(name + source[position])) name += source[position++];
+          if (!name) {
+            if ("0123456789@*#!-".includes(source[position] ?? "\0")) unsupported("special parameter");
+            text("$", quote !== undefined); continue;
+          }
+        }
+        parts.push({ kind: "variable", value: name, quoted: quote !== undefined });
+        continue;
+      }
+      if (quote === undefined) {
+        if (" \t\r\n;&|<>()".includes(character)) break;
+        if ("*?[{}~".includes(character)) unsupported("word expansion");
+      }
+      text(character, quote !== undefined);
+      position++;
+    }
+    if (quote !== undefined) syntax("Unclosed quote");
+    if (position === start) unsupported(`operator ${source[position]}`);
+    const spelling = source.slice(start, position);
+    const equals = spelling.indexOf("=");
+    const name = equals < 0 ? "" : spelling.slice(0, equals);
+    if (name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
+    return { parts, assignment: identifier(name) ? name : null, plain: plain ? spelling : null };
+  }
+
+  function command(): Command {
+    whitespace();
+    const offset = position;
+    let negate = false;
+    if (source[position] === "!" && (position + 1 === source.length || " \t\n".includes(source[position + 1]!))) {
+      negate = true; position++; whitespace();
+    }
+    const words: Word[] = [];
+    while (position < source.length && !";\n&|<>()".includes(source[position]!)) {
+      words.push(word()); whitespace();
+    }
+    if (!words.length) syntax("Expected command");
+    const reserved = words[0]!.plain;
+    if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
+    if (source[position] !== undefined && "<>()".includes(source[position]!)) unsupported("redirection or compound command");
+    return { words, offset, negate };
+  }
+
+  whitespace();
+  while (source[position] === "\n") { position++; whitespace(); }
+  while (position < source.length) {
+    const list: AndOr = { commands: [command()], operators: [] };
+    while (source.startsWith("&&", position) || source.startsWith("||", position)) {
+      list.operators.push(source.slice(position, position + 2) as "&&" | "||");
+      position += 2;
+      whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+      list.commands.push(command());
+    }
+    lists.push(list);
+    if (position === source.length) break;
+    if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
+    position++;
+    whitespace();
+    while (source[position] === "\n") { position++; whitespace(); }
+  }
+  return { lists };
+}
+
+export function expand(word: Word, variables: Record<string, string>, status: number, assignment = false): string[] {
+  const fields: string[] = [];
+  let value = "";
+  let present = false;
+  for (const part of word.parts) {
+    const text = part.kind === "text" ? part.value : part.value === "?" ? String(status) : Object.hasOwn(variables, part.value) ? variables[part.value]! : "";
+    if (part.kind === "text" || part.quoted || assignment) {
+      value += text;
+      present = true;
+    } else {
+      if (Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS splitting");
+      if ([...text].some(character => "*?[".includes(character))) throw new SyntaxError("Unsupported pathname expansion");
+      for (const character of text) {
+        if (" \t\n".includes(character)) {
+          if (present) { fields.push(value); value = ""; present = false; }
+        } else { value += character; present = true; }
+      }
+    }
+  }
+  if (present) fields.push(value);
+  return fields;
+}

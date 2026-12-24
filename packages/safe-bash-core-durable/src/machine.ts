@@ -1,0 +1,262 @@
+import { createCommandArguments, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
+import { expand, parse, type Script } from "./parse.js";
+import { readSnapshot } from "./snapshot.js";
+
+export interface Limits {
+  maxCommands?: number;
+  maxOutputBytes?: number;
+}
+export interface ExecutionOptions {
+  commands: CommandRegistry;
+  fs: CommandContext["fs"];
+  env?: Readonly<Record<string, string>>;
+  cwd?: string;
+  signal?: AbortSignal;
+  limits?: Limits;
+}
+export type Frame =
+  | { kind: "script"; list: number }
+  | { kind: "and-or"; list: number; command: number }
+  | { kind: "simple"; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
+export interface Snapshot {
+  version: 1;
+  source: string;
+  frames: Frame[];
+  variables: Record<string, string>;
+  exported: string[];
+  cwd: string;
+  status: number;
+  stdout: number[];
+  stderr: number[];
+  commands: number;
+  sequence: number;
+  limits: Limits;
+}
+export type Boundary =
+  | { kind: "before-command"; sequence: number; offset: number }
+  | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
+  | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
+  | { kind: "finished"; sequence: number; exitCode: number };
+
+export interface RunOptions {
+  onBoundary?: (event: Boundary) => "pause" | void;
+}
+
+export class DurableExecution {
+  readonly #program: Script;
+  readonly #options: ExecutionOptions;
+  #state: Snapshot;
+  #running = false;
+  #runActive = false;
+  #pauseRequest: {
+    acknowledged: boolean;
+    acknowledgement: Promise<void>;
+    acknowledge: () => void;
+    reject: (reason: unknown) => void;
+    continuation: Promise<void>;
+    resume: () => void;
+  } | undefined;
+  #failure: { reason: unknown } | undefined;
+
+  constructor(source: string, options: ExecutionOptions) {
+    this.#program = parse(source);
+    this.#options = options;
+    const limits = { ...options.limits };
+    for (const [name, value] of Object.entries(limits)) {
+      if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
+    }
+    this.#state = {
+      version: 1, source, frames: [{ kind: "script", list: 0 }],
+      variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
+      status: 0, stdout: [], stderr: [], commands: 0, sequence: 0, limits,
+    };
+  }
+
+  static restore(source: string, snapshot: string, options: ExecutionOptions): DurableExecution {
+    const execution = new DurableExecution(source, options);
+    execution.#state = readSnapshot(source, snapshot, execution.#program, options.limits);
+    return execution;
+  }
+
+  get result(): { exitCode: number; stdout: Uint8Array; stderr: Uint8Array } {
+    if (this.#running) throw new Error("Execution is running");
+    return { exitCode: this.#state.status, stdout: Uint8Array.from(this.#state.stdout), stderr: Uint8Array.from(this.#state.stderr) };
+  }
+
+  get executionState(): "running" | "pausing" | "paused" | "finished" | "failed" {
+    if (this.#failure) return "failed";
+    if (!this.#state.frames.length) return "finished";
+    if (this.#pauseRequest) return this.#pauseRequest.acknowledged ? "paused" : "pausing";
+    return this.#running || this.#runActive ? "running" : "paused";
+  }
+
+  pause(): Promise<void> {
+    if (this.#failure) return Promise.reject(this.#failure.reason);
+    if (!this.#state.frames.length) return Promise.reject(new Error("Execution is finished"));
+    if (!this.#runActive && !this.#running) return Promise.resolve();
+    if (!this.#pauseRequest) {
+      let acknowledge!: () => void;
+      let reject!: (reason: unknown) => void;
+      let resume!: () => void;
+      const acknowledgement = new Promise<void>((resolve, fail) => { acknowledge = resolve; reject = fail; });
+      const continuation = new Promise<void>(resolve => { resume = resolve; });
+      this.#pauseRequest = { acknowledged: !this.#running, acknowledgement, acknowledge, reject, continuation, resume };
+      if (!this.#running) acknowledge();
+    }
+    return this.#pauseRequest.acknowledgement;
+  }
+
+  resume(): void {
+    if (this.#failure) throw this.#failure.reason;
+    const request = this.#pauseRequest;
+    if (!request) throw new Error("No paused run to resume");
+    if (!request.acknowledged) throw new Error("Wait for pause acknowledgement before resuming");
+    this.#pauseRequest = undefined;
+    request.resume();
+  }
+
+  async run(options: RunOptions = {}): Promise<DurableExecution["result"]> {
+    if (this.#runActive || this.#running) throw new Error("Execution is already running");
+    if (this.#failure) throw this.#failure.reason;
+    this.#runActive = true;
+    const abort = (): void => { this.#pauseRequest?.resume(); };
+    this.#options.signal?.addEventListener("abort", abort, { once: true });
+    try {
+      while (true) {
+        this.#options.signal?.throwIfAborted();
+        if (this.#pauseRequest) {
+          await this.#pauseRequest.continuation;
+          this.#options.signal?.throwIfAborted();
+        }
+        const event = await this.#advance();
+        const action = options.onBoundary?.(event);
+        if (event.kind === "finished") return this.result;
+        if (action === "pause") await this.pause();
+        // Give timers and host controls a turn even when every command is synchronous.
+        if (event.sequence % 128 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
+    } catch (reason) {
+      this.#failure = { reason };
+      this.#pauseRequest?.reject(reason);
+      throw reason;
+    } finally {
+      this.#runActive = false;
+      this.#options.signal?.removeEventListener("abort", abort);
+    }
+  }
+
+  snapshot(): string {
+    if (this.#running) throw new Error("Execution is running; wait for a boundary");
+    if (this.#failure) throw new Error("Execution failed; external effects may be incomplete");
+    return JSON.stringify(this.#state);
+  }
+
+  async step(): Promise<Boundary> {
+    if (this.#runActive) throw new Error("Execution is already running");
+    if (this.#pauseRequest) this.resume();
+    return this.#advance();
+  }
+
+  async #advance(): Promise<Boundary> {
+    if (this.#running) throw new Error("Execution is already running");
+    if (this.#failure) throw this.#failure.reason;
+    this.#running = true;
+    try {
+      this.#options.signal?.throwIfAborted();
+      const state = this.#state;
+      while (state.frames.length) {
+        const frame = state.frames.at(-1)!;
+        if (frame.kind === "script") {
+          if (frame.list === this.#program.lists.length) { state.frames.pop(); continue; }
+          state.frames.push({ kind: "and-or", list: frame.list++, command: 0 });
+          continue;
+        }
+        if (frame.kind === "and-or") {
+          const list = this.#program.lists[frame.list]!;
+          if (frame.command === list.commands.length) { state.frames.pop(); continue; }
+          const index = frame.command++;
+          const operator = list.operators[index - 1];
+          if (operator === "&&" && state.status !== 0 || operator === "||" && state.status === 0) continue;
+          state.frames.push({ kind: "simple", list: frame.list, command: index, phase: "expand", args: [], assignments: {} });
+          return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
+        }
+        const command = this.#program.lists[frame.list]!.commands[frame.command]!;
+        if (frame.phase === "expand") {
+          let assignments = true;
+          const variables = { ...state.variables };
+          for (const word of command.words) {
+            if (assignments && word.assignment !== null) {
+              const value = expand(word, variables, state.status, true).join("").slice(word.assignment.length + 1);
+              Object.defineProperty(frame.assignments, word.assignment, { value, enumerable: true, writable: true, configurable: true });
+              Object.defineProperty(variables, word.assignment, { value, enumerable: true, writable: true, configurable: true });
+            } else {
+              assignments = false;
+              frame.args.push(...expand(word, state.variables, state.status));
+            }
+          }
+          frame.phase = "dispatch";
+          return { kind: "before-dispatch", sequence: ++state.sequence, offset: command.offset, args: [...frame.args] };
+        }
+        if (frame.phase === "complete") { state.frames.pop(); continue; }
+        if (state.limits.maxCommands !== undefined && state.commands >= state.limits.maxCommands) throw new Error("Command limit exceeded");
+        state.commands++;
+        let exitCode = 0;
+        if (frame.args.length === 0) state.variables = { ...state.variables, ...frame.assignments };
+        else {
+          const name = frame.args[0]!;
+          const definition = this.#options.commands.get(name);
+          if (!definition) {
+            this.#write("stderr", new TextEncoder().encode(`${name}: command not found\n`));
+            exitCode = 127;
+          } else {
+            let open = true;
+            const env = Object.fromEntries(state.exported.map(key => [key, state.variables[key]!]));
+            const context: CommandContext = {
+              command: name, args: frame.args.slice(1), argumentValues: createCommandArguments(frame.args.slice(1)),
+              cwd: state.cwd, env: { ...env, ...frame.assignments }, fs: this.#options.fs,
+              signal: this.#options.signal ?? new AbortController().signal,
+              checkBudget: () => {
+                this.#options.signal?.throwIfAborted();
+                if (this.#failure) throw this.#failure.reason;
+              },
+              stdin: { async *[Symbol.asyncIterator]() {} },
+              stdout: { write: async bytes => { if (!open) throw new Error("Command output is closed"); this.#write("stdout", bytes); } },
+              stderr: { write: async bytes => { if (!open) throw new Error("Command output is closed"); this.#write("stderr", bytes); } },
+            };
+            try {
+              const result = await definition.execute(context);
+              context.checkBudget?.();
+              if (!Number.isInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255) throw new RangeError("Invalid command exit status");
+              exitCode = result.exitCode;
+            } finally { open = false; }
+          }
+        }
+        state.status = command.negate ? Number(exitCode === 0) : exitCode;
+        frame.phase = "complete";
+        return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+      }
+      return { kind: "finished", sequence: state.sequence, exitCode: state.status };
+    } catch (reason) {
+      this.#failure = { reason };
+      this.#pauseRequest?.reject(reason);
+      throw reason;
+    } finally {
+      this.#running = false;
+      if (this.#pauseRequest && !this.#failure) {
+        this.#pauseRequest.acknowledged = true;
+        this.#pauseRequest.acknowledge();
+      }
+    }
+  }
+
+  #write(stream: "stdout" | "stderr", bytes: Uint8Array): void {
+    const state = this.#state;
+    if (this.#failure) throw this.#failure.reason;
+    if (state.limits.maxOutputBytes !== undefined && state.stdout.length + state.stderr.length + bytes.length > state.limits.maxOutputBytes) {
+      const reason = new Error("Output byte limit exceeded");
+      this.#failure = { reason };
+      throw reason;
+    }
+    for (const byte of bytes) state[stream].push(byte);
+  }
+}

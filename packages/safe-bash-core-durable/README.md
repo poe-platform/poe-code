@@ -1,0 +1,91 @@
+# Durable Safe Bash core
+
+Pause a shell script before a command, save its progress, and continue in a fresh
+interpreter without repeating commands completed in that checkpoint.
+
+This experimental package uses explicit AST frames. It is independent of the
+existing Safe Bash interpreter and is not selected by existing Safe Bash users.
+
+| Available now | Behavior |
+| --- | --- |
+| `step()` | Stop before a command, before dispatch, after completion, or at the end |
+| `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
+| `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
+| Shell syntax | Simple commands, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Limits | Cumulative command count and captured output bytes survive restoration |
+
+```ts
+import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
+
+// Supply a SafeFS filesystem and commands from one compatible Contracts runtime.
+const commands = new CommandRegistry([
+  { name: "save", execute: async context => {
+    await saveRecord(context.args[0]);
+    return { exitCode: 0 };
+  } },
+]);
+const source = "save first; save second";
+const execution = new DurableExecution(source, { commands, fs });
+
+await execution.step(); // before-command: first has not run
+await execution.step(); // before-dispatch: arguments are available
+await execution.step(); // after-command: first has completed
+const checkpoint = execution.snapshot();
+
+// Persist checkpoint using your storage. Restore with the same filesystem state.
+const restored = DurableExecution.restore(source, checkpoint, { commands, fs });
+const result = await restored.run(); // Only second runs.
+console.log(result.exitCode, result.stdout, result.stderr);
+```
+
+For live control, retain the promise returned by `run()`:
+
+```ts
+const completed = execution.run();
+await execution.pause();
+const checkpoint = execution.snapshot();
+execution.resume();
+await completed;
+```
+
+`run({ onBoundary })` accepts a synchronous callback. Return `"pause"` to stop
+at that boundary. Events carry a monotonically increasing `sequence`; command
+events also carry their source `offset`. `before-dispatch` includes expanded
+arguments, and `after-command` includes the resulting exit code. The `finished`
+event retains the last sequence and is safe to request repeatedly.
+
+```text
+before-command → expand words → before-dispatch → execute → after-command
+       │                             │                         │
+       └────────── snapshot / restore at any boundary ─────────┘
+```
+
+Commands use the existing Contracts `CommandRegistry` and `CommandContext`.
+The caller supplies the filesystem, command registry, optional environment,
+absolute working directory, abort signal and limits. The package never launches
+a host shell. Captured stdout/stderr remain bytes; command input is currently
+empty. The filesystem and registry are borrowed and are never serialized or
+destroyed. Published Contracts 0.0.32 uses SafeFS 1.0.148; use that matching
+filesystem runtime when composing this initial package.
+
+A pause requested during a command waits for that command to settle. Snapshotting
+while a command runs is rejected. Command handlers must finish their asynchronous
+work before returning and must not await their own execution's `pause()` request.
+After a command settles, its captured output sinks close. Exceptions fail the
+execution and prevent implicit retries. A normal nonzero exit status remains shell
+control flow and participates in `&&` and `||`.
+
+Save the filesystem state consistently with the interpreter checkpoint. Restoring
+an old checkpoint after an unrecorded external effect can repeat that effect;
+deduplication or reconciliation belongs to the host. Restoring the same checkpoint
+twice creates two independent branches. Exact source matching and format validation
+detect incompatible data, but do not authenticate storage or authorize commands.
+
+This first slice rejects loops, functions, substitutions, redirections, pipelines,
+background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
+and extended parameter expansions. Syntax known to be unsupported is rejected
+before execution; unsupported expansion values reject when encountered. Commands
+are supplied by the registry; shell builtins are not included yet. There is no
+claim of full Bash compatibility. Limits are optional; supply them for bounded
+command count and output capture. Restoring preserves previous ceilings and can
+only tighten them.

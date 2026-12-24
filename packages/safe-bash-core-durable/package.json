@@ -1,0 +1,37 @@
+{
+  "name": "safe-bash-core-durable",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint src && npm run typecheck",
+    "test": "node --import tsx --test src/*.test.ts",
+    "test:unit": "node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
+  },
+  "devDependencies": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+    "tsx": "https://registry.npmjs.org/tsx/-/tsx-4.21.0.tgz",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.2.2.tgz",
+    "eslint": "https://registry.npmjs.org/eslint/-/eslint-9.39.5.tgz",
+    "typescript-eslint": "https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.77.0.tgz"
+  }
+}

@@ -6,7 +6,7 @@ import type {
   ReaderCapability,
   WriterCapability
 } from "./types.js";
-import { PandocError } from "./errors.js";
+import { PandocError, UnknownReaderError } from "./errors.js";
 import { coreFormats } from "./formats/index.js";
 export { coreFormats } from "./formats/index.js";
 export type Direction = "read" | "write";
@@ -123,7 +123,10 @@ export function createFormatRegistry(
     const name = source.slice(0, cursor);
     const selectedDirection = direction ?? (maps.read.has(name) ? "read" : "write");
     const descriptor = maps[selectedDirection].get(name) ?? (name === "mediawiki" ? mediawikiDescriptor : undefined);
-    if (!descriptor) return fail("E_FORMAT", `Unsupported ${selectedDirection} format: ${name}`);
+    if (!descriptor) {
+      if (selectedDirection === "read") throw new UnknownReaderError(operation, name);
+      return fail("E_FORMAT", `Unsupported ${selectedDirection} format: ${name}`);
+    }
     const extensions = Object.fromEntries(
       Object.entries(descriptor.extensions).sort(([a], [b]) => compare(a, b))
     );

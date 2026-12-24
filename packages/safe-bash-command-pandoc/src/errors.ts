@@ -18,3 +18,9 @@ export class PandocError extends Error implements Diagnostic {
     this.name = "PandocError";
   }
 }
+
+export class UnknownReaderError extends PandocError {
+  constructor(operation: Operation, format: string) {
+    super("E_FORMAT", operation, `Unknown input format '${format}'`, format);
+  }
+}

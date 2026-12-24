@@ -9,7 +9,7 @@ import {createLuaFilterCapability} from "./lua-filters.js";
 import {resolveConversionArgs} from "./defaults.js";
 import {inspectCommand} from "./inspection.js";
 import {PandocCliError} from "./cli.js";
-import {PandocError} from "./errors.js";
+import {PandocError, UnknownReaderError} from "./errors.js";
 import {defaultLimits} from "./execution.js";
 import type {ConversionContext, FilterCapability} from "./types.js";
 import {readFuseFileStream, readFuseFile, writeFuseFile, statFusePath, resolveFuseParent, resolveFusePath, mkdirFusePath, type FuseStat} from "@poe-code/safe-fs/core";
@@ -286,9 +286,9 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
       if (outputFailure) throw outputFailure.reason;
       stdout?.signal.throwIfAborted();
       if (!(error instanceof PandocError) && !(error instanceof FsError)) throw error;
-      if (error instanceof PandocCliError) {
+      if (error instanceof PandocCliError || error instanceof UnknownReaderError) {
         await context.stderr.write(new TextEncoder().encode(`${error.message}\n`));
-        return {exitCode: 6};
+        return {exitCode: error instanceof UnknownReaderError ? 21 : 6};
       }
       const code = error instanceof PandocError ? error.code : "E_IO";
       if (!(error instanceof PandocError) || !deliveredLuaErrors.has(error))

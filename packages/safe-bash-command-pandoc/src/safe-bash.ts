@@ -1,6 +1,6 @@
 import {resolvePath, readFuseFile, readFuseFileStream, writeFuseFile, statFusePath, mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import { inspectFormats, inspectCommand } from "./inspection.js";
-import { PandocError } from "./errors.js";
+import { PandocError, UnknownReaderError } from "./errors.js";
 import { convert, convertToOutput } from "./engine.js";
 import type { ConversionContext, ResourceFileSystem, StreamingOutputCapability } from "./types.js";
 import { resolveConversionArgs } from "./defaults.js";
@@ -97,6 +97,11 @@ export function createStandalonePandocCommand(capabilities: Omit<ConversionConte
         context.signal.throwIfAborted();
         if (outputFailure) throw outputFailure.reason;
         if(!(error instanceof PandocError)) throw error;
+        if (error instanceof UnknownReaderError) {
+          await context.stderr.write(encoder.encode(`${error.message}\n`));
+          context.signal.throwIfAborted();
+          return {exitCode: 21};
+        }
         // AST messages already include their path; capability messages do not.
         const location = error.location && !error.message.startsWith(`${error.location}:`) ? `${error.location}: ` : "";
         await context.stderr.write(encoder.encode(`${error.code}: ${location}${error.message}\n`));

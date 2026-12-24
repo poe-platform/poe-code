@@ -13,6 +13,7 @@ import recorded from "./fixtures/html-paragraph-align.json" with {type: "json"};
 // including !important; middle=center, char=left. Unknown/empty keep CSS.
 // Valid text-align declarations apply in order, ignoring !important.
 // Quoted left/center/right/justify match the unquoted controls; unknown strings are ignored.
+// Class and p.class center match inline center; unmatched classes stay left and inline right wins.
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -21,7 +22,7 @@ const text = "Alpha " + Array.from({length: 40}, (_, i) => `W${String(i + 1).pad
 const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;";
 
 for (const sample of recorded.cases) {
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style></style></head><body><p style="${style}text-align:left;">Before</p>` +
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${sample.sheet ?? ""}</style></head><body><p style="${style}text-align:left;">Before</p>` +
     `<p id="target" ${sample.attrs} style="${style}${sample.css}">${text}</p><p style="${style}text-align:left;">After</p></body></html>`;
   for (const format of ["pdf", "docx", "odt"] as const) test(`HTML paragraph alignment retains Writer precedence: ${sample.name} → ${format}`, async () => {
     const fs = createMemoryFuseFileSystem(), input = encode(html), original = input.slice();
@@ -114,4 +115,18 @@ test("HTML quoted text-align uses CSS strings without coercing other properties"
   ]);
   assert.equal(blocks.at(-1)?.styles?.[0]?.color, "ff0000");
   assert.ok(!blocks.at(-1)?.styles?.[0]?.bold);
+});
+
+test("HTML class alignment preserves declaration order, inline resets and unrelated styles", () => {
+  const blocks = parseHtmlBlocks('<style>.box{color:red;text-align:right!important;text-align:\'CENTER\';text-align:invalid} ' +
+    'p.box{text-align:center!important;text-align:left} .right{text-align:center!important;text-align:\'RIGHT\';text-align:center extra} ' +
+    'p{ text-align:right } #target{text-align:right} div.box{text-align:right}</style>' +
+    '<p class="box">Left red</p><p class="right" style="text-align:left;color:blue">Left blue</p>' +
+    '<p class="right">Right</p><p class="right" style="text-align:invalid">Still right</p>' +
+    '<p id="target">Default</p><p>After</p>');
+  assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [
+    ["Left red", undefined], ["Left blue", undefined], ["Right", "right"], ["Still right", "right"], ["Default", undefined], ["After", undefined]
+  ]);
+  assert.equal(blocks[0]?.styles?.[0]?.color, "ff0000");
+  assert.equal(blocks[1]?.styles?.[0]?.color, "0000ff");
 });

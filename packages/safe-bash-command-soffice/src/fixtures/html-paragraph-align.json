@@ -137,6 +137,34 @@
       "attrs": "",
       "css": "text-align:center;text-align:'invalid';",
       "alignment": "center"
+    },
+    {
+      "name": "class-center",
+      "attrs": "class=\"box\"",
+      "css": "",
+      "sheet": ".box{text-align:center}",
+      "alignment": "center"
+    },
+    {
+      "name": "qualified-class",
+      "attrs": "class=\"box\"",
+      "css": "",
+      "sheet": "p.box{text-align:center}",
+      "alignment": "center"
+    },
+    {
+      "name": "class-inline-right",
+      "attrs": "class=\"box\"",
+      "css": "text-align:right;",
+      "sheet": ".box{text-align:center}",
+      "alignment": "right"
+    },
+    {
+      "name": "class-unmatched",
+      "attrs": "class=\"other\"",
+      "css": "",
+      "sheet": ".box{text-align:center}",
+      "alignment": "left"
     }
   ],
   "lines": {

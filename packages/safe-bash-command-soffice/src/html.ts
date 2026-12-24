@@ -161,6 +161,13 @@ function cssColor(value: CssNode | undefined): string | undefined {
   }
 }
 
+function cssAlignment(value: CssNode | undefined): Pick<InlineStyle, "alignment"> | undefined {
+  if (value?.type !== "Identifier" && value?.type !== "String") return;
+  const alignment = (value.type === "String" ? value.value : ident.decode(value.name)).toLowerCase();
+  if (alignment !== "left" && alignment !== "center" && alignment !== "right" && alignment !== "justify") return;
+  return {alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment};
+}
+
 function cssLocale(value: CssNode | undefined): string | undefined {
   const locale = htmlLocale(value?.type === "Identifier" ? ident.decode(value.name) : value?.type === "String" ? value.value : "");
   // Writer ignores unregistered long language names, even when BCP 47 accepts their syntax.
@@ -286,10 +293,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       if (length === undefined) return;
       result.firstLine = length;
     } else if (property === "text-align") {
-      if (value?.type !== "Identifier" && value?.type !== "String") return;
-      const alignment = (value.type === "String" ? value.value : ident.decode(value.name)).toLowerCase();
-      if (alignment !== "left" && alignment !== "center" && alignment !== "right" && alignment !== "justify") return;
-      result.alignment = alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment;
+      Object.assign(result, cssAlignment(value));
     } else return;
     // Writer applies valid text indents and alignments in declaration order, ignoring !important.
     if (declaration.important && property !== "text-indent" && property !== "text-align") important.add(property);
@@ -605,6 +609,9 @@ function htmlStyles(document: Node) {
           } else if ((property === "font-weight" || property === "font-style") && !id && !body && value.type === "Identifier") {
             const name = ident.decode(value.name).toLowerCase(), enabled = property === "font-weight" ? "bold" : "italic";
             if (name === enabled || name === "normal" || enabled === "italic" && name === "oblique") styles.set(key, {...style, [enabled]: name !== "normal"});
+          } else if (property === "text-align" && !id && !body && (tag === undefined || tag === "p")) {
+            const alignment = cssAlignment(value);
+            if (alignment) styles.set(key, {...style, ...alignment});
           } else if (property === "so-language") {
             const locale = cssLocale(value);
             if (locale) styles.set(key, {...style, ...(body || tag === "p"

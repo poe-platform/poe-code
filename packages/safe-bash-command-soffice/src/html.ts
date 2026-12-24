@@ -681,6 +681,19 @@ function htmlListFormats(root: Node, noteBodies?: Set<Node>) {
               }
             }
           }
+          // Writer applies inline numbering after TYPE, in declaration order,
+          // even after !important. Unsupported values leave the last type intact.
+          const css = node.attrs.find(attribute => attribute.name === "style")?.value;
+          const declarations = css ? parseCss(css, {context: "declarationList"}) : undefined;
+          if (declarations?.type === "DeclarationList") declarations.children.forEach(declaration => {
+            if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "list-style-type" || declaration.value.type !== "Value") return;
+            const value = declaration.value.children.first;
+            if (value?.type !== "Identifier") return;
+            const name = ident.decode(value.name).toLowerCase();
+            const numeric = name === "decimal" ? "decimal" : name === "lower-alpha" || name === "lower-latin" ? "lowerLetter" :
+              name === "upper-alpha" || name === "upper-latin" ? "upperLetter" : name === "lower-roman" ? "lowerRoman" : name === "upper-roman" ? "upperRoman" : undefined;
+            if (numeric) {format = numeric; commit = true;}
+          });
           if (commit) formats[depth] = {format, bullet};
           else discardedStarts.add(node);
         }

@@ -101,13 +101,13 @@ test("file lists accept stdin, an unterminated last name, and stdin data from a 
 });
 
 for (const [args, list, message] of [
-  [["--files0-from=list", "input"], "input\0", "extra operand"],
-  [["--files0-from=list"], "", "no input"],
-  [["--files0-from=list"], "\0", "invalid zero-length file name"],
-  [["--files0-from=-"], "-\0", "no file name of '-' allowed"],
+  [["--files0-from=list", "input", "-o/output"], "input\0", "extra operand"],
+  [["--files0-from=list", "-o/output"], "", "no input"],
+  [["--files0-from=list", "-o/output"], "\0", "invalid zero-length file name"],
+  [["--files0-from=-", "-o/output"], "-\0", "no file name of '-' allowed"],
   [["--files0-from=list", "-c"], "input\0input\0", "extra operand"],
 ] as const) test(`invalid file list: ${message}`, async () => {
-  const result = await run([...args, "-o/output"], list, { list, input: "a\n", output: "keep" });
+  const result = await run([...args], list, { list, input: "a\n", output: "keep" });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes(message), result.stderr);

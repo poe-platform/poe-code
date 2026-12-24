@@ -2297,6 +2297,15 @@ fn cmd_sort<'fs>(
         return err_out("sort: options '-cC' are incompatible\n", 2);
     }
     let checking = flags.contains(&'c') || flags.contains(&'C');
+    if checking && out_file.is_some() {
+        return err_out(
+            &format!(
+                "sort: options '-{}o' are incompatible\n",
+                if flags.contains(&'C') { 'C' } else { 'c' }
+            ),
+            2,
+        );
+    }
     if checking && files.len() > 1 {
         return err_out(
             &format!(

@@ -28,6 +28,25 @@ async function context(args: readonly string[] = []): Promise<CommandContext & {
 
 const native = JSON.parse(await readFile(new URL("./fixtures/core-sort/native.json", import.meta.url), "utf8")) as { observations: { name: string; args: string[]; stdin: string; stdout: string; stderr: string; exitCode: number }[] };
 
+for (const [check, flag] of [["-c", "c"], ["-C", "C"], ["--check", "c"], ["--check=quiet", "C"]] as const) {
+  for (const outputFirst of [false, true]) {
+    test(`rejects ${check} with output ${outputFirst ? "first" : "last"} before touching files`, async () => {
+      for (const destination of ["/dev/null", "result", "new-result"]) {
+        const output = ["-o", destination];
+        const ctx = await context(outputFirst ? [...output, check] : [check, ...output]);
+        await writeFuseFile(ctx.fs, "/work/result", new TextEncoder().encode("unchanged\n"));
+        const entries = await readFuseDirectory(ctx.fs, "/work");
+        const result = await createSortCommand().execute(ctx);
+        assert.equal(result.exitCode, 2);
+        assert.equal(Buffer.concat(ctx.output).toString(), "");
+        assert.equal(Buffer.concat(ctx.errors).toString(), `sort: options '-${flag}o' are incompatible\n`);
+        assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/work/result")), "unchanged\n");
+        assert.deepEqual(await readFuseDirectory(ctx.fs, "/work"), entries);
+      }
+    });
+  }
+}
+
 for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.name}`, async () => {
   for (const width of [1, 1024]) {
     const ctx = await context(row.args);

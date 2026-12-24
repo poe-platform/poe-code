@@ -7,8 +7,7 @@ import {
   layoutCommand,
   parseDot,
   renderGraph,
-  settings,
-  UsageError
+  settings
 } from "./index.js";
 
 const source = 'digraph { a [label="café"]; a -> b }';
@@ -19,7 +18,7 @@ test.each(["svg", "canon", "dot_json"])(
   async (format) => {
     for (const input of [source, parseDot(source)]) {
       await expect(renderGraph(input, format, "bogus", {}, settings({}))).rejects.toThrow(
-        new UsageError("unsupported layout: bogus (choose dot, neato, circo or osage)")
+        "unsupported layout: bogus"
       );
     }
   }

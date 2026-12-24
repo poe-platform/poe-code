@@ -15,6 +15,7 @@ import {
 import { UsageError, type GraphvizLimits } from "./common.js";
 import { positionedGraph } from "./positioned.js";
 import { circoPositions } from "./circo.js";
+import { sfdpPositions } from "./sfdp.js";
 import { neatoPositions } from "./neato.js";
 import { osageGraph } from "./osage.js";
 import { postscript, imageMap } from "./vector-output.js";
@@ -25,7 +26,8 @@ function admit(
   circo: boolean,
   neatoIterations?: string,
   reserve?: (bytes: number) => void,
-  checkBudget?: () => void
+  checkBudget?: () => void,
+  sfdpIterations?: string
 ): number {
   reserve?.(1024);
   const nodes = new Set<string>();
@@ -122,6 +124,14 @@ function admit(
     if (!Number.isSafeInteger(iterations) || iterations < 0)
       throw new UsageError("invalid neato maxiter");
     cost += 6 * nodes.size ** 3 + iterations * Math.max(1, nodes.size ** 2);
+  }
+  if (sfdpIterations !== undefined) {
+    const iterations = Number(sfdpIterations);
+    if (!Number.isSafeInteger(iterations) || iterations < 0)
+      throw new UsageError("invalid sfdp maxiter");
+    // Coarsening at least halves each component. Charge the geometric sum
+    // of force, edge and overlap passes before allocating the hierarchy.
+    cost += (iterations + 1) * 8 * Math.max(1, nodes.size ** 2);
   }
   if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
     throw new UsageError("graph layout cost limit exceeded");
@@ -222,8 +232,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
-  if (layout !== "dot" && layout !== "neato" && layout !== "circo" && layout !== "osage")
-    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato, circo or osage)`);
+  if (layout !== "sfdp" && layout !== "dot" && layout !== "neato" && layout !== "circo" && layout !== "osage")
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo or osage)`);
   const ast =
     typeof source === "string"
       ? parseDot(source, options)
@@ -236,8 +246,8 @@ export async function renderGraph(
     if (statement.kind === "attributes" && statement.target === "graph")
       Object.assign(attributes, statement.attributes);
   layout = attributes.layout || layout;
-  if (layout !== "dot" && layout !== "neato" && layout !== "circo" && layout !== "osage")
-    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato, circo or osage)`);
+  if (layout !== "sfdp" && layout !== "dot" && layout !== "neato" && layout !== "circo" && layout !== "osage")
+    throw new UsageError(`unsupported layout: ${layout} (choose sfdp, dot, neato, circo or osage)`);
   const layoutCost = admit(
     ast,
     limits,
@@ -246,7 +256,10 @@ export async function renderGraph(
       ? (attributes.maxiter ?? "200")
       : undefined,
     reserve,
-    checkBudget
+    checkBudget,
+    layout === "sfdp" && !["canon", "dot_json", "xdot_json"].includes(format)
+      ? (attributes.maxiter ?? "200")
+      : undefined
   );
   // Bound retained fragments, joined UTF-16 text and UTF-8 output together.
   // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
@@ -270,6 +283,8 @@ export async function renderGraph(
   let graph = layoutGraph(ast, layoutOptions);
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
+  if (layout === "sfdp")
+    graph = layoutGraph(ast, { ...layoutOptions, positions: sfdpPositions(graph, checkBudget) });
   const origin = { x: 0, y: 0 };
   if (layout === "circo")
     graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });

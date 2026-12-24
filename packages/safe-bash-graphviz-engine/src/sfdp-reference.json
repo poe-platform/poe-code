@@ -1,0 +1,167 @@
+{
+  "provenance": "@viz-js/viz 3.32.0, original Graphviz 16.1.3, engine sfdp; fixed 72 by 36 point boxes; recorded 2026-12-24",
+  "cases": [
+    {
+      "name": "empty",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"];  }",
+      "nodes": [],
+      "edges": []
+    },
+    {
+      "name": "single",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [36, 18]
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "pair",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [36, 18]
+        },
+        {
+          "name": "b",
+          "pos": [73.122, 18]
+        }
+      ],
+      "edges": [[0, 1]]
+    },
+    {
+      "name": "chain",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b; b -- c }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [36, 18]
+        },
+        {
+          "name": "b",
+          "pos": [99.061, 18]
+        },
+        {
+          "name": "c",
+          "pos": [162.41, 18]
+        }
+      ],
+      "edges": [
+        [0, 1],
+        [1, 2]
+      ]
+    },
+    {
+      "name": "triangle",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b; b -- c; c -- a }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [36, 69.816]
+        },
+        {
+          "name": "b",
+          "pos": [93.072, 64.774]
+        },
+        {
+          "name": "c",
+          "pos": [60.158, 18]
+        }
+      ],
+      "edges": [
+        [0, 1],
+        [1, 2],
+        [2, 0]
+      ]
+    },
+    {
+      "name": "square",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b; b -- c; c -- d; d -- a }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [36, 62.77]
+        },
+        {
+          "name": "b",
+          "pos": [80.956, 89.702]
+        },
+        {
+          "name": "c",
+          "pos": [108.44, 45.163]
+        },
+        {
+          "name": "d",
+          "pos": [63.169, 18]
+        }
+      ],
+      "edges": [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0]
+      ]
+    },
+    {
+      "name": "star",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b; a -- c; a -- d }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [56.896, 50.795]
+        },
+        {
+          "name": "b",
+          "pos": [36, 80.317]
+        },
+        {
+          "name": "c",
+          "pos": [92.978, 54.092]
+        },
+        {
+          "name": "d",
+          "pos": [41.713, 18]
+        }
+      ],
+      "edges": [
+        [0, 1],
+        [0, 2],
+        [0, 3]
+      ]
+    },
+    {
+      "name": "disconnected",
+      "source": "graph { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -- b; c -- d; isolated }",
+      "nodes": [
+        {
+          "name": "a",
+          "pos": [36, 18]
+        },
+        {
+          "name": "b",
+          "pos": [73.122, 18]
+        },
+        {
+          "name": "c",
+          "pos": [148, 90]
+        },
+        {
+          "name": "d",
+          "pos": [185.12, 90]
+        },
+        {
+          "name": "isolated",
+          "pos": [44, 98]
+        }
+      ],
+      "edges": [
+        [0, 1],
+        [2, 3]
+      ]
+    }
+  ]
+}

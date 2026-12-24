@@ -2593,6 +2593,12 @@ fn try_eval_jq_builtin(
                 return Ok(Some(vec![input.clone()]));
             }
             if let JVal::Str(st) = input {
+                if s == "tonumber" && st.contains('\0') {
+                    return Err(format!(
+                        "string ({}) cannot be parsed as a number",
+                        input.to_json_string(true, false, 0)
+                    ).into());
+                }
                 let value = jq_json::Parser::one(st).map_err(|e| {
                     format!(
                         "{e} (while parsing '{}')",

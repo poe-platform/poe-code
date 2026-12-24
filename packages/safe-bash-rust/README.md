@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `qrencode --rle -t SVG -o code.svg "Hello"` combines adjacent dark modules in each row into one rectangle, producing a smaller SVG with the same QR matrix. Combine it with `--svg-path` to merge horizontal path strokes instead. SVG output preserves quiet zones, physical dimensions from size and DPI, foreground/background colors, and transparency. File output uses the supplied filesystem and respects output limits.
+
 Native `qrencode -t XPM -m 1 'HELLO 123'` writes XPM pixels to stdout; `-o code.xpm` writes to the supplied filesystem. Module size, margins, RGB colors, Micro QR, and numbered structured output follow libqrencode 4.1.1, including its row terminators and ignored alpha values. Scaled output respects memory and output-byte limits before writing files.
 
 Native `qrencode -t SVG --svg-path 'https://example.org'` draws the QR modules in a single stroked path. Without `--svg-path`, SVG uses individual rectangles. Both preserve libqrencode 4.1.1 colors, transparency, quiet zones, and physical size from module size and DPI; stdout and file output respect memory and output-byte limits.

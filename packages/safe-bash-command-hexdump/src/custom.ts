@@ -106,6 +106,18 @@ export function enableColors(format: CustomFormat, budget: Budget): void {
   }
 }
 
+/** The single-byte, zero-padded hex form needs neither BigInt nor padding. */
+export function byteHexDigits(format: CustomFormat): string | undefined {
+  if (format.units.length !== 1) return;
+  const unit = format.units[0]!;
+  if (unit.repeat !== 1 || unit.bytes !== 1 || unit.parts.length !== 1) return;
+  const part = unit.parts[0]!;
+  if (typeof part === 'string' || part.bytes !== 1 || part.prefix || part.colors?.length
+    || part.flags !== '0' || part.width !== 2 || part.precision !== undefined) return;
+  if (part.code === 'x') return '0123456789abcdef';
+  if (part.code === 'X') return '0123456789ABCDEF';
+}
+
 const controls = ['nul', 'soh', 'stx', 'etx', 'eot', 'enq', 'ack', 'bel', 'bs', 'ht', 'lf', 'vt', 'ff', 'cr', 'so', 'si', 'dle', 'dc1', 'dc2', 'dc3', 'dc4', 'nak', 'syn', 'etb', 'can', 'em', 'sub', 'esc', 'fs', 'gs', 'rs', 'us'];
 function converted(part: Conversion, block: Uint8Array, offset: number, used: number, address: number, budget: Budget, characters: readonly string[], decimalPoint: string, pending: number): string {
   const { flags, width, precision, bytes } = part;

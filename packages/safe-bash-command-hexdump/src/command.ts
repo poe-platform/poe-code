@@ -4,7 +4,7 @@ import { outputFailure, type ByteSink } from "safe-bash-contracts/io";
 import { Budget, HexdumpError, settings, type HexdumpCommandsOptions, type HexdumpLimits } from "./internal.js";
 import { Lifecycle, Reader, fsDetail } from "./io.js";
 import { parse, type Parsed } from "./options.js";
-import { formatCustom } from "./custom.js";
+import { byteHexDigits, formatCustom } from "./custom.js";
 import { formatBlock } from "./format.js";
 import { formatLocale } from "./locale.js";
 
@@ -18,6 +18,8 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
   if (blockSize === 0) return 0;
   budget.retain(blockSize * 2);
   const block = new Uint8Array(blockSize), previous = new Uint8Array(blockSize);
+  const digits = options.ordered.length === 1 && options.custom.length === 1
+    ? byteHexDigits(options.custom[0]!) : undefined;
   let address = 0, used = 0, skip = options.skip, count = options.count;
   let hasPrevious = false, squeezed = false, exitCode = 0;
   let firstWrite = true;
@@ -26,6 +28,26 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
     const buffer = !firstWrite && !!currentReader?.hasBufferedBytes();
     firstWrite = false;
     return lifecycle.write(text, false, buffer);
+  };
+  const emitByteHex = (): void | Promise<void> => {
+    // Match the general formatter's conversion work and peak memory admission.
+    // Drain buffered output under memory pressure before admitting another byte.
+    if (!budget.canRetain(12)) return lifecycle.flush().then(() => {
+      budget.buffered(12);
+      return emitByteHex();
+    });
+    budget.buffered(12);
+    budget.outputCapacity(2);
+    budget.charge(2);
+    const byte = block[0]!;
+    const text = digits![byte >>> 4]! + digits![byte & 15]!;
+    const write = writeOut(text);
+    previous.set(block);
+    hasPrevious = true;
+    squeezed = false;
+    address += used;
+    used = 0;
+    return write;
   };
   const emitAsync = async (): Promise<void> => {
     for (const format of options.ordered) {
@@ -58,6 +80,11 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
       address += used;
       used = 0;
       return p;
+    }
+    if (digits !== undefined) {
+      budget.charge(2);
+      const cp = budget.checkpointWork();
+      return cp ? cp.then(emitByteHex) : emitByteHex();
     }
     if (options.custom.length === 0 && options.formats.length === 1) {
       budget.charge(16);

@@ -20687,11 +20687,10 @@ mod media_unit_tests {
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/caption.mp4", &Default::default())).unwrap();
         assert_eq!(
-            output
+            &output
                 .windows(13)
                 .find(|part| *part == b"mdat\0\0\0\x05Hello")
-                .unwrap()[4..]
-                .as_ref(),
+                .unwrap()[4..],
             b"\0\0\0\x05Hello"
         );
         let r = cmd_media_doc(

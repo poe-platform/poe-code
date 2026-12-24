@@ -69,6 +69,8 @@ Native `ffmpeg` decodes FLAC, AAC Main, multichannel AAC-LC, and HE-AAC/SBR to P
 
 For native PCM output, `-af adelay=1:all=1` inserts one millisecond of silence before every channel while retaining all input samples. Delays default to milliseconds; use `s` for seconds or `S` for sample frames, and `|` to specify different delays per channel. Output seeking and duration include the inserted silence.
 
+For native PCM output, `-af atrim=start_sample=10:end_sample=40` keeps sample frames 10 through 39 across all channels, preserving sample precision and timestamps. Either bound is optional; trims can be chained and combined with `volume` and `areverse`. Time-based `atrim` options and sample-index trimming after `atempo` remain unsupported.
+
 `amix` accepts unequal durations and per-input `weights` (for example, `amix=inputs=2:weights=1 2`), adjusts normalized gain as inputs end, and supports `dropout_transition` (two seconds by default, zero for immediate adjustment). Numeric duration selectors are `0` (longest), `1` (shortest), and `2` (first). The second positional argument selects duration: `amix=2:shortest` is equivalent to `amix=inputs=2:duration=shortest`; `longest` and `first` are also supported.
 
 Shell `[[ ... ]]` predicates inspect virtual descriptors (`/dev/stdin`, `/dev/stdout`, `/dev/stderr`, and `/dev/fd/N`), including open files whose names have been removed. Pattern classes honor `LC_ALL`, `LC_CTYPE`, and `LANG`; regex ranges and single-character collation/equivalence elements use the selected collation locale. Regex backreferences preserve `BASH_REMATCH` and share the shell’s iteration and nesting limits. These predicates never inspect host process descriptors.

@@ -965,8 +965,11 @@ impl<'a> Input<'a> {
             if repeat_from_start && src >= len && decoded > 0 { ((src - len) % decoded, 0, decoded) }
             else { (if copies > 1 && ticks > 0 { src % ticks } else { src }, from, len) }
         };
-        let timed = matches!(self, Self::Wave(w) if !w.frames.is_empty()) && seek.loops == 0 && !cut;
-        let from_out = if timed { 0 } else { opts.start.map_or(0, clock).min(extent) };
+        let sample_trim = opts.audio_filters.iter().flat_map(|f| f.split(','))
+            .any(|f| f.trim().split('=').next() == Some("atrim"));
+        let source_timed = matches!(self, Self::Wave(w) if !w.frames.is_empty()) && seek.loops == 0 && !cut;
+        let timed = source_timed || sample_trim;
+        let mut from_out = if timed { 0 } else { opts.start.map_or(0, clock).min(extent) };
         let mut count = extent;
         if !timed && (opts.start.is_some() || opts.end.is_some() || opts.shortest) {
             count = opts
@@ -975,7 +978,7 @@ impl<'a> Input<'a> {
                 .min(extent)
                 .saturating_sub(from_out);
         }
-        let track_ticks = if opts.start.is_some() || opts.end.is_some() || opts.shortest {
+        let mut track_ticks = if opts.start.is_some() || opts.end.is_some() || opts.shortest {
             count
         } else {
             total_ticks
@@ -985,6 +988,7 @@ impl<'a> Input<'a> {
         let mut filtered = target_rate != rate || out_ch != channels;
         let mut volume = 1.;
         let (mut tempo, mut reverse) = (1., false);
+        let mut trim_start = 0;
         for item in opts
             .audio_filters
             .iter()
@@ -996,6 +1000,30 @@ impl<'a> Input<'a> {
             }
             if item == "areverse" {
                 reverse = !reverse;
+                continue;
+            }
+            if item == "atrim" || item.starts_with("atrim=") {
+                if tempo != 1. {
+                    return Err("Sample-index atrim after atempo is not supported".into());
+                }
+                let (mut start, mut end) = (0, count);
+                for option in item.strip_prefix("atrim=").unwrap_or("").split(':').filter(|s| !s.is_empty()) {
+                    let (key, value) = option.split_once('=').ok_or("Invalid sample-index atrim option")?;
+                    let minimum = match key {
+                        "start_sample" => -1,
+                        "end_sample" => 0,
+                        _ => return Err(format!("Unsupported atrim option '{key}' for PCM output")),
+                    };
+                    let value = value.parse::<i64>().map_err(|_| "Invalid atrim sample index")?;
+                    if value < minimum { return Err("Invalid atrim sample index".into()); }
+                    let value = usize::try_from(value.max(0)).unwrap_or(usize::MAX).min(count);
+                    if key == "start_sample" { start = value; } else { end = value; }
+                }
+                end = end.max(start);
+                from_out += if reverse { count - end } else { start };
+                trim_start += start;
+                count = end - start;
+                track_ticks = count;
                 continue;
             }
             filtered = true;
@@ -1020,6 +1048,34 @@ impl<'a> Input<'a> {
                 return Err(format!("Unsupported audio filter '{item}' for PCM output"));
             }
         }
+        // Trimming counts sample frames, independently of timestamps. Retain the
+        // original PTS so output -ss/-t still operate on the filtered timeline.
+        let mut trimmed_frames = Vec::new();
+        let mut timed_wave = match self { Self::Wave(w) if source_timed => Some(*w), _ => None };
+        if sample_trim {
+            let continuous = [Frame { start: 0, len: extent, pts: 0 }];
+            let timeline = timed_wave.map_or(continuous.as_slice(), |w| w.frames);
+            for frame in timeline {
+                let start = frame.start.max(trim_start);
+                let end = (frame.start + frame.len).min(trim_start + count);
+                if start >= end { continue; }
+                (trimmed_frames.len() + 1).checked_mul(size_of::<Frame>())
+                    .filter(|&n| n <= opts.limit).ok_or("audio timeline exceeds memory budget")?;
+                trimmed_frames.try_reserve_exact(1).map_err(|_| "audio timeline exceeds memory budget")?;
+                trimmed_frames.push(Frame {
+                    start: start - trim_start, len: end - start,
+                    pts: frame.pts + (start - frame.start) as i128,
+                });
+            }
+            timed_wave = Some(Wave {
+                frames: &trimmed_frames,
+                ..Wave::raw(Format::Signed(16, false), &[], rate, channels as u32)?
+            });
+        }
+        let opts = &Remux {
+            limit: opts.limit.saturating_sub(trimmed_frames.capacity() * size_of::<Frame>()),
+            hls: None, concat: None, ..*opts
+        };
         let mask = if opts.channels.is_some() { super::audio_remix::default_mask(out_ch) } else { match self {
             Self::Wave(w) if out_ch == w.channels => w.channel_mask,
             _ => 0,
@@ -1108,7 +1164,7 @@ impl<'a> Input<'a> {
         filtered |= remix.is_some();
         let mut audio_work = opts.limit.saturating_mul(8);
         let processed_double = if let Self::Wave(w) = self && matches!(w.format(), Format::Float(64, _) | Format::Signed(64, _)) && filtered && tempo == 1.
-            && opts.audio_filters.iter().flat_map(|f| f.split(',')).all(|f| matches!(f.trim(), "anull" | "areverse")) {
+            && opts.audio_filters.iter().flat_map(|f| f.split(',')).all(|f| matches!(f.trim().split('=').next(), Some("anull" | "areverse" | "atrim"))) {
             count.checked_mul(channels).and_then(|n| n.checked_mul(8))
                 .and_then(|n| n.checked_add(channels * size_of::<Vec<f64>>()))
                 .filter(|&n| n <= opts.limit).ok_or("audio conversion exceeds memory budget")?;
@@ -1193,7 +1249,6 @@ impl<'a> Input<'a> {
             count
         };
         let untrimmed_frames = frames;
-        let timed_wave = match self { Self::Wave(w) if timed => Some(*w), _ => None };
         let frames = timed_wave.map_or(frames, |w| w.output_frames(target_rate, frames, opts.start, opts.end).map(|(range, _)| range.len()).sum());
         let mut indices = timed_wave.into_iter().flat_map(|w| w.output_frames(target_rate, untrimmed_frames, opts.start, opts.end)).flat_map(|(range, _)| range);
         let width = usize::from(encoding.bits() / 8);

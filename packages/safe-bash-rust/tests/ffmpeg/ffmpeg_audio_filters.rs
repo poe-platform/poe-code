@@ -21,9 +21,8 @@ fn fixture() -> (Shell, MemoryVfs) {
 #[test]
 fn unsupported_pcm_filters_fail_without_publishing_audio() {
     for filter in [
-        "atrim=start_sample=3:end_sample=7",
         "pan=stereo|c0=c0|c1=c0",
-        "volume=0.5,atrim=start_sample=3:end_sample=7",
+        "volume=0.5,pan=stereo|c0=c0|c1=c0",
         "no_such_audio_filter",
     ] {
         for output in ["- | xxd -p", "new.pcm", "existing.pcm"] {
@@ -88,6 +87,14 @@ fn supported_pcm_filters_still_transform_samples() {
         (
             "areverse",
             "0000000000000000401f581b7017881360f048f430f818fca00fb80bd007\ne803\n",
+        ),
+        (
+            "volume=0.5,atrim=start_sample=3:end_sample=7",
+            "d0070cfe18fc24fa\n",
+        ),
+        (
+            "atrim=start_sample=3:end_sample=7,volume=0.5",
+            "d0070cfe18fc24fa\n",
         ),
     ] {
         let (mut shell, _) = fixture();

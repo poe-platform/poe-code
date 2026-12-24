@@ -12,7 +12,7 @@ import {
 
 const source = 'digraph { a [label="café"]; a -> b }';
 
-// The package's portable profile accepts dot, neato and circo, including non-layout outputs.
+// Unknown layouts fail consistently, including non-layout outputs.
 test.each(["svg", "canon", "dot_json"])(
   "%s rejects unknown public renderer layouts",
   async (format) => {

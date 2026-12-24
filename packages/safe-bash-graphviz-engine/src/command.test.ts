@@ -290,3 +290,15 @@ test.each(["png", "jpeg", "webp"])("%s reports rounded pixel-budget refusals as 
   expect(await run([`-T${format}`, "-o", "out"], { limits: { maxPixels: 575 } }, source))
     .toMatchObject({ exitCode: 1, stdout: "", stderr: "dot: raster pixel limit exceeded\n" });
 });
+
+
+test.each([["-Kosage"], ["-K", "osage"], ["-Glayout=osage"]])(
+  "selects osage from command arguments: %j", async (...args) => {
+    const source = 'digraph { node[shape=box,fixedsize=true,width=1,height=.5,label=""];a->b;b->c }';
+    const result = await run([...args, "-Tjson"], {}, source);
+    expect(result.exitCode, result.stderr).toBe(0);
+    const graph = JSON.parse(result.stdout);
+    expect(graph.bb).toBe("0,0,148,76");
+    expect(graph.objects.map((node: { pos: string }) => node.pos)).toEqual(["36,58", "112,58", "36,18"]);
+  }
+);

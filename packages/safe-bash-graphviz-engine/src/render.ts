@@ -16,6 +16,7 @@ import { UsageError, type GraphvizLimits } from "./common.js";
 import { positionedGraph } from "./positioned.js";
 import { circoPositions } from "./circo.js";
 import { neatoPositions } from "./neato.js";
+import { osageGraph } from "./osage.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
 function admit(
@@ -221,8 +222,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
-  if (layout !== "dot" && layout !== "neato" && layout !== "circo")
-    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato or circo)`);
+  if (layout !== "dot" && layout !== "neato" && layout !== "circo" && layout !== "osage")
+    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato, circo or osage)`);
   const ast =
     typeof source === "string"
       ? parseDot(source, options)
@@ -235,8 +236,8 @@ export async function renderGraph(
     if (statement.kind === "attributes" && statement.target === "graph")
       Object.assign(attributes, statement.attributes);
   layout = attributes.layout || layout;
-  if (layout !== "dot" && layout !== "neato" && layout !== "circo")
-    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato or circo)`);
+  if (layout !== "dot" && layout !== "neato" && layout !== "circo" && layout !== "osage")
+    throw new UsageError(`unsupported layout: ${layout} (choose dot, neato, circo or osage)`);
   const layoutCost = admit(
     ast,
     limits,
@@ -272,6 +273,7 @@ export async function renderGraph(
   const origin = { x: 0, y: 0 };
   if (layout === "circo")
     graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });
+  if (layout === "osage") graph = osageGraph(ast, graph, layoutOptions, reserve);
   if (layout === "neato") {
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =

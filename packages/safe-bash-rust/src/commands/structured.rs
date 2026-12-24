@@ -1238,6 +1238,7 @@ fn cmd_jq_core(
     let diagnostic = |message: &str| format!("jq: {}\n", jq_input::diagnostic(message, 1000));
     let input_diagnostic = |message: &str| format!("{}: {}\n",
         if xml_input { "xq" } else { "jq" }, jq_input::diagnostic(message, 1000));
+    let mut xml_root = None;
     let mut raw_output = false;
     let mut xml_output = false;
     let mut raw_output0 = false;
@@ -1274,6 +1275,20 @@ fn cmd_jq_core(
         }
         if !end_opts && (a == "--args" || a == "--jsonargs") {
             args_mode = Some(a == "--jsonargs");
+            i += 1;
+            continue;
+        }
+        if xml_input && !end_opts && (a == "--xml-root" || a.starts_with("--xml-root=")) {
+            let root = if a == "--xml-root" {
+                i += 1;
+                args.get(i).map(String::as_str)
+            } else {
+                a.strip_prefix("--xml-root=")
+            };
+            let Some(root) = root.filter(|root| !root.is_empty()) else {
+                return err_out("xq: --xml-root requires an element name\n", 2);
+            };
+            xml_root = Some(text_arg(root));
             i += 1;
             continue;
         }
@@ -1618,7 +1633,7 @@ fn cmd_jq_core(
                     remaining: &mut input.remaining_output,
                 };
                 use std::fmt::Write;
-                let result = xq_serialize::write(&r, budget, &mut |text| {
+                let result = xq_serialize::write(&r, xml_root.as_deref(), budget, &mut |text| {
                     sink.write_str(text).map_err(|_| JqFault::Halt(5, output_error()))
                 });
                 if let Err(error) = result {

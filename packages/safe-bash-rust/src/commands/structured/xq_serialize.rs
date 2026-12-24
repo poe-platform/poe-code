@@ -63,6 +63,7 @@ fn escaped(
 
 pub(super) fn write(
     value: &JVal,
+    root: Option<&str>,
     budget: &ExecutionBudget,
     out: &mut Output<'_>,
 ) -> Result<(), JqFault> {
@@ -73,12 +74,14 @@ pub(super) fn write(
         Close(&'a str, Option<&'a JVal>, bool, usize),
     }
     // Keep only the active ancestors, including nested arrays, on the stack.
-    let mut pending = vec![if let JVal::Object(entries) = value {
+    let mut pending = vec![if let Some(root) = root {
+        Part::Element(root, value, 0)
+    } else if let JVal::Object(entries) = value {
         Part::Entries(entries.iter(), 0)
     } else {
         return Err(JqFault::Halt(
             1,
-            "xq: cannot represent non-object types at top level\n".into(),
+            "xq: cannot represent non-object types at top level; use --xml-root=name\n".into(),
         ));
     }];
     while let Some(part) = pending.pop() {

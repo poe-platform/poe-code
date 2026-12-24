@@ -1,9 +1,96 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { readFuseFile, writeFuseFile } from "safe-bash-contracts";
+import { readFuseFile, renameFusePath, writeFuseFile } from "safe-bash-contracts";
 import { CommandRegistry, DurableExecution } from "./index.js";
 import type { Snapshot } from "./machine.js";
+
+test('errexit restores call locals and simple redirects before EXIT while retaining compound redirects', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const commands = new CommandRegistry([
+    { name: 'fail', execute: () => ({ exitCode: 7 }) },
+    { name: 'record', execute: async context => { await context.stdout.write(new TextEncoder().encode(context.args.join(':'))); return { exitCode: 0 }; } },
+  ]);
+  const fixtures: [string, string, string][] = [
+    ['fail >/out', 'root:7:arg', ''],
+    ['{ fail; } >/out', '', 'root:7:arg'],
+    ['(fail) >/out', 'root:7:arg', ''],
+    ['f(){ local x=inside; fail; }; f inner >/out', 'root:7:arg', ''],
+    ['f(){ local x=inside; fail; } >/out; f inner', '', 'root:7:inner'],
+    ['f(){ local x=inside; fail; } >/out; f inner >/other', 'root:7:arg', ''],
+    ['f(){ local x=inside; { fail; } >/out; }; f inner', '', 'root:7:inner'],
+    ['f(){ local x=inside; eval "fail" >/out; }; f inner', 'root:7:inner', ''],
+    ['{ fail >/other; } >/out', '', 'root:7:arg'],
+    ['((0)) >/out', '', 'root:1:arg'],
+    ['f(){ local x=inside; ((0)); }; f inner >/out', '', 'root:1:inner'],
+    ['f(){ local x=inside; fail | fail; }; f inner >/out', '', 'root:7:inner'],
+  ];
+  try {
+    for (const [body, stdout, file] of fixtures) {
+      await writeFuseFile(fs, '/out', new TextEncoder().encode('old'));
+      const source = 'set -- arg; x=root; set -e; trap \'record "$x" "$?" "$@"\' EXIT; ' + body;
+      let execution = new DurableExecution(source, { commands, fs });
+      let traps = 0;
+      for (let count = 0; count < 160; count++) {
+        const event = await execution.step();
+        if (event.kind === 'trap-enter') traps++;
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        if (event.kind === 'finished') break;
+      }
+      assert.equal(execution.executionState, 'finished'); assert.equal(traps, 1);
+      assert.equal(new TextDecoder().decode(execution.result.stdout), stdout, body);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), file, body);
+      assert.equal(execution.result.stderr.length, 0); assert.equal(execution.files.size, 0);
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('a live pause after errexit unwinding retains compound files for EXIT and validates cleanup ownership', async () => {
+  const fs = createMemoryFuseFileSystem();
+  let failures = 0, handlers = 0;
+  const commands = new CommandRegistry([
+    { name: 'fail', execute: () => { failures++; return { exitCode: 7 }; } },
+    { name: 'record', execute: async context => { handlers++; await context.stdout.write(new TextEncoder().encode(context.args.join(':'))); return { exitCode: 0 }; } },
+  ]);
+  const source = 'x=root; set -e; trap \'record "$x" "$?" "$@"; exit 9\' EXIT; f(){ local x=inside; fail; } &>/out; f arg';
+  const controller = new AbortController(), reached = Promise.withResolvers<void>();
+  try {
+    const execution = new DurableExecution(source, { commands, fs, signal: controller.signal, limits: { maxCommands: 10 } });
+    const running = execution.run({ onBoundary: event => { if (event.kind === 'trap-enter') { reached.resolve(); return 'pause'; } } });
+    const stopped = assert.rejects(running, reason => reason === controller.signal.reason);
+    await reached.promise; await execution.pause();
+    const checkpoint = execution.snapshot();
+    assert.equal(failures, 1); assert.equal(handlers, 0); assert.equal(execution.files.size, 1);
+    for (const mutation of ['missing', 'phase', 'resource', 'duplicate', 'fds', 'saved', 'positional', 'early']) {
+      const saved = JSON.parse(checkpoint) as Snapshot;
+      const unwind = saved.frames.find(frame => frame.kind === 'unwind')!;
+      assert.equal(unwind.kind, 'unwind'); const cleanup = unwind.cleanup!;
+      if (mutation === 'missing') delete unwind.cleanup;
+      else if (mutation === 'phase') Object.assign(cleanup, { phase: 'invalid' });
+      else if (mutation === 'resource') cleanup.resources[0] = 'stdout';
+      else if (mutation === 'duplicate') cleanup.resources.push(cleanup.resources[0]!);
+      else if (mutation === 'fds') cleanup.fds['1'] = 'missing';
+      else if (mutation === 'saved') cleanup.saved['1'] = cleanup.resources[0]!;
+      else if (mutation === 'positional') Object.assign(cleanup, { positional: [1] });
+      else cleanup.phase = 'unwind';
+      assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, files: execution.files }), /snapshot/i, mutation);
+    }
+    await renameFusePath(fs, '/out', '/moved'); await writeFuseFile(fs, '/out', new TextEncoder().encode('replacement'));
+    let restored = DurableExecution.restore(source, checkpoint, { commands, fs, files: execution.files, limits: { maxCommands: 1000 } });
+    controller.abort(); await stopped;
+    for (let count = 0; count < 80; count++) {
+      const event = await restored.step();
+      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs, files: restored.files });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(restored.executionState, 'finished'); assert.equal(restored.result.exitCode, 9);
+    assert.equal(failures, 1); assert.equal(handlers, 1);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/moved')), 'root:7:arg');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'replacement');
+    assert.equal((JSON.parse(restored.snapshot()) as Snapshot).limits.maxCommands, 10);
+    assert.equal(restored.files.size, 0);
+  } finally { controller.abort(); await fs.destroy(); }
+});
 
 test("errexit respects conditional and compound status rules across every checkpoint", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -116,7 +203,7 @@ test("substitution resets errexit while subshells and pipeline stages inherit it
   } finally { await fs.destroy(); }
 });
 
-test("errexit runs EXIT once with active locals and redirections before durable cleanup", async () => {
+test("errexit runs EXIT once after restoring caller state and retains handler exit decisions", async () => {
   const fs = createMemoryFuseFileSystem();
   let effects = 0;
   const commands = new CommandRegistry([
@@ -134,7 +221,8 @@ test("errexit runs EXIT once with active locals and redirections before durable 
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 9);
     assert.equal(effects, 1);
-    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'inside:7');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), '');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), ':7');
     assert.equal(execution.files.size, 0);
     const handlerSource = `set -e; trap 'fail; record wrong' EXIT; exit 3`;
     let handler = new DurableExecution(handlerSource, { commands, fs });

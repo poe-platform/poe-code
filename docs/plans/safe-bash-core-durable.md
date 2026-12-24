@@ -1244,10 +1244,38 @@ entries: `verifyStderrPipeline`, `stderrPipelineInstalledExtension`. Root worksp
 still exclude this package; its only runtime dependency is published Contracts
 0.0.32, and no existing consumer references the new package.
 
-Current checkpoint format: 38. Current suite: 409 passing tests. Next investigate
-combined output redirections (`&>`, `&>>`) and clobber override (`>|`) with recorded
-Bash probes, then use existing redirect frames if their ordering is expressible.
-No implementation or tests for that next slice have begun.
+Combined output redirections now normalize `&>` and `&>>` into an ordinary file
+open followed by `2>&1`; `>|` uses ordinary truncation. Existing redirect frames
+provide boundaries before both effects, retain shared offsets, and survive a live
+pause followed by rename and path replacement. Five focused tests failed before
+implementation; six pass for binary ordering, lazy function targets, retained
+source, malformed syntax, limits and cleanup. Local implementation commit was
+`ffe1e5e426` before any rebase; remote delivery is pending.
+
+The native audit exposed a separate errexit/EXIT mismatch. A failing command's
+redirections and function locals were still active inside EXIT. Unwind now saves
+the handler's descriptor and positional environment, restores locals, and retains
+file descriptions until the handler completes. Simple-command failures restore
+enclosing simple-command redirects; arithmetic/pipeline failures preserve their
+compound context. Subshell completion restores its own redirects. Explicit exit
+keeps its existing behavior. Cleanup progress, descriptor ownership and quotas are
+serialized and validated. A new failing regression and a malformed early-handler
+checkpoint test preceded their fixes. Current format is 40; all 417 tests,
+lint/typechecks and build pass. Native comparison matched 202 executable cases
+through 7,497 restores and rejected six malformed compounds; 89 continuation
+variants matched through 3,827 restores. Signal equivalence matched 208 runs /
+5,623 restores. Tool-store audits: `combinedRedirectionAudit`,
+`combinedRedirectionContinuationAudit`, `errexitCleanupNativeAudit`,
+`errexitCleanupSignalAudit`. Delivery and installed-artifact verification pending.
+
+Latest user steering explicitly requires the full package without shortcuts,
+including streaming pipelines. Sequential bounded stages are not an acceptable
+final implementation. Next work must implement scheduled AST stage frames and
+bounded streaming pipes, including `yes | head -1`, backpressure, early consumer
+exit, pipefail, nested stages, cancellation, and pause/restore while reads or writes
+are blocked. Resolve in-flight command continuation explicitly: opaque JavaScript
+promise stacks cannot be called durable snapshots. Do not claim full behavior or
+completion from the current subset. Keep existing consumers disconnected.
 
 The requested 96-hour window still ends at 2026-12-28 04:51:24 UTC; do not mark the
 goal complete.

@@ -15,7 +15,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string");
   const decimal = (value: string): boolean => value.length > 0 && [...value].every(character => character >= "0" && character <= "9");
   let descriptions: Record<string, unknown> = {};
-  const fds = (value: unknown): boolean => record(value) && Object.entries(value).every(([fd, id]) => decimal(fd) &&
+  const fds = (value: unknown): value is Record<string, string> => record(value) && Object.entries(value).every(([fd, id]) => decimal(fd) &&
     Number.isSafeInteger(Number(fd)) && String(Number(fd)) === fd && typeof id === "string" && Object.hasOwn(descriptions, id));
   const variables = (value: unknown): boolean => record(value) && Object.entries(value).every(([key, entry]) => identifier(key) && typeof entry === "string");
   const functions = new Map<number, string>();
@@ -67,7 +67,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 39 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 40 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -317,6 +317,19 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return"].includes(String(frame.action)) ||
         !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && !signal(frame.interrupt)) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
+      if (frame.interrupt === 'errexit') {
+        const cleanup = frame.cleanup;
+        if (!record(cleanup) || !['unwind', 'trap', 'release'].includes(String(cleanup.phase)) ||
+          !fds(cleanup.fds) || !fds(cleanup.saved) || !strings(cleanup.positional) || !strings(cleanup.resources) ||
+          cleanup.phase === 'release' && cleanup.resources.length === 0 ||
+          value.frames[index + 1]?.kind === 'trap' && cleanup.phase !== 'trap' ||
+          cleanup.phase !== 'unwind' && index - 1 !== Math.max(0, frame.target as number)) return invalid();
+        for (const id of cleanup.resources) {
+          const description = descriptions[id];
+          if (!record(description) || description.kind !== 'file' && description.kind !== 'document' || owned.has(id) || Object.values(cleanup.saved).includes(id)) return invalid();
+          owned.add(id);
+        }
+      } else if (frame.cleanup !== undefined) return invalid();
       if (frame.interrupt === "parameter" || frame.interrupt === "nounset" || frame.interrupt === 'arithmetic') {
         const words = command.redirects.map(redirect => redirect.word);
         if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...command.words ?? []);

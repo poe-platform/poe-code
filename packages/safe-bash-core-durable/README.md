@@ -166,8 +166,9 @@ pipeline's status. Signal handlers begin with their own conditional context.
 Functions, eval and source share option changes with their caller.
 
 A triggering `after-command` checkpoint already contains the pending exit decision.
-Resuming runs EXIT once with active locals and redirections, then emits normal
-unwind and cleanup boundaries. An EXIT handler can replace the status, including
+Resuming unwinds function locals and command redirections before running EXIT.
+Enclosing compound redirections remain available to the handler; retained files
+close at their normal cleanup boundaries afterward. An EXIT handler can replace the status, including
 with zero. No failing command is replayed. Host exceptions, cancellation and resource
 limit failures remain execution failures and do not invoke shell EXIT handlers.
 
@@ -862,7 +863,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 39. It records original and dynamic source,
+The current checkpoint format is version 40. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

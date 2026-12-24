@@ -273,8 +273,11 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
     } else if (property === "line-height") {
       // Writer's normal and zero heights create no spacing item, preserving prior spacing.
       if (value?.type === "Number" || value?.type === "Percentage") {
-        const number = Number(value.value), line = Math.round(number * (value.type === "Number" ? 240 : 2.4));
-        if (number <= 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
+        // Writer truncates CSS to whole percentages. Round up in shared 240ths
+        // so layout's DOCX truncation preserves that percentage (e.g. 121%).
+        const percent = Math.trunc(Number(value.value) * (value.type === "Number" ? 100 : 1));
+        const line = Math.ceil(percent * 240 / 100);
+        if (percent <= 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
         result.lineSpacing = {line, rule: "auto"};
       } else {
         if (value?.type !== "Dimension") return;

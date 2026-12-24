@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {PdfDocument} from "@poe-code/pdf-ast";
+import {dictGet, PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
@@ -47,7 +47,16 @@ for (const entry of reference.cases) test(`HTML PDF note placement matches recor
     assert.equal(display.annotations.length, 0, "note anchors are not ordinary hyperlinks");
     assert.ok(display.paths.length > 0, "note area has a separator");
   } else if (entry.file.includes("ordinary-links")) {
-    assert.ok(display.annotations.length > 0, "ordinary hyperlinks stay clickable");
+    // Writer ignores name on an anchor with href. Explicit IDs make these
+    // ordinary links resolvable without turning them into footnote anchors.
+    assert.equal(dictGet(page.dict, "Annots"), undefined);
+    const linked = PdfDocument.load(convert(encoder.encode(decoder.decode(input).replaceAll("name=", "id="))));
+    const links = linked.cos.resolveArray(dictGet(linked.getPage(0).dict, "Annots"))!.items;
+    assert.equal(links.length, 2, "ordinary internal hyperlinks stay clickable");
+    for (const link of links) {
+      const destination = linked.cos.resolveArray(dictGet(linked.cos.resolveDict(link)!, "Dest"));
+      assert.equal(linked.cos.resolveDict(destination?.items[0]), linked.getPage(0).dict);
+    }
     assert.ok(display.glyphs.some(g => g.unicode === "1" && g.color.b > 0));
   } else assert.equal(display.paths.length, 0);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {PdfDocument} from "@poe-code/pdf-ast";
+import {dictGet, PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
@@ -35,7 +35,11 @@ function check(pdf: PdfDocument, expected: typeof reference.cases[number]) {
   for (const [index, recorded] of expected.pages.entries()) {
     const page = pdf.getPage(index), {glyphs, annotations} = page.evaluateDisplayList();
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), recorded.text.replaceAll("\n", ""));
-    if (expected.name === "endnote-ordinary-links") assert.ok(annotations.length >= 2, "ordinary links remain hyperlinks");
+    if (expected.name === "endnote-ordinary-links") {
+      // Name on a hyperlink is not a Writer bookmark; these targets are unresolved.
+      assert.equal(dictGet(page.dict, "Annots"), undefined);
+      assert.ok(glyphs.some(glyph => glyph.unicode === "i" && glyph.color.b > 0));
+    }
     else assert.equal(annotations.length, 0, "endnote markers are not ordinary hyperlinks");
     if (index > 0) {
       assert.ok(Math.abs(page.height - glyphs[0]!.baselineY - recorded.firstBaselineFromTop) < 0.1,
@@ -50,6 +54,18 @@ for (const expected of reference.cases) test(`HTML PDF endnotes match recorded W
   const source = input(expected.name);
   assert.equal(createHash("sha256").update(source).digest("hex"), expected.inputSHA256);
   check(await convert(source, "sync"), expected);
+});
+
+test("ordinary endnote-like links with explicit IDs retain internal destinations", async () => {
+  const source = new TextDecoder().decode(input("endnote-ordinary-links")).replaceAll("name=", "id=");
+  const pdf = await convert(encode(source), "sync"), page = pdf.getPage(0);
+  assert.equal(pdf.pageCount, 1);
+  const links = pdf.cos.resolveArray(dictGet(page.dict, "Annots"))!.items;
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    const destination = pdf.cos.resolveArray(dictGet(pdf.cos.resolveDict(link)!, "Dest"));
+    assert.equal(pdf.cos.resolveDict(destination?.items[0]), page.dict);
+  }
 });
 
 for (const route of ["async", "file", "command"] as const) test(`HTML PDF endnotes retain document-end placement through ${route}`, async () => {

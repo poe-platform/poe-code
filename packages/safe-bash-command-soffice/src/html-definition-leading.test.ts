@@ -29,6 +29,9 @@ for (const sample of recorded.cases) test(`HTML definition leading matches recor
         assert.equal(lines.map(line => line.text).join("").replaceAll(" ", ""), sample.text.replaceAll("\ufeff", "").replaceAll("\n", "").replaceAll(" ", ""));
         const paragraph = lines.filter(line => line.text.startsWith("Line") || line.text.startsWith("Word"));
         assert.deepEqual(paragraph.map(line => line.text), sample.lines.map(line => line.text));
+        const firstBaseline = pdf.getPage(0).height - paragraph[0]!.y;
+        assert.ok(Math.abs(firstBaseline - sample.firstBaseline) < 0.02,
+          `${sample.name}: expected first baseline ${sample.firstBaseline}, got ${firstBaseline}`);
         // Measure within the paragraph: opening/closing margins are independent.
         for (const [index, line] of paragraph.entries()) {
           const offset = paragraph[0]!.y - line.y;
@@ -39,6 +42,27 @@ for (const sample of recorded.cases) test(`HTML definition leading matches recor
     }
     assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
   } finally {await fs.destroy();}
+});
+
+test("opening definition paragraphs restores only the preceding bare lower margin", () => {
+  const blocks = parseHtmlBlocks('<dl><dt>Term</dt><dd><p>Definition</p></dd>' +
+    '<dd>Bare</dd><dt><p>NextTerm</p></dt><dd>Lead<p>Inner</p>Tail' +
+    '<dl><dt><p>NestedTerm</p></dt><dd>NestedDefinition</dd></dl></dd></dl>' +
+    'Outside<p>After</p>');
+  assert.deepEqual(blocks.map(block => block.text), ["Term", "Definition", "Bare", "NextTerm", "Lead", "Inner", "Tail", "NestedTerm", "NestedDefinition", "Outside", "After"]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, 14.15, undefined, 14.15]);
+  assert.ok(blocks.every(block => !block.list && !block.htmlListLevel));
+  assert.deepEqual(parseHtmlBlocks('<dl><dt></dt><dd><p>First</p></dd></dl>').map(block => block.text), ["First"]);
+});
+
+test("opening definition paragraphs preserves authored margins on both sides", () => {
+  for (const margin of [0, 6, 30]) {
+    const blocks = parseHtmlBlocks(`<dl><dt style="margin-bottom:${margin}pt">Term</dt>` +
+      '<dd><p style="margin-top:3pt;margin-bottom:9pt">Definition</p></dd></dl>');
+    assert.equal(blocks[0]!.spaceAfter, margin);
+    assert.equal(blocks[1]!.spaceBefore, 3);
+    assert.equal(blocks[1]!.spaceAfter, 9);
+  }
 });
 
 test("definition paragraph leading retains CSS precedence and surrounding paragraph defaults", () => {

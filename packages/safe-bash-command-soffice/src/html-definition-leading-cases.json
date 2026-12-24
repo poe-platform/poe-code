@@ -18,7 +18,8 @@
           "offset": 27.6
         }
       ],
-      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 69.55
     },
     {
       "name": "dt-p",
@@ -37,7 +38,8 @@
           "offset": 27.6
         }
       ],
-      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 69.55
     },
     {
       "name": "dt-p100",
@@ -56,7 +58,8 @@
           "offset": 27.6
         }
       ],
-      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 69.55
     },
     {
       "name": "dt-p150",
@@ -75,7 +78,8 @@
           "offset": 41.4
         }
       ],
-      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 69.55
     },
     {
       "name": "dd-bare",
@@ -94,7 +98,8 @@
           "offset": 27.6
         }
       ],
-      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 83.35
     },
     {
       "name": "dd-p",
@@ -113,7 +118,8 @@
           "offset": 27.6
         }
       ],
-      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 97.5
     },
     {
       "name": "dd-p100",
@@ -132,7 +138,8 @@
           "offset": 27.6
         }
       ],
-      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 97.5
     },
     {
       "name": "dd-p150",
@@ -151,7 +158,8 @@
           "offset": 41.4
         }
       ],
-      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 97.5
     },
     {
       "name": "p-control",
@@ -170,7 +178,8 @@
           "offset": 31.7
         }
       ],
-      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nTermBeta\nAfter\n"
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nTermBeta\nAfter\n",
+      "firstBaseline": 69.55
     },
     {
       "name": "wrapped-bare",
@@ -201,7 +210,8 @@
           "offset": 69.0
         }
       ],
-      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 83.35
     },
     {
       "name": "wrapped-p",
@@ -232,7 +242,8 @@
           "offset": 69.0
         }
       ],
-      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n"
+      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n",
+      "firstBaseline": 97.5
     }
   ]
 }

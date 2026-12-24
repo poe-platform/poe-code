@@ -1205,6 +1205,11 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         if (lastBareListParagraph && previous === lastBareListParagraph) lastBareListParagraph.spaceAfter = 283 / 20;
         lastBareListParagraph = undefined;
       }
+      // Opening an inner paragraph restores the preceding bare entry's lower
+      // margin, without replacing authored margins or changing bare siblings.
+      if (tag === "p" && !exit && definitionDepth && lastBareListParagraph && previous === lastBareListParagraph) {
+        lastBareListParagraph.spaceAfter = 283 / 20;
+      }
       // NewHeading/AddParSpace restores a zero lower paragraph margin before
       // opening the heading, while preserving authored positive spacing.
       if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;

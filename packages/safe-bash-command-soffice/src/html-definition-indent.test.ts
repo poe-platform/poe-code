@@ -65,7 +65,7 @@ test("bare definition gaps preserve explicit margins and paragraph spacing", () 
     '<dd style="margin-bottom:0pt">Zero</dd><dt>Next</dt><dd>Bare<p>Paragraph</p>Tail</dd>' +
     '</dl><p>After</p>Outside');
   assert.deepEqual(blocks.map(block => block.text), ["Before", "Term", "Definition\nContinuation", "Zero", "Next", "Bare", "Paragraph", "Tail", "After", "Outside"]);
-  assert.deepEqual(blocks.map(block => block.spaceAfter), [14.15, 6, 9, 0, 0, 0, 14.15, 14.15, 14.15, undefined]);
+  assert.deepEqual(blocks.map(block => block.spaceAfter), [14.15, 6, 9, 0, 0, 14.15, 14.15, 14.15, 14.15, undefined]);
   assert.equal(blocks[2]!.spaceBefore, 3);
   assert.equal(blocks[2]!.lineSpacing, undefined, "bare multiline definitions retain default leading");
 });

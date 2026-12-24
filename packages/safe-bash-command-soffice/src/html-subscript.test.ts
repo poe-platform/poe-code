@@ -51,7 +51,7 @@ test("HTML subscript styles survive whitespace, entities, line breaks and list m
   const [block] = parseHtmlBlocks('<ol><li style="font-size:12pt"> H<sub> 2 <span> &amp; 3 </span><br> 4 </sub>O <sub>5</sub><sup>6</sup> End </li></ol>');
   assert.equal(block!.text, "1. H 2 & 3\n4 O 56 End");
   assert.deepEqual(block!.styles?.map(style => [block!.text!.slice(style.start, style.end), style.size, style.baselineRise]), [
-    ["1. ", undefined, undefined], ["H", 12, undefined], [" 2 & 3\n4 ", 9.6, -1.1], ["O ", 12, undefined],
+    ["1. ", 12, undefined], ["H", 12, undefined], [" 2 & 3\n4 ", 9.6, -1.1], ["O ", 12, undefined],
     ["5", 9.6, -1.1], ["6", 9.6, 4.55], [" End", 12, undefined]
   ]);
 });

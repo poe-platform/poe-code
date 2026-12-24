@@ -68,7 +68,7 @@ test("ordered-label font attributes leave other decorations and bullet fonts alo
     assert.equal(marker.fontFamily, tag === "ol" ? "Courier" : undefined);
     assert.equal(marker.size, tag === "ol" ? 24 : undefined);
     assert.equal(marker.bold, tag === "ol");
-    assert.equal(marker.italic, false);
+    assert.equal(marker.italic, tag === "ol");
     assert.equal(marker.color, undefined);
     assert.equal(block!.styles![1]!.fontFamily, "Courier");
     assert.equal(block!.styles![1]!.size, 24);

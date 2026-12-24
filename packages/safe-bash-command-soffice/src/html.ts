@@ -663,6 +663,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let wholeSize: {end: number; size: number} | undefined;
   let paragraphBold: boolean | undefined;
   let wholeBold: {end: number; bold: boolean} | undefined;
+  let paragraphItalic: boolean | undefined;
+  let wholeItalic: {end: number; italic: boolean} | undefined;
   let preformatted = false;
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
@@ -789,14 +791,16 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           wholeFamily && wholeFamily.end >= text.trimEnd().length ? wholeFamily.fontFamily : paragraphFamily ?? "Times-Roman";
         const bold = !fontFamily ? kind === "heading" :
           wholeBold && wholeBold.end >= text.trimEnd().length ? wholeBold.bold : paragraphBold ?? kind === "heading";
+        const italic = !fontFamily ? false :
+          wholeItalic && wholeItalic.end >= text.trimEnd().length ? wholeItalic.italic : paragraphItalic ?? false;
         const size = !fontFamily ? bold ? 18 : 11 :
           wholeSize && wholeSize.end >= text.trimEnd().length ? wholeSize.size : paragraphSize ?? 12;
-        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic: false, htmlListMarker: true,
+        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, htmlListMarker: true,
           ...(fontFamily ? {fontFamily, size} : {}),
           // The synthetic text separator consumes the remaining label gap;
           // a wide ordered label can exhaust that gap without adding a space.
-          markerAdvance: Math.max(283 / 20, docxRunWidth(fontFamily ? marker.trimEnd() : marker, size, bold, false, fontFamily))
-            - docxRunWidth(marker, size, bold, false, fontFamily)});
+          markerAdvance: Math.max(283 / 20, docxRunWidth(fontFamily ? marker.trimEnd() : marker, size, bold, italic, fontFamily))
+            - docxRunWidth(marker, size, bold, italic, fontFamily)});
       }
       if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {
         // Writer imports graphic-only paragraphs with Text Body defaults and
@@ -819,6 +823,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     wholeFamily = undefined;
     wholeSize = undefined;
     wholeBold = undefined;
+    wholeItalic = undefined;
     bookmarks = [];
     script = "language";
   };
@@ -863,9 +868,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     appendRun(value.slice(start), locale ? {...style, [channel]: locale} : style);
     script = channel;
   };
-  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number; familyScope?: {block: number; fontFamily: DocxFontFamily}; sizeScope?: {block: number; size: number}; boldScope?: {block: number; bold: boolean} }[] = [{ node: document, style: {}, left: 0 }];
+  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number; familyScope?: {block: number; fontFamily: DocxFontFamily}; sizeScope?: {block: number; size: number}; boldScope?: {block: number; bold: boolean}; italicScope?: {block: number; italic: boolean} }[] = [{ node: document, style: {}, left: 0 }];
   while (stack.length) {
-    const { node, exit, style: inherited, left, familyScope, sizeScope, boldScope } = stack.pop()!;
+    const { node, exit, style: inherited, left, familyScope, sizeScope, boldScope, italicScope } = stack.pop()!;
     // A single HTML attribute spanning the paragraph supplies its marker font.
     // Keep its source scope before equal painted runs merge. On equal ranges,
     // the inner attribute closes first and retains precedence over its parent.
@@ -880,6 +885,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     if (exit && boldScope?.block === blocks.length) {
       const end = text.trimEnd().length;
       if (!wholeBold || end > wholeBold.end) wholeBold = {end, bold: boldScope.bold};
+    }
+    if (exit && italicScope?.block === blocks.length) {
+      const end = text.trimEnd().length;
+      if (!wholeItalic || end > wholeItalic.end) wholeItalic = {end, italic: italicScope.italic};
     }
     if (notes?.bodies.has(node)) continue;
     const note = notes?.references.get(node);
@@ -1068,6 +1077,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphFamily = style.fontFamily;
       paragraphSize = style.size;
       paragraphBold = style.bold;
+      paragraphItalic = style.italic;
       if (tag === "dl") definitionDepth += exit ? -1 : 1;
       // NewHeading/AddParSpace restores a zero lower paragraph margin before
       // opening the heading, while preserving authored positive spacing.
@@ -1158,7 +1168,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.size !== undefined && style.size !== inherited.size && !text.trim()
           ? {sizeScope: {block: blocks.length, size: style.size}} : {}),
         ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.bold !== undefined && style.bold !== inherited.bold && !text.trim()
-          ? {boldScope: {block: blocks.length, bold: style.bold}} : {}) });
+          ? {boldScope: {block: blocks.length, bold: style.bold}} : {}),
+        ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.italic !== undefined && style.italic !== inherited.italic && !text.trim()
+          ? {italicScope: {block: blocks.length, italic: style.italic}} : {}) });
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });
     }
   }

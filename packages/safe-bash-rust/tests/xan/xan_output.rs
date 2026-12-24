@@ -122,3 +122,15 @@ fn xan_to_propagates_output_errors_and_preserves_successful_writes() {
         ],
     );
 }
+
+#[test]
+fn xan_fill_propagates_output_errors_and_preserves_successful_writes() {
+    check_output(
+        "fill",
+        &[
+            ("a,b\n1,\n,2\n", "a,b\n1,\n1,2\n"),
+            ("a,b\n", "a,b\n"),
+            ("", ""),
+        ],
+    );
+}

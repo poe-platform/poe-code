@@ -62,6 +62,57 @@ fn attrs(expected: &str) -> Vec<Value> {
 }
 
 #[test]
+fn rst_heading_identifiers_match_recorded_upstream_html() {
+    // Recorded with upstream Pandoc 3.15, -f rst -t html (exit 0, empty stderr).
+    // pandoc-3.15-linux-amd64.tar.gz SHA-256:
+    // b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac
+    // No reference executable is needed when running this test.
+    let (mut sh, _) = shell();
+    for (source, expected) in [
+        (
+            "Title\n=====\n\nA **strong** item.\n",
+            "<h1 id=\"title\">Title</h1>\n<p>A <strong>strong</strong> item.</p>\n",
+        ),
+        (
+            "Title\n=====\n\nTitle\n=====\n\nTitle-1\n=======\n\nTitle\n=====\n",
+            concat!(
+                "<h1 id=\"title\">Title</h1>\n",
+                "<h1 id=\"title-1\">Title</h1>\n",
+                "<h1 id=\"title-1-1\">Title-1</h1>\n",
+                "<h1 id=\"title-2\">Title</h1>\n",
+            ),
+        ),
+        (
+            "Café Ω 中文\n=========\n\nCafé Ω 中文\n=========\n",
+            concat!(
+                "<h1 id=\"café-ω-中文\">Café Ω 中文</h1>\n",
+                "<h1 id=\"café-ω-中文-1\">Café Ω 中文</h1>\n",
+            ),
+        ),
+    ] {
+        let result = run(&mut sh, source, "rst", "html", "");
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stderr, "");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(result.stdout, expected, "{source}");
+    }
+    let result = run(
+        &mut sh,
+        "Title\n=====\n\nA **strong** item.\n",
+        "rst-auto_identifiers",
+        "html",
+        "",
+    );
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stderr, "");
+    assert!(!result.used_typescript_bridge);
+    assert_eq!(
+        result.stdout,
+        "<h1>Title</h1>\n<p>A <strong>strong</strong> item.</p>\n"
+    );
+}
+
+#[test]
 fn unicode_identifiers_match_profile_categories_and_inline_text() {
     let source =
         "# Café Ω 中文\n\n# 33. *Hello*, [World](/url) `A_B.C`!\n\n# 123 !!!\n\n# A\u{301} Ⅷ ²\n";

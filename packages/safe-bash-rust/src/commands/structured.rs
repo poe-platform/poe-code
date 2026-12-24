@@ -46121,7 +46121,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             name,
             "footnotes" | "header_attributes" | "auto_identifiers" | "smart"
         ) {
-            matches!(base, "markdown" | "md")
+            matches!(base, "markdown" | "md") || name == "auto_identifiers" && base == "rst"
         } else if name == "gfm_auto_identifiers" {
             base == "gfm"
         } else if matches!(

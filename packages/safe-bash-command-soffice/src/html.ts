@@ -609,7 +609,7 @@ function htmlStyles(document: Node) {
           } else if ((property === "font-weight" || property === "font-style") && !id && !body && value.type === "Identifier") {
             const name = ident.decode(value.name).toLowerCase(), enabled = property === "font-weight" ? "bold" : "italic";
             if (name === enabled || name === "normal" || enabled === "italic" && name === "oblique") styles.set(key, {...style, [enabled]: name !== "normal"});
-          } else if (property === "text-align" && !id && !body && (tag === undefined || tag === "p")) {
+          } else if (property === "text-align" && !body && (tag === undefined || tag === "p")) {
             const alignment = cssAlignment(value);
             if (alignment) styles.set(key, {...style, ...alignment});
           } else if (property === "so-language") {
@@ -837,9 +837,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (uri !== undefined) style = { ...style, uri, color: "000080", underline: 1 };
     }
     if (!exit && "attrs" in node) {
+      const idStyle = {...sheet.ids.get(node.attrs.find(attr => attr.name === "id")?.value ?? "")};
+      if (tag !== "p") delete idStyle.alignment;
       style = {...style, ...(tag === "body" ? sheet.elements.get("body") : undefined),
-        ...sheet.classes.get(className), ...sheet.elements.get(`${tag}.${className}`),
-        ...sheet.ids.get(node.attrs.find(attr => attr.name === "id")?.value ?? "")};
+        ...sheet.classes.get(className), ...sheet.elements.get(`${tag}.${className}`), ...idStyle};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);
     if (!exit && tag === "p" && "attrs" in node) {

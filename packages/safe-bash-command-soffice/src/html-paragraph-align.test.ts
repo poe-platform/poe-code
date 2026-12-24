@@ -14,6 +14,7 @@ import recorded from "./fixtures/html-paragraph-align.json" with {type: "json"};
 // Valid text-align declarations apply in order, ignoring !important.
 // Quoted left/center/right/justify match the unquoted controls; unknown strings are ignored.
 // Class and p.class center match inline center; unmatched classes stay left and inline right wins.
+// A matching ID aligns right; an unrelated ID and an inline left reset stay left.
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -123,10 +124,27 @@ test("HTML class alignment preserves declaration order, inline resets and unrela
     'p{ text-align:right } #target{text-align:right} div.box{text-align:right}</style>' +
     '<p class="box">Left red</p><p class="right" style="text-align:left;color:blue">Left blue</p>' +
     '<p class="right">Right</p><p class="right" style="text-align:invalid">Still right</p>' +
-    '<p id="target">Default</p><p>After</p>');
+    '<p id="other">Default</p><p>After</p>');
   assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [
     ["Left red", undefined], ["Left blue", undefined], ["Right", "right"], ["Still right", "right"], ["Default", undefined], ["After", undefined]
   ]);
   assert.equal(blocks[0]?.styles?.[0]?.color, "ff0000");
   assert.equal(blocks[1]?.styles?.[0]?.color, "0000ff");
+});
+
+test("HTML ID paragraph alignment stays local and preserves class and inline precedence", () => {
+  const blocks = parseHtmlBlocks('<style>.box{color:red;text-align:center} #target{text-align:right} ' +
+    '#reset{text-align:right!important;text-align:left} #quoted{text-align:\'RIGHT\';text-align:invalid} ' +
+    '#inline{text-align:right} #heading{text-align:right} #container{text-align:right}</style>' +
+    '<p id="target" class="box">Right red</p><p id="reset" class="box">Left red</p>' +
+    '<p id="quoted">Quoted right</p><p id="inline" class="box" style="text-align:left;color:blue">Left blue</p>' +
+    '<p class="box">Class center</p><p>Default</p><h1 id="heading" class="box">Heading center</h1>' +
+    '<div id="container"><p>Nested default</p></div><p>After</p>');
+  assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [
+    ["Right red", "right"], ["Left red", undefined], ["Quoted right", "right"], ["Left blue", undefined],
+    ["Class center", "center"], ["Default", undefined], ["Heading center", "center"], ["Nested default", undefined], ["After", undefined]
+  ]);
+  assert.equal(blocks[0]?.styles?.[0]?.color, "ff0000");
+  assert.equal(blocks[1]?.styles?.[0]?.color, "ff0000");
+  assert.equal(blocks[3]?.styles?.[0]?.color, "0000ff");
 });

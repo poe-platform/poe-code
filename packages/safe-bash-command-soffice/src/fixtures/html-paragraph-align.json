@@ -165,6 +165,27 @@
       "css": "",
       "sheet": ".box{text-align:center}",
       "alignment": "left"
+    },
+    {
+      "name": "id-right",
+      "attrs": "",
+      "css": "",
+      "sheet": "#target{text-align:right}",
+      "alignment": "right"
+    },
+    {
+      "name": "id-unmatched",
+      "attrs": "",
+      "css": "",
+      "sheet": "#other{text-align:right}",
+      "alignment": "left"
+    },
+    {
+      "name": "id-inline-left",
+      "attrs": "",
+      "css": "text-align:left;",
+      "sheet": "#target{text-align:right}",
+      "alignment": "left"
     }
   ],
   "lines": {

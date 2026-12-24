@@ -1,0 +1,261 @@
+[
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-02-29T12:00:00Z\n",
+    "stdout": "2024-02-29\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-02-29T00:30:00+05:30\n",
+    "stdout": "2024-02-29\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-02-29T23:30:00-07:00\n",
+    "stdout": "2024-02-29\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-02-29\n",
+    "stdout": "2024-02-29\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "\"2024-02-29\"\n",
+    "stdout": "2024-02-29\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2023-02-29\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"2023-02-29\": day out of range\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2023-02-29T12:00:00Z\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"2023-02-29T12:00:00Z\": extra text: \"T12:00:00Z\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-13-01\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"2024-13-01\": month out of range\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "nope\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"nope\" as \"2006-01-02\": cannot parse \"nope\" as \"2006\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "42\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"42\" as \"2006-01-02\": cannot parse \"42\" as \"2006\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "null\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"null\" as \"2006-01-02\": cannot parse \"null\" as \"2006\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "[]\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"\" as \"2006-01-02\": cannot parse \"\" as \"2006\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-02-29t12:00:00Z\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"2024-02-29t12:00:00Z\": extra text: \"t12:00:00Z\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\")",
+    "input": "2024-02-29T25:00:00Z\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"2024-02-29T25:00:00Z\": extra text: \"T25:00:00Z\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02T15:04:05.999999999Z07:00\")",
+    "input": "2024-02-29T12:04:05.123456789+05:30\n",
+    "stdout": "2024-02-29T12:04:05.123456789+05:30\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02T15:04:05.999999999Z07:00\")",
+    "input": "2024-02-29T12:04:05.120000000-07:00\n",
+    "stdout": "2024-02-29T12:04:05.12-07:00\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02T15:04:05.999999999Z07:00\")",
+    "input": "2024-02-29T12:04:05Z\n",
+    "stdout": "2024-02-29T12:04:05Z\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02T15:04:05.999999999Z07:00\")",
+    "input": "2024-02-29T12:04:05-00:00\n",
+    "stdout": "2024-02-29T12:04:05Z\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"January Jan Janitor Monday Mon Month __2 002 _2 2 3 03 4 04 5 05 PM pm MST Z0700 -07:00:00\")",
+    "input": "2024-02-09T00:04:05+05:30\n",
+    "stdout": "February Feb Janitor Friday Fri Month  40 040  9 9 12 12 4 04 5 05 AM am +0530 +0530 +05:30:00\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"15:04:05.000000000 15:04:05,999\")",
+    "input": "2024-02-29T12:04:05.123456789Z\n",
+    "stdout": "12:04:05.123456789 12:04:05,123\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"year=2006 🗓\")",
+    "input": "2024-02-29\n",
+    "stdout": "year=2024 🗓\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": ".date |= format_datetime(\"Monday, 02-Jan-06 at 3:04PM\")",
+    "input": "date: \"2001-12-15T02:59:43.1Z\"\n",
+    "stdout": "date: \"Saturday, 15-Dec-01 at 2:59AM\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": ".date | format_datetime(\"2006\")",
+    "input": "date: invalid\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of [date]: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime((\"2006\", \"01\"))",
+    "input": "2024-02-29\n",
+    "stdout": "2024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(42)",
+    "input": "2024-02-29\n",
+    "stdout": "029\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(null)",
+    "input": "2024-02-29\n",
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime([\"2006\"])",
+    "input": "2024-02-29\n",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "[.[] | format_datetime(\"2006-01-02\")]",
+    "input": "[2024-02-29, 2023-12-31]\n",
+    "stdout": "- 2024-02-29\n- 2023-12-31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006-01-02\") | tag",
+    "input": "2024-02-29\n",
+    "stdout": "!!timestamp\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(.layout)",
+    "input": "{layout: \"2006\"}\n",
+    "stdout": "",
+    "stderr": "Error: could not parse datetime of []: parsing time \"\" as \"2006-01-02\": cannot parse \"\" as \"2006\"\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime",
+    "input": "2024-02-29\n",
+    "stdout": "",
+    "stderr": "Error: 'format_datetime' expects 1 arg but received none\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(select(false))",
+    "input": "2024-02-29\n",
+    "stdout": "",
+    "stderr": "Error: could not find format for format_time\n",
+    "exitCode": 1
+  },
+  {
+    "expression": "format_datetime(\"2006\") | tag",
+    "input": "2024-02-29\n",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006\")",
+    "input": "\"2024-02-29\" # comment\n",
+    "stdout": "2024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"\") | tag",
+    "input": "2024-02-29T12:04:05.123456789+05:30\n",
+    "stdout": "!!null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"2006\") | . + 1",
+    "input": "2024-02-29T12:04:05.123456789+05:30\n",
+    "stdout": "2025\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "expression": "format_datetime(\"_2006 .000000000000 .999999999999 Z070000 Z07 -07\")",
+    "input": "2024-02-29T12:04:05.123456789+05:30\n",
+    "stdout": "_2024 .123456789 .123456789 +053000 +05 +05\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

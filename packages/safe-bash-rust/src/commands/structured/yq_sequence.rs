@@ -12,6 +12,7 @@ mod aliases;
 mod contains;
 mod comparison;
 mod explode;
+mod format_datetime;
 mod map_values;
 mod merge;
 mod pick;
@@ -3942,6 +3943,18 @@ fn evaluate_operator(
                 key_node: None, parsed_children: false, style: None, scalar_text: None,
                 missing: false, root: false, ..input
             })?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if name == "format_datetime" {
+        let argument = argument.filter(|argument| !argument.is_empty())
+            .ok_or("'format_datetime' expects 1 arg but received none")?;
+        let arguments = collect(argument, inputs, vars, bindings)?.0;
+        let layout = arguments.first().ok_or("could not find format for format_time")?;
+        for input in inputs {
+            if emit(format_datetime::apply(input, layout, vars)?)?.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }

@@ -54,6 +54,7 @@ mod yq_fallback_list;
 mod yq_fallback_precedence;
 mod yq_float_tags;
 mod yq_floats;
+mod yq_format_datetime;
 mod yq_flow_root;
 mod yq_folded_scalar;
 mod yq_has;

@@ -1,4 +1,4 @@
-use super::{Candidate, JVal, JqFault, charge, timestamp::is_timestamp};
+use super::{Candidate, JVal, JqFault, charge, timestamp::DateTime};
 use crate::commands::coreutils::{civil_from_days, days_from_civil};
 use std::rc::Rc;
 
@@ -104,90 +104,17 @@ fn duration(source: &str, subtract: bool) -> Result<i128, JqFault> {
 }
 
 fn shift(text: &str, delta: i128) -> Result<String, JqFault> {
-    let fail_date = |rest: &str, layout: &str| -> JqFault {
-        format!(
-            "parsing time {} as \"2006-01-02\": cannot parse {} as {}",
-            JVal::Str((text).to_owned()).to_json_string(true, false, 0),
-            JVal::Str((rest).to_owned()).to_json_string(true, false, 0),
-            JVal::Str((layout).to_owned()).to_json_string(true, false, 0)
-        )
-        .into()
-    };
-    let mut parts = Vec::<i64>::new();
-    let mut at = 0;
-    for layout in ["2006", "-", "01", "-", "02"] {
-        let part = text.get(at..at + layout.len()).unwrap_or("");
-        if if layout == "-" {
-            part != "-"
-        } else {
-            part.len() != layout.len() || !part.bytes().all(|b| b.is_ascii_digit())
-        } {
-            return Err(fail_date(text.get(at..).unwrap_or(""), layout));
-        }
-        at += layout.len();
-        if layout != "-" {
-            parts.push(part.parse().unwrap());
-        }
-        if layout == "01" && !(1..=12).contains(&parts[1]) {
-            return Err(format!(
-                "parsing time {}: month out of range",
-                JVal::Str(text.to_owned()).to_json_string(true, false, 0)
-            )
-            .into());
-        }
-    }
-    let (mut hour, mut minute, mut second, mut nanos) = (0i128, 0i128, 0i128, 0i128);
-    let mut zone = "Z".to_owned();
-    if text.len() > 10 {
-        let time = text.get(11..).unwrap_or("");
-        let zone_at = time.find(['Z', '+', '-']).unwrap_or(time.len());
-        let clock = time[..zone_at].replace(',', ".");
-        let clock: Vec<_> = clock.split(':').collect();
-        let seconds: Vec<_> = clock.get(2).copied().unwrap_or("").split('.').collect();
-        if text.as_bytes()[10] != b'T'
-            || !is_timestamp(text)
-            || clock.get(1).is_none_or(|v| v.len() != 2)
-            || seconds[0].len() != 2
-        {
-            return Err(format!(
-                "parsing time {}: extra text: {}",
-                JVal::Str((text).to_owned()).to_json_string(true, false, 0),
-                JVal::Str((&text[10..]).to_owned()).to_json_string(true, false, 0)
-            )
-            .into());
-        }
-        hour = clock[0].parse().unwrap();
-        minute = clock[1].parse().unwrap();
-        second = seconds[0].parse().unwrap();
-        if let Some(fraction) = seconds.get(1) {
-            for b in fraction
-                .bytes()
-                .take(9)
-                .chain(std::iter::repeat(b'0'))
-                .take(9)
-            {
-                nanos = nanos * 10 + i128::from(b - b'0');
-            }
-        }
-        zone = time[zone_at..].to_owned();
-        if zone != "Z" {
-            let offset =
-                zone[1..3].parse::<u32>().unwrap() * 60 + zone[4..].parse::<u32>().unwrap();
-            zone = if offset == 0 {
-                "Z".to_owned()
-            } else {
-                format!("{}{:02}:{:02}", &zone[..1], offset / 60, offset % 60)
-            };
-        }
-    }
-    if !is_timestamp(&text[..10]) {
-        return Err(format!(
-            "parsing time {}: day out of range",
-            JVal::Str(text.to_owned()).to_json_string(true, false, 0)
-        )
-        .into());
-    }
-    let day = days_from_civil(parts[0], parts[1], parts[2]);
+    let DateTime {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        nanos,
+        zone,
+    } = DateTime::parse(text)?;
+    let day = days_from_civil(year, month, day);
     let shifted = ((i128::from(day) * 86400 + hour * 3600 + minute * 60 + second) * 1_000_000_000
         + nanos
         + delta)

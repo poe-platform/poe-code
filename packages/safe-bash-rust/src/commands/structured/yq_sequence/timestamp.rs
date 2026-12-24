@@ -1,3 +1,5 @@
+use super::JVal;
+
 // Match go-yaml's four Go time layouts without normalizing invalid fields.
 pub(in super::super) fn is_timestamp(text: &str) -> bool {
     fn digits(bytes: &[u8], at: &mut usize, min: usize, max: usize) -> Option<u32> {
@@ -91,4 +93,109 @@ pub(in super::super) fn is_timestamp(text: &str) -> bool {
         }
     }
     at == bytes.len()
+}
+
+pub(super) struct DateTime {
+    pub(super) year: i64,
+    pub(super) month: i64,
+    pub(super) day: i64,
+    pub(super) hour: i128,
+    pub(super) minute: i128,
+    pub(super) second: i128,
+    pub(super) nanos: i128,
+    pub(super) zone: String,
+}
+
+impl DateTime {
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
+        let fail_date = |rest: &str, layout: &str| -> String {
+            format!(
+                "parsing time {} as \"2006-01-02\": cannot parse {} as {}",
+                JVal::Str((text).to_owned()).to_json_string(true, false, 0),
+                JVal::Str((rest).to_owned()).to_json_string(true, false, 0),
+                JVal::Str((layout).to_owned()).to_json_string(true, false, 0)
+            )
+        };
+        let mut parts = Vec::<i64>::new();
+        let mut at = 0;
+        for layout in ["2006", "-", "01", "-", "02"] {
+            let part = text.get(at..at + layout.len()).unwrap_or("");
+            if if layout == "-" {
+                part != "-"
+            } else {
+                part.len() != layout.len() || !part.bytes().all(|b| b.is_ascii_digit())
+            } {
+                return Err(fail_date(text.get(at..).unwrap_or(""), layout));
+            }
+            at += layout.len();
+            if layout != "-" {
+                parts.push(part.parse().unwrap());
+            }
+            if layout == "01" && !(1..=12).contains(&parts[1]) {
+                return Err(format!(
+                    "parsing time {}: month out of range",
+                    JVal::Str(text.to_owned()).to_json_string(true, false, 0)
+                ));
+            }
+        }
+        let (mut hour, mut minute, mut second, mut nanos) = (0i128, 0i128, 0i128, 0i128);
+        let mut zone = "Z".to_owned();
+        if text.len() > 10 {
+            let time = text.get(11..).unwrap_or("");
+            let zone_at = time.find(['Z', '+', '-']).unwrap_or(time.len());
+            let clock = time[..zone_at].replace(',', ".");
+            let clock: Vec<_> = clock.split(':').collect();
+            let seconds: Vec<_> = clock.get(2).copied().unwrap_or("").split('.').collect();
+            if text.as_bytes()[10] != b'T'
+                || !is_timestamp(text)
+                || clock.get(1).is_none_or(|v| v.len() != 2)
+                || seconds[0].len() != 2
+            {
+                return Err(format!(
+                    "parsing time {}: extra text: {}",
+                    JVal::Str((text).to_owned()).to_json_string(true, false, 0),
+                    JVal::Str((&text[10..]).to_owned()).to_json_string(true, false, 0)
+                ));
+            }
+            hour = clock[0].parse().unwrap();
+            minute = clock[1].parse().unwrap();
+            second = seconds[0].parse().unwrap();
+            if let Some(fraction) = seconds.get(1) {
+                for b in fraction
+                    .bytes()
+                    .take(9)
+                    .chain(std::iter::repeat(b'0'))
+                    .take(9)
+                {
+                    nanos = nanos * 10 + i128::from(b - b'0');
+                }
+            }
+            zone = time[zone_at..].to_owned();
+            if zone != "Z" {
+                let offset =
+                    zone[1..3].parse::<u32>().unwrap() * 60 + zone[4..].parse::<u32>().unwrap();
+                zone = if offset == 0 {
+                    "Z".to_owned()
+                } else {
+                    format!("{}{:02}:{:02}", &zone[..1], offset / 60, offset % 60)
+                };
+            }
+        }
+        if !is_timestamp(&text[..10]) {
+            return Err(format!(
+                "parsing time {}: day out of range",
+                JVal::Str(text.to_owned()).to_json_string(true, false, 0)
+            ));
+        }
+        Ok(Self {
+            year: parts[0],
+            month: parts[1],
+            day: parts[2],
+            hour,
+            minute,
+            second,
+            nanos,
+            zone,
+        })
+    }
 }

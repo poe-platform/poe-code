@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `yq 'format_datetime("2006-01-02")'` formats RFC3339 timestamps and calendar dates using Go time layouts. It preserves the input timezone offset, supports fractional seconds up to nanoseconds, and rejects invalid dates. Formatting shares the shell's work and memory limits.
+
 Native `qrencode --rle -t SVG -o code.svg "Hello"` combines adjacent dark modules in each row into one rectangle, producing a smaller SVG with the same QR matrix. Combine it with `--svg-path` to merge horizontal path strokes instead. SVG output preserves quiet zones, physical dimensions from size and DPI, foreground/background colors, and transparency. File output uses the supplied filesystem and respects output limits.
 
 Native `qrencode -t XPM -m 1 'HELLO 123'` writes XPM pixels to stdout; `-o code.xpm` writes to the supplied filesystem. Module size, margins, RGB colors, Micro QR, and numbered structured output follow libqrencode 4.1.1, including its row terminators and ignored alpha values. Scaled output respects memory and output-byte limits before writing files.

@@ -101,7 +101,7 @@ export function createStandalonePandocCommand(capabilities: Omit<ConversionConte
         const location = error.location && !error.message.startsWith(`${error.location}:`) ? `${error.location}: ` : "";
         await context.stderr.write(encoder.encode(`${error.code}: ${location}${error.message}\n`));
         context.signal.throwIfAborted();
-        return {exitCode: errorStatuses[error.code] ?? 1};
+        return {exitCode: error.code === "E_AST" && error.format === "json" && error.operation !== "write" ? 64 : errorStatuses[error.code] ?? 1};
       }
       await context.stdout.write(bytes);
       context.signal.throwIfAborted();

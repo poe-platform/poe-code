@@ -293,7 +293,7 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
       const code = error instanceof PandocError ? error.code : "E_IO";
       if (!(error instanceof PandocError) || !deliveredLuaErrors.has(error))
         await context.stderr.write(new TextEncoder().encode(`${code}: ${error.message}\n`));
-      return {exitCode: statuses[code] ?? 2};
+      return {exitCode: error instanceof PandocError && error.code === "E_AST" && error.format === "json" && error.operation !== "write" ? 64 : statuses[code] ?? 2};
     } finally {
       await fileOutput?.abort(new PandocError("E_CANCELLED", "convert", "Invocation closed"));
       await invocation.close();

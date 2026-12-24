@@ -11,13 +11,14 @@ import {parseHtmlBlocks} from "./html.js";
 // Explicit-point controls and ODT rereads matched the reference PDF pixels.
 const cases = [
   ["", 12], ["0", 12], ["0pt", 0], ["0px", 0], ["0%", 12], ["25%", 12],
-  ["18pt", 18], ["-18pt", -18], ["1.23pt", 1.25], ["-1.23pt", -1.25], ["1.25pt", 1.25]
+  ["18pt", 18], ["-18pt", -18], ["1.23pt", 1.25], ["-1.23pt", -1.25], ["1.25pt", 1.25],
+  ["10.5px", 7.5], ["-10.5px", -7.5], ["0.5px", 0], ["-0.5px", 0]
 ] as const;
 
 for (const route of ["sync", "async", "command"] as const) for (const mode of ["br", "wrap"] as const) {
   // Exercise the value matrix once; the other public routes cover the regression.
-  for (const [value, indent] of route === "sync" ? cases : cases.filter(([value]) => value === "0")) {
-    test(`HTML PDF retains typed text-indent after ${value || "no override"} (${mode}, ${route})`, async () => {
+  for (const [value, indent] of route === "sync" ? cases : cases.filter(([value]) => value === "0" || value === "10.5px")) {
+    test(`HTML PDF imports text-indent ${value || "without override"} (${mode}, ${route})`, async () => {
       const text = mode === "br" ? "Alpha<br>Beta" : `Alpha ${Array.from({length: 40}, (_, i) => `W${String(i + 1).padStart(2, "0")}`).join(" ")}`;
       const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;";
       const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p style="${style}">Before</p>` +
@@ -57,5 +58,14 @@ test("unitless indentation preserves inheritance without changing margin zero ad
   for (const value of ["0", "+0", "-0", "0.0", "12", "-12", "0%", "25%", "-25%"]) {
     const blocks = parseHtmlBlocks(`<div style="text-indent:12pt"><p style="margin-left:24pt;margin-left:0;text-indent:${value}">Inherited</p></div>`);
     assert.deepEqual(blocks.map(block => [block.indent?.left ?? 0, block.indent?.firstLine]), [[24, 12]], value);
+  }
+});
+
+test("pixel text indentation truncates before conversion without changing other CSS lengths", () => {
+  for (const value of ["10.5px", "+10.5PX", String.raw`10.5p\78`]) {
+    const block = parseHtmlBlocks(`<p style="margin-left:10.5px;line-height:10.5px;text-indent:${value}">Alpha</p>`)[0]!;
+    assert.equal(block.indent?.firstLine, 7.5, value);
+    assert.equal(block.indent?.left, 7.9, "fractional margins retain twip rounding");
+    assert.deepEqual(block.lineSpacing, {line: 158, rule: "atLeast"});
   }
 });

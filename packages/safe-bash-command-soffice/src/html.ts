@@ -280,7 +280,9 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
     } else if (property === "text-indent") {
       // Writer ignores unitless numbers and percentages, including zero.
       if (value?.type !== "Dimension") return;
-      const length = cssLength(value);
+      // Pixel text indents truncate toward zero before conversion at 96 DPI.
+      const length = cssLength(ident.decode(value.unit).toLowerCase() === "px"
+        ? {...value, value: String(Math.trunc(Number(value.value)))} : value);
       if (length === undefined) return;
       result.firstLine = length;
     } else if (property === "text-align") {

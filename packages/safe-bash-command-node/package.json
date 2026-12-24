@@ -150,27 +150,28 @@
   },
   "dependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
-    "quickjs-emscripten-core": "0.32.0"
+    "quickjs-emscripten-core": "0.32.0",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   },
   "devDependencies": {
-    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.93.tgz",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.18",
-    "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.17",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
+    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.177.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.54",
+    "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.41",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
     "pdf-lib": "1.17.1",
-    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.14",
+    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.41",
     "core-js": "3.51.0",
     "web-streams-polyfill": "4.5.1",
-    "@poe-platform/safe-bash-node-libraries": "npm:@poe-platform/safe-bash-node-libraries@0.0.30",
+    "@poe-platform/safe-bash-node-libraries": "npm:@poe-platform/safe-bash-node-libraries@0.0.39",
     "esbuild": "0.28.1",
     "exceljs": "4.4.0",
     "events": "3.3.0",
     "readable-stream": "4.8.0",
     "string_decoder": "1.3.0",
-    "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
+    "@poe-code/compression": "npm:@poe-platform/compression@0.0.41",
     "pdfkit": "0.21.0",
     "avsc": "5.7.9",
     "yauzl": "3.4.0",
@@ -212,7 +213,10 @@
   },
   "overrides": {
     "@poe-code/safe-js": {
-      "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
-    }
+      "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+      "@poe-platform/safe-fs@1.0.115": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
+    },
+    "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "@poe-platform/safe-fs@1.0.115": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
   }
 }

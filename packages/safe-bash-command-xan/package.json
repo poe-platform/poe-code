@@ -94,15 +94,15 @@
     "smol-toml": "https://registry.npmjs.org/smol-toml/-/smol-toml-1.9.1.tgz"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-    "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
-    "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.15",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.37"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
+    "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.52",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.82",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89"
   },
   "overrides": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   }
 }

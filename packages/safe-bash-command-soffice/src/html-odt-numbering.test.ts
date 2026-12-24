@@ -99,6 +99,16 @@ it("keeps language, inline styles and continuation paragraphs inside the item", 
   assert.deepEqual(await labels(parts), ["7. Alpha & Beta", "Continuation", "8. Gamma"]);
 });
 
+it("merges successive default child lists into one editable ODT list", async () => {
+  const parts = await convert('<ol><li>Alpha<ol><li value="7">ChildOne</li><li>ChildTwo</li></ol>' +
+    '<ol><li>ChildThree</li><li>ChildFour</li></ol></li><li>Beta</li></ol>');
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml"))))];
+  const lists = nodes.filter(node => node.name === "text:list");
+  assert.equal(lists.length, 2);
+  assert.equal(lists[1]!.children.filter(node => node.name === "text:list-item").length, 4);
+  assert.deepEqual(await labels(parts), ["1. Alpha", "7. ChildOne", "8. ChildTwo", "9. ChildThree", "10. ChildFour", "2. Beta"]);
+});
+
 it("keeps plain paragraphs and literal bullets outside lists", async () => {
   const parts = await convert('<p>Before</p><p>Alpha</p><p>• Literal</p><p>After</p>');
   assert.equal([...elements(parseXml(decode(parts.get("content.xml"))))].some(node => node.name === "text:list"), false);

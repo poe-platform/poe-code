@@ -46,16 +46,15 @@ for (const sample of recorded.cases) test(`HTML bullet type: ${sample.name}`, ()
   assert.deepEqual(input, original);
 });
 
-test("HTML bullet types restore default, parent and ordered scopes while retaining marker styles", () => {
+test("HTML bullet types share nested formats and restore parent scopes while retaining marker styles", () => {
   const blocks = parseHtmlBlocks('<ul type="CiRcLe" style="color:#cc0000;font-size:24pt;font-weight:bold;font-style:italic;font-family:Courier New"><li>' +
     '<span style="color:black;font-size:12pt">Alpha</span><ul><li>Default</li></ul><ul type="invalid"><li>Invalid</li></ul>' +
     '<ol type="A"><li>Ordered</li></ol>Tail</li><li type="square">Beta</li></ul><ul><li>Next</li></ul>');
-  assert.deepEqual(blocks.map(block => block.text), ["\ue009 Alpha", "• Default", "• Invalid", "A. Ordered", "Tail", "\ue009 Beta", "• Next"]);
+  assert.deepEqual(blocks.map(block => block.text), ["\ue009 Alpha", "• Default", "• Invalid", "• Ordered", "Tail", "\ue009 Beta", "• Next"]);
   const markers = blocks.flatMap(block => block.styles!.filter(style => style.htmlListMarker));
   assert.deepEqual(markers.map(style => style.size), [12, 24, 24, 24, 24, 12]);
   assert.deepEqual(markers.map(style => style.color), ["000000", "cc0000", "cc0000", "cc0000", "cc0000", undefined]);
-  assert.ok(markers.filter((_, index) => index !== 3).every(style => style.fontFamily === "OpenSymbol" && !style.bold && !style.italic));
-  assert.equal(markers[3]!.fontFamily, "Courier");
+  assert.ok(markers.every(style => style.fontFamily === "OpenSymbol" && !style.bold && !style.italic));
 });
 
 test("HTML nested bullet types survive the command filesystem route", async () => {

@@ -697,7 +697,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
-  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; spaceBefore: number | undefined; spaceAfter: number | undefined }[] = [];
+  const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; restart: boolean; continuation?: {next: number | undefined; start: number; id: number} | undefined; spaceBefore: number | undefined; spaceAfter: number | undefined }[] = [];
   let listFormats: ReturnType<typeof htmlListFormats> = [];
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
@@ -1192,7 +1192,11 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       headingLevel = kind === "heading" ? Number(tag[1]) : 1;
       if (tag === "ul" || tag === "ol") {
         if (exit) {
-          lists.pop();
+          const closed = lists.pop(), parent = lists.at(-1);
+          // Successive child lists share counters only within this parent item.
+          // A nondefault list-level start prevents continuation; li value does not.
+          if (parent && closed) parent.continuation = parent.item && !closed.restart
+            ? {next: closed.next, start: closed.start, id: closed.id} : undefined;
           if (!lists.length) {
             listFormats = [];
             // Writer restores Text Body's lower margin only at the outer exit.
@@ -1206,13 +1210,17 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           // Resolve before emitting markers: a later sibling can define a level
           // left unset by an earlier type="1", including that earlier list's labels.
           if (!lists.length) listFormats = htmlListFormats(node, notes?.bodies);
-          const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
+          const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "" : "", 10);
+          const continuation = Number.isFinite(start) ? undefined : lists.at(-1)?.continuation;
           const {format, bullet} = listFormats[lists.length] ?? {format: "decimal", bullet: "•"};
-          lists.push({ next: format === "bullet" ? undefined : Number.isFinite(start) ? start : 1,
+          lists.push({
+            ...(continuation ?? {next: format === "bullet" ? undefined : Number.isFinite(start) ? start : 1,
+              start: Number.isFinite(start) ? start : 1, id: ++listId}),
+            restart: Number.isFinite(start) && start !== 1,
             spaceBefore: paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore,
             spaceAfter: paragraph.spaceAfter ?? lists.at(-1)?.spaceAfter,
             bullet,
-            start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
+            format, item: 0, pending: false });
         }
       } else if (tag === "li") {
         const list = lists.at(-1);
@@ -1225,7 +1233,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           }
         }
         numberedItem = undefined;
-        if (list) {list.item = exit ? 0 : ++itemId; list.pending = !exit;}
+        if (list) {list.item = exit ? 0 : ++itemId; list.pending = !exit; list.continuation = undefined;}
         if (!exit && list && editableNumbering === "odt") {
           if (lists.length > 64) throw new Error("HTML ODT numbering exceeds 64 levels");
           if (list.next !== undefined) {

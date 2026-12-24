@@ -7,6 +7,7 @@ import {FloatReader,FloatWriter} from "./storage-floats.js";
 type BlurOperation=Extract<ImageAstNode,{kind:"blur"}>;
 type Profile=Pick<RgbaImage,"channels"|"hasAlpha"|"isPremultiplied">;
 // Independently recorded from buffered blurImage at committed c3c6c41af9.
+// Zero-radius alpha hashes corrected against Sharp 0.34.5/libvips 8.17.3.
 const vectors:{profile:Profile;operation:BlurOperation;hash:string}[]=[
 {"profile":{"channels":1,"hasAlpha":false},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":0.2,"precision":"float"},"hash":"1be19de34bd984d984ce75f528e7a345ac4e5f61eeaef48efb0c6f7723636f5c"},
 {"profile":{"channels":2,"hasAlpha":true},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":0.2,"precision":"float"},"hash":"5f9d86d059b392eb5ea4b6508f71ecc87da18b687dc15369201cb5f761de74d2"},
@@ -29,9 +30,9 @@ const vectors:{profile:Profile;operation:BlurOperation;hash:string}[]=[
 {"profile":{"channels":4,"hasAlpha":false},"operation":{"kind":"blur","sigma":2.7,"minAmplitude":0.13,"precision":"approximate"},"hash":"4657b45040e6897b84a67866d732b3caa996a15daa0baba897a58590c87cd97a"},
 {"profile":{"channels":4,"hasAlpha":true,"isPremultiplied":true},"operation":{"kind":"blur","sigma":2.7,"minAmplitude":0.13,"precision":"approximate"},"hash":"b99efcd214ebb720e61df6fd27405103d464aa084b694feeeaeada0803b1a189"},
 {"profile":{"channels":1,"hasAlpha":false},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"c4a185dd89630fbd51ec4645e4f015a289c6a70ac5d053389f045d9c475569cd"},
-{"profile":{"channels":2,"hasAlpha":true},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"d7172941c4b666120b8d6a45ca068d1cfb8bcdcd0333ffbf98cf36f830b4efe1"},
+{"profile":{"channels":2,"hasAlpha":true},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"8553112569049c47947a6966a0c8452ba2ce731392aef4f4b7868026e99f3aba"},
 {"profile":{"channels":3,"hasAlpha":false},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"d55c04f43a4c521582c07694a4912b49c15c4e8827068a4820661ba497250b5e"},
-{"profile":{"channels":4,"hasAlpha":false},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"c7630aec8d533041593eb669dcace75bf3f48003a9a0e1f99e677f933f3ae9fd"},
+{"profile":{"channels":4,"hasAlpha":false},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"966afc24014de1540bd79b1abcb035e72863dca1724f2535417e76f0c60ef0e5"},
 {"profile":{"channels":4,"hasAlpha":true,"isPremultiplied":true},"operation":{"kind":"blur","sigma":1.5,"minAmplitude":1,"precision":"float"},"hash":"c7630aec8d533041593eb669dcace75bf3f48003a9a0e1f99e677f933f3ae9fd"}
 ];
 function fixture(profile:Profile={channels:3,hasAlpha:false},width=67,height=19) {
@@ -54,11 +55,27 @@ it.each(vectors)("preserves committed $operation.precision sigma=$operation.sigm
   expect(storage.write.mock.calls.every(([,bytes])=>bytes.length<=4096)).toBe(true);
 });
 const operation:BlurOperation={kind:"blur",sigma:1.5,minAmplitude:0.2,precision:"float"};
-it.each([1,2])("preserves cancellation in float blur pass %i",async pass=>{
-  const {stored,storage}=fixture(),controller=new AbortController(),reason={pass};let reads=0,writes=0;
+for(const precision of ["integer","float","approximate"] as const)
+for(const profile of [{channels:2,hasAlpha:true},{channels:4,hasAlpha:true},{channels:4,hasAlpha:false},{channels:4,hasAlpha:true,isPremultiplied:true}] satisfies Profile[])
+it(`converts zero-radius ${precision} blur alpha once for ${JSON.stringify(profile)}`,async()=>{
+  const {image,stored,storage,memory}=fixture(profile,3,1);
+  image.data.set([51,51,51,85,99,99,99,0,193,193,193,128]);
+  memory.set(image.data,stored.position);
+  const expected=profile.isPremultiplied?image.data:Uint8Array.of(51,51,51,85,0,0,0,0,191,191,191,128);
+  const buffered=blurImage(image,0.5,0.2,precision);
+  const actual=await transformStoredImage(stored,storage,{kind:"blur",sigma:0.5,precision},new AbortController().signal);
+  expect(buffered).toEqual({...image,data:expected});
+  expect(actual).toEqual({...stored,position:actual.position});
+  expect(memory.subarray(actual.position,actual.position+image.data.length)).toEqual(expected);
+  expect(memory.subarray(stored.position,stored.position+image.data.length)).toEqual(image.data);
+  if(profile.isPremultiplied) expect(storage.allocate).not.toHaveBeenCalled();
+});
+for(const sigma of [0.5,1.5])
+it.each([1,2])(`preserves cancellation in float blur sigma=${sigma} pass %i`,async pass=>{
+  const {stored,storage}=fixture({channels:4,hasAlpha:true}),controller=new AbortController(),reason={pass};let reads=0,writes=0;
   const read=storage.read.getMockImplementation()!;
   storage.read.mockImplementation(async(position,length)=>{const bytes=await read(position,length);if(storage.allocate.mock.calls.length===pass){reads=storage.read.mock.calls.length;writes=storage.write.mock.calls.length;controller.abort(reason);}return bytes;});
-  await expect(transformStoredImage(stored,storage,operation,controller.signal)).rejects.toBe(reason);
+  await expect(transformStoredImage(stored,storage,{...operation,sigma},controller.signal)).rejects.toBe(reason);
   expect(storage.read).toHaveBeenCalledTimes(reads);expect(storage.write).toHaveBeenCalledTimes(writes);
 });
 it("rejects truncated float scratch pages",async()=>{
@@ -72,11 +89,11 @@ it.each([1,2])("propagates pass %i output failure without further reads",async p
   await expect(transformStoredImage(stored,storage,operation,new AbortController().signal)).rejects.toBe(reason);
   expect(storage.read).toHaveBeenCalledTimes(reads);expect(storage.write).toHaveBeenCalledTimes(writes);
 });
-it("keeps float blur bytes bounded beyond both cache capacities",async()=>{
-  const {image,stored,storage,memory}=fixture({channels:4,hasAlpha:true},1031,37),expected=blurImage(image,1.5,0.2,"float"),Original=Uint8Array;
+it.each([0.5,1.5])("keeps float blur sigma=%s bytes bounded beyond both cache capacities",async sigma=>{
+  const {image,stored,storage,memory}=fixture({channels:4,hasAlpha:true},1031,37),expected=blurImage(image,sigma,0.2,"float"),Original=Uint8Array;
   vi.stubGlobal("Uint8Array",new Proxy(Original,{construct(target,args){const length=typeof args[0]==="number"?args[0]:args[0]?.byteLength??0;if(length>4096)throw new Error("unbounded blur bytes");return Reflect.construct(target,args);}}));
   try {
-    const actual=await transformStoredImage(stored,storage,operation,new AbortController().signal);
+    const actual=await transformStoredImage(stored,storage,{...operation,sigma},new AbortController().signal);
     expect(Buffer.compare(memory.subarray(actual.position,actual.position+image.data.length),expected.data)).toBe(0);
     expect(storage.read.mock.calls.length).toBeGreaterThan(64);
   } finally {vi.unstubAllGlobals();}

@@ -1035,7 +1035,12 @@ export function *blurImageSteps(
   }
   if (sigma < 0.2) return img;
   const {radius,weights:kernel,shift,half}=blurKernel(sigma,minAmplitude,precision);
-  if(radius<=0) return img;
+  if(radius<=0) {
+    if(img.isPremultiplied || !(img.hasAlpha || img.channels===4 || img.channels===2)) return img;
+    // Identity kernels still cross libvips' premultiplied byte-cast interval.
+    const converted=yield* unpremultiplyRgbaImageSteps(yield* premultiplyRgbaImageSteps(img));
+    return {...img,data:converted.data};
+  }
 
   const { width, height, data } = img;
   const out = new Uint8Array(data.length);

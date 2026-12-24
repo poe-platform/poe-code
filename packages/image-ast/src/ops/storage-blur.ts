@@ -12,9 +12,13 @@ export async function blurStoredImage(image:StoredRgbaImage,storage:ImageByteSto
   if(sigma<0) return convolveStoredImage(image,storage,{kind:"convolve",width:3,height:3,kernel:[1,1,1,1,1,1,1,1,1],scale:9,offset:0},signal);
   if(sigma<0.2) return image;
   const {radius,weights,shift,half}=blurKernel(sigma,minAmplitude,precision);
-  if(radius<=0) return image;
   const alreadyPremultiplied=Boolean(image.isPremultiplied),useAlpha=alreadyPremultiplied || image.hasAlpha || image.channels===4 || image.channels===2;
+  if(radius<=0 && (alreadyPremultiplied || !useAlpha)) return image;
   const source=useAlpha && !alreadyPremultiplied?await transformStoredPixels(image,storage,{kind:"premultiply"},signal):image;
+  if(radius<=0) {
+    const converted=await transformStoredPixels(source,storage,{kind:"unpremultiply"},signal);
+    return {...image,position:converted.position};
+  }
   const {width,height}=image;
   if(precision!=="float") {
     let current=source;

@@ -506,7 +506,15 @@ signals, EXIT cleanup, live backend pauses, malformed snapshots, budgets and fai
 Recorded Bash checks corrected a trailing escaped-space remainder expectation.
 Failing regressions caught file cursors ahead of saved positions and invalid UTF-8
 reaching a boundary; both are fixed. All 246 tests, lint/typechecks and build pass.
-Delivery and installed-publication verification are pending.
+Delivered as 3729fa9e54, verified on remote main. Owning CI/publication
+51554848983 and root CI 51554849184 passed. Published 0.0.27 passed a fresh
+installation and 100 checkpoint restores through five effects, a signal handler
+sharing the read descriptor, sourced-file and input-file mutations after reading,
+IFS loops, local targets and EXIT cleanup. The installed check preserved exactly
+310 input bytes and the original buffer ceiling. A second check restored a UTF-8
+character across the 65,536-byte boundary; another exceeded the read buffer ceiling.
+All file bindings were released. Tarball integrity matched registry metadata;
+temporary consumer, credentials and cache were removed.
 
 Next priority after read delivery: audit field expansion and word splitting,
 including how custom IFS interacts with existing scalar/parameter/positional modes.

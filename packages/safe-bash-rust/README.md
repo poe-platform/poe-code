@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `xmllint --relaxng schema.rng --noout input.xml` validates Relax NG schemas, including grammar definitions, datatypes, and relative schema references, through the supplied filesystem. It returns 0 for valid XML, 3 for invalid XML, and 5 for schema errors. The native libxml2 validator shares execution, memory, input, and output limits and cannot read host files or access the network.
+
 Native `xmllint --xinclude` expands local UTF-8 XML and text through the supplied filesystem before XPath, formatting, or `--noout` validation. Relative includes use the document location (the working directory for stdin) and `xml:base`; nested includes and missing-resource fallbacks share execution and input budgets. Cycles fail. Network and `file:` URLs, XPointer selection, and other text encodings are unsupported.
 
 Native `xmllint --schema schema.xsd --noout document.xml` validates XML Schema with the bundled libxml2 interpreter, returning 0 for valid documents, 3 for invalid documents, and 5 for schema compilation errors. Schema includes and imports read only the supplied filesystem; no host files, network, or TypeScript bridge are used. Validation shares the shell input, output, memory, work, and cancellation budgets, with guest memory capped at 32 MiB.

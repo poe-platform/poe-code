@@ -18369,10 +18369,10 @@ pub(super) fn cmd_xmllint(
         let a = args[i].as_str();
         match a {
             #[cfg(not(target_arch = "wasm32"))]
-            "--schema" => {
+            "--schema" | "--relaxng" => {
                 i += 1;
                 if i >= args.len() {
-                    return err_out("xmllint: expected value after --schema\n", 2);
+                    return err_out(&format!("xmllint: expected value after {a}\n"), 2);
                 }
                 if crate::vfs::stream_utf8(&args[i]).is_err() {
                     return invalid();

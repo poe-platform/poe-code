@@ -65,6 +65,7 @@ pub fn try_run_archive_command(
         ));
     }
     match cmd {
+        "jpegtran" => Some(super::jpegtran::execute(args, cwd, fs, budget)),
         "base64" | "base32" | "basenc" => Some(run_base_cmd(
             cmd,
             args,

@@ -1,6 +1,7 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { Parser, type DefaultTreeAdapterMap } from "parse5";
 import { collectCss, type CssBox, type CssTextStyle, type CssStyle, type CssPage } from "./css.js";
+import { addFormControl, type HtmlControl } from "./forms.js";
 import { layoutTextLines, type TextRun } from "./text-layout.js";
 import { WkhtmltopdfError } from "./errors.js";
 import { PAGE_SIZES_PT } from "./page-sizes.js";
@@ -66,7 +67,6 @@ const unsupportedRendererOptions = new Set([
   // Layout already preserves CSS dimensions; disabling smart shrinking needs no transform.
   "--enable-smart-shrinking",
   "--no-print-media-type",
-  "--enable-forms",
 ]);
 
 function decodeBase64(b64: string): Uint8Array {
@@ -234,7 +234,7 @@ function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryB
 }
 
 const hiddenTags = new Set(["head", "script", "style", "template"]);
-const blockTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "ul", "ol", "dl", "table", "svg", "hr", "img", "blockquote", "html", "body", "div", "section", "article", "li", "dt", "dd", "tr"]);
+const blockTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "ul", "ol", "dl", "table", "svg", "hr", "img", "blockquote", "form", "html", "body", "div", "section", "article", "li", "dt", "dd", "tr"]);
 
 function nodeText(node: HtmlNode): string {
   if (node.nodeName === "#text") return (node as DefaultTreeAdapterMap["textNode"]).value;
@@ -363,6 +363,10 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     const descendants = [...children(node)];
     while (descendants.length) {
       const child = descendants.pop()!;
+      if (settings.produceForms && ["input", "textarea", "select", "button"].includes(child.nodeName)
+        && !["h1", "h2", "h3", "h4", "h5", "h6"].includes(node.tagName)) {
+        throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", `Form controls inside <${node.tagName}> content are unsupported`);
+      }
       if ("tagName" in child && styles.has(child)
         && !(node.tagName === "table" && ["thead", "tbody", "tfoot", "tr", "th", "td"].includes(child.tagName) && !styles.get(child)?.box)) {
         throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", `CSS layout inside <${node.tagName}> content is unsupported`);
@@ -371,6 +375,27 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     }
   };
 
+  function controlRun(node: HtmlElement, style: CssTextStyle): TextRun | undefined {
+    const type = node.tagName === "textarea" ? "textarea" : attribute(node, "type").toLowerCase() || "text";
+    if (type === "hidden") return;
+    if (type !== "text" && type !== "password" && type !== "checkbox" && type !== "textarea") {
+      throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", `Unsupported HTML form control: ${type}`);
+    }
+    const css = styles.get(node)?.box;
+    const fontSize = style.fontSize ?? 12;
+    const checkbox = type === "checkbox";
+    const maxLength = listInteger(attribute(node, "maxlength"));
+    const control: HtmlControl = {
+      type, name: attribute(node, "name"), value: type === "textarea" ? nodeText(node) : attribute(node, "value"),
+      checked: node.attrs.some(attr => attr.name === "checked"), readonly: node.attrs.some(attr => attr.name === "readonly"),
+      width: (css?.width ?? (checkbox ? 9.75 : 136.5)) + (checkbox ? 0 : 1.5),
+      height: (css?.height ?? (checkbox ? 9.75 : type === "textarea" ? 28.5 : 14.25)) + (checkbox ? 0 : 1.5),
+      fontSize,
+      ...(maxLength !== undefined && maxLength >= 0 ? { maxLength } : {}),
+    };
+    return { text: "", style: { ...style, fontSize }, control };
+  }
+
   function* inlineRuns(nodes: HtmlNode[], inherited: CssTextStyle, href?: string): Generator<void, TextRun[]> {
     const runs: TextRun[] = [];
     for (const node of nodes) {
@@ -378,6 +403,15 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
       yield;
       if (hiddenTags.has(node.nodeName)) continue;
       const style = textStyles.get(node) ?? inherited;
+      if ("tagName" in node && (node.tagName === "input" || node.tagName === "textarea")) {
+        const css = styles.get(node)?.box;
+        if (css && (css.position !== "static" || css.breakBefore || css.breakAfter || css.margin.some(Boolean) || css.padding.some(Boolean))) {
+          throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Positioned form controls require block layout");
+        }
+        const run = controlRun(node, style);
+        if (run) runs.push(run);
+        continue;
+      }
       if ("tagName" in node) {
         const anchors = anchorNames(node);
         if (anchors.length) runs.push({ text: "", style, anchors });
@@ -398,7 +432,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     let inline: HtmlNode[] = [];
     const flush = function* (): Generator<void> {
       const runs = yield* inlineRuns(inline, inherited);
-      if (runs.some(run => run.text.trim() || run.text.includes("\n"))) blocks.push({ kind: "paragraph", runs });
+      if (runs.some(run => run.control || run.text.trim() || run.text.includes("\n"))) blocks.push({ kind: "paragraph", runs });
       else {
         const anchors = runs.flatMap(run => run.anchors ?? []);
         if (anchors.length) blocks.push({ kind: "anchor", anchors });
@@ -412,8 +446,13 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
       if (!("tagName" in node)) { inline.push(node); continue; }
       const tag = node.tagName;
       if (tag === "img" && !settings.web.loadImages) continue;
+      if (tag === "input" && attribute(node, "type").toLowerCase() === "hidden") continue;
       const css = styles.get(node)?.box;
       const textStyle = textStyles.get(node) ?? inherited;
+      if ((tag === "input" || tag === "textarea") && (!css || (css.position === "static" && !css.breakBefore && !css.breakAfter && !css.margin.some(Boolean) && !css.padding.some(Boolean)))) {
+        inline.push(node);
+        continue;
+      }
       if (!blockTags.has(tag) && !css) {
         // Walk wrappers too: an unknown/custom element can contain block content.
         if (children(node).some(child => blockTags.has(child.nodeName))) {
@@ -428,7 +467,10 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
       const anchors = anchorNames(node);
       if (anchors.length) blocks.push({ kind: "anchor", anchors });
       if (["h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "dl", "table", "svg"].includes(tag)) checkFlattenedContent(node);
-      if (tag === "hr") blocks.push({ kind: "hr" });
+      if (tag === "input" || tag === "textarea") {
+        const run = controlRun(node, textStyle);
+        if (run) blocks.push({ kind: "paragraph", runs: [run] });
+      } else if (tag === "hr") blocks.push({ kind: "hr" });
       else if (tag === "img") {
         const image = readPngImage(node, css, memoryBudget);
         blocks.push({ kind: "image", ...image });
@@ -561,6 +603,7 @@ interface LaidOutPageSpec {
   readonly actions: DrawAction[];
   readonly anchors: { name: string; x: number; y: number }[];
   readonly links: { href: string; rect: [number, number, number, number] }[];
+  readonly forms: { control: HtmlControl; rect: [number, number, number, number] }[];
   readonly headings?: readonly { title: string; level: number }[];
   sections?: readonly string[];
 }
@@ -610,6 +653,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     let currentActions: DrawAction[] = [];
     let currentAnchors: LaidOutPageSpec["anchors"] = [];
     let currentLinks: LaidOutPageSpec["links"] = [];
+    let currentForms: LaidOutPageSpec["forms"] = [];
     let pendingAnchors: string[] = [];
     let currentHeadings: { title: string; level: number }[] = [];
     const topY = box.height - box.marginTop;
@@ -620,9 +664,10 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     let cursorY = topY;
     const flushPage = () => {
         memoryBudget?.reserve(256);
-        pages.push({ actions: currentActions, headings: currentHeadings, anchors: currentAnchors, links: currentLinks });
+        pages.push({ actions: currentActions, headings: currentHeadings, anchors: currentAnchors, links: currentLinks, forms: currentForms });
         currentAnchors = [];
         currentLinks = [];
+        currentForms = [];
         currentActions = [];
         currentHeadings = [];
         cursorY = topY;
@@ -637,9 +682,47 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             currentLinks.push({ href: run.href, rect: [x, y, x + run.width, y + size] });
         }
     };
+    const placeControl = (control: HtmlControl, x: number, top: number) => {
+        const y = top - control.height;
+        if (settings.produceForms) {
+            currentForms.push({ control, rect: [x, y, x + control.width, top] });
+            return;
+        }
+        memoryBudget?.reserve(256);
+        currentActions.push(function* (page, _doc, grayscale) {
+            signal.throwIfAborted();
+            const black = rgbColor(0, 0, 0, grayscale);
+            page.drawRect({ x, y, width: control.width, height: control.height, stroke: black, strokeWidth: 0.75, fill: rgbColor(1, 1, 1, grayscale) });
+            if (control.type === "checkbox") {
+                if (control.checked) {
+                    page.drawLine({ x1: x + 1, y1: y + 1, x2: x + control.width - 1, y2: top - 1, stroke: black });
+                    page.drawLine({ x1: x + 1, y1: top - 1, x2: x + control.width - 1, y2: y + 1, stroke: black });
+                }
+                return;
+            }
+            const face = font ?? createStandardFontHandle("Helvetica");
+            const text = control.type === "password" ? "*".repeat(control.value.length) : control.value;
+            const lines = yield* layoutTextLines([{ text, style: { fontSize: control.fontSize } }], Math.max(0, control.width - 3), face, control.fontSize, signal);
+            let baseline = top - control.fontSize - 1;
+            for (const line of lines) {
+                if (baseline < y) break;
+                let visible = "", width = 0;
+                for (const char of line.runs.map(run => run.text).join("")) {
+                    signal.throwIfAborted();
+                    yield;
+                    width += face.widthOfTextAtSize(char, control.fontSize);
+                    if (width > control.width - 3) break;
+                    visible += char;
+                }
+                yield* drawText(page, signal, visible, { x: x + 1.5, y: baseline, size: control.fontSize, font: face, color: black });
+                if (control.type !== "textarea") break;
+                baseline -= control.fontSize * 1.2;
+            }
+        });
+    };
     const ensureHeight = (needed: number) => {
         if (boxes.some(entry => entry.css.position === "absolute")) { placeAnchors(); return; }
-        if (cursorY - needed < bottomY && currentActions.length > 0) {
+        if (cursorY - needed < bottomY && (currentActions.length > 0 || currentForms.length > 0)) {
             if (boxes.some(entry => entry.css.position === "relative" || entry.css.height !== undefined)) {
                 throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS positioned or fixed-height boxes must fit on one page");
             }
@@ -713,7 +796,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         }
         if (block.kind === "heading") {
             const fontSize = textSize(block.textStyle?.fontSize ?? defaultFontSize);
-            const lineHeight = fontSize * 1.35;
+            const lineHeight = Math.max(fontSize * 1.35, ...((block.runs ?? []).map(run => run.control?.height ?? 0)));
             const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica-Bold", fontSize, signal);
             ensureHeight(lines.length * lineHeight + 10);
             if (block.text) {
@@ -726,6 +809,11 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 const drawY = cursorY - fontSize;
                 let x = contentLeft;
                 for (const run of line.runs) {
+                    if (run.control) {
+                        placeControl(run.control, x, cursorY);
+                        x += run.width;
+                        continue;
+                    }
                     const drawX = x;
                     placeRun(run, x, drawY, fontSize);
                     memoryBudget?.reserve(256);
@@ -747,7 +835,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             for (const line of lines) {
                 signal.throwIfAborted();
                 if (++cooperativeWork % 64 === 0) yield;
-                const lineHeight = line.size * 15 / 11;
+                const lineHeight = Math.max(line.size * 15 / 11, line.height);
                 if (cursorY - lineHeight < bottomY) {
                     if (boxes.some(entry => entry.css.position !== "static" || entry.css.height !== undefined)) {
                         throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS positioned or fixed-height boxes must fit on one page");
@@ -764,6 +852,11 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 for (const run of line.runs) {
                     signal.throwIfAborted();
                     if (++cooperativeWork % 64 === 0) yield;
+                    if (run.control) {
+                        placeControl(run.control, x, cursorY);
+                        x += run.width;
+                        continue;
+                    }
                     const drawX = x;
                     const size = run.style.fontSize ?? textSize(11);
                     const color = run.style.color ?? (run.href ? { r: 0.05, g: 0.28, b: 0.72 } : { r: 0.12, g: 0.12, b: 0.12 });
@@ -1044,7 +1137,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         }
     }
     placeAnchors();
-    if (currentActions.length > 0 || currentAnchors.length > 0 || pages.length === 0) {
+    if (currentActions.length > 0 || currentForms.length > 0 || currentAnchors.length > 0 || pages.length === 0) {
         flushPage();
     }
     return pages;
@@ -1317,6 +1410,11 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         }
         const zoom = meta.settings.load.zoomFactor;
         if (zoom !== 1) page.scaleContent(zoom, zoom);
+        for (const field of spec.forms) {
+            signal.throwIfAborted();
+            yield;
+            addFormControl(doc, page, field.control, field.rect.map(n => n * zoom), zoom);
+        }
         for (const edge of ["header", "footer"] as const) {
             const furniture = meta.settings[edge];
             if (!furniture.left && !furniture.center && !furniture.right && !furniture.line) continue;

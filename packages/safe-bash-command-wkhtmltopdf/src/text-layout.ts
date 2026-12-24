@@ -1,8 +1,10 @@
 import { createStandardFontHandle, type PdfFontHandle, type Standard14FontName } from "@poe-code/pdf-ast";
+import type { HtmlControl } from "./forms.js";
 import type { CssTextStyle } from "./css.js";
 
 export interface TextRun {
   text: string;
+  control?: HtmlControl;
   style: CssTextStyle;
   href?: string | undefined;
   anchors?: string[];
@@ -15,29 +17,31 @@ interface MeasuredRun extends TextRun {
 export interface TextLine {
   runs: MeasuredRun[];
   size: number;
+  height: number;
 }
 
 /** Collapse spaces across inline boundaries; wrap whole words using the PDF font's advances. */
 export function* layoutTextLines(runs: TextRun[], width: number, fontName: Standard14FontName | PdfFontHandle, defaultSize: number, signal: AbortSignal): Generator<void, TextLine[]> {
   const font = typeof fontName === "string" ? createStandardFontHandle(fontName) : fontName;
   const lines: TextLine[] = [];
-  let line: TextLine = { runs: [], size: 0 };
+  let line: TextLine = { runs: [], size: 0, height: 0 };
   let lineWidth = 0;
   let word: MeasuredRun[] = [];
   let wordWidth = 0;
   let space: MeasuredRun | undefined;
   const append = (run: MeasuredRun) => {
     const previous = line.runs.at(-1);
-    if (previous?.style === run.style && previous.href === run.href && !run.anchors?.length) {
+    if (!previous?.control && !run.control && previous?.style === run.style && previous.href === run.href && !run.anchors?.length) {
       previous.text += run.text;
       previous.width += run.width;
     } else line.runs.push({ ...run });
     line.size = Math.max(line.size, run.style.fontSize ?? defaultSize);
+    line.height = Math.max(line.height, run.control?.height ?? 0);
     lineWidth += run.width;
   };
   const flushLine = () => {
     lines.push(line);
-    line = { runs: [], size: 0 };
+    line = { runs: [], size: 0, height: 0 };
     lineWidth = 0;
   };
   const flushWord = () => {
@@ -50,6 +54,16 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
     space = undefined;
   };
   for (const run of runs) {
+    if (run.control) {
+      signal.throwIfAborted();
+      yield;
+      flushWord();
+      if (line.runs.length && lineWidth + (space?.width ?? 0) + run.control.width > width) flushLine();
+      if (line.runs.length && space) append(space);
+      append({ ...run, width: run.control.width });
+      space = undefined;
+      continue;
+    }
     if (run.anchors?.length) word.push({ ...run, text: "", width: 0 });
     for (const token of run.text.matchAll(/\n|[^\S\n]+|[^\s]+/g)) {
       signal.throwIfAborted();

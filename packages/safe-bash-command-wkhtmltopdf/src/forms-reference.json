@@ -1,0 +1,82 @@
+{
+  "upstream": "wkhtmltopdf 0.12.6 (with patched qt)",
+  "args": [
+    "-q",
+    "--enable-forms",
+    "--disable-smart-shrinking",
+    "--margin-left",
+    "0",
+    "--margin-top",
+    "0"
+  ],
+  "html": "<!doctype html><meta charset=\"utf-8\"><body style=\"margin:0\"><form><input type=\"text\" name=\"answer\" value=\"42\" maxlength=\"8\" style=\"position:absolute;left:20px;top:30px;width:120px;height:24px\"><input type=\"password\" name=\"secret\" value=\"abc\" readonly style=\"position:absolute;left:20px;top:70px;width:120px;height:24px\"><input type=\"checkbox\" name=\"agree\" checked style=\"position:absolute;left:20px;top:110px;width:12px;height:12px;margin:0\"><input type=\"checkbox\" name=\"empty\" style=\"position:absolute;left:40px;top:110px;width:12px;height:12px;margin:0\"><textarea name=\"notes\" style=\"position:absolute;left:20px;top:150px;width:120px;height:48px\">hello\nworld</textarea><input type=\"hidden\" name=\"hidden\" value=\"hidden\"></form>",
+  "exitCode": 0,
+  "stderr": "",
+  "pageHeight": 842,
+  "fields": [
+    {
+      "T": "answer",
+      "FT": "Tx",
+      "F": 4,
+      "Ff": 0,
+      "V": "42",
+      "MaxLen": 8,
+      "Rect": [
+        15,
+        800,
+        106.5,
+        819.5
+      ]
+    },
+    {
+      "T": "secret",
+      "FT": "Tx",
+      "F": 4,
+      "Ff": 8193,
+      "V": "abc",
+      "Rect": [
+        15,
+        770,
+        106.5,
+        789.5
+      ]
+    },
+    {
+      "T": "agree",
+      "FT": "Btn",
+      "F": 4,
+      "Ff": 0,
+      "AS": "Yes",
+      "Rect": [
+        15,
+        750.5,
+        24,
+        759.5
+      ]
+    },
+    {
+      "T": "empty",
+      "FT": "Btn",
+      "F": 4,
+      "Ff": 0,
+      "Rect": [
+        30,
+        750.5,
+        39,
+        759.5
+      ]
+    },
+    {
+      "T": "notes",
+      "FT": "Tx",
+      "F": 4,
+      "Ff": 4096,
+      "Rect": [
+        15,
+        692,
+        106.5,
+        729.5
+      ]
+    }
+  ]
+}

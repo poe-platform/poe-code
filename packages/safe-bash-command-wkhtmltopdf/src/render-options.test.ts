@@ -26,7 +26,6 @@ async function convert(args: string[], input: string | Uint8Array, cli = false) 
 for (const args of [
   ["--enable-smart-shrinking"],
   ["--no-print-media-type"],
-  ["--enable-forms"],
 ]) {
   test(`unsupported renderer request ${args.join(" ")} fails without publishing`, async () => {
     const result = await convert(args, "<p>Report</p>");
@@ -38,7 +37,7 @@ for (const args of [
 }
 
 test("the command entry point rejects unsupported renderer flags", async () => {
-  const result = await convert(["--enable-forms"], '<input name="answer" value="42">', true);
+  const result = await convert(["--no-print-media-type"], '<input name="answer" value="42">', true);
   assert.equal(result.exitCode, 1);
   assert.deepEqual(result.bytes, result.original);
 });
@@ -109,7 +108,7 @@ test("encoding and images use each object's settings without leaking into the ne
 
 test("renderer rejection publishes no stdout bytes", async () => {
   const result = await runWkhtmltopdf({
-    args: ["--enable-forms", "-", "-"], fs: createMemoryFuseFileSystem(), cwd: "/",
+    args: ["--no-print-media-type", "-", "-"], fs: createMemoryFuseFileSystem(), cwd: "/",
     signal: new AbortController().signal, stdin: toByteSource("<p>Report</p>"),
     stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write() {} },
   });

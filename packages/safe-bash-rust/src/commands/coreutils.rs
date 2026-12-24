@@ -9503,6 +9503,8 @@ fn parse_date_spec_full(
                 unit_tok.as_str(),
                 "second"
                     | "seconds"
+                    | "sec"
+                    | "secs"
                     | "minute"
                     | "minutes"
                     | "hour"
@@ -9517,28 +9519,44 @@ fn parse_date_spec_full(
                     | "years"
             );
             if is_unit {
-                let (amt_opt, base_end) = if let Ok(v) = tokens[unit_idx - 1].parse::<i64>() {
-                    (Some(v), unit_idx - 1)
-                } else if unit_idx >= 2
+                let (amount_text, base_end) = if unit_idx >= 2
                     && (tokens[unit_idx - 2] == "+" || tokens[unit_idx - 2] == "-")
-                    && let Ok(v) = tokens[unit_idx - 1].parse::<i64>()
                 {
-                    let sign = if tokens[unit_idx - 2] == "-" { -1 } else { 1 };
-                    (Some(sign * v), unit_idx - 2)
+                    (
+                        format!("{}{}", tokens[unit_idx - 2], tokens[unit_idx - 1]),
+                        unit_idx - 2,
+                    )
                 } else {
-                    (None, 0)
+                    (tokens[unit_idx - 1].to_string(), unit_idx - 1)
                 };
-                if let Some(raw_amt) = amt_opt {
-                    let amount = if has_ago { -raw_amt } else { raw_amt };
+                let seconds = unit_tok.starts_with("sec");
+                let amount = if seconds {
+                    parse_epoch_ns(&format!("@{amount_text}"))
+                } else {
+                    amount_text.parse::<i64>().ok().map(|amount| (amount, 0))
+                };
+                if let Some((raw_amt, ns)) = amount {
                     let base_str = tokens[..base_end].join(" ");
                     let (base_sec, base_ns, base_tz) = if base_str.is_empty() || base_str == "now" {
                         (now_sec, now_ns, default_tz_offset)
                     } else {
                         parse_absolute_date_spec(&base_str, tz_env)?
                     };
-                    if unit_tok.starts_with("second") {
-                        return Ok((base_sec + amount, base_ns));
-                    } else if unit_tok.starts_with("minute") {
+                    if seconds {
+                        let delta = i128::from(raw_amt) * 1_000_000_000 + i128::from(ns);
+                        let instant = i128::from(base_sec) * 1_000_000_000 + i128::from(base_ns)
+                            + if has_ago { -delta } else { delta };
+                        let sec = i64::try_from(instant.div_euclid(1_000_000_000))
+                            .map_err(|_| format!("date: unsupported or invalid date: {spec}\n"))?;
+                        return Ok((sec, instant.rem_euclid(1_000_000_000) as u32));
+                    }
+                    let amount = if has_ago {
+                        raw_amt.checked_neg()
+                    } else {
+                        Some(raw_amt)
+                    }
+                    .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
+                    if unit_tok.starts_with("minute") {
                         return Ok((base_sec + amount * 60, base_ns));
                     } else if unit_tok.starts_with("hour") {
                         return Ok((base_sec + amount * 3600, base_ns));

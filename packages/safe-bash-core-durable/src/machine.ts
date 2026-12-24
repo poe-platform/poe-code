@@ -6,6 +6,7 @@ export interface Limits {
   maxCommands?: number;
   maxOutputBytes?: number;
   maxSyntaxDepth?: number;
+  maxLoopIterations?: number;
 }
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -19,9 +20,10 @@ export type Frame =
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
+  | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
 export interface Snapshot {
-  version: 2;
+  version: 3;
   source: string;
   frames: Frame[];
   variables: Record<string, string>;
@@ -31,12 +33,14 @@ export interface Snapshot {
   stdout: number[];
   stderr: number[];
   commands: number;
+  iterations: number;
   sequence: number;
   limits: Limits;
 }
 export type Boundary =
   | { kind: "before-command"; sequence: number; offset: number }
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
+  | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "finished"; sequence: number; exitCode: number };
@@ -69,9 +73,9 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 2, source, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 3, source, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
-      status: 0, stdout: [], stderr: [], commands: 0, sequence: 0, limits,
+      status: 0, stdout: [], stderr: [], commands: 0, iterations: 0, sequence: 0, limits,
     };
   }
 
@@ -183,10 +187,35 @@ export class DurableExecution {
           const command = list.commands[index]!;
           state.frames.push(command.kind === "simple"
             ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {} }
-            : { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" });
+            : command.kind === "group"
+              ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
+              : { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 });
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if (frame.kind === "for" && command.kind === "for") {
+          if (frame.phase === "expand") {
+            this.#admitCommand();
+            frame.values = command.words.flatMap(word => expand(word, state.variables, state.status));
+            frame.phase = "iterate";
+          }
+          if (frame.phase === "body") { frame.status = state.status; frame.phase = "iterate"; }
+          if (frame.phase === "iterate") {
+            if (frame.index === frame.values.length) {
+              state.frames.pop();
+              state.status = command.negate ? Number(frame.status === 0) : frame.status;
+              return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+            }
+            frame.phase = "assign";
+            return { kind: "loop-iteration", sequence: ++state.sequence, offset: command.offset, index: frame.index, value: frame.values[frame.index]! };
+          }
+          if (state.limits.maxLoopIterations !== undefined && state.iterations >= state.limits.maxLoopIterations) throw new Error("Loop iteration limit exceeded");
+          state.iterations++;
+          Object.defineProperty(state.variables, command.name, { value: frame.values[frame.index++]!, enumerable: true, writable: true, configurable: true });
+          frame.phase = "body";
+          state.frames.push({ kind: "script", script: command.body, list: 0 });
+          continue;
+        }
         if (frame.kind === "group" && command.kind === "group") {
           if (frame.phase === "enter") {
             this.#admitCommand();

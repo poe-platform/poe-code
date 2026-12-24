@@ -12,12 +12,12 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   try { value = JSON.parse(snapshot); } catch { return invalid(); }
   if (!record(value)) return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 2 || !Array.isArray(value.frames) || !variables(value.variables) ||
+  if (value.version !== 3 || !Array.isArray(value.frames) || !variables(value.variables) ||
     !strings(value.exported) || !record(value.variables) || value.exported.some(key => !Object.hasOwn(value.variables as object, key)) ||
     typeof value.cwd !== "string" || !value.cwd.startsWith("/") || !integer(value.status) || value.status > 255 ||
-    !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.sequence) || !record(value.limits)) return invalid();
+    !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations"].includes(name) || !integer(limit)) return invalid();
   }
   if (value.frames.length > program.length * 3) return invalid();
   for (let index = 0; index < value.frames.length; index++) {
@@ -31,9 +31,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || parent.kind !== "group" || parent.phase !== "body") return invalid();
+        if (!parent || parent.kind !== "group" && parent.kind !== "for" || parent.phase !== "body") return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
-        if (command.kind !== "group" || command.body !== frame.script) return invalid();
+        if (command.kind === "simple" || command.body !== frame.script) return invalid();
       }
     } else {
       const list = script.lists[frame.list];
@@ -45,6 +45,11 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         const command = list.commands[frame.command]!;
         if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
+        } else if (frame.kind === "for") {
+          if (command.kind !== "for" || !["expand", "iterate", "assign", "body"].includes(String(frame.phase)) ||
+            !strings(frame.values) || !integer(frame.index) || frame.index > frame.values.length || !integer(frame.status) || frame.status > 255 ||
+            frame.phase === "expand" && (frame.index !== 0 || frame.values.length !== 0 || frame.status !== 0) ||
+            frame.phase === "assign" && frame.index === frame.values.length || frame.phase === "body" && frame.index === 0) return invalid();
         } else if (frame.kind !== "simple" || command.kind !== "simple" ||
           !["expand", "dispatch", "complete"].includes(String(frame.phase)) || !strings(frame.args) || !variables(frame.assignments) ||
           frame.phase === "expand" && (frame.args.length !== 0 || Object.keys(frame.assignments as object).length !== 0)) return invalid();
@@ -52,19 +57,20 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     }
   }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
   }
   if (state.limits.maxCommands !== undefined && state.commands > state.limits.maxCommands ||
+    state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.stdout.length + state.stderr.length > state.limits.maxOutputBytes) return invalid();
   if (state.limits.maxSyntaxDepth !== undefined) {
     const depths = [0];
     for (let script = 0; script < program.length; script++) {
       if (depths[script]! > state.limits.maxSyntaxDepth) return invalid();
       for (const list of program[script]!.lists) for (const command of list.commands) {
-        if (command.kind === "group") depths[command.body] = depths[script]! + 1;
+        if (command.kind !== "simple") depths[command.body] = depths[script]! + 1;
       }
     }
   }

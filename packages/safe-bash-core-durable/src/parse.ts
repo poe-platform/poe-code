@@ -4,7 +4,11 @@ export interface Word {
   assignment: string | null;
   plain: string | null;
 }
-export type Command = ({ kind: "simple"; words: Word[] } | { kind: "group"; body: number }) & {
+export type Command = (
+  | { kind: "simple"; words: Word[] }
+  | { kind: "group"; body: number }
+  | { kind: "for"; name: string; words: Word[]; body: number }
+) & {
   offset: number;
   negate: boolean;
 };
@@ -36,6 +40,10 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
         while (position < source.length && source[position] !== "\n") position++;
       } else break;
     }
+  }
+
+  function keyword(value: string): boolean {
+    return source.startsWith(value, position) && (position + value.length === source.length || " \t\r\n;&|<>()".includes(source[position + value.length]!));
   }
 
   function word(): Word {
@@ -130,11 +138,36 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     }
     if (source[position] === "{" && " \t\n".includes(source[position + 1] ?? "\0")) {
       position++;
-      const body = script(depth + 1);
+      const body = script(depth + 1, ["}"]);
       if (source[position] !== "}") syntax("Unclosed command group");
       position++;
       whitespace();
       return { kind: "group", body, offset, negate };
+    }
+    if (keyword("for")) {
+      position += 3;
+      whitespace();
+      const name = word().plain;
+      if (name === null || !identifier(name)) syntax("Invalid for-loop variable");
+      whitespace();
+      if (!keyword("in")) unsupported("implicit positional for-loop values");
+      position += 2;
+      whitespace();
+      const words: Word[] = [];
+      while (position < source.length && source[position] !== ";" && source[position] !== "\n") {
+        words.push(word()); whitespace();
+      }
+      if (source[position] !== ";" && source[position] !== "\n") syntax("Expected for-loop separator");
+      position++;
+      whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+      if (!keyword("do")) syntax("Expected do");
+      position += 2;
+      const body = script(depth + 1, ["done"]);
+      if (!keyword("done")) syntax("Expected done");
+      position += 4;
+      whitespace();
+      return { kind: "for", name: name!, words, body, offset, negate };
     }
     const words: Word[] = [];
     while (position < source.length && !";\n&|<>()".includes(source[position]!)) {
@@ -147,14 +180,14 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     return { kind: "simple", words, offset, negate };
   }
 
-  function script(depth: number): number {
+  function script(depth: number, terminators: string[] = []): number {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
     const id = scripts.length;
     const lists: AndOr[] = [];
     scripts.push({ lists });
     whitespace();
     while (source[position] === "\n") { position++; whitespace(); }
-    while (position < source.length && !(depth > 0 && source[position] === "}")) {
+    while (position < source.length && !terminators.some(keyword)) {
       const list: AndOr = { commands: [command(depth)], operators: [] };
       while (source.startsWith("&&", position) || source.startsWith("||", position)) {
         list.operators.push(source.slice(position, position + 2) as "&&" | "||");
@@ -170,7 +203,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       whitespace();
       while (source[position] === "\n") { position++; whitespace(); }
     }
-    if (depth > 0 && !lists.length) syntax("Empty command group");
+    if (depth > 0 && !lists.length) syntax("Empty compound command body");
     return id;
   }
   script(0);

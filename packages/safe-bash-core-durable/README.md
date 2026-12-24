@@ -11,8 +11,8 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, nested `{ …; }` groups, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
-| Limits | Cumulative command count, captured output bytes, and syntax depth survive restoration |
+| Shell syntax | Simple commands, nested `{ …; }` groups, `for name in …; do …; done`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Limits | Cumulative command/iteration counts, captured output bytes, and syntax depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -55,7 +55,12 @@ arguments, and `after-command` includes the resulting exit code. The `finished`
 event retains the last sequence and is safe to request repeatedly.
 Groups also emit `enter-group` and `leave-group`, preserving their nested frames
 and shared variables across restoration. Command limits count simple commands,
-assignment-only commands, and group entry.
+assignment-only commands, group entry, and for-loop entry.
+For loops expand their value list once and emit `loop-iteration` before assigning
+the next value or executing the body. That event includes the zero-based `index`
+and `value`. Saved frames retain the expanded list, current position, and last
+body status, including when loops are nested. `maxLoopIterations` counts all
+started iterations across nested loops and survives restoration.
 
 ```text
 before-command → expand words → before-dispatch → execute → after-command
@@ -84,7 +89,7 @@ deduplication or reconciliation belongs to the host. Restoring the same checkpoi
 twice creates two independent branches. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This first slice rejects loops, functions, substitutions, redirections, pipelines,
+This first slice rejects conditions, while/until loops, functions, substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -93,6 +98,5 @@ claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 2. It records script identifiers for
-nested frames and rejects version 1 checkpoints from the initial experimental
-release.
+The current checkpoint format is version 3. It records script identifiers and
+loop progress, and rejects earlier experimental checkpoint versions.

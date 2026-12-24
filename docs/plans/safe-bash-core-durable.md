@@ -97,13 +97,23 @@ Initial delivery: `44fc2e392e0f36a9ba81745a1e790e4e941ff229` was verified as rem
 main. Owning CI and GitHub Packages publication succeeded in run `51514995749`.
 Root Package CI run `51514995662` was still building at the last check.
 
-The second local slice adds nested brace groups, explicit script references,
-group enter/leave events, group-frame ownership validation, and syntax-depth
-limits. Checkpoint format is now 2; the README explicitly rejects old version 1.
-The suite has 24 cases including destruction at each nested event and no budget
-reset. Finish validation and delivery of this slice before starting conditions
-and loops. Later address functions, substitutions, filesystem checkpoints,
-redirections, traps, and explicit pipeline semantics.
+Nested brace groups were delivered as `734c549683f6c0351bd3e6db5c1a21703aa60c23`,
+verified on remote main. Owning CI/publication succeeded in run `51515721598`.
+The group slice added explicit script references, enter/leave events, frame
+ownership validation, syntax-depth limits, and checkpoint format 2.
+
+The third slice adds nested explicit-value for loops, saved expanded iteration
+lists, a boundary before each iteration, and cumulative iteration budgets.
+Checkpoint format is now 3; earlier experimental formats fail explicitly. The
+suite has 31 cases. A failing test caught a tightened budget bypass between a
+loop boundary and the pending assignment; admission now happens immediately
+before that assignment. Finish this slice's delivery and CI monitoring.
+
+Next priorities: if/elif/else and while/until AST frames, core shell control flow
+(break/continue/return/exit), functions, command substitutions, filesystem
+checkpoint/redirection ownership, traps, and explicit pipeline semantics.
+Keep tests destroying and restoring the execution after every boundary. Root CI
+for the initial commit remains subject to monitoring even after owning CI passes.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

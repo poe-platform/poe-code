@@ -64,9 +64,10 @@ test("HTML line-height retains valid declarations, minimum lengths and precedenc
     assert.deepEqual(parseHtmlBlocks(`<div style="line-height:2"><p style="${style}">A</p></div>`)[0]!.lineSpacing,
       { line: 480, rule: "auto" }, style);
   }
-  for (const style of ["line-height:200%", "line-height:2!important;line-height:1", "line-height:2;line-height:normal"]) {
+  for (const style of ["line-height:200%", "line-height:2;line-height:normal"]) {
     assert.deepEqual(parseHtmlBlocks(`<p style="${style}">A</p>`)[0]!.lineSpacing, { line: 480, rule: "auto" }, style);
   }
+  assert.deepEqual(parseHtmlBlocks('<p style="line-height:2!important;line-height:1">A</p>')[0]!.lineSpacing, { line: 240, rule: "auto" });
   assert.deepEqual(parseHtmlBlocks('<p style="line-height:normal">A</p>')[0]!.lineSpacing, { line: 276, rule: "auto" });
   assert.deepEqual(parseHtmlBlocks('<div style="line-height:24px"><p>A</p></div>')[0]!.lineSpacing, { line: 360, rule: "atLeast" });
 });

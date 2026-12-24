@@ -301,8 +301,8 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
     } else if (property === "text-align") {
       Object.assign(result, cssAlignment(value));
     } else return;
-    // Writer applies valid text indents and alignments in declaration order, ignoring !important.
-    if (declaration.important && property !== "text-indent" && property !== "text-align") important.add(property);
+    // Writer applies valid line heights, text indents and alignments in declaration order, ignoring !important.
+    if (declaration.important && property !== "line-height" && property !== "text-indent" && property !== "text-align") important.add(property);
   });
   return result;
 }

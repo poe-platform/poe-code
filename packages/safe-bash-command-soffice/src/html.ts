@@ -278,6 +278,8 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
         result.lineSpacing = {line, rule: "atLeast"};
       }
     } else if (property === "text-indent") {
+      // Writer ignores unitless numbers and percentages, including zero.
+      if (value?.type !== "Dimension") return;
       const length = cssLength(value);
       if (length === undefined) return;
       result.firstLine = length;

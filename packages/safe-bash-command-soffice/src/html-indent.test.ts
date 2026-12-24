@@ -17,7 +17,7 @@ for (const route of ["command", "async", "sync"] as const) {
     // Beta +0pt (first-line) / +36pt (hanging), After +0pt.
     const wrapped = Array(40).fill("wrapping").join(" ");
     const input = new TextEncoder().encode(`<p style="${style}">Alpha<br>Beta</p>` +
-      `<p style="${style}">${wrapped}</p><p style="${style};text-indent:0">Reset<br>Again</p><p>After</p>`);
+      `<p style="${style}">${wrapped}</p><p style="${style};text-indent:0pt">Reset<br>Again</p><p>After</p>`);
     const files = new Map([["/input.html", input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.html", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.html"];
@@ -47,7 +47,7 @@ for (const route of ["command", "async", "sync"] as const) {
 
 test("HTML text indentation inherits, resets to zero, and leaves inline spans and following paragraphs independent", () => {
   const blocks = parseHtmlBlocks('<div style="text-indent:18pt">Before<p>Inherited</p>' +
-    '<p style="margin-left:36pt;text-indent:0">Reset<span style="text-indent:90pt"> inline</span><br>Again</p>' +
+    '<p style="margin-left:36pt;text-indent:0pt">Reset<span style="text-indent:90pt"> inline</span><br>Again</p>' +
     'After</div><p>Default</p>');
   assert.deepEqual(blocks.map(block => [block.text, block.indent?.left ?? 0, block.indent?.firstLine ?? 0]), [
     ["Before", 0, 18], ["Inherited", 0, 18], ["Reset inline\nAgain", 36, 0], ["After", 0, 18], ["Default", 0, 0]

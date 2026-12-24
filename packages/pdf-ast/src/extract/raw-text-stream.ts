@@ -147,8 +147,8 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           const next = await input.next();
           if (next.done) { exhausted = true; break; }
           pending = next.value;
-          if (!sameTextLine(textDirection(pending).diagonal ? previousGlyph : reference, pending, true)
-            || !sameTextLine(previousGlyph, pending, true)) break;
+          if (!sameTextLine(textDirection(pending).diagonal ? previousGlyph : reference, pending, true, options.preserveMirroredOrder, options.wordBreakThreshold)
+            || !sameTextLine(previousGlyph, pending, true, options.preserveMirroredOrder, options.wordBreakThreshold)) break;
         }
         if (highSurrogate) yield* tokens(highSurrogate);
       }
@@ -161,8 +161,8 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           }
         }
         function sameLine(glyph: PdfPlacedGlyph) {
-          return sameTextLine(textDirection(glyph).diagonal ? previousGlyph : reference, glyph, true)
-            && sameTextLine(previousGlyph, glyph, true);
+          return sameTextLine(textDirection(glyph).diagonal ? previousGlyph : reference, glyph, true, options.preserveMirroredOrder, options.wordBreakThreshold)
+            && sameTextLine(previousGlyph, glyph, true, options.preserveMirroredOrder, options.wordBreakThreshold);
         }
         async function advance() { const next = await input.next(); pending = next.done ? undefined : next.value; if (next.done) exhausted = true; }
         while (pending && sameLine(pending)) {

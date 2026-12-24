@@ -21,12 +21,19 @@ it.each([
   page.setRawContentStream(`BT /F1 10 Tf 1 0 0 1 ${content} ET`);
   const bytes = document.save(), loaded = PdfDocument.load(bytes).getPage(0);
   expect(formatExtractedPageText(loaded.extractPage({ mode: "raw" }), { mode: "raw" })).toBe(expected);
+  const continuous = name === "next baseline" ? "ALPHA\nBRAVO" : "ALPHABRAVO";
+  expect(formatExtractedPageText(loaded.extractPage({ mode: "raw", wordBreakThreshold: Infinity }), { mode: "raw" })).toBe(continuous);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   await writeFuseFile(fs, "/input.pdf", bytes);
   const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const retainedPage = (await retained.pages().next()).value!;
+    let continuousOutput = "";
+    for await (const chunk of retainedPage.streamRawText(storage, { wordBreakThreshold: Infinity })) {
+      continuousOutput += new TextDecoder().decode(chunk);
+    }
+    expect(continuousOutput).toBe(continuous);
     for (const crop of [undefined, [0, 0, 300, 100] as const]) {
       let output = "";
       for await (const chunk of retainedPage.streamRawText(storage, { ...(crop ? { crop } : {}), chunkBytes: 8 })) {

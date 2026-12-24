@@ -204,8 +204,8 @@ export class PdfRawTextIndex {
         const next = possibleSpace ? await text.next() : undefined;
         const direction = textFlowDirection(glyph, this.options.preserveMirroredOrder);
         if (line && (ordered ? (glyph as PdfOrderedTextGlyph).lineStart
-          : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true, this.options.preserveMirroredOrder)
-            || !sameTextLine(lastGlyph!, glyph, true, this.options.preserveMirroredOrder))) await flushLine();
+          : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true, this.options.preserveMirroredOrder, this.options.wordBreakThreshold)
+            || !sameTextLine(lastGlyph!, glyph, true, this.options.preserveMirroredOrder, this.options.wordBreakThreshold))) await flushLine();
         const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
         line ??= { direction, vertical: glyph.vertical === true, type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };

@@ -79,13 +79,13 @@ export function textDirection(g: PdfTextGeometry, preserveMirroredOrder = false)
     diagonal, reversed: false, advance: g.advanceWidth * (direction.ux * ux + direction.uy * uy) };
 }
 
-export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false, preserveMirroredOrder = false): boolean {
+export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false, preserveMirroredOrder = false, wordBreakThreshold?: number): boolean {
   const a = textDirection(reference, preserveMirroredOrder), b = textDirection(current, preserveMirroredOrder);
   const referenceSize = Math.abs(reference.fontSize), currentSize = Math.abs(current.fontSize);
   // Raw order starts a new line when a draw jumps wholly behind the previous
   // glyph. Overlapping kerning, reflected reading axes and diagonal grouping
   // retain their existing boundaries.
-  if (raw && !a.reversed && !b.reversed && !a.diagonal && !b.diagonal
+  if (raw && wordBreakThreshold !== Infinity && !a.reversed && !b.reversed && !a.diagonal && !b.diagonal
     && b.along + b.advance < a.along - Math.min(referenceSize, currentSize) * 0.2) return false;
   // Raised, reduced-size glyphs (Word/Quartz citations use 0.66em at
   // +0.46em) belong to the body baseline. Keep ordinary line spacing strict.

@@ -111,8 +111,8 @@ export function extractPageFromDisplayList(
     }
     const ref = options.mode === "raw" && textDirection(g, options.preserveMirroredOrder).diagonal ? previous ?? lastGroup[0]! : lastGroup[0]!;
     // A distant large seed cannot bridge two incompatible neighboring baselines.
-    if (sameTextLine(ref, g, options.mode === "raw", options.preserveMirroredOrder)
-      && (!previous || sameTextLine(previous, g, options.mode === "raw", options.preserveMirroredOrder))) {
+    if (sameTextLine(ref, g, options.mode === "raw", options.preserveMirroredOrder, options.wordBreakThreshold)
+      && (!previous || sameTextLine(previous, g, options.mode === "raw", options.preserveMirroredOrder, options.wordBreakThreshold))) {
       lastGroup.push(g);
     } else {
       lineGlyphGroups.push([g]);

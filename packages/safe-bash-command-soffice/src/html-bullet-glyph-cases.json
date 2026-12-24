@@ -1,0 +1,130 @@
+{
+  "unitsPerEm": 2048,
+  "advance": 729,
+  "outline": [
+    {
+      "kind": "move",
+      "x": 0.1689453125,
+      "y": 0.22314453125
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.13313802083333334,
+      "y1": 0.22314453125,
+      "x2": 0.10205078125,
+      "y2": 0.23583984375,
+      "x": 0.07568359375,
+      "y": 0.26123046875
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.04931640625,
+      "y1": 0.2862955729166667,
+      "x2": 0.0361328125,
+      "y2": 0.31689453125,
+      "x": 0.0361328125,
+      "y": 0.35302734375
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.0361328125,
+      "y1": 0.3888346354166667,
+      "x2": 0.04931640625,
+      "y2": 0.41943359375,
+      "x": 0.07568359375,
+      "y": 0.44482421875
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.10205078125,
+      "y1": 0.47021484375,
+      "x2": 0.13313802083333334,
+      "y2": 0.48291015625,
+      "x": 0.1689453125,
+      "y": 0.48291015625
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.20442708333333331,
+      "y1": 0.48291015625,
+      "x2": 0.23453776041666666,
+      "y2": 0.4700520833333333,
+      "x": 0.25927734375,
+      "y": 0.4443359375
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.2843424479166667,
+      "y1": 0.4192708333333333,
+      "x2": 0.296875,
+      "y2": 0.3888346354166667,
+      "x": 0.296875,
+      "y": 0.35302734375
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.296875,
+      "y1": 0.3165690104166667,
+      "x2": 0.2845052083333333,
+      "y2": 0.2859700520833333,
+      "x": 0.259765625,
+      "y": 0.26123046875
+    },
+    {
+      "kind": "cubic",
+      "x1": 0.2353515625,
+      "y1": 0.23583984375,
+      "x2": 0.205078125,
+      "y2": 0.22314453125,
+      "x": 0.1689453125,
+      "y": 0.22314453125
+    },
+    {
+      "kind": "close"
+    }
+  ],
+  "cases": [
+    {
+      "name": "default",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul  style=\"\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "8256bf3b74319a883f762d476c9ab570e943232f6c4667c0de6571f6035d18f8",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    },
+    {
+      "name": "bold",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul  style=\"font-weight:bold\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "53d59f6a62a9b7c878ff03e2a6f21986c64d1065eb747e06cabc9ccb7ddd26ff",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    },
+    {
+      "name": "italic",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul  style=\"font-style:italic\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "8d311f30a7ac3d8c300ba0f47b01353e883eda0cc71eaa6ead0942edb92a64ef",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    },
+    {
+      "name": "mono",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul  style=\"font-family:Courier New\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "3a341fd0c9129655376d19b8350a9d9e5aa1ddcd696721635d8074c0787f2a7f",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    },
+    {
+      "name": "invalid-type",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul type=\"banana\" style=\"\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "d242ccd4abe3bc85c13d5efe5947b336783ae9e6c2b75ff6468546e0ec2de77f",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    },
+    {
+      "name": "size24",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul  style=\"font-size:24pt\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "4acdc1b35191b43c7a8340dac37401c585853b61e50b69b09b2ce8cbd1bc7e2f",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    },
+    {
+      "name": "red",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul  style=\"color:#cc0000\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+      "inputSHA256": "0f189289ab5fa4099f6fac9979ea7f909bca8f9bdf1c95aa02c62213f39ab2de",
+      "text": "Before•Alpha•Beta•GammaAfter"
+    }
+  ]
+}

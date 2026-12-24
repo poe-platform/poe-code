@@ -65,7 +65,7 @@ test("ordered-label font attributes leave bullet fonts and color alone", () => {
   for (const tag of ["ol", "ul"]) {
     const [block] = parseHtmlBlocks(`<${tag} style="font-family:Courier New;font-size:24pt;font-weight:bold;font-style:italic;color:red"><li>Alpha</li></${tag}>`);
     const marker = block!.styles![0]!;
-    assert.equal(marker.fontFamily, tag === "ol" ? "Courier" : undefined);
+    assert.equal(marker.fontFamily, tag === "ol" ? "Courier" : "OpenSymbol");
     assert.equal(marker.size, tag === "ol" ? 24 : undefined);
     assert.equal(marker.bold, tag === "ol");
     assert.equal(marker.italic, tag === "ol");

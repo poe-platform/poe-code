@@ -2014,7 +2014,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const embeddedFonts = new Map<ReturnType<typeof docxEmbeddedFont>, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "", bodyPaint = false) => {
-    let embedded = typeof family === "object" ? family : odtFonts && family === "Courier" || family === "Symbol" || family === "Wingdings" || family === "Noto Sans" || family === "DejaVu Sans" || family === "DejaVu Sans Mono" || family === "Times New Roman" || family === "Arial" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family, bodyPaint) : undefined;
+    let embedded = typeof family === "object" ? family : odtFonts && family === "Courier" || family === "OpenSymbol" || family === "Symbol" || family === "Wingdings" || family === "Noto Sans" || family === "DejaVu Sans" || family === "DejaVu Sans Mono" || family === "Times New Roman" || family === "Arial" || family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family, bodyPaint) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = typeof family === "object" ? family : docxPdfFont(character, bold, italic, family, bodyPaint);

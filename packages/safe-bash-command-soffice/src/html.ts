@@ -789,22 +789,23 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         if (normalized.length) block.styles = normalized;
       }
       if (marker && !editableNumbering) {
-        const fontFamily = lists.at(-1)?.next === undefined ? undefined :
+        const ordered = lists.at(-1)?.next !== undefined;
+        const fontFamily = !ordered ? "OpenSymbol" :
           wholeFamily && wholeFamily.end >= text.trimEnd().length ? wholeFamily.fontFamily : paragraphFamily ?? "Times-Roman";
-        const bold = !fontFamily ? kind === "heading" :
+        const bold = !ordered ? false :
           wholeBold && wholeBold.end >= text.trimEnd().length ? wholeBold.bold : paragraphBold ?? kind === "heading";
-        const italic = !fontFamily ? false :
+        const italic = !ordered ? false :
           wholeItalic && wholeItalic.end >= text.trimEnd().length ? wholeItalic.italic : paragraphItalic ?? false;
-        const size = !fontFamily ? bold ? 18 : 11 :
+        const size = !ordered ? kind === "heading" ? 18 : 11 :
           wholeSize && wholeSize.end >= text.trimEnd().length ? wholeSize.size : paragraphSize ?? 12;
-        const color = !fontFamily ? undefined :
+        const color = !ordered ? undefined :
           wholeColor && wholeColor.end >= text.trimEnd().length ? wholeColor.color : paragraphColor;
-        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, htmlListMarker: true,
-          ...(fontFamily ? {fontFamily, size} : {}),
+        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, fontFamily, htmlListMarker: true,
+          ...(ordered ? {size} : {}),
           ...(color ? {color} : {}),
           // The synthetic text separator consumes the remaining label gap;
           // a wide ordered label can exhaust that gap without adding a space.
-          markerAdvance: Math.max(283 / 20, docxRunWidth(fontFamily ? marker.trimEnd() : marker, size, bold, italic, fontFamily))
+          markerAdvance: Math.max(283 / 20, docxRunWidth(ordered ? marker.trimEnd() : marker, size, bold, italic, fontFamily))
             - docxRunWidth(marker, size, bold, italic, fontFamily)});
       }
       if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {

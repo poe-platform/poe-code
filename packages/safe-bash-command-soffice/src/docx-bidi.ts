@@ -484,7 +484,9 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
         && !style?.smallCaps && !style?.verticalAlign && !style?.border
         // A newly admitted RTF line also retains its plain portions' existing
         // signed device advances, independently of tracking suppression.
-        && (shaped.glyphs.some(glyph => glyph.codePoints.length > 1) || shapeLigatures && style?.rtfNoLigatures !== undefined)
+        // Use restored source spelling: cached fi/ffi outlines may have been
+        // first requested by a single authored presentation character.
+        && (glyphs.some(glyph => glyph.unicode.length > 1) || shapeLigatures && style?.rtfNoLigatures !== undefined)
         && [...value].every(char => char >= " " && char <= "~");
       if ((ordinary || bodyPaint || latinLigaturePaint) && !tracking && !style?.rotation && !style?.combine && !style?.ruby
           && (style?.horizontalScale ?? 100) === 100

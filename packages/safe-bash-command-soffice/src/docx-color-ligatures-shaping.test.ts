@@ -6,6 +6,17 @@ import {docxLigatureParagraph, docxLigatureText} from "./docx-ligatures.js";
 const base = {fontFamily: "Carlito" as const, size: 24, bold: false, italic: false, autoKerning: false};
 const encode = (text: string) => new TextEncoder().encode(text);
 
+it("keeps rounded paint advances after authored ligatures prime the font cache", () => {
+  for (const text of ["ﬁ ﬃ", "office"]) {
+    const length = encode(text).length;
+    const line = docxBidiText(text, [{...base, autoKerning: true, start: 0, length}], false,
+      new AbortController().signal, "ltr", undefined, true, false, true, true)!.line(0, length);
+    assert.equal(line.glyphs.map(glyph => glyph.unicode).join(""), text);
+    if (text === "office") assert.deepEqual(line.glyphs.map(glyph => [glyph.unicode, Number(glyph.x.toFixed(9))]),
+      [["o", 0], ["ffi", 12.648], ["c", 32.016], ["e", 42.144]]);
+  }
+});
+
 for (const fontFamily of ["Carlito", "Caladea", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "Courier", "Helvetica", "Times-Roman"] as const)
 it(`matches whole-run optional clusters across bounded color probes (${fontFamily})`, () => {
   for (const bold of [false, true]) for (const italic of [false, true]) for (const autoKerning of [false, true]) {

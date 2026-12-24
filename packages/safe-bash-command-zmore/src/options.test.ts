@@ -16,14 +16,17 @@ for (const [argv, expected, exitCode = 0] of [
   ...["-s", "-N", "-h", "-V", "-?", "--unknown", "--squeeze"].map(option => [
     [option, "--help"], `zmore: ${option}: unknown option; try 'zmore --help' for help\n`, 1,
   ] as const),
-  [["--", "-s"], "literal\n"], [["--", "--help"], "literal\n"],
-  [["+2"], "literal\n"], [["--", "--"], "literal\n"],
+  [["--", "-s"], "::::::::::::::\n-s\n::::::::::::::\nliteral\n"],
+  [["--", "--help"], "::::::::::::::\n--help\n::::::::::::::\nliteral\n"],
+  [["+2"], "::::::::::::::\n+2\n::::::::::::::\nliteral\n"],
+  [["--", "--"], "::::::::::::::\n--\n::::::::::::::\nliteral\n"],
   [["plain", "--version", "-s", "+2"],
     "::::::::::::::\nplain\n::::::::::::::\nplain\n" +
     "::::::::::::::\n--version\n::::::::::::::\nliteral\n" +
     "::::::::::::::\n-s\n::::::::::::::\nliteral\n" +
     "::::::::::::::\n+2\n::::::::::::::\nliteral\n"],
-  [[], "stdin\n"], [["--"], "stdin\n"], [["-"], "stdin\n"], [["plain"], "plain\n"],
+  [[], "stdin\n"], [["--"], "stdin\n"], [["-"], "stdin\n"],
+  [["plain"], "::::::::::::::\nplain\n::::::::::::::\nplain\n"],
 ] as const) {
   test(`zmore wrapper arguments: ${argv.join(" ") || "stdin"}`, async t => {
     const fs = createMemoryFuseFileSystem();

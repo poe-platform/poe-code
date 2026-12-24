@@ -31,7 +31,7 @@ for (const pager of ["cat -n", "", undefined]) test(`zmore honors PAGER=${pager}
   });
   assert.deepEqual({ ...result, stdout, stderr, calls }, pager
     ? { exitCode: 7, stdout: "     1\thello\n", stderr: "", calls: 1 }
-    : { exitCode: 0, stdout: "hello\n", stderr: "", calls: 0 });
+    : { exitCode: 0, stdout: "::::::::::::::\na.gz\n::::::::::::::\nhello\n", stderr: "", calls: 0 });
   assert.deepEqual(await readFuseFile(fs, "/a.gz"), new Uint8Array(compressed));
 });
 

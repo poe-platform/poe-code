@@ -21,7 +21,7 @@ for (const maxDecodedBytes of [100, 2]) test(`zmore reads gzip files with a ${ma
   });
   if (maxDecodedBytes === 100) {
     assert.equal(result.exitCode, 0, stderr);
-    assert.equal(stdout, "hi\n");
+    assert.equal(stdout, "::::::::::::::\na.gz\n::::::::::::::\nhi\n");
     assert.equal(stderr, "");
   } else {
     assert.equal(result.exitCode, 1, stderr);

@@ -1,0 +1,46 @@
+{
+  "name": "safe-bash-command-soffice-wasm",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0 AND MIT",
+  "description": "Actual LibreOffice WebAssembly document conversion over bounded SafeFS",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "imports": {
+    "#platform": {
+      "types": "./dist/platform.node.d.ts",
+      "browser": "./dist/platform.browser.js",
+      "default": "./dist/platform.node.js"
+    }
+  },
+  "files": [
+    "dist",
+    "licenses",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-runtime.mjs",
+    "lint": "eslint src scripts/build-runtime.mjs && npm run typecheck",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
+  },
+  "devDependencies": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.63",
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+  },
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

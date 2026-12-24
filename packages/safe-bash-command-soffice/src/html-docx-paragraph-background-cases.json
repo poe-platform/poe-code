@@ -1,0 +1,66 @@
+[
+  {
+    "name": "none",
+    "rule": "",
+    "span": "",
+    "inputSHA256": "fd5bcae3b0ed1d11a485d4cd47c3c59a7d0ccf62d7d597cbe97b58d0162288e5",
+    "paragraphFill": null,
+    "runFill": null
+  },
+  {
+    "name": "paragraph-yellow",
+    "rule": "background-color:#ffee99;",
+    "span": "",
+    "inputSHA256": "7f32d96ebab11691f0bf00a57c5821cb58e7d1438ff33be3750304415684e46e",
+    "paragraphFill": "FFEE99",
+    "runFill": null
+  },
+  {
+    "name": "paragraph-blue",
+    "rule": "background-color:#cceeff;",
+    "span": "",
+    "inputSHA256": "4562c50ed9121f2d9257cc5b4726138a6f1b116522d021dc718a1bed62e70796",
+    "paragraphFill": "CCEEFF",
+    "runFill": null
+  },
+  {
+    "name": "paragraph-reset",
+    "rule": "background-color:#ffee99;background-color:transparent;",
+    "span": "",
+    "inputSHA256": "97dbb7a4e4384d3060851033d33c80d420755fcd5d47c599e57bf9b542f6afb3",
+    "paragraphFill": null,
+    "runFill": null
+  },
+  {
+    "name": "span-yellow",
+    "rule": "",
+    "span": "#ffee99",
+    "inputSHA256": "df96c12a92905732a133ef6a3f9145858565024dc4bc75a13eff22bc94603cb0",
+    "paragraphFill": null,
+    "runFill": "FFEE99"
+  },
+  {
+    "name": "paragraph-with-blue-span",
+    "rule": "background-color:#ffee99;",
+    "span": "#cceeff",
+    "inputSHA256": "67d08d0392a811382f6aec664c9ac7f06cddfa6fa01727fff7a614d35cd60ec5",
+    "paragraphFill": "FFEE99",
+    "runFill": "CCEEFF"
+  },
+  {
+    "name": "paragraph-with-transparent-span",
+    "rule": "background-color:#ffee99;",
+    "span": "transparent",
+    "inputSHA256": "88d840976b14f5f4ff493428c56483e5b59dcbb9d51268dd9fc4354e3aab2e1f",
+    "paragraphFill": "FFEE99",
+    "runFill": null
+  },
+  {
+    "name": "paragraph-inset",
+    "rule": "background-color:#ffee99;margin-left:24pt;margin-right:48pt;",
+    "span": "",
+    "inputSHA256": "dcac6987e51aa3c58b937be2b16244d8784d51261681e1bb5304b19927d6f040",
+    "paragraphFill": "FFEE99",
+    "runFill": null
+  }
+]

@@ -280,6 +280,6 @@ export function createWgetCommand(options: NetworkCommandsOptions = {}): Command
       "",
     ].join("\n"),
     version: "virtual-bash wget 0.0 (bounded HTTP HTTPS)\n",
-    status: code => code === 0 ? 0 : [1, 2, 3].includes(code) ? 2 : [23, 26].includes(code) ? 3 : code === 60 ? 5 : code === 67 ? 6 : code === 8 ? 7 : code === 22 ? 8 : 4,
+    status: code => code === 0 ? 0 : [1, 2, 3].includes(code) ? 2 : [23, 26].includes(code) ? 3 : code === 60 ? 5 : code === 67 ? 6 : code === 8 ? 7 : [22, 47].includes(code) ? 8 : 4,
   });
 }

@@ -56,7 +56,7 @@ for (const flag of ["-S", "--server-response"]) test(`${flag} reports headers wi
 });
 
 test("redirect option remains bounded by host authorization and limits", async () => {
-  for (const [requested, limit, expected] of [[1, 2, 0], [0, 2, 4], [2, 0, 4]]) {
+  for (const [requested, limit, expected] of [[1, 2, 0], [0, 2, 8], [2, 0, 8]]) {
     let calls = 0;
     const result = await run([`--max-redirect=${requested}`], { limits: { maxRedirects: limit! }, transport: async () => ({
       status: ++calls === 1 ? 302 : 200, statusText: "", headers: calls === 1 ? [["Location", "/next"]] : [], body: toByteSource("data"), async dispose() {},

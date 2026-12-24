@@ -1,3 +1,4 @@
+import "./colrm.wasm.test.mjs";
 import "./wdiff-whitespace.wasm.test.mjs";
 import "./session-options.wasm.test.mjs";
 import "./more-banner.wasm.test.mjs";

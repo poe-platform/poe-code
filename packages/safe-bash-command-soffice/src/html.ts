@@ -1315,8 +1315,11 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
-      // ADDRESS separates neighboring text without a lower gap between blocks.
-      if (tag === "address" && !exit) spacing.spaceAfter = paragraph.spaceAfter ?? 0;
+      // ADDRESS keeps authored margins, with no default lower gap between blocks.
+      if (tag === "address" && !exit) {
+        spacing.spaceBefore = paragraph.spaceBefore ?? 0;
+        spacing.spaceAfter = paragraph.spaceAfter ?? 0;
+      }
       if (tag === "blockquote" && !exit && paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;
       // Inner definition, quotation and address paragraphs inherit Standard leading.
       if (tag === "p" && !exit && (definitionDepth || quotations.length || addressDepth) && !style.lineSpacing) spacing.lineSpacing = {line: 240, rule: "auto"};

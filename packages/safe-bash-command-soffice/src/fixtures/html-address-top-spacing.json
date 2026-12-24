@@ -1,0 +1,92 @@
+[
+  {
+    "name": "bare",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address>Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "fd9a2be309e9c873acd33291bc0133a9a74d9b90e89fadac135b05f3047c2b60",
+    "referencePdfSha256": "f52c29df060ce0fb8428f86c65120cb2bbfcbdfb1d88de35a6ddb54fa0e4a6ca",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "advances": [
+      30.0,
+      13.8,
+      27.95
+    ],
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "top0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address style=\"margin-top:0pt\">Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "35e1fb9b06bd7d8252e652a8143fec31a1f2771fd2f7281d34dea7f3b6687255",
+    "referencePdfSha256": "29b3f853f36e763c1362a2d793886120a6718b602994fd34af050da04a4ea13a",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "advances": [
+      30.0,
+      13.8,
+      27.95
+    ],
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "top6",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address style=\"margin-top:6pt\">Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "eec7d97376428881efeb9331f8b4c4f295066a6f8dab4189493e683498a724b5",
+    "referencePdfSha256": "55274d5dc34bf02df7208efe2f3465a87b8b47e804d383415707daa2b9219ecc",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "advances": [
+      36.0,
+      13.8,
+      27.95
+    ],
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "top24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><address style=\"margin-top:24pt\">Alpha<br>Beta</address><p>After</p></body></html>",
+    "inputSha256": "f190b9fa8af4411f1d5a35729954b84eea3debcfcdfd7aa314933474ad2ce633",
+    "referencePdfSha256": "85b2957ef0b95f21c93d325d3c2adce6a265c829db009ede2dde81050d9c252f",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "advances": [
+      54.0,
+      13.8,
+      27.95
+    ],
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "plain-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Alpha<br>Beta</p><p>After</p></body></html>",
+    "inputSha256": "b3332762f1f88ed6093d2a2fa4b0469bf37f462331cddbbf7828b8450720ad56",
+    "referencePdfSha256": "2f068297480cde4de741c4081565bf9271b073adb72443f29621f245b3c219b6",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "advances": [
+      30.0,
+      15.85,
+      30.0
+    ],
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  }
+]

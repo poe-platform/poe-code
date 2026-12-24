@@ -844,6 +844,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
+      // Text Body also supplies leading when no explicit P opened the paragraph.
+      // Specialized Writer styles and list handling keep their own defaults.
+      if (kind === "paragraph" && !preformatted && !definitionDepth && !quotations.length && !addressDepth && !lists.length)
+        block.lineSpacing ??= {line: 276, rule: "auto"};
       if (addressDepth && kind === "paragraph") lastAddressParagraph = block;
       // Bare definition entries use Standard's zero lower margin. Explicit
       // paragraphs and authored entry margins retain their own spacing.
@@ -1359,6 +1363,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (tag === "caption" && !exit) spacing = {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing};
       // Bare list paragraphs inherit the current block scope, restored on exit.
       if (!editableNumbering && lists.length) spacing.lineSpacing ??= style.lineSpacing;
+      // Authored body leading takes precedence over the implicit Text Body default.
+      if (!definitionDepth && !quotations.length && !addressDepth && !lists.length && style.lineSpacing)
+        spacing.lineSpacing ??= style.lineSpacing;
       leftMargin = margin;
       const quotation = quotations.at(-1);
       if (quotation && margin === quotation.left && (exit || tag === "blockquote" || !attribute?.trim()))

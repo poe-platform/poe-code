@@ -1,0 +1,121 @@
+[
+  {
+    "name": "bare",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p>Alpha<br>Beta<p>After</p></body></html>",
+    "inputSha256": "dabbf397e96a494a8bd5666b8f3c0c1d1457518b02cf4571cd204943927a51ed",
+    "referencePdfSha256": "5ff86c4c73d95a6e3293e111d96ede63c2e37526ac8dd59ff3910d4443cc25f5",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 15.85,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "div",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div>Alpha<br>Beta</div><p>After</p></body></html>",
+    "inputSha256": "46db3402f79f98a45b0dfa2b3009eddece4a58271c7a60f0a86924ccde5ac465",
+    "referencePdfSha256": "bc382143e2d0e701b07b9ad1038cea3329917f4148fb4e04b990ae4a752fe5d6",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 15.85,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><span>Alpha<br>Beta</span><p>After</p></body></html>",
+    "inputSha256": "37a0ca597ce67eeb2157f12b9fda980bc6c43dfbcecfa1e97764a8c702a28bb2",
+    "referencePdfSha256": "5051bdb74617283479159125c91d7d09386507308dec19a03486c67078485b85",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 15.85,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "courier-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><span style=\"font-family:Courier New;font-size:12pt\">Alpha<br>Beta</span><p>After</p></body></html>",
+    "inputSha256": "160d0e73479e3e0036c5afbbf83e9a430f2104cb8c1e828f6b5a85e30cdf5203",
+    "referencePdfSha256": "0358233df9f0af7b40f8dd41935eb76ce6732fd8d3eb9b65f5a533a6f28695a6",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 15.6,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "bare-long",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p>Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60 Word61 Word62 Word63 Word64 Word65 Word66 Word67 Word68 Word69 Word70 Word71 Word72 Word73 Word74 Word75 Word76 Word77 Word78 Word79 Word80 Word81 Word82 Word83 Word84 Word85 Word86 Word87 Word88 Word89 Word90 Word91 Word92 Word93 Word94 Word95 Word96 Word97 Word98 Word99 Word100<p>After</p></body></html>",
+    "inputSha256": "8f978f8320ff80cc7e7acf9125ceafa10e4b90414c9f3a75e358da957107ceed",
+    "referencePdfSha256": "2f025cf77596d331f8a6295de93b79b30dd770316c0b032b54d9ca43a5c55c8b",
+    "lines": [
+      "Before",
+      "Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13",
+      "Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25",
+      "Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37",
+      "Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49",
+      "Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60 Word61",
+      "Word62 Word63 Word64 Word65 Word66 Word67 Word68 Word69 Word70 Word71 Word72 Word73",
+      "Word74 Word75 Word76 Word77 Word78 Word79 Word80 Word81 Word82 Word83 Word84 Word85",
+      "Word86 Word87 Word88 Word89 Word90 Word91 Word92 Word93 Word94 Word95 Word96 Word97",
+      "Word98 Word99 Word100",
+      "After"
+    ],
+    "pitch": 15.85,
+    "text": "Before\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60 Word61 Word62 Word63 Word64 Word65 Word66 Word67 Word68 Word69 Word70 Word71 Word72 Word73 Word74 Word75 Word76 Word77 Word78 Word79 Word80 Word81 Word82 Word83 Word84 Word85 Word86 Word87 Word88 Word89 Word90 Word91 Word92 Word93 Word94 Word95 Word96 Word97 Word98 Word99 Word100\nAfter\n"
+  },
+  {
+    "name": "p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Alpha<br>Beta</p><p>After</p></body></html>",
+    "inputSha256": "b3332762f1f88ed6093d2a2fa4b0469bf37f462331cddbbf7828b8450720ad56",
+    "referencePdfSha256": "ff36e4f4297f10ea5765d1a7ef2a0b1729285242f899ac535e1d6d5f67e04a5b",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 15.85,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "courier-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"font-family:Courier New;font-size:12pt\">Alpha<br>Beta</p><p>After</p></body></html>",
+    "inputSha256": "4caa2c78728688ff216ca26401103ffe0387c599f326524673f9944a980c78e0",
+    "referencePdfSha256": "a90d26281df8190ca3e38232469308c1aafdc513475a0286794d2cef67ae8d28",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 15.6,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "div100",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:100%\">Alpha<br>Beta</div><p>After</p></body></html>",
+    "inputSha256": "eb6e2d3111003cd57b1ce9ce11f23c7ba8334669487939ff1709a7ff08345731",
+    "referencePdfSha256": "8d63105820565fd809d474bdce72473ed8ff92830d778520846c1a4ce7231ed5",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 13.8,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  }
+]

@@ -246,6 +246,8 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     else changes.set(name, assignment.value ? [assignment.value] : []);
   }
   const targets = new Map<string, (readonly [string, string, string?])[]>();
+  const alternatives = new Map<XmlElement, string[]>();
+  const preserved = new Set<XmlElement>();
   for (const name of changes.keys()) {
     const definitions = [xmpWriteTags[name]!];
     for (const alias of xmpWriteAliases[name] ?? []) {
@@ -258,6 +260,21 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
       if (present) definitions.push(alias);
     }
     targets.set(name, definitions);
+    // Edit x-default in place so language alternatives retain their namespace scope.
+    for (const [namespace, localName, container] of definitions) {
+      if (container !== "Alt") continue;
+      for (const description of descriptions) for (const property of description.children) {
+        resources.admit("work", 1);
+        if (property.namespace !== namespace || property.localName !== localName) continue;
+        for (const child of property.children) {
+          resources.admit("work", 1);
+          if (child.namespace !== rdf || child.localName !== "Alt") continue;
+          resources.admit("retained", 128);
+          preserved.add(property);
+          alternatives.set(child, changes.get(name)!);
+        }
+      }
+    }
   }
   const matches = (element: { namespace: string; localName: string }): boolean => {
     resources.admit("work", changes.size * 192);
@@ -287,10 +304,16 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     }
     append(">");
     pending.push("</" + item.name + ">");
+    const alternative = alternatives.get(item);
+    if (alternative) for (const value of alternative) {
+      pending.push('<r:li xmlns:r="' + rdf + '" xml:lang="x-default">' + escape(value) + '</r:li>');
+    }
     if (item === descriptions[0]) {
       for (const [name, values] of changes) {
         if (!values.length) continue;
         for (const [namespace, localName, container] of targets.get(name)!) {
+          resources.admit("work", preserved.size);
+          if ([...preserved].some(property => property.namespace === namespace && property.localName === localName)) continue;
           const text = values.map(value => {
             if ((name === "CreateDate" || name === "ModifyDate") && value[4] === ":" && value[7] === ":") {
               resources.admit("work", value.length);
@@ -308,7 +331,12 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     }
     for (let i = item.content.length - 1; i >= 0; i--) {
       const child = item.content[i]!;
-      if (!description || child.kind !== "element" || !matches(child)) pending.push(child);
+      if (alternative && child.kind === "element" && child.namespace === rdf && child.localName === "li") {
+        resources.admit("work", child.attributes.length);
+        const language = child.attributes.find(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "lang")?.value;
+        if (!language || language === "x-default") continue;
+      }
+      if (!description || child.kind !== "element" || preserved.has(child) || !matches(child)) pending.push(child);
     }
   }
   const text = chunks.join("");

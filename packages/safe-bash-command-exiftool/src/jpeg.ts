@@ -9,8 +9,10 @@ import { readAfcp } from "./jpeg-afcp.js";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
+import { editXmp } from "./xmp.js";
 
-export const jpegWriteTags: Readonly<Record<string, number>> = Object.freeze({ Comment: -1, ThumbnailImage: 0x0201, ...tiffWriteTags });
+export const jpegWriteTags: Readonly<Record<string, number>> = Object.freeze({ Title: -2, Comment: -1, ThumbnailImage: 0x0201, ...tiffWriteTags });
+const xmpSignature = "http://ns.adobe.com/xap/1.0/\0";
 const encodingProcesses: Readonly<Record<number, string>> = {
   0xc0: "Baseline DCT, Huffman coding",
   0xc1: "Extended sequential DCT, Huffman coding",
@@ -93,6 +95,11 @@ export function isExif(segment: Segment): boolean {
 function isAdobe(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 238 && p[0] === 65 && p[1] === 100 && p[2] === 111 && p[3] === 98 && p[4] === 101;
+}
+function isXmp(segment: Segment): boolean {
+  if (segment.marker !== 225 || segment.payload.length < xmpSignature.length) return false;
+  for (let i = 0; i < xmpSignature.length; i++) if (segment.payload[i] !== xmpSignature.charCodeAt(i)) return false;
+  return true;
 }
 export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true, verboseFile?: string, unknown = false, extractEmbedded = false): { readonly tags: readonly MetadataTag[]; readonly verbose: string } {
   const resources = options instanceof Resources ? options : new Resources(options);
@@ -274,12 +281,32 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
   const parts = segments(input, resources);
   const all = assignments.length === 1 && assignments[0]!.name.toLowerCase() === "all" && assignments[0]!.operation === "set" && assignments[0]!.value === "";
   const exif = parts.filter(isExif);
-  const writesExif = assignments.some(assignment => assignment.name.toLowerCase() !== "comment");
+  const writesExif = assignments.some(assignment => !["comment", "title"].includes(assignment.name.toLowerCase()));
   if (!all && writesExif && exif.length > 1) throw new Error("Multiple EXIF directories not yet supported for writes");
   let rewriteExif = false;
   let replacement = new Uint8Array(0);
   let comment: Uint8Array | undefined;
+  let xmp: Uint8Array | undefined;
   if (!all) {
+    const titles = assignments.filter(assignment => assignment.name.toLowerCase() === "title");
+    if (titles.length) {
+      const packets = parts.filter(isXmp);
+      if (packets.length > 1) throw new Error("Multiple XMP packets not yet supported for writes");
+      // An absent title deletion must not introduce an empty metadata packet.
+      if (packets.length || titles.some(assignment => assignment.value || assignment.operation !== "set")) {
+        resources.admit("retained", 512);
+        const packet = editXmp(packets[0]?.payload.subarray(xmpSignature.length)
+          ?? new TextEncoder().encode('<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description/></r:RDF></x:xmpmeta>'), titles, resources);
+        const length = xmpSignature.length + packet.length;
+        if (length > 65533) throw new Error("XMP segment too large");
+        resources.admit("retained", length + 4);
+        resources.admit("work", length + 4);
+        xmp = new Uint8Array(length + 4);
+        xmp.set([255,225,(length + 2) >>> 8,(length + 2) & 255]);
+        for (let i = 0; i < xmpSignature.length; i++) xmp[i + 4] = xmpSignature.charCodeAt(i);
+        xmp.set(packet, 4 + xmpSignature.length);
+      }
+    }
     const changes = new Map<number, Pick<TagAssignment, "value" | "numeric">>();
     const current = new Map<number, string>();
     if (assignments.some(a => a.operation !== "set")) {
@@ -292,6 +319,7 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
       }
     }
     for (const assignment of assignments) {
+      if (assignment.name.toLowerCase() === "title") continue;
       const name = Object.keys(jpegWriteTags).find(name => name.toLowerCase() === assignment.name.toLowerCase());
       if (!name) throw new Error("Tag write not yet supported: " + assignment.name);
       if (name === "ThumbnailImage" && (assignment.operation !== "set" || assignment.value !== "")) throw new Error("ThumbnailImage only supports deletion");
@@ -321,14 +349,17 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
       replacement.set([255,225,(length + 8) >>> 8,(length + 8) & 255,69,120,105,102,0,0]); replacement.set(bytes, 10);
     }
   }
-  if (comment !== undefined) {
-    const combined = new Uint8Array(replacement.length + comment.length);
-    combined.set(replacement); combined.set(comment, replacement.length); replacement = combined;
+  for (const segment of [comment, xmp]) {
+    if (segment === undefined) continue;
+    resources.admit("retained", replacement.length + segment.length);
+    resources.admit("work", replacement.length + segment.length);
+    const combined = new Uint8Array(replacement.length + segment.length);
+    combined.set(replacement); combined.set(segment, replacement.length); replacement = combined;
   }
   // Adobe APP14 controls color interpretation and survives ExifTool's -all=.
   const removed = parts.filter(part => all
     ? (part.marker >= 225 && part.marker <= 239 && !isAdobe(part)) || part.marker === 254
-    : (rewriteExif && isExif(part)) || (comment !== undefined && part.marker === 254));
+    : (rewriteExif && isExif(part)) || (comment !== undefined && part.marker === 254) || (xmp !== undefined && isXmp(part)));
   const size = input.length - removed.reduce((sum, p) => sum + p.end - p.start, 0) + replacement.length;
   resources.admit("output", size); resources.admit("retained", size); resources.admit("work", size);
   const result = new Uint8Array(size);

@@ -42,7 +42,7 @@ flowchart LR
 | Read a single value | `exiftool -n -s3 -ImageWidth /image.png` |
 | Share options across reads | `exiftool -ISO image.jpg -execute -Artist other.jpg -common_args -s3` |
 | Run separate metadata reads | `exiftool -s3 -ISO image.jpg -execute12 -s3 -Artist other.jpg` |
-| Set a title         | `exiftool -Title=Example /image.png`     |
+| Set a title         | `exiftool -Title=Example /image.png` or `exiftool -Title=Example /image.jpg` |
 | Geotag a JPEG from GPX | `exiftool -geotag track.gpx '-geotime=2024:01:31 23:30:00Z' image.jpg` |
 | Compress PNG text | `exiftool -z -Title=Example /image.png` |
 
@@ -69,6 +69,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+JPEG `-Title=value` writes the default XMP-dc title, including Unicode; `-Title=` deletes it. Other language alternatives, unrelated metadata and compressed image bytes are preserved. Title edits can be combined with EXIF `Artist` and JPEG `Comment` edits. Malformed XMP, multiple standard XMP packets and edits exceeding the JPEG APP1 segment size fail before changing the file.
 
 Single-page DjVu reads its INFO header for dimensions, version, spatial resolution, gamma and orientation, plus format identity. Chunk bodies are skipped without decoding pixels or annotations. The reader requires the ordinary ten-byte INFO header; multipage DjVu and metadata writes are unsupported.
 

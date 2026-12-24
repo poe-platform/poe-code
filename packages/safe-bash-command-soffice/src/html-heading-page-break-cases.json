@@ -1,0 +1,148 @@
+[
+  {
+    "name": "h1",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h1 style=\"page-break-before:always\">Target</h1><p>After</p></body></html>",
+    "inputSHA256": "88c86011f3e47d2dc517b02390d46ce62eb8a278b9a24b083aa7b5eca2dd7b13",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "h2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h2 style=\"page-break-before:always\">Target</h2><p>After</p></body></html>",
+    "inputSHA256": "ab0c5b333bc887011529f99c3f2a085db2f0ccc5b3b478c1ea8d2cc968dcf29e",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "h3",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h3 style=\"page-break-before:always\">Target</h3><p>After</p></body></html>",
+    "inputSHA256": "c946bb584d1c2e064fc363adedd7909004d71e1ac2d28930879ed4350139d0f1",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "h4",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h4 style=\"page-break-before:always\">Target</h4><p>After</p></body></html>",
+    "inputSHA256": "3c557efdcb5753f853ea3141fb7b5e615d3c43c08e91a920ae80804f08d690d4",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "h5",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h5 style=\"page-break-before:always\">Target</h5><p>After</p></body></html>",
+    "inputSHA256": "2ec897a214f741519ca88448a1810693d51d9314b35e92094ef2d0e0c21e7d03",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "h6",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h6 style=\"page-break-before:always\">Target</h6><p>After</p></body></html>",
+    "inputSHA256": "5e072383256dea305d94b418baa1756a09f595054a99f080eaac6bb67b0d181d",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "paragraph-control",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p style=\"page-break-before:always\">Target</p><p>After</p></body></html>",
+    "inputSHA256": "6b5685539ca1ad67289b6484c198b7013d4dac0a30906c6418e37b7b33cc0d39",
+    "pages": [
+      [
+        "Before"
+      ],
+      [
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "heading-plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h2>Target</h2><p>After</p></body></html>",
+    "inputSHA256": "6a26305ed23bad30b8ffef6d908c8deeb7f5de7d6caf00f2b1ebc0c40591ed38",
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "heading-initial",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><h2 style=\"page-break-before:always\">Before</h2><p>Target</p><p>After</p></body></html>",
+    "inputSHA256": "d9a2f256c9bc62f91195d0fe73ba8f4afc08802ff808eef7a8d56115ba8393de",
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "heading-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h2 style=\"page-break-before:always;page-break-before:auto\">Target</h2><p>After</p></body></html>",
+    "inputSHA256": "8195025b856b80ad4fca1b042c83f84fdea9c26bf8e14c1cf3330b40f0358e69",
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "heading-inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><h2><span style=\"page-break-before:always\">Target</span></h2><p>After</p></body></html>",
+    "inputSHA256": "7425b48d12f90a41b9ed2ce7dd19129ab0c621f04ce7d6cca62ca8743a36125a",
+    "pages": [
+      [
+        "Before",
+        "Target",
+        "After"
+      ]
+    ]
+  }
+]

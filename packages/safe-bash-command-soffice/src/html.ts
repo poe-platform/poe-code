@@ -784,7 +784,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       leftMargin = margin;
       // Writer's PageAfter replaces PageBefore, but left/right page styles keep
       // their before boundary independently of the paragraph's after-break.
-      if (tag === "p" && (pageBreakBefore === "left" || pageBreakBefore === "right" || pageBreakBefore === "always" && !pageBreakAfter)) blocks.push({kind: "pageBreakBefore"});
+      if ((tag === "p" || headings.has(tag)) && (pageBreakBefore === "left" || pageBreakBefore === "right" || pageBreakBefore === "always" && !pageBreakAfter)) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;
       firstLine = style.firstLine;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";

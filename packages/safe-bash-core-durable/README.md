@@ -231,6 +231,11 @@ in a redirection target produce an ambiguous-redirect error before opening a fil
 `after-glob-stat` surround checks for literal suffixes and trailing slashes.
 These events include the absolute path. `glob-leave` retains the selected fields.
 Directory handles close before the after-read boundary or pause acknowledgment.
+Missing, non-directory or inaccessible lookup paths contribute no matches. Once a
+directory is resolved, failures while opening, reading or releasing it fail the
+execution; they are never treated as an empty listing or retried. Lookup references
+are also released before the boundary, preserving an earlier operation's error if
+cleanup fails too.
 
 ```text
 glob-enter → before-glob-directory → read and close → after-glob-directory

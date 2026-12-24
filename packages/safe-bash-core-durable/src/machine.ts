@@ -1,4 +1,4 @@
-import { ACCESS_MODES, createCommandArguments, FsError, iterateFuseDirectory, openFuseFile, resolveFusePath, resolvePath, statFusePath, validatePath, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
+import { ACCESS_MODES, createCommandArguments, FsError, iterateFuseDirectory, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
@@ -507,21 +507,29 @@ export class DurableExecution {
           if (frame.phase === 'read' || frame.phase === 'stat') {
             const reading = frame.phase === 'read';
             const path = frame.current!.path.startsWith('/') ? frame.current!.path : `${frame.cwd}/${frame.current!.path}`;
+            const controls = this.#options.signal ? { signal: this.#options.signal } : {};
+            let resolved;
             try {
-              if (reading) {
-                for await (const entry of iterateFuseDirectory(this.#options.fs, path, { ...(this.#options.signal ? { signal: this.#options.signal } : {}),
-                  maxEntries: state.limits.maxGlobEntries! - state.globEntries, maxBytes: state.limits.maxGlobBytes! - state.globBytes })) {
-                  state.globEntries++; state.globBytes += entry.name.byteLength;
-                  frame.entries.push(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.name));
-                }
-              } else {
-                const stat = await statFusePath(this.#options.fs, path, { ...(this.#options.signal ? { signal: this.#options.signal } : {}), followFinal: path.endsWith('/') });
-                if (!path.endsWith('/') || stat.type === 'directory') frame.matches.push(frame.current!.path);
-              }
+              resolved = await resolveFusePath(this.#options.fs, path, { ...controls, followFinal: reading || path.endsWith('/') });
             } catch (reason) {
               this.#options.signal?.throwIfAborted();
               if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
-              frame.entries = [];
+            }
+            if (resolved) {
+              let failed = false;
+              try {
+                if (reading) {
+                  for await (const entry of iterateFuseDirectory(this.#options.fs, '/', { ...controls, root: resolved.ino,
+                    maxEntries: state.limits.maxGlobEntries! - state.globEntries, maxBytes: state.limits.maxGlobBytes! - state.globBytes })) {
+                    state.globEntries++; state.globBytes += entry.name.byteLength;
+                    frame.entries.push(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.name));
+                  }
+                } else if (!path.endsWith('/') || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
+              } catch (reason) {
+                failed = true; throw reason;
+              } finally {
+                try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; }
+              }
             }
             frame.phase = reading ? 'match' : 'walk';
             if (!reading) frame.current = null;

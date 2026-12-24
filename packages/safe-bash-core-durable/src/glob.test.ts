@@ -279,6 +279,72 @@ test("glob matching preserves Unicode order, literal backslashes and quoted-only
   } finally { await fs.destroy(); }
 });
 
+test("glob directory cleanup errors are fatal even when their errno normally means no match", async () => {
+  for (const populated of [false, true]) {
+    const fs = createMemoryFuseFileSystem();
+    if (populated) await writeFuseFile(fs, '/a.txt', new Uint8Array());
+    const release = fs.releasedir.bind(fs);
+    const reason = new FsError('ENOENT');
+    let releases = 0, effects = 0;
+    fs.releasedir = async (...args) => { releases++; await release(...args); throw reason; };
+    const commands = new CommandRegistry([{ name: 'record', execute: () => { effects++; return { exitCode: 0 }; } }]);
+    const execution = new DurableExecution('record *', { commands, fs });
+    try {
+      await assert.rejects(execution.run(), error => error === reason);
+      await assert.rejects(execution.run(), error => error === reason);
+      assert.equal(execution.executionState, 'failed');
+      assert.equal(releases, 1);
+      assert.equal(effects, 0);
+    } finally { await fs.destroy(); }
+  }
+});
+
+test("glob suffix lookup cleanup errors are fatal and released once", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/dir');
+  await writeFuseFile(fs, '/dir/a.txt', new Uint8Array());
+  const forget = fs.forget.bind(fs);
+  const reason = new FsError('EACCES');
+  const commands = new CommandRegistry();
+  const execution = new DurableExecution(': */a.txt', { commands, fs });
+  let failed = 0;
+  try {
+    for (let count = 0; count < 20; count++) {
+      const event = await execution.step();
+      if (event.kind !== 'before-glob-stat') continue;
+      fs.forget = async (...args) => { await forget(...args); failed++; throw reason; };
+      await assert.rejects(execution.step(), error => error === reason);
+      const attempts = failed;
+      await assert.rejects(execution.step(), error => error === reason);
+      assert.equal(failed, attempts);
+      assert.ok(attempts > 0);
+      return;
+    }
+    assert.fail('No suffix check');
+  } finally { fs.forget = forget; await fs.destroy(); }
+});
+
+test("glob read failures retain their primary error while releasing directory and lookup ownership", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/dir');
+  const release = fs.releasedir.bind(fs), forget = fs.forget.bind(fs);
+  const reason = new FsError('ENOENT');
+  let reads = 0, releases = 0, forgets = 0, effects = 0;
+  fs.readdir = async () => { reads++; throw reason; };
+  fs.releasedir = async (...args) => { releases++; await release(...args); throw new FsError('EACCES'); };
+  fs.forget = async (...args) => { forgets++; await forget(...args); throw new FsError('EIO'); };
+  const commands = new CommandRegistry([{ name: 'record', execute: () => { effects++; return { exitCode: 0 }; } }]);
+  const execution = new DurableExecution('record *', { commands, fs, cwd: '/dir' });
+  try {
+    await assert.rejects(execution.run(), error => error === reason);
+    await assert.rejects(execution.run(), error => error === reason);
+    assert.equal(reads, 1);
+    assert.equal(releases, 1);
+    assert.equal(forgets, 1);
+    assert.equal(effects, 0);
+  } finally { fs.forget = forget; fs.releasedir = release; await fs.destroy(); }
+});
+
 test("signals unwind glob frames without dispatching commands or changing negation twice", async () => {
   const fs = await fixture();
   const rows: string[][] = [];

@@ -527,6 +527,16 @@ A live pause preceded directory I/O, and a cumulative entry ceiling stopped the
 second enumeration without repeating the first command. Tarball SHA-512 matched
 metadata; temporary consumer, credentials and cache removed.
 
+A post-delivery audit reproduced swallowed glob cleanup errors with two failing
+tests: ENOENT from releasedir and EACCES from suffix lookup forget were treated as
+ordinary no-match outcomes. Globbing now resolves the path first, retains that
+inode during enumeration, and keeps cleanup outside the no-match catch. Directory
+opening/reading/releasing failures after resolution fail execution, even for those
+errno codes. Lookup paths that are missing, non-directory, inaccessible or cyclic
+still contribute no matches. Both ownership releases are attempted once, and the
+original read error survives secondary cleanup failures. Three regressions and
+all 338 tests pass with lint/typechecks. Delivery pending.
+
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;
 parameter-leave precedes applying the assignment and expanding that scalar using

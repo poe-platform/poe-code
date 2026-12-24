@@ -9847,12 +9847,17 @@ fn append_date_format(
             i += 1;
         }
         if i >= bytes.len() {
+            if colons > 0 {
+                out.field(&fmt[token_start..i], 0, "", false)?;
+                break;
+            }
             return Err("date: unsupported date format directive\n".to_string());
         }
         let code = fmt[i..].chars().next().unwrap();
         i += code.len_utf8();
         if colons > 3 || (colons > 0 && code != 'z') {
-            return Err("date: unsupported date format directive\n".to_string());
+            out.field(&fmt[token_start..i], 0, "", false)?;
+            continue;
         }
         if code == '%'
             && (pad_override.is_some() || upper || swap || width.is_some() || modifier.is_some())

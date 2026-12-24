@@ -66,7 +66,7 @@ test("font-family changes leave ordered-label decorations and bullet fonts alone
     const [block] = parseHtmlBlocks(`<${tag} style="font-family:Courier New;font-size:24pt;font-weight:bold;font-style:italic;color:red"><li>Alpha</li></${tag}>`);
     const marker = block!.styles![0]!;
     assert.equal(marker.fontFamily, tag === "ol" ? "Courier" : undefined);
-    assert.equal(marker.size, undefined);
+    assert.equal(marker.size, tag === "ol" ? 24 : undefined);
     assert.equal(marker.bold, false);
     assert.equal(marker.italic, false);
     assert.equal(marker.color, undefined);

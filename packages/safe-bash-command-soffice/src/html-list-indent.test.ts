@@ -63,7 +63,10 @@ for (const route of ["sync", "async", "command"] as const) for (const sample of 
         assert.ok(Math.abs(line[0]!.matrix[4] - origin - (indent - (label ? 14.15 : 0))) < 0.01, `${value}: marker/continuation indent`);
         if (label) {
           const start = value.indexOf(" ") + 1;
-          assert.ok(Math.abs(line[start]!.matrix[4] - origin - indent) < 0.01, `${value}: text indent`);
+          // The recorded 12pt Courier label is 14.4pt wide, exceeding the
+          // 14.15pt hanging gap by 0.25pt; the text follows its painted width.
+          const overflow = sample.name === "courier" ? 0.25 : 0;
+          assert.ok(Math.abs(line[start]!.matrix[4] - origin - indent - overflow) < 0.01, `${value}: text indent`);
         }
       }
       if (sample.plain || sample.name === "paragraphs")

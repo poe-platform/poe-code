@@ -1,0 +1,184 @@
+[
+  {
+    "name": "default",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "750732e0cdd32f087820bd62340c32c67d8d1232c7ac9ac497b1fa075838fe6c",
+    "runs": [
+      {
+        "text": "Before1.Alpha2.Beta3.GammaAfter",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "ol-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"font-size:24pt\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "0aeb61ca0a76793c0bf5887f11ec5c10090a4bbad5c68be8243e40cdbcad3452",
+    "runs": [
+      {
+        "text": "Before",
+        "size": 12.0
+      },
+      {
+        "text": "1.Alpha2.Beta3.Gamma",
+        "size": 24.0
+      },
+      {
+        "text": "After",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "li-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li style=\"font-size:24pt\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "a4c3252bf936c38c844a91795f5101a31f3e20c255bbdc20c82bee3630a97d60",
+    "runs": [
+      {
+        "text": "Before",
+        "size": 12.0
+      },
+      {
+        "text": "1.Alpha",
+        "size": 24.0
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "span-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li style=\"\"><span style=\"font-size:24pt\">Alpha</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "d2ec0829d83e780df518f592e6f9c704db2fdc6d7e20847b7c0adf3e1413a2bf",
+    "runs": [
+      {
+        "text": "Before",
+        "size": 12.0
+      },
+      {
+        "text": "1.Alpha",
+        "size": 24.0
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "ol-size8",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"font-size:8pt\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "f62b73dbdd029866d2ed8f6d00ae114e5cdd00bd2fbc0e4c91d5e6cfc73ce353",
+    "runs": [
+      {
+        "text": "Before",
+        "size": 12.0
+      },
+      {
+        "text": "1.Alpha2.Beta3.Gamma",
+        "size": 8.0
+      },
+      {
+        "text": "After",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "ol24-li12",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"font-size:24pt\"><li style=\"font-size:12pt\">Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "7ba16203224c5de57f683bcc4c009e5f3fe06222b817b21c5b48d55cc0e073f6",
+    "runs": [
+      {
+        "text": "Before1.Alpha",
+        "size": 12.0
+      },
+      {
+        "text": "2.Beta3.Gamma",
+        "size": 24.0
+      },
+      {
+        "text": "After",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "first-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li><span style=\"font-size:24pt\">Alpha</span> Bravo</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "5f9667a49a2508c7c14b6d6a0c2985ed56176ee1f06d85dfb2a5254abd7ec99c",
+    "runs": [
+      {
+        "text": "Before1.",
+        "size": 12.0
+      },
+      {
+        "text": "Alpha",
+        "size": 24.0
+      },
+      {
+        "text": "Bravo2.Beta3.GammaAfter",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "last-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li>Alpha <span style=\"font-size:24pt\">Bravo</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "b1a9aff0d2ec844a0d89b4084a2e48a44283191fc59fe1c6895b5e206e403517",
+    "runs": [
+      {
+        "text": "Before1.Alpha",
+        "size": 12.0
+      },
+      {
+        "text": "Bravo",
+        "size": 24.0
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "split-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"\"><li><span style=\"font-size:24pt\">Alpha</span><span style=\"font-size:24pt\">Bravo</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "922d93baccb9f7050e7a50bdfe01124d75bf5be1789147f31ca69d1dcbe301c7",
+    "runs": [
+      {
+        "text": "Before1.",
+        "size": 12.0
+      },
+      {
+        "text": "AlphaBravo",
+        "size": 24.0
+      },
+      {
+        "text": "2.Beta3.GammaAfter",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "name": "reset-size24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol style=\"font-size:24pt\"><li><span style=\"font-size:12pt\">Alpha Bravo</span></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "inputSHA256": "151591d2e51b82237fd5ecd41dd2c025832c24692afa7e426b85aad2e40e3bb1",
+    "runs": [
+      {
+        "text": "Before1.AlphaBravo",
+        "size": 12.0
+      },
+      {
+        "text": "2.Beta3.Gamma",
+        "size": 24.0
+      },
+      {
+        "text": "After",
+        "size": 12.0
+      }
+    ]
+  }
+]

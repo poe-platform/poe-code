@@ -50470,6 +50470,7 @@ fn ast_json_record(
     lines: &[&str],
     rule: &AstSearchRule,
     opts: &AstGrepOptions,
+    budget: &ExecutionBudget,
 ) -> Result<(JVal, Option<String>), String> {
     let node = &m.node;
     let sc = ast_unicode_col(lines.get(node.start.0).copied().unwrap_or(""), node.start.1);
@@ -50581,10 +50582,24 @@ fn ast_json_record(
     }
     if let Some(ref rid) = rule.id {
         fields.push(("ruleId".to_string(), JVal::Str(rid.clone())));
-        fields.push((
-            "message".to_string(),
-            JVal::Str(rule.message.clone().unwrap_or_default()),
-        ));
+        let mut message = String::new();
+        ast_diagnostics::message(
+            rule.message.as_deref().unwrap_or(""),
+            m,
+            lines,
+            &mut |parts| {
+                budget.check_cancelled()?;
+                let limit = budget.limits.max_output_bytes.min(16 * 1024 * 1024);
+                for part in parts {
+                    if part.len() > limit.saturating_sub(message.len()) {
+                        return Err("output byte limit exceeded".to_string());
+                    }
+                    message.push_str(part);
+                }
+                Ok(())
+            },
+        )?;
+        fields.push(("message".to_string(), JVal::Str(message)));
         fields.push((
             "severity".to_string(),
             JVal::Str(
@@ -50894,7 +50909,7 @@ fn cmd_ast_grep(
                     }
                     count += 1;
                     let (row_jval, repl_opt) =
-                        ast_json_record(&tree, &m, &file_label, &lines, rule, &opts)?;
+                        ast_json_record(&tree, &m, &file_label, &lines, rule, &opts, budget)?;
                     if opts.scan && rule.severity.as_deref() == Some("error")
                         && !(opts.update && maybe_path.is_some() && repl_opt.is_some())
                     {

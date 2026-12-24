@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `xmllint --xinclude` expands local UTF-8 XML and text through the supplied filesystem before XPath, formatting, or `--noout` validation. Relative includes use the document location (the working directory for stdin) and `xml:base`; nested includes and missing-resource fallbacks share execution and input budgets. Cycles fail. Network and `file:` URLs, XPointer selection, and other text encodings are unsupported.
+
 Native `xmllint --schema schema.xsd --noout document.xml` validates XML Schema with the bundled libxml2 interpreter, returning 0 for valid documents, 3 for invalid documents, and 5 for schema compilation errors. Schema includes and imports read only the supplied filesystem; no host files, network, or TypeScript bridge are used. Validation shares the shell input, output, memory, work, and cancellation budgets, with guest memory capped at 32 MiB.
 
 Native `xmllint --valid --noout document.xml` validates against the document’s DTD using the sandboxed libxml2 runtime: valid documents return 0 and validity errors return 3. External DTDs resolve only through authorized virtual files, with the same input, memory, work and cancellation budgets as schema validation.

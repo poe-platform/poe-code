@@ -49,6 +49,7 @@ mod jq_index;
 mod jq_input;
 mod jq_json;
 pub(super) mod xml;
+mod xinclude;
 #[cfg(not(target_arch = "wasm32"))]
 mod xml_schema;
 mod xml_entities;
@@ -18309,6 +18310,7 @@ pub(super) fn cmd_xmllint(
     let mut noblanks = false;
     let mut nocdata = false;
     let mut recover = false;
+    let mut xinclude = false;
     let mut out_file: Option<String> = None;
     let mut encoding: Option<String> = None;
     #[cfg(not(target_arch = "wasm32"))]
@@ -18337,6 +18339,7 @@ pub(super) fn cmd_xmllint(
             "--format" => format_xml = true,
             "--c14n" | "--c14n11" | "--exc-c14n" => c14n = Some(a),
             "--recover" => recover = true,
+            "--xinclude" => xinclude = true,
             "--noblanks" => noblanks = true,
             "--nocdata" => nocdata = true,
             "--output" | "-o" => {
@@ -18560,15 +18563,30 @@ pub(super) fn cmd_xmllint(
         let parser = xml::Parser::new(
             Some("UTF-8"),
             recover.then_some(&mut warnings),
-            !noout || xpath.is_some(),
+            xinclude || !noout || xpath.is_some(),
         );
         let file = path.as_deref().map(|p| (p, remaining.clamp(1, 65536)));
         let next = match read_xml_operand(fs, budget, file, &mut stdin, &mut remaining, parser, noent) {
-            Ok(doc) => render(
-                doc,
-                warnings,
-                budget.remaining_output_bytes().saturating_sub(buffered),
-            ),
+            Ok(mut doc) => {
+                let expanded = if xinclude {
+                    let base = path.clone().unwrap_or_else(|| format!("{}/", cwd.trim_end_matches('/')));
+                    let mut active = path.iter().map(|path| crate::vfs::path::normalize_posix_path(path)).collect();
+                    xinclude::expand(&mut doc.nodes, &base, fs, budget, &mut remaining, &mut active)
+                } else {
+                    Ok(())
+                };
+                match expanded {
+                    Ok(()) => render(
+                        doc,
+                        warnings,
+                        budget.remaining_output_bytes().saturating_sub(buffered),
+                    ),
+                    Err(error) => {
+                        let code = if budget.check_cancelled().is_err() { 5 } else { 1 };
+                        err_out(&format!("xmllint: {error}\n"), code)
+                    }
+                }
+            },
             Err((5, e)) => err_out(&e, 5),
             Err((1, e)) => err_out(&format!("xmllint: {e}\n"), 4),
             Err((_, e)) => err_out(&format!("xmllint: {e}\n"), 1),

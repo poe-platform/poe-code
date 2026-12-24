@@ -6772,7 +6772,7 @@ pub(super) fn cmd_gzip(
         return ok_out(&out);
     }
 
-    let decode = |data: &[u8], private_output: bool| {
+    let decode = |data: &[u8], private_output: bool, partial_output: &mut Vec<u8>| {
         let force = force && !private_output;
         let pass = if is_gzip {
             force && !data.starts_with(&[0x1f, 0x8b])
@@ -6823,6 +6823,10 @@ pub(super) fn cmd_gzip(
             return super::codecs::bzip2_decompress_members(data)
                 .map(|(output, consumed)| (output, consumed != data.len()));
         }
+        if is_xz && xz_format != "lzma" && data.starts_with(super::codecs::XZ_MAGIC) {
+            super::codecs::xz_decompress_into(data, verify_check, partial_output)?;
+            return Ok((std::mem::take(partial_output), false));
+        }
         decompress_for_invoked(invoked, data, &xz_format, verify_check)
             .map(|output| (output, false))
     };
@@ -6863,6 +6867,8 @@ pub(super) fn cmd_gzip(
                 _ => error,
             };
             err_out(&format!("{invoked}: {display}: {msg}\n"), 1)
+        } else if is_xz && error == "unexpected end of file" {
+            err_out(&format!("{invoked}: {display}: Unexpected end of input\n"), 1)
         } else {
             let msg = if is_xz
                 && error != "unexpected end of file"
@@ -7150,19 +7156,26 @@ pub(super) fn cmd_gzip(
             check_source().map_err(failure)?;
             let data = read(None, plan.as_ref().map(|p| &p.input))?;
             let (output, trailing_garbage) = if decompress || test_mode {
+                let mut partial_output = Vec::new();
                 decode(
                     &data,
                     plan.as_ref().is_some_and(|p| p.destination.is_some()),
+                    &mut partial_output,
                 )
-                .map_err(|e| {
+                .or_else(|e| {
+                    budget.check_cancelled().map_err(failure)?;
+                    check_source().map_err(failure)?;
+                    if !test_mode && plan.as_ref().is_none_or(|p| p.destination.is_none()) {
+                        result.stdout.push_str(&crate::vfs::bytes_to_stream_string(&partial_output));
+                    }
                     stop_on_corruption = is_bzip2 && !test_mode && e != "bad magic number (file not created by bzip2)";
-                    decode_error(
+                    Err(decode_error(
                         &e,
                         plan.as_ref()
-                            .map_or(if is_bzip2 { "(stdin)" } else { "stdin" }, |p| {
-                                if is_bzip2 { p.name.as_str() } else { p.operand.as_str() }
+                            .map_or(if is_bzip2 || is_xz { "(stdin)" } else { "stdin" }, |p| {
+                                if is_bzip2 || is_xz { p.name.as_str() } else { p.operand.as_str() }
                             }),
-                    )
+                    ))
                 })?
             } else {
                 (compress_for_invoked(invoked, &data, level, &xz_format, xz_check, zstd_check), false)

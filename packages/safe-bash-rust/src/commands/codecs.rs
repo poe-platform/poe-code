@@ -1785,11 +1785,20 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn xz_decompress_with_check(data: &[u8], verify_check: bool) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    xz_decompress_into(data, verify_check, &mut out)?;
+    Ok(out)
+}
+
+pub(super) fn xz_decompress_into(
+    data: &[u8],
+    verify_check: bool,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
     if data.is_empty() {
         return Err("unexpected end of file".into());
     }
     let mut pos = 0usize;
-    let mut out = Vec::new();
     let mut streams = 0usize;
 
     while pos < data.len() {
@@ -1895,78 +1904,86 @@ pub(super) fn xz_decompress_with_check(data: &[u8], verify_check: bool) -> Resul
             let block_out_start = out.len();
             let mut lzma_state: Option<LzmaState> = None;
             let mut dictionary_start = out.len();
-            loop {
-                if pos >= data.len() {
-                    return Err("unexpected end of file".into());
-                }
-                let ctrl = data[pos];
-                pos += 1;
-                if ctrl == 0x00 {
-                    break;
-                }
-                if ctrl == 1 || ctrl >= 0xe0 {
-                    dictionary_start = out.len();
-                }
-                if ctrl == 0x01 || ctrl == 0x02 {
-                    if pos + 2 > data.len() {
+            let decoded = (|| -> Result<(), String> {
+                loop {
+                    if pos >= data.len() {
                         return Err("unexpected end of file".into());
                     }
-                    let chunk_len = (u16::from_be_bytes([data[pos], data[pos + 1]]) as usize) + 1;
-                    pos += 2;
-                    if pos + chunk_len > data.len() {
-                        return Err("unexpected end of file".into());
+                    let ctrl = data[pos];
+                    pos += 1;
+                    if ctrl == 0x00 {
+                        break;
                     }
-                    out.extend_from_slice(&data[pos..pos + chunk_len]);
-                    pos += chunk_len;
-                } else if ctrl >= 0x80 {
-                    let uncomp_hi = ((ctrl & 0x1f) as usize) << 16;
-                    if pos + 4 > data.len() {
-                        return Err("unexpected end of file".into());
+                    if ctrl == 1 || ctrl >= 0xe0 {
+                        dictionary_start = out.len();
                     }
-                    let uncomp_lo = u16::from_be_bytes([data[pos], data[pos + 1]]) as usize;
-                    let comp_len =
-                        (u16::from_be_bytes([data[pos + 2], data[pos + 3]]) as usize) + 1;
-                    pos += 4;
-                    let uncomp_len = uncomp_hi + uncomp_lo + 1;
-                    let need_props = ctrl >= 0xc0;
-                    let reset_state = ctrl >= 0xa0;
-                    let prop = if need_props {
-                        if pos >= data.len() {
+                    if ctrl == 0x01 || ctrl == 0x02 {
+                        if pos + 2 > data.len() {
                             return Err("unexpected end of file".into());
                         }
-                        let p = data[pos];
-                        pos += 1;
-                        Some(p)
-                    } else {
-                        None
-                    };
-                    if pos + comp_len > data.len() {
-                        return Err("unexpected end of file".into());
-                    }
-                    if reset_state {
-                        if let Some(ref mut st) = lzma_state {
-                            st.reset_probs(prop)?;
-                        } else if let Some(p) = prop {
-                            lzma_state = Some(LzmaState::new(p)?);
-                        } else {
-                            return Err("Compressed data is corrupt".into());
+                        let chunk_len = (u16::from_be_bytes([data[pos], data[pos + 1]]) as usize) + 1;
+                        pos += 2;
+                        if pos + chunk_len > data.len() {
+                            return Err("unexpected end of file".into());
                         }
-                    }
-                    let Some(ref mut st) = lzma_state else {
+                        out.extend_from_slice(&data[pos..pos + chunk_len]);
+                        pos += chunk_len;
+                    } else if ctrl >= 0x80 {
+                        let uncomp_hi = ((ctrl & 0x1f) as usize) << 16;
+                        if pos + 4 > data.len() {
+                            return Err("unexpected end of file".into());
+                        }
+                        let uncomp_lo = u16::from_be_bytes([data[pos], data[pos + 1]]) as usize;
+                        let comp_len =
+                            (u16::from_be_bytes([data[pos + 2], data[pos + 3]]) as usize) + 1;
+                        pos += 4;
+                        let uncomp_len = uncomp_hi + uncomp_lo + 1;
+                        let need_props = ctrl >= 0xc0;
+                        let reset_state = ctrl >= 0xa0;
+                        let prop = if need_props {
+                            if pos >= data.len() {
+                                return Err("unexpected end of file".into());
+                            }
+                            let p = data[pos];
+                            pos += 1;
+                            Some(p)
+                        } else {
+                            None
+                        };
+                        if pos + comp_len > data.len() {
+                            return Err("unexpected end of file".into());
+                        }
+                        if reset_state {
+                            if let Some(ref mut st) = lzma_state {
+                                st.reset_probs(prop)?;
+                            } else if let Some(p) = prop {
+                                lzma_state = Some(LzmaState::new(p)?);
+                            } else {
+                                return Err("Compressed data is corrupt".into());
+                            }
+                        }
+                        let Some(ref mut st) = lzma_state else {
+                            return Err("Compressed data is corrupt".into());
+                        };
+                        st.decode_chunk(
+                            &data[pos..pos + comp_len],
+                            out,
+                            dictionary_start,
+                            usize::MAX,
+                            LzmaEnd::Size(uncomp_len),
+                        )?;
+                        pos += comp_len;
+                    } else {
                         return Err("Compressed data is corrupt".into());
-                    };
-                    st.decode_chunk(
-                        &data[pos..pos + comp_len],
-                        &mut out,
-                        dictionary_start,
-                        usize::MAX,
-                        LzmaEnd::Size(uncomp_len),
-                    )?;
-                    pos += comp_len;
-                } else {
-                    return Err("Compressed data is corrupt".into());
+                    }
                 }
+                Ok(())
+            })();
+            // Decode filters even on failure before exposing the retained bytes.
+            for filter in filters.iter().rev() {
+                filter.decode(&mut out[block_out_start..]);
             }
+            decoded?;
 
             if packed_size.is_some_and(|n| n != (pos - block_start - bh_size) as u64)
                 || unpacked_size.is_some_and(|n| n != (out.len() - block_out_start) as u64)
@@ -1986,9 +2003,6 @@ pub(super) fn xz_decompress_with_check(data: &[u8], verify_check: bool) -> Resul
             let stored_check = &data[pos..pos + check_size];
             pos += check_size;
             let block_slice = &mut out[block_out_start..];
-            for filter in filters.iter().rev() {
-                filter.decode(block_slice);
-            }
             if verify_check {
                 match check_id {
                     0 => {}
@@ -2073,7 +2087,7 @@ pub(super) fn xz_decompress_with_check(data: &[u8], verify_check: bool) -> Resul
         streams += 1;
     }
 
-    Ok(out)
+    Ok(())
 }
 
 #[derive(Clone, Debug, Default)]

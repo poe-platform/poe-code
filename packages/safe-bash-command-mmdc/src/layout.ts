@@ -1,4 +1,5 @@
 import { layoutRadar } from "./layout/radar.js";
+import { layoutInfo } from "./layout/info.js";
 import { layoutPacket } from "./layout/packet.js";
 import { layoutKanban } from "./layout/kanban.js";
 import { layoutTreemap } from "./layout/treemap.js";
@@ -41,10 +42,10 @@ export function* layoutMermaidSteps(
     for (const value of document.weights) { yield; options?.budget?.chargeWork(); max = Math.max(max, value); }
     document = { ...document, edges: document.edges.map((edge, index) => ({ ...edge, style: { ...edge.style, strokeWidth: 24 * document.weights![index]! / max } })) };
   }
-  let scene = document.treemap ? (yield* layoutTreemap(document, options)) : document.radar ? (yield* layoutRadar(document, options)) : document.packet ? (yield* layoutPacket(document, options)) : document.family === "kanban" ? (yield* layoutKanban(document, options)) : document.chart ? (yield* layoutChart(document, options)) : document.block ? (yield* layoutBlock(document, options)) : document.family === "gantt" ? (yield* layoutGantt(document, options)) : document.family === "pie" ? layoutPie(document, options) : document.family === "sequence"
+  let scene = document.family === "info" ? layoutInfo(document, options) : document.treemap ? (yield* layoutTreemap(document, options)) : document.radar ? (yield* layoutRadar(document, options)) : document.packet ? (yield* layoutPacket(document, options)) : document.family === "kanban" ? (yield* layoutKanban(document, options)) : document.chart ? (yield* layoutChart(document, options)) : document.block ? (yield* layoutBlock(document, options)) : document.family === "gantt" ? (yield* layoutGantt(document, options)) : document.family === "pie" ? layoutPie(document, options) : document.family === "sequence"
     ? (yield* layoutSequenceDocumentSteps(document, options))
     : (yield* layoutGraphDocumentSteps(document, options));
-  if (document.title && document.family !== "pie") {
+  if (document.title && document.family !== "pie" && document.family !== "info") {
     const textWidth = measureLineWidth(document.title, 16, "ui", 600);
     const width = Math.max(scene.width, textWidth + scene.padding * 2);
     const height = scene.height + 24 + scene.padding;

@@ -161,6 +161,7 @@ export function* scanStatementsSteps(
   let inQuote: '"' | "'" | null = null;
   let bracketDepth = 0;
   let inNodeMetadata = false;
+  let info = false;
   let inPipeLabel = false;
   let i = 0;
 
@@ -184,7 +185,9 @@ export function* scanStatementsSteps(
 
     budget.chargeWork(1);
     const ch = source[i]!;
-    if (inQuote === null && ch === "@" && source[i + 1] === "{") inNodeMetadata = true;
+    // Info metadata is plain line text: quotes and semicolons are literal.
+    if (statements.length === 0 && current === "info") info = true;
+    if (!info && inQuote === null && ch === "@" && source[i + 1] === "{") inNodeMetadata = true;
     if (inQuote === null && ch === "}" && bracketDepth === 1) inNodeMetadata = false;
 
     if (ch === "\r") {
@@ -259,7 +262,7 @@ export function* scanStatementsSteps(
       continue;
     }
 
-    if (ch === '"' || (ch === "'" && !isIdentifierChar(source[i - 1] ?? ""))) {
+    if (!info && (ch === '"' || (ch === "'" && !isIdentifierChar(source[i - 1] ?? "")))) {
       if (!hasStmtStart) {
         hasStmtStart = true;
         stmtLine = line;
@@ -282,7 +285,7 @@ export function* scanStatementsSteps(
       bracketDepth--;
     }
 
-    if (ch === ";" && bracketDepth === 0 && !inPipeLabel) {
+    if (!info && ch === ";" && bracketDepth === 0 && !inPipeLabel) {
       flushStatement();
       i++;
       col++;

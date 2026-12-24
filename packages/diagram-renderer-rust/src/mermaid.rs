@@ -45,6 +45,8 @@ pub mod treemap;
 pub mod pie;
 #[path = "mermaid/packet.rs"]
 pub mod packet;
+#[path = "mermaid/info.rs"]
+pub mod info;
 #[path = "mermaid/quadrant.rs"]
 pub mod quadrant;
 #[path = "mermaid/ranks.rs"]

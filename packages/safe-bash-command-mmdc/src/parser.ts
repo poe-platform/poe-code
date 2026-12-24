@@ -1,5 +1,6 @@
 import { parseArchitecture } from "./parsers/architecture.js";
 import { parseRadar } from "./parsers/radar.js";
+import { parseInfo } from "./parsers/info.js";
 import { parsePacket } from "./parsers/packet.js";
 import { parseKanban } from "./parsers/kanban.js";
 import { parseTreemap } from "./parsers/treemap.js";
@@ -51,6 +52,7 @@ export function* parseMermaidSteps(
   const complete = (document: MermaidDocument): MermaidDocument => ({ ...document, title: document.title ?? metadata.title, config: metadata.config });
   const first = statements[0]!;
   const headWord = readWord(first.text, 0).word;
+  if (headWord.startsWith("info")) return { ...(yield* parseInfo(statements, budget)), config: metadata.config };
   if (headWord === "packet" || headWord === "packet-beta") return complete(yield* parsePacket(statements, budget));
 
   if (headWord === "flowchart" || headWord === "graph") {

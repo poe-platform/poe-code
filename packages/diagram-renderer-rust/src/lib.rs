@@ -71,6 +71,10 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
     let header = first.text.split_ascii_whitespace().next().unwrap_or("");
     let mut description = None;
     let scene = match header {
+        header if header.starts_with("info") => {
+            mermaid::info::parse(&scanned, &mut title, &mut description, limit, &mut || Ok(()))?;
+            mermaid::info::layout(&theme, limit, &mut || Ok(()))?
+        }
         "radar" | "radar:" | "radar-beta" | "radar-beta:" => {
             let mut radar = mermaid::radar::Radar::parse(&scanned, limit)?;
             radar.title = radar.title.or(title);

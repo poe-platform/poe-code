@@ -38666,6 +38666,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     let limit = budget.limits.max_input_bytes;
     enum Diagram<'a> {
+        Info,
         Treemap(mermaid::treemap::Treemap),
         Radar(mermaid::radar::Radar),
         Kanban(mermaid::kanban::Kanban),
@@ -38679,6 +38680,9 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Graph(mermaid::Graph<'a>),
     }
     let diagram = match first_word {
+        header if header.starts_with("info") => mermaid::info::parse(
+            &scanned, &mut acc_title, &mut acc_descr, limit, &mut || budget.check_cancelled(),
+        ).map(|()| Diagram::Info),
         "treemap" | "treemap-beta" => budget.check_cancelled()
             .and_then(|()| mermaid::treemap::Treemap::parse(&scanned, limit, &mut || budget.check_cancelled()))
             .map(Diagram::Treemap),
@@ -38746,6 +38750,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Err(error) => return err_out(&error, 2),
     };
     let scene = match diagram {
+        Diagram::Info => mermaid::info::layout(&theme, limit, &mut || budget.check_cancelled()),
         Diagram::Treemap(mut chart) => {
             chart.title = chart.title.or(acc_title);
             acc_title = chart.title.clone();

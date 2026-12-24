@@ -1,0 +1,169 @@
+{
+  "upstream": {
+    "name": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+  },
+  "method": "Original npm JavaScript mermaid.parse and mermaid.render in Chromium. Recorded visible text, accessibility metadata and viewBox. Local font metrics and palette remain independent; compatibility targets Mermaid 13.0.0 only.",
+  "cases": [
+    {
+      "source": "info",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-0"
+    },
+    {
+      "source": "info showInfo",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-1"
+    },
+    {
+      "source": "info\nshowInfo",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-2"
+    },
+    {
+      "source": "%% comment\ninfo %% tail",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-3"
+    },
+    {
+      "source": "info\ntitle Hidden title\naccTitle: Version & build\naccDescr: Installed version",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": "Version & build",
+      "description": "Installed version",
+      "viewBox": "0 0 400 100",
+      "name": "info-4"
+    },
+    {
+      "source": "info\naccDescr {\nVersion information\non two lines\n}",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": "Version information\non two lines",
+      "viewBox": "0 0 400 100",
+      "name": "info-5"
+    },
+    {
+      "source": "---\ntitle: Hidden frontmatter\n---\ninfo",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-6"
+    },
+    {
+      "source": "info showInfo showInfo",
+      "accepted": false,
+      "error": "MermaidError: Error at line 1, column 15: Expected `title`, `accTitle:` or `accDescr`, a line break or the end of the text, got `showInfo`; `showInfo` goes once, after `info` and before any other statement.",
+      "name": "info-7"
+    },
+    {
+      "source": "info\ntitle Title\nshowInfo",
+      "accepted": false,
+      "error": "MermaidError: Error at line 3, column 1: Expected `title`, `accTitle:` or `accDescr`, a line break or the end of the text, got `showInfo`; `showInfo` goes once, after `info` and before any other statement.",
+      "name": "info-8"
+    },
+    {
+      "source": "info\nA --> B",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Unexpected text `A`; an info diagram holds `info`, an optional `showInfo`, and `title`, `accTitle:` or `accDescr` statements.",
+      "name": "info-9"
+    },
+    {
+      "source": "info;showInfo",
+      "accepted": false,
+      "error": "MermaidError: Error at line 1, column 1: Unexpected text `info;`; an info diagram holds `info`, an optional `showInfo`, and `title`, `accTitle:` or `accDescr` statements.",
+      "name": "info-10"
+    },
+    {
+      "source": "info\ninfo",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Expected `title`, `accTitle:` or `accDescr`, a line break or the end of the text, got `info`; a diagram has one `info`, at its start.",
+      "name": "info-11"
+    },
+    {
+      "source": "info title Hidden",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": null,
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-12"
+    },
+    {
+      "source": "info\naccTitle Missing colon",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Expected `:` after `accTitle`; write it as `accTitle: …`.",
+      "name": "info-13"
+    },
+    {
+      "source": "info\naccDescr { unclosed",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Unclosed accessible description: the `accDescr {` has no closing `}`, and `accDescr` without `{` takes a `:`. Write `accDescr: …` or `accDescr { … }`.",
+      "name": "info-14"
+    },
+    {
+      "source": "info showInfo\naccTitle: A\naccTitle: B",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": "B",
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-15"
+    },
+    {
+      "source": "info\naccTitle: A; B",
+      "accepted": true,
+      "text": [
+        "v13.0.0"
+      ],
+      "title": "A; B",
+      "description": null,
+      "viewBox": "0 0 400 100",
+      "name": "info-16"
+    },
+    {
+      "source": "info;",
+      "accepted": false,
+      "error": "MermaidError: Error at line 1, column 1: Unexpected text `info;`; an info diagram holds `info`, an optional `showInfo`, and `title`, `accTitle:` or `accDescr` statements.",
+      "name": "info-17"
+    }
+  ]
+}

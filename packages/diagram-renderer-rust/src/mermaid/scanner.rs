@@ -47,6 +47,7 @@ pub fn scan(
     let mut text = String::new();
     let mut quote = None;
     let mut csv = false;
+    let mut info = false;
     let mut first_statement = true;
 
     let mut depth = 0usize;
@@ -68,6 +69,9 @@ pub fn scan(
     };
     while i < source.len() {
         let rest = &source[i..];
+        if first_statement && text == "info" {
+            info = true;
+        }
         if quote.is_none() && (!csv || text.is_empty()) && rest.starts_with("%%") {
             if let Some(body) = rest.strip_prefix("%%{") {
                 let Some((directive, _)) = body.split_once("}%%") else {
@@ -120,6 +124,16 @@ pub fn scan(
                 column += next.len_utf16();
             } else if q == c {
                 quote = None;
+            }
+            continue;
+        }
+        // Info metadata is plain line text, including quotes and semicolons.
+        if info {
+            if c == '\n' {
+                flush(&mut text, start);
+                first_statement = false;
+            } else if !text.is_empty() || !matches!(c, ' ' | '\t') {
+                text.push(c);
             }
             continue;
         }
